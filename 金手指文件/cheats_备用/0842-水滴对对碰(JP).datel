@@ -1,0 +1,44 @@
+﻿# Wetrix (J) (wetrix) [DCB6EAFA_C6BBCFA3_4A]
+# === 始终狂暴模式 ===
+801ACA6F 00FF 始终狂暴模式
+# === 始终掉落 > 玩家1 ===
+801ACA7B 0000 条
+: 801ACA7B 0001 T
+: 801ACA7B 0002 角落
+: 801ACA7B 0003 方形
+: 801ACA7B 0004 下方向键
+: 801ACA7B 0005 下键
+: 801ACA7B 0006 大水
+: 801ACA7B 0007 中等水量
+: 801ACA7B 0008 小水
+: 801ACA7B 0009 最小水量
+: 801ACA7B 000A 炸弹
+: 801ACA7B 000B 火球
+# === 总是掉落 > 玩家2 ===
+801DD1FB 0000 条
+: 801DD1FB 0001 T
+: 801DD1FB 0002 角落
+: 801DD1FB 0003 方形
+: 801DD1FB 0004 下方向键
+: 801DD1FB 0005 下键
+: 801DD1FB 0006 大水
+: 801DD1FB 0007 中等水量
+: 801DD1FB 0008 小水
+: 801DD1FB 0009 最小水量
+: 801DD1FB 000A 炸弹
+: 801DD1FB 000B 火球
+# === drains always empty ===
+801ACA51 0000 drains always empty
+811ACA52 0000 drains always empty
+811ACA54 0000 drains always empty
+# === 无限鸭子 ===
+801ACA0B 0009 无限鸭子
+# === 无限湖泊 ===
+811AC9FE 0009 无限湖泊
+# === 巨额分数 ===
+801ACA18 00FF 巨额分数
+801DBDC4 00FF 巨额分数
+# === 练习课程解锁 ===
+810C3AEA 0008 练习课程解锁
+# === 停止关卡计时器 ===
+801ACA72 00FF 停止关卡计时器

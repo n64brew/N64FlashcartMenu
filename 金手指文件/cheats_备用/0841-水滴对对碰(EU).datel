@@ -1,0 +1,9 @@
+﻿# Wetrix (E) (M6) (Wetrix) [CEA8B54F_7F21D503_50]
+# === drains always empty ===
+801BF991 0000 drains always empty
+811BF992 0000 drains always empty
+811BF994 0000 drains always empty
+# === 狂暴模式 ===
+801BF9AF 00FF 狂暴模式
+# === 停止关卡计时器 ===
+801BF9B2 00FF 停止关卡计时器

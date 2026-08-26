@@ -1,0 +1,451 @@
+﻿810FEB76 0000 # Of Deaths Modifier P1
+810FED06 0000 # Of Deaths Modifier P2
+810FEE96 0000 # Of Deaths Modifier P3
+810FF026 0000 # Of Deaths Modifier P4
+80142827 0000 # Of Flags Captured Modifier Bear Team
+8014282B 0000 # Of Flags Captured Modifier Couger Team
+80142823 0000 # Of Flags Captured Modifier Coyote Team
+8014282F 0000 # Of Flags Captured Modifier Viper Team
+80142813 0000 # Of Frags Modifier Bear Team
+80142817 0000 # Of Frags Modifier Couger Team
+8014280F 0000 # Of Frags Modifier Coyote Team
+801422DD 0000 # Of Frags Modifier P1
+80142373 0000 # Of Frags Modifier P2
+80142409 0000 # Of Frags Modifier P3
+8014249F 0000 # Of Frags Modifier P4
+8014281B 0000 # Of Frags Modifier Viper Team
+810FEB6E 0000 # Of Kills Modifier P1
+810FECFE 0000 # Of Kills Modifier P2
+810FEE8E 0000 # Of Kills Modifier P3
+810FF01E 0000 # Of Kills Modifier P4
+801422DF 0000 # Of Tags Modifier P1
+80142375 0000 # Of Tags Modifier P2
+8014240B 0000 # Of Tags Modifier P3
+801424A1 0000 # Of Tags Modifier P4
+810FEB72 0000 # Of Wins Modifier P1
+810FED02 0000 # Of Wins Modifier P2
+810FEE92 0000 # Of Wins Modifier P3
+810FF022 0000 # Of Wins Modifier P4
+D01471E4 0000 激活器 1 P1
+D010AEA0 0000 激活器 1 P1 #2
+D01471EC 0000 激活器 1 P2
+D010AEA6 0000 激活器 1 P2 #2
+D01471F4 0000 激活器 1 P3
+D010AEAC 0000 激活器 1 P3 #2
+D01471FC 0000 激活器 1 P4
+D010AEB2 0000 激活器 1 P4 #2
+D01471E5 0000 激活器 2 P1
+D010AEA1 0000 激活器 2 P1 #2
+D01471ED 0000 激活器 2 P2
+D010AEA7 0000 激活器 2 P2 #2
+D01471F5 0000 激活器 2 P3
+D010AEAD 0000 激活器 2 P3 #2
+D01471FD 0000 激活器 2 P4
+D010AEB3 0000 激活器 2 P4 #2
+80142367 0001 Always Have Flag P1
+801423FD 0001 Always Have Flag P2
+80142493 0001 Always Have Flag P3
+80142529 0001 Always Have Flag P4
+80697065 0000 Assault Rifle Slot Modifier
+8033AA05 0000 Assault Rifle Slot Modifier
+80692BAD 0000 Assault Rifle Slot Modifier
+8033654D 0000 Assault Rifle Slot Modifier
+80694295 0000 Assault Rifle Slot Modifier
+80337C35 0000 Assault Rifle Slot Modifier
+8069597D 0000 Assault Rifle Slot Modifier
+8033931D 0000 Assault Rifle Slot Modifier
+8069705D 0000 Boomerang Slot Modifier
+8033A9FD 0000 Boomerang Slot Modifier
+80692BA5 0000 Boomerang Slot Modifier
+80336545 0000 Boomerang Slot Modifier
+8069428D 0000 Boomerang Slot Modifier
+80337C2D 0000 Boomerang Slot Modifier
+80695975 0000 Boomerang Slot Modifier
+80339315 0000 Boomerang Slot Modifier
+8113777A 0000 Boss Health Modifier
+81135786 0000
+81137732 0000 Boss Shield Modifier
+8113573E 0000
+81697C18 3F80 Can't Be Blown Up By Inflator
+81693860 3F80 Can't Be Blown Up By Inflator
+81694F48 3F80 Can't Be Blown Up By Inflator
+81696630 3F80 Can't Be Blown Up By Inflator
+81337200 3F80 Can't Be Blown Up By The Inflator P1
+813388E8 3F80 Can't Be Blown Up By The Inflator P2
+81339FD0 3F80 Can't Be Blown Up By The Inflator P3
+8133B6B8 3F80 Can't Be Blown Up By The Inflator P4
+80336590 0002 Can't Walk
+8069707F 0000 Cerebral Bore Slot Modifier
+8033AA1F 0000 Cerebral Bore Slot Modifier
+80692BC7 0000 Cerebral Bore Slot Modifier
+80336567 0000 Cerebral Bore Slot Modifier
+806942AF 0000 Cerebral Bore Slot Modifier
+80337C4F 0000 Cerebral Bore Slot Modifier
+80695997 0000 Cerebral Bore Slot Modifier
+80339337 0000 Cerebral Bore Slot Modifier
+80142358 0000 角色修改器 P1
+801423EE 0000 角色修改器 P2
+80142484 0000 角色修改器 P3
+8014251A 0000 角色修改器 P4
+80697079 0000 Chest Burster Slot Modifier
+8033AA19 0000 Chest Burster Slot Modifier
+80692BC1 0000 Chest Burster Slot Modifier
+80336561 0000 Chest Burster Slot Modifier
+806942A9 0000 Chest Burster Slot Modifier
+80337C49 0000 Chest Burster Slot Modifier
+80695991 0000 Chest Burster Slot Modifier
+80339331 0000 Chest Burster Slot Modifier
+D01471E6 0000 控制杆激活器 1 P1
+D010AEA2 0000 控制杆激活器 1 P1 #2
+D01471EE 0000 控制杆激活器 1 P2
+D010AEA8 0000 控制杆激活器 1 P2 #2
+D01471F6 0000 控制杆激活器 1 P3
+D010AEAE 0000 控制杆激活器 1 P3 #2
+D01471FE 0000 控制杆激活器 1 P4
+D010AEB4 0000 控制杆激活器 1 P4 #2
+D01471E7 0000 控制杆激活器 2 P1
+D010AEA3 0000 控制杆激活器 2 P1 #2
+D01471EF 0000 控制杆激活器 2 P2
+D010AEA9 0000 控制杆激活器 2 P2 #2
+D01471F7 0000 控制杆激活器 2 P3
+D010AEAF 0000 控制杆激活器 2 P3 #2
+D01471FF 0000 控制杆激活器 2 P4
+D010AEB5 0000 控制杆激活器 2 P4 #2
+D11471E4 0000 双激活器 P1
+D110AEA0 0000 双激活器 P1 #2
+D11471EC 0000 双激活器 P2
+D110AEA6 0000 双激活器 P2 #2
+D11471F4 0000 双激活器 P3
+D110AEAC 0000 双激活器 P3 #2
+D11471FC 0000 双激活器 P4
+D110AEB2 0000 双激活器 P4 #2
+D11471E6 0000 双控制杆激活 P1
+D110AEA2 0000 双控制杆激活器 P1 #2
+D11471EE 0000 双控制杆激活 P2
+D110AEA8 0000 双控制杆激活 P2 #2
+D11471F6 0000 双控制杆激活器 P3
+D110AEAE 0000 双摇杆控制器激活 P3 #2
+D11471FE 0000 双摇杆控制器激活 P4
+D110AEB4 0000 双摇杆激活器 P4 #2
+80697075 0000 Emaciator Slot Modifier
+8033AA15 0000 Emaciator Slot Modifier
+80692BBD 0000 Emaciator Slot Modifier
+8033655D 0000 Emaciator Slot Modifier
+806942A5 0000 Emaciator Slot Modifier
+80337C45 0000 Emaciator Slot Modifier
+8069598D 0000 Emaciator Slot Modifier
+8033932D 0000 Emaciator Slot Modifier
+8069706D 0000 Flare Gun Slot Modifier
+8033AA0D 0000 Flare Gun Slot Modifier
+80692BB5 0000 Flare Gun Slot Modifier
+80336555 0000 Flare Gun Slot Modifier
+8069429D 0000 Flare Gun Slot Modifier
+80337C3D 0000 Flare Gun Slot Modifier
+80695985 0000 Flare Gun Slot Modifier
+80339325 0000 Flare Gun Slot Modifier
+80335F4C 0099 Float-Fall Slowly
+8033AA0B 0000 Freez Gun Slot Modifier
+80336553 0000 Freez Gun Slot Modifier
+80337C3B 0000 Freez Gun Slot Modifier
+80339323 0000 Freez Gun Slot Modifier
+8069706B 0000 Freeze Gun Slot Modifier
+80692BB3 0000 Freeze Gun Slot Modifier
+8069429B 0000 Freeze Gun Slot Modifier
+80695983 0000 Freeze Gun Slot Modifier
+8069706F 0000 Grenade Launcher Slot Modifier
+80692BB7 0000 Grenade Launcher Slot Modifier
+8069429F 0000 Grenade Launcher Slot Modifier
+80695987 0000 Grenade Launcher Slot Modifier
+8033AA0F 0000 Grenades Slot Modifier
+80336557 0000 Grenades Slot Modifier
+80337C3F 0000 Grenades Slot Modifier
+80339327 0000 Grenades Slot Modifier
+810FEB4A FFFF Have All Medals P1
+810FEB4C FFFF
+810FEB4E FFFF
+800FEB50 0003
+810FECDA FFFF Have All Medals P2
+810FECDC FFFF
+810FECDE FFFF
+800FECE0 0003
+810FEE6A FFFF Have All Medals P3
+810FEE6C FFFF
+810FEE6E FFFF
+800FEE60 0003
+810FEFFA FFFF Have All Medals P4
+810FEFFC FFFF
+810FEFFE FFFF
+800FF000 0003
+800FEB17 0024 Have All Mini Game Icons P1
+800FECA7 0024 Have All Mini Game Icons P2
+800FEE37 0024 Have All Mini Game Icons P3
+800FEFC7 0024 Have All Mini Game Icons P4
+800FEB4A 0001 Have Medals Modifier 1 P1
+800FECDA 0001 Have Medals Modifier 1 P2
+800FEE6A 0001 Have Medals Modifier 1 P3
+800FEFFA 0001 Have Medals Modifier 1 P4
+800FEB4B 0001 Have Medals Modifier 2 P1
+800FECDB 0001 Have Medals Modifier 2 P2
+800FEE6B 0001 Have Medals Modifier 2 P3
+800FEFFB 0001 Have Medals Modifier 2 P4
+800FEB4C 0001 Have Medals Modifier 3 P1
+800FECDC 0001 Have Medals Modifier 3 P2
+800FEE6C 0001 Have Medals Modifier 3 P3
+800FEFFC 0001 Have Medals Modifier 3 P4
+800FEB4D 0001 Have Medals Modifier 4 P1
+800FECDD 0001 Have Medals Modifier 4 P2
+800FEE6D 0001 Have Medals Modifier 4 P3
+800FEFFD 0001 Have Medals Modifier 4 P4
+800FEB4E 0001 Have Medals Modifier 5 P1
+800FECDE 0001 Have Medals Modifier 5 P2
+800FEE6E 0001 Have Medals Modifier 5 P3
+800FEFFE 0001 Have Medals Modifier 5 P4
+800FEB4F 0001 Have Medals Modifier 6 P1
+800FECDF 0001 Have Medals Modifier 6 P2
+800FEE6F 0001 Have Medals Modifier 6 P3
+800FEFFF 0001 Have Medals Modifier 6 P4
+: 800FEB50 0001 Have Medals Modifier 7 P1
+: 800FECE0 0001 Have Medals Modifier 7 P2
+800FEE70 0001 Have Medals Modifier 7 P3
+: 800FF000 0001 Have Medals Modifier 7 P4
+8033A9ED 0063 Infinite Ammo (Bullet Rounds)
+80336535 0063 Infinite Ammo (Bullet Rounds)
+80337C1D 0063 Infinite Ammo (Bullet Rounds)
+80339305 0063 Infinite Ammo (Bullet Rounds)
+8033A9EF 0063 Infinite Ammo (Energy Rounds)
+80336537 0063 Infinite Ammo (Energy Rounds)
+80337C1F 0063 无限弹药（能量弹）
+80339307 0063 无限弹药（能量弹）
+8033A9F1 0063 无限弹药（爆炸弹）
+80336539 0063 无限弹药（爆炸弹）
+80337C21 0063 无限弹药（爆炸弹）
+80339309 0063 无限弹药（爆炸弹）
+8069704D 0063 无限子弹
+80692B95 0063 无限子弹
+8069427D 0063 无限子弹
+80695965 0063 无限子弹
+80697053 0063 无限脑钻
+80692B9B 0063 无限脑钻
+80694283 0063 无限脑钻
+8069596B 0063 无限脑钻
+8033653B 00FF 无限脑钻 P1
+80337C23 00FF 无限脑钻 P2
+8033930B 00FF 无限脑钻 P3
+8033A9F3 00FF 无限脑钻 P4
+8069704F 0063 无限能量弹
+80692B97 0063 无限能量弹
+8069427F 0063 无限能量弹
+80695967 0063 无限能量弹
+80697051 0063 无限爆炸弹药
+80692B99 0063 无限爆炸弹药
+80694281 0063 无限爆炸弹药
+80695969 0063 无限爆炸弹药
+8069703E 0064 无限生命
+8133A9DE 6400 无限生命
+80692B86 0064 无限生命
+81336526 6400 无限生命
+8069426E 0064 无限生命
+81337C0E 6400 无限生命
+80695956 0064 无限生命
+813392F6 6400 无限生命
+8033727F 0064 无限生命
+806938DF 0063 无限生命（高分辨率）
+80697059 0063 无限金属爪
+80692BA1 0063 无限金属爪
+80694289 0063 无限金属爪
+80695971 0063 无限金属爪
+80336541 00FF 无限金属爪 P1
+80337C29 00FF 无限金属爪 P2
+80339311 00FF 无限金属爪 P3
+8033A9F9 00FF 无限金属爪 P4
+80697055 0063 无限PFM
+80692B9D 0063 无限PFM
+80694285 0063 无限PFM
+8069596D 0063 无限PFM
+8033653D 00FF 无限近程地雷 P1
+80337C25 00FF 无限近程地雷 P2
+8033930D 00FF 无限近程地雷 P3
+8033A9F5 00FF 无限近程地雷 P4
+80697057 0063 无限哨兵炮台
+80692B9F 0063 无限哨兵炮台
+80694287 0063 无限哨兵炮台
+8069596F 0063 无限哨兵炮台
+8033653F 00FF 无限哨兵炮台 P1
+80337C27 00FF 无限哨兵炮台 P2
+8033930F 00FF 无限哨兵炮塔 P3
+8033A9F7 00FF 无限哨兵炮台 P4
+811427F4 47AF 无限时间
+811427F6 C4B1
+80697077 0000 充气槽修改器
+8033AA17 0000 充气槽修改器
+80692BBF 0000 充气槽修改器
+8033655F 0000 充气槽修改器
+806942A7 0000 充气槽修改器
+80337C47 0000 充气槽修改器
+8069598F 0000 充气槽修改器
+8033932F 0000 充气槽修改器
+80336526 0000 隐身与近乎无敌
+80697083 0000 铁爪槽位修改器
+8033AA25 0000 铁爪槽位修改器
+80692BCB 0000 铁爪槽位修改器
+8033656B 0000 铁爪槽位修改器
+806942B3 0000 铁爪槽位修改器
+80337C53 0000 铁爪槽位修改器
+8069599B 0000 铁爪槽位修改器
+8033933B 0000 铁爪槽位修改器
+: D01471FD 0020 按L键实现月步
+81696A78 4398
+: D01471E5 0020 按L键实现月步
+816925C0 4398
+: D01471ED 0020 按L键实现月步
+81693BD8 4398
+: D01471F5 0020 按L键实现月步
+81695390 4398
+8014DD9F 0000 等级修改器
+EE000000 0000 低分辨率启用代码（必须开启）（需要作弊设备3.20或更高版本！）
+80697061 0000 弹匣60发插槽修改器
+8033AA01 0000 弹匣60发插槽修改器
+80692BA9 0000 弹匣60发插槽修改器
+80336549 0000 弹匣60发插槽修改器
+80694291 0000 弹匣60发插槽修改器
+80337C31 0000 弹匣60发插槽修改器
+80695979 0000 弹匣60发插槽修改器
+80339319 0000 弹匣60发插槽修改器
+F10AD90C 2400 主码必启
+80697067 0000 迷你机枪槽修改器
+8033AA07 0000 迷你机枪槽修改器
+80692BAF 0000 迷你机枪槽修改器
+8033654F 0000 迷你机枪槽修改器
+80694297 0000 迷你机枪槽修改器
+80337C37 0000 迷你机枪槽修改器
+8069597F 0000 迷你机枪槽修改器
+8033931F 0000 迷你机枪槽修改器
+8033AA13 0000 燃烧弹单元槽修改器
+8033655B 0000 燃烧弹单元槽修改器
+80337C43 0000 燃烧弹单元槽修改器
+8033932B 0000 燃烧弹单元槽修改器
+80692BBB 0000 燃烧弹槽位修改器
+806942A3 0000 燃烧弹槽位修改器
+8069598B 0000 燃烧弹槽位修改器
+: D01471E5 0020 P1 按L键实现月步
+81335F60 4398
+803366B0 0000 P1武器修改
+80337D98 0000 P2武器修改
+80339480 0000 P3武器修改器
+8033AB68 0000 P4武器修改器
+8033AA23 0000 PFM矿槽修改器
+80336569 0000 PFM矿槽修改器
+80337C51 0000 PFM矿槽修改器
+80339339 0000 PFM矿槽修改器
+80697081 0000 PFM 槽位修改器
+80692BC9 0000 PFM 槽位修改器
+806942B1 0000 PFM 槽位修改器
+80695999 0000 PFM 槽位修改器
+80697069 0000 等离子步枪槽位修改器
+8033AA09 0000 等离子步枪槽位修改器
+80692BB1 0000 等离子步枪槽位修改器
+80336551 0000 等离子步枪槽位修改器
+80694299 0000 等离子步枪槽位修改器
+80337C39 0000 等离子步枪槽位修改器
+80695981 0000 等离子步枪槽位修改器
+80339321 0000 等离子步枪槽位修改器
+81697C88 430E 能量核心物品永久存在
+8133B628 430E 能量核心物品永久存在
+816937D0 430E 能量核心物品永久存在
+81694EB8 430E 能量核心物品永久存在
+81338858 430E 能量核心物品永久存在
+816965A0 430E 能量核心物品永久存在
+81339F40 430E 能量核心物品永久存在
+: D01471ED 0020 按L键实现P2月跳
+81337578 4398
+: D01471F5 0020 按L键实现月球跳跃 P3
+81338D30 4398
+: D01471FD 0020 按L键实现月球跳跃 P4
+8133A418 4398
+: D01471E5 0020 按L重置游戏
+: 80336590 00FF
+D11571E4 2000 快速射击 P1（需要 Cheat Device 3.0 或更高版本！）
+81336330 0002
+: D11571E4 2000
+81336332 0002
+D11451EC 2000 快速射击 P2（需要 Cheat Device 3.0 或更高版本！）
+81337A18 0002
+: D11451EC 2000
+81337A1A 0002
+D11451F4 2000 快速射击 P3（需要 Cheat Device 3.0 或更高版本！）
+81339100 0002
+: D11451F4 2000
+81339102 0002
+D11451FC 2000 快速射击 P4（需要作弊设备 3.0 或更高版本！）
+8133A7E8 0002
+: D11451FC 2000
+8133A7EA 0002
+80697071 0000 蝎子发射器槽位修改
+80692BB9 0000 蝎子发射器槽位修改
+806942A1 0000 蝎子发射器槽位修改
+80695989 0000 蝎子发射器槽位修改
+8033AA11 0000 蝎子插槽修改器
+80336559 0000 蝎子插槽修改器
+80337C41 0000 蝎子插槽修改器
+80339329 0000 蝎子插槽修改器
+: 8014DD9F 0024 隐藏废弃关卡
+80697085 0000 哨兵炮塔槽位修改器
+8033AA27 0000 哨兵炮塔槽位修改器
+80692BCD 0000 哨兵炮塔槽位修改器
+8033656D 0000 哨兵炮塔槽位修改器
+806942B5 0000 哨兵炮塔槽位修改器
+80337C55 0000 哨兵炮塔槽位修改器
+8069599D 0000 哨兵炮塔槽位修改器
+8033933D 0000 哨兵炮塔槽位修改器
+80697063 0000 霰弹枪槽位修改器
+8033AA03 0000 霰弹枪槽位修改器
+80692BAB 0000 霰弹枪槽位修改器
+8033654B 0000 霰弹枪槽位修改器
+80694293 0000 霰弹枪槽位修改器
+80337C33 0000 霰弹枪槽位修改器
+8069597B 0000 霰弹枪槽位修改器
+8033931B 0000 霰弹枪槽位修改器
+: 81697C18 0000 大小修改器
+: 81693860 0000 大小修改器
+: 81694F48 0000 大小修改器
+: 81696630 0000 大小修改器
+: 81337200 0000 大小修改 P1
+: 813388E8 0000 尺寸修改器 P2
+: 81339FD0 0000 尺寸修改器 P3
+: 8133B6B8 0000 尺寸修改器 P4
+80142359 0000 皮肤修改器 P1
+801423EF 0000 皮肤修改器 P2
+80142485 0000 皮肤修改器 P3
+8014251B 0000 皮肤修改器 P4
+8069705F 0000 Tek十字弩槽位修改器
+8033A9FF 0000 Tek十字弩槽位修改器
+80692BA7 0000 Tek十字弩槽位修改器
+80336547 0000 Tek十字弩槽位修改器
+8069428F 0000 Tek十字弩槽位修改器
+80337C2F 0000 Tek十字弩槽位修改器
+80695977 0000 Tek十字弩槽位修改器
+80339317 0000 Tek十字弩槽位修改器
+8069705B 0000 战锤插槽修改器
+8033A9FB 0000 战锤插槽修改器
+80692BA3 0000 战锤插槽修改器
+80336543 0000 战锤插槽修改器
+8069428B 0000 战锤插槽修改器
+80337C2B 0000 战锤插槽修改器
+80695973 0000 战锤插槽修改器
+80339313 0000 战锤插槽修改器
+806971C8 0000 武器修改器
+806971C9 0000 武器修改器
+80692C10 0000 武器修改器
+80692D11 0000 武器修改器
+806943F8 0000 武器修改器
+806943F9 0000 武器修改器
+80695AE0 0000 武器修改器
+80695AE1 0000 武器修改器
+80697087 0000 武器故障
+80692BCF 0000 武器故障
+806942B7 0000 武器故障
+8069599F 0000 武器故障
+8033656F 0000 武器故障 P1
+80337C57 0000 武器故障 P2
+8033933F 0000 武器漏洞 P3
+: 8033AA27 0000 武器漏洞 P4

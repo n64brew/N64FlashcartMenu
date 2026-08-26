@@ -1,0 +1,26 @@
+﻿# Star Wars - Shadows of the Empire (E) (Shadow of the Empire) [4D486681_AB7D9245_50]
+# === 解锁所有关卡 ===
+810DE2EA 0004 解锁所有关卡（需与“Access Wampa Stompa”配合使用）
+# === 访问游戏内作弊菜单 ===
+D10DDE2E 0001 访问游戏内作弊菜单（暂停游戏，顶部屏幕会出现粉色文字。使用多个按钮滚动，按'A'选择）
+810D3F32 0001 访问游戏内作弊菜单
+D10DDE14 0002 访问游戏内作弊菜单
+810D3F32 0001 访问游戏内作弊菜单
+D10E28D4 0011 访问游戏内作弊菜单
+810D3F32 0001 访问游戏内作弊菜单
+D10E28D4 0011 访问游戏内作弊菜单
+810D3F32 0001 访问游戏内作弊菜单
+# === 进入Wampa Stompa ===
+8118D4E8 2057 访问Wampa Stompa（重要：获取所有代码需选择空文件“Wampa Stompa”，它将成为你的玩家名。）
+8118D4EA 616D 进入Wampa Stompa
+8118D4EC 7061 进入Wampa Stompa
+8118D4EE 2020 进入Wampa Stompa
+8118D4F0 5374 进入Wampa Stompa
+8118D4F2 6F6D 进入Wampa Stompa
+8118D4F4 7061 进入Wampa Stompa
+# === 额外跳跃力 ===
+810E2220 3F92 额外跳跃力
+# === 冻结计时器 ===
+810E2230 4018 冻结计时器
+# === 最大挑战点数 ===
+8118F370 000F 最大挑战点数

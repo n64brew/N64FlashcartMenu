@@ -1,0 +1,8 @@
+﻿# Scooby-Doo! - Classic Creep Capers (U) (V1.1) (SCOOBY-DOO) [569433AD_F7E13561_45]
+
+F107D910 2400 注入主代码 (MTC0)
+F107D8B0 2400 注入主代码 (MTC0)
+
+# === 无限生命 ===
+81086BCA 0038 无限生命
+800BAF97 0007 无限生命

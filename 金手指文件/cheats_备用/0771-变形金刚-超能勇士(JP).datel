@@ -1,0 +1,27 @@
+﻿# Transformers - Beast Wars Metals 64 (J) (BEASTWARSMETALS64) [91691C3D_F4AC5B4D_4A]
+# === 无限生命 > 玩家1 ===
+8112A576 270F 无限生命 > 玩家1
+# === 无限 > 生命 > 玩家2 ===
+8114AAF6 270F 无限 > 生命 > 玩家2
+# === 无限 > 眩晕计量条 > 玩家1 ===
+8012A579 00FF 无限 > 眩晕计量条 > 玩家1
+# === 无限 > 眩晕计量条 > 玩家2 ===
+8014AAF9 00FF 无限 > 眩晕计量条 > 玩家2
+# === 扮演 > 玩家1 ===
+801BBA54 0000 擎天圣
+: 801BBA54 0001 Rattrap
+: 801BBA54 0002 Cheetor
+: 801BBA54 0003 空刃
+: 801BBA54 0004 威震天
+: 801BBA54 0005 Tarantulas
+: 801BBA54 0006 Waspinator
+: 801BBA54 0007 恐怖龙
+# === 扮演 > 玩家2 ===
+801BBA55 0000 擎天圣
+: 801BBA55 0001 Rattrap
+: 801BBA55 0002 Cheetor
+: 801BBA55 0003 空刃
+: 801BBA55 0004 威震天
+: 801BBA55 0005 Tarantulas
+: 801BBA55 0006 Waspinator
+: 801BBA55 0007 恐怖龙
