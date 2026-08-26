@@ -9,12 +9,13 @@
 
 #include "../ui_components.h"
 #include "../fonts.h"
+#include "../lang.h"
 #include "constants.h"
 
 /**
  * @brief Icon string for directory entries in the file list.
  */
-static const char *directory_icon = "[DIR] ";
+static const char *directory_icon = NULL; // 在 init 中赋值
 // static const char *archive_icon = "[Zip] ";
 // static const char *rom_icon = "[Rom] ";
 // static const char *disk_icon = "[Disk] ";
@@ -23,6 +24,14 @@ static const char *directory_icon = "[DIR] ";
 // static const char *image_icon = "[Png] ";
 // static const char *save_icon = "[Save] ";
 // static const char *other_icon = "[?] ";
+
+/* =========================
+   初始化（在合适的地方调用，比如程序启动时）
+   ========================= */
+
+void ui_components_file_list_text_init(void) {
+    directory_icon = _T(STR_FILE_LIST_DIR_ICON);
+}
 
 static rdpq_paragraph_t *file_list_layout_buffer;
 static size_t file_list_layout_capacity;
@@ -72,25 +81,25 @@ void ui_components_file_list_free(void) {
 }
 
 /**
- * @brief Format the file size into a human-readable string.
+ * @brief 将文件大小格式化为人类可读的字符串
  *
- * @param buffer Buffer to store the formatted string.
- * @param size Size of the file in bytes.
- * @return Number of characters written to the buffer.
+ * @param buffer 用于存储格式化结果的缓冲区
+ * @param size 文件大小（字节）
+ * @return 写入缓冲区的字符数
  */
 static int format_file_size(char *buffer, int64_t size) {
     if (size < 0) {
-        return sprintf(buffer, "unknown");
+        return sprintf(buffer, "%s", _T(STR_FILE_LIST_SIZE_UNKNOWN));
     } else if (size == 0) {
-        return sprintf(buffer, "empty");
+        return sprintf(buffer, "%s", _T(STR_FILE_LIST_SIZE_EMPTY));
     } else if (size < 8 * 1024) {
-        return sprintf(buffer, "%lld B", size);
+        return sprintf(buffer, _T(STR_FILE_LIST_SIZE_BYTES), size);
     } else if (size < 4 * 1024 * 1024) {
-        return sprintf(buffer, "%lld kB", size / 1024);
+        return sprintf(buffer, _T(STR_FILE_LIST_SIZE_KB), size / 1024);
     } else if (size < 1 * 1024 * 1024 * 1024) {
-        return sprintf(buffer, "%lld MB", size / 1024 / 1024);
+        return sprintf(buffer, _T(STR_FILE_LIST_SIZE_MB), size / 1024 / 1024);
     } else {
-        return sprintf(buffer, "%lld GB", size / 1024 / 1024 / 1024);
+        return sprintf(buffer, _T(STR_FILE_LIST_SIZE_GB), size / 1024 / 1024 / 1024);
     }
 }
 
@@ -117,8 +126,8 @@ void ui_components_file_list_draw(entry_t *list, int entries, int selected) {
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "\n"
-            "^%02X** empty directory **",
+            "%s",
+            _T(STR_FILE_LIST_EMPTY),
             STL_GRAY
         );
     } else {
@@ -144,8 +153,8 @@ void ui_components_file_list_draw(entry_t *list, int entries, int selected) {
             ui_components_main_text_draw(
                 STL_DEFAULT,
                 ALIGN_LEFT, VALIGN_TOP,
-                "\n"
-                "^%02X** out of memory **",
+	            "%s",
+	            _T(STR_FILE_LIST_EMPTY),
                 STL_GRAY
             );
             return;

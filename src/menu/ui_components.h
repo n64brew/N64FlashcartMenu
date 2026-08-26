@@ -1,6 +1,6 @@
 /**
  * @file ui_components.h
- * @brief Menu Graphical User Interface Components
+ * @brief 菜单图形界面组件
  * @ingroup menu
  */
 
@@ -293,13 +293,49 @@ bool ui_components_context_menu_process(menu_t *menu, component_context_menu_t *
  */
 void ui_components_context_menu_draw(component_context_menu_t *cm);
 
+
+/* 前置声明 */
+struct component_boxart_t;
+typedef struct component_boxart_t component_boxart_t;
+
 /**
- * @brief Box Art Structure.
+ * @brief Boxart PNG 解码完成回调类型
+ *
+ * 当 PNG 解码器完成一张封面图的解码后，
+ * 会通过该回调通知上层逻辑。
+ *
+ * 使用场景：
+ * - 浏览器刷新预览
+ * - 校验 generation（防止快速滚动产生过期任务）
+ * - 将解码完成的封面加入缓存或显示
+ *
+ * 约定：
+ * - 该回调由 PNG 解码器在解码完成后调用
+ * - 禁止在回调中阻塞或执行耗时操作
+ * - 回调只负责“通知”，不负责释放资源
+ *
+ * @param boxart 已解码完成的 Boxart 组件
  */
-typedef struct {
-    bool loading; /**< Flag to indicate if the box art is loading */
-    surface_t *image; /**< Pointer to the box art image */
-} component_boxart_t;
+typedef void (*boxart_decoded_cb)(component_boxart_t *boxart);
+
+/**
+ * @brief 封面解码状态枚举
+ */
+typedef enum {
+    BOXART_STATE_IDLE = 0,      /**< 空闲状态（未开始或已释放） */
+    BOXART_STATE_LOADING,       /**< 正在异步解码中 */
+    BOXART_STATE_COMPLETED,     /**< 解码成功完成 */
+    BOXART_STATE_FAILED,        /**< 解码失败 */
+    BOXART_STATE_ABORTED,       /**< 解码中断 */
+} boxart_state_t;
+
+/**
+ * @brief 游戏封面结构体
+ */
+struct component_boxart_t {
+    surface_t *image;          /**< 解码后的图像（未完成时为 NULL） */
+    boxart_state_t state;      /**< 当前解码状态 */
+};
 
 /**
  * @brief Initialize the box art component.
@@ -320,11 +356,33 @@ component_boxart_t *ui_components_boxart_init(const char *storage_prefix, const 
 void ui_components_boxart_free(component_boxart_t *b);
 
 /**
- * @brief Draw the box art component.
- * 
- * @param b Pointer to the box art component.
+ * @brief 绘制封面图或加载占位框
+ *
+ * @param b        封面组件指针
+ * @param opt_x    可选 X 坐标（传 -1 则使用默认 BOXART_X）
+ * @param opt_y    可选 Y 坐标（传 -1 则使用默认 BOXART_Y）
  */
-void ui_components_boxart_draw(component_boxart_t *b);
+void ui_components_boxart_draw(component_boxart_t *b, int opt_x, int opt_y);
+
+/**
+ * @brief 绘制封面图：按宽度等比缩放，X轴居中且Y轴以底边为基准对齐。
+ * 
+ * @details 该函数强制将图像宽度缩放至 BOXART_WIDTH_MAX。
+ *          利用 RDPQ 的 cx/cy 变换原点特性，将 (center_x, opt_y) 作为缩放后图像的【底部中心点】。
+ *          X 轴自然水平居中；Y 轴则以该底边中心点为基准向上延伸。
+ * 
+ * @note    ⚠️ 警告：由于是按宽度强制拉伸，如果原图极高极窄，缩放后的图像可能会超出屏幕上边界。
+ *          请确保底层 rdpq_tex_blit 具备硬件级视口裁剪能力。
+ * 
+ * @param b         指向 component_boxart_t 结构体的指针，包含待绘制的图像数据。
+ *                  若为 NULL 或内部 image 为空，函数将安全返回。
+ * @param center_x  目标绘制区域在水平方向上的绝对中心点 X 坐标。
+ * @param opt_y     目标绘制区域在垂直方向上的底边 Y 坐标（传 -1 使用默认值 BOXART_Y）。
+ */
+void ui_components_boxart_draw_bottom_center(
+    component_boxart_t *b,
+    int center_x,
+    int opt_y);
 
 /**
  * @brief Draw the tabs component.

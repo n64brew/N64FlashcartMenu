@@ -1,0 +1,161 @@
+#include "views.h"
+#include "../sound.h"
+#include "../fmv.h"
+#include "../actions.h"
+#include "../lang.h"
+#include <libdragon.h>
+#include <string.h>
+#include <stdio.h>
+
+/* =========================
+   常量定义（和音乐播放器完全一致）
+========================= */
+
+/** @brief 普通快进 / 快退秒数 */
+#define SEEK_SECONDS        5
+
+/** @brief 快速快进 / 快退秒数（按住加速键时） */
+#define SEEK_SECONDS_FAST   60
+
+/* =========================
+   全局变量
+========================= */
+static fmv_control_t *video_ctrl = NULL;
+static video_info_t video_info;
+static float current_time = 0.0f;
+static bool show_info = false;
+static menu_t *current_menu = NULL;  // 用于在回调中访问菜单
+
+/* =========================
+   色彩空间汉化
+========================= */
+static const char *colorspace_name(yuv_colorspace_t *cs) {
+    if (memcmp(cs, &YUV_BT601_TV, sizeof(yuv_colorspace_t)) == 0)
+        return _T(STR_VIDEO_CS_BT601_TV);
+    if (memcmp(cs, &YUV_BT601_FULL, sizeof(yuv_colorspace_t)) == 0)
+        return _T(STR_VIDEO_CS_BT601_FULL);
+    if (memcmp(cs, &YUV_BT709_TV, sizeof(yuv_colorspace_t)) == 0)
+        return _T(STR_VIDEO_CS_BT709_TV);
+    if (memcmp(cs, &YUV_BT709_FULL, sizeof(yuv_colorspace_t)) == 0)
+        return _T(STR_VIDEO_CS_BT709_FULL);
+    return _T(STR_VIDEO_CS_UNKNOWN);
+}
+
+/* =========================
+   时间格式化（和音乐播放器完全一样）
+========================= */
+static void format_elapsed_duration(char *buffer, float elapsed) {
+    strcpy(buffer, "");
+
+    if (elapsed >= 3600) {
+        sprintf(buffer + strlen(buffer), "%02ld:", (uint32_t)elapsed / 3600);
+    }
+
+    sprintf(buffer + strlen(buffer), "%02ld:%02ld",
+        ((uint32_t)elapsed % 3600) / 60,
+        (uint32_t)elapsed % 60);
+}
+
+/* =========================
+   输入处理
+========================= */
+static void process(menu_t *menu) {
+    if (!video_ctrl) return;
+
+    /* B 键：退出 */
+    if (menu->actions.back) {
+        sound_play_effect(SFX_EXIT);
+        video_ctrl->stop(video_ctrl);
+        menu->next_mode = MENU_MODE_BROWSER;
+        return;
+    }
+
+    /* Z 键（Options）：显示信息 */
+    static uint8_t cooldown = 0;
+    if (cooldown > 0) {
+        cooldown--;
+    } else if (menu->actions.options) {
+        show_info = !show_info;
+        cooldown = 10;
+    }
+
+    /* ◀ / ▶：快退 / 快进 */
+    if (menu->actions.go_left || menu->actions.go_right) {
+        int seconds = menu->actions.go_fast ? SEEK_SECONDS_FAST : SEEK_SECONDS;
+        float target = current_time + (menu->actions.go_left ? -seconds : seconds);
+
+        if (target < 0) target = 0;
+        video_ctrl->seek_time(video_ctrl, target, false);
+    }
+}
+
+/* =========================
+   FMV OSD 回调：每帧执行
+========================= */
+static void osd_callback(void *ctx, int frame_idx, float time_sec, fmv_control_t *ctrl) {
+    // ✅ 这里必须更新动作系统
+    actions_update(current_menu);
+
+    video_ctrl = ctrl;
+    current_time = time_sec;
+
+    if (frame_idx == 0) {
+        video_info = video_get_info(ctrl->video);
+    }
+
+    // ✅ 处理输入
+    process(current_menu);
+
+    // 显示视频信息
+    if (show_info) {
+        char time_str[64];
+        format_elapsed_duration(time_str, current_time);
+
+        ui_components_main_text_draw(
+            STL_DEFAULT,
+            ALIGN_LEFT, VALIGN_TOP,
+            "%s",
+            _T(STR_VIDEO_INFO_TIME),
+            time_str,
+            video_info.width, video_info.height,
+            video_info.framerate,
+            colorspace_name(&video_info.colorspace)
+        );
+    }
+}
+
+/* =========================
+   初始化
+========================= */
+void view_video_player_init(menu_t *menu) {
+    if (!menu->browser.entry) {
+        menu->next_mode = MENU_MODE_BROWSER;
+        return;
+    }
+
+    current_menu = menu;  // 保存菜单指针
+
+    path_t *path = path_clone_push(
+        menu->browser.directory,
+        menu->browser.entry->name);
+
+    // 播放视频（阻塞）
+    fmv_play(path_get(path), &(fmv_parms_t){
+        .loop = false,
+        .osd_callback = osd_callback,
+        .audio_mixer_channel = 0,
+        .crt_margin = false,
+    });
+
+    path_free(path);
+
+    // 播放结束后自动返回
+    menu->next_mode = MENU_MODE_BROWSER;
+}
+
+/* =========================
+   视图主循环（空的，不会执行）
+========================= */
+void view_video_player_display(menu_t *menu, surface_t *display) {
+    // 空函数
+}

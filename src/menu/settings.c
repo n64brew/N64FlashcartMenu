@@ -3,41 +3,46 @@
 
 #include "settings.h"
 #include "utils/fs.h"
+#include "lang.h"
 
-
+/** @brief 当前设置文件的完整路径（由 settings_init 设置） */
 static char *settings_path = NULL;
 
-
+/** @brief 设置的默认值（工厂初始化值） */
 static settings_t init = {
-    .schema_revision = 1,
-    .first_run = true,
-    .pal60_enabled = false,
-    .force_progressive_scan = false,
-    .show_protected_entries = false,
-    .default_directory = "/",
-    .use_saves_folder = true,
-    .show_saves_folder = false,
-    .show_save_files = false,
-    .show_cheat_files = false,
-    .show_rom_configuration_files = false,
-    .soundfx_enabled = false,
-    .bgm_enabled = false,
+    .schema_revision = 1,                  // 设置结构版本号
+    .language = LANG_ZH_CN,                // 默认简体中文
+    .first_run = true,                     // 首次运行标志
+    .pal60_enabled = true,                 // PAL 主机是否启用 60Hz
+    .force_progressive_scan = false,       // 强制逐行扫描（240p）
+    .show_protected_entries = false,       // 是否显示受保护文件
+    .default_directory = "/",              // 默认启动目录（根目录）
+    .font_file = "",                       // 使用的字库（使用内置）
+    .use_saves_folder = true,              // 使用 saves 子目录存放存档
+    .show_saves_folder = false,            // 是否显示 saves 文件夹
+    .show_save_files = false,              // 是否显示 .sav 文件
+    .show_cheat_files = false,             // 是否显示金手指文件
+    .show_rom_configuration_files = false, // 是否显示 ROM 配置文件
+    .soundfx_enabled = true,               // 是否启用菜单音效
+    .bgm_enabled = false,                  // 是否启用背景音乐
+    .preview_enabled = false,              // 是否启用自定义预览图
+
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-    .rom_autoload_enabled = false,
-    .rom_autoload_path = "",
-    .rom_autoload_filename = "",
-    .loading_progress_bar_enabled = true,
+    .rom_autoload_enabled = false,         // 是否启用 ROM 自动加载
+    .rom_autoload_path = "",               // 自动加载 ROM 的路径
+    .rom_autoload_filename = "",           // 自动加载 ROM 的文件名
+    .loading_progress_bar_enabled = true,   // 是否显示加载进度条
 #else
-    .rom_fast_reboot_enabled = false,
-#endif    
-    /* Beta feature flags (should always init to default) */
-    .show_browser_file_extensions = true,
-    .show_browser_rom_tags = true,
-    .wrap_file_list_scrolling = false,
-    .rumble_enabled = false,
+    .rom_fast_reboot_enabled = false,      // 是否启用快速重启 ROM
+#endif
+
+    /* ===== Beta 功能标志（应始终初始化为默认值）===== */
+    .show_browser_file_extensions = true,  // 是否显示文件扩展名
+    .show_browser_rom_tags = true,          // 是否显示 ROM 标签
+    .rumble_enabled = false,               // 是否启用震动反馈
 };
 
-
+/** @brief 初始化设置系统并指定配置文件路径 */
 void settings_init (char *path) {
     if (settings_path) {
         free(settings_path);
@@ -45,63 +50,112 @@ void settings_init (char *path) {
     settings_path = strdup(path);
 }
 
+/** @brief 从 SD 卡加载设置到内存 */
 void settings_load (settings_t *settings) {
+    /* 如果配置文件不存在，则创建并写入默认值 */
     if (!file_exists(settings_path)) {
         settings_save(&init);
     }
 
     ini_t *ini = ini_try_load(settings_path);
 
-    settings->schema_revision = ini_get_int(ini, "menu", "schema_revision", init.schema_revision);
-    settings->first_run = ini_get_bool(ini, "menu", "first_run", init.first_run);
-    settings->pal60_enabled = ini_get_bool(ini, "menu", "pal60", init.pal60_enabled);
-    settings->force_progressive_scan = ini_get_bool(ini, "menu", "force_progressive_scan", init.force_progressive_scan);
-    settings->show_protected_entries = ini_get_bool(ini, "menu", "show_protected_entries", init.show_protected_entries);
+    settings->schema_revision =
+        ini_get_int(ini, "menu", "schema_revision", init.schema_revision);
+
+    settings->language =
+        ini_get_int(ini, "menu", "language", init.language);
+
+    settings->first_run =
+        ini_get_bool(ini, "menu", "first_run", init.first_run);
+    settings->pal60_enabled =
+        ini_get_bool(ini, "menu", "pal60", init.pal60_enabled);
+    settings->force_progressive_scan =
+        ini_get_bool(ini, "menu", "force_progressive_scan", init.force_progressive_scan);
+    settings->show_protected_entries =
+        ini_get_bool(ini, "menu", "show_protected_entries", init.show_protected_entries);
+
     free(settings->default_directory);
-    settings->default_directory = strdup(ini_get_string(ini, "menu", "default_directory", init.default_directory));
-    settings->use_saves_folder = ini_get_bool(ini, "menu", "use_saves_folder", init.use_saves_folder);
-    settings->show_saves_folder = ini_get_bool(ini, "menu", "show_saves_folder", init.show_saves_folder);
-    settings->show_save_files = ini_get_bool(ini, "menu", "show_save_files", init.show_save_files);
-    settings->show_cheat_files = ini_get_bool(ini, "menu", "show_cheat_files", init.show_cheat_files);
-    settings->show_rom_configuration_files = ini_get_bool(ini, "menu", "show_rom_configuration_files", init.show_rom_configuration_files);
-    settings->soundfx_enabled = ini_get_bool(ini, "menu", "soundfx_enabled", init.soundfx_enabled);
-    settings->bgm_enabled = ini_get_bool(ini, "menu", "bgm_enabled", init.bgm_enabled);
+    settings->default_directory =
+        strdup(ini_get_string(ini, "menu", "default_directory", init.default_directory));
+
+    settings->use_saves_folder =
+        ini_get_bool(ini, "menu", "use_saves_folder", init.use_saves_folder);
+    settings->show_saves_folder =
+        ini_get_bool(ini, "menu", "show_saves_folder", init.show_saves_folder);
+    settings->show_save_files =
+        ini_get_bool(ini, "menu", "show_save_files", init.show_save_files);
+    settings->show_cheat_files =
+        ini_get_bool(ini, "menu", "show_cheat_files", init.show_cheat_files);
+    settings->show_rom_configuration_files =
+        ini_get_bool(ini, "menu", "show_rom_configuration_files", init.show_rom_configuration_files);
+
+    settings->soundfx_enabled =
+        ini_get_bool(ini, "menu", "soundfx_enabled", init.soundfx_enabled);
+    settings->bgm_enabled =
+        ini_get_bool(ini, "menu", "bgm_enabled", init.bgm_enabled);
+
+    settings->preview_enabled =
+        ini_get_bool(ini, "menu", "preview_enabled", init.preview_enabled);
+
+    settings->font_file =
+        strdup(ini_get_string(ini, "menu", "font_file", init.font_file));
 
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-    settings->rom_autoload_enabled = ini_get_bool(ini, "menu", "autoload_rom_enabled", init.rom_autoload_enabled);
+    settings->rom_autoload_enabled =
+        ini_get_bool(ini, "menu", "autoload_rom_enabled", init.rom_autoload_enabled);
+
     free(settings->rom_autoload_path);
-    settings->rom_autoload_path = strdup(ini_get_string(ini, "autoload", "rom_path", init.rom_autoload_path));
+    settings->rom_autoload_path =
+        strdup(ini_get_string(ini, "autoload", "rom_path", init.rom_autoload_path));
+
     free(settings->rom_autoload_filename);
-    settings->rom_autoload_filename = strdup(ini_get_string(ini, "autoload", "rom_filename", init.rom_autoload_filename));
-    settings->loading_progress_bar_enabled = ini_get_bool(ini, "menu", "loading_progress_bar_enabled", init.loading_progress_bar_enabled);
+    settings->rom_autoload_filename =
+        strdup(ini_get_string(ini, "autoload", "rom_filename", init.rom_autoload_filename));
+
+    settings->loading_progress_bar_enabled =
+        ini_get_bool(ini, "menu", "loading_progress_bar_enabled", init.loading_progress_bar_enabled);
 #else
-    settings->rom_fast_reboot_enabled = ini_get_bool(ini, "menu", "reboot_rom_enabled", init.rom_fast_reboot_enabled);
+    settings->rom_fast_reboot_enabled =
+        ini_get_bool(ini, "menu", "reboot_rom_enabled", init.rom_fast_reboot_enabled);
 #endif
-    /* Beta feature flags, they might not be in the file */
-    settings->show_browser_file_extensions = ini_get_bool(ini, "menu", "show_browser_file_extensions", init.show_browser_file_extensions);
-    settings->show_browser_rom_tags = ini_get_bool(ini, "menu", "show_browser_rom_tags", init.show_browser_rom_tags);
-    settings->wrap_file_list_scrolling = ini_get_bool(ini, "menu", "wrap_file_list_scrolling", init.wrap_file_list_scrolling);
-    settings->rumble_enabled = ini_get_bool(ini, "menu_beta_flag", "rumble_enabled", init.rumble_enabled);
+
+    /* ===== Beta 功能（可能尚未写入配置文件）===== */
+    settings->show_browser_file_extensions =
+        ini_get_bool(ini, "menu", "show_browser_file_extensions", init.show_browser_file_extensions);
+    settings->show_browser_rom_tags =
+        ini_get_bool(ini, "menu", "show_browser_rom_tags", init.show_browser_rom_tags);
+    settings->rumble_enabled =
+        ini_get_bool(ini, "menu_beta_flag", "rumble_enabled", init.rumble_enabled);
 
     ini_free(ini);
+
+    /* 加载完设置后同步语言 */
+    lang_set(settings->language);
 }
 
+/** @brief 将当前设置保存到 SD 卡 */
 void settings_save (settings_t *settings) {
     ini_t *ini = ini_create();
 
     ini_set_int(ini, "menu", "schema_revision", settings->schema_revision);
+    ini_set_int(ini, "menu", "language", settings->language);
     ini_set_bool(ini, "menu", "first_run", settings->first_run);
     ini_set_bool(ini, "menu", "pal60", settings->pal60_enabled);
     ini_set_bool(ini, "menu", "force_progressive_scan", settings->force_progressive_scan);
     ini_set_bool(ini, "menu", "show_protected_entries", settings->show_protected_entries);
     ini_set_string(ini, "menu", "default_directory", settings->default_directory);
+
     ini_set_bool(ini, "menu", "use_saves_folder", settings->use_saves_folder);
-    ini_set_bool(ini, "menu", "show_saves_folder", settings->show_saves_folder);
+    ini_set_bool(ini, "menu", "show_saves_folder", settings->show_protected_entries);
     ini_set_bool(ini, "menu", "show_save_files", settings->show_save_files);
     ini_set_bool(ini, "menu", "show_cheat_files", settings->show_cheat_files);
     ini_set_bool(ini, "menu", "show_rom_configuration_files", settings->show_rom_configuration_files);
+
     ini_set_bool(ini, "menu", "soundfx_enabled", settings->soundfx_enabled);
     ini_set_bool(ini, "menu", "bgm_enabled", settings->bgm_enabled);
+    ini_set_bool(ini, "menu", "preview_enabled", settings->preview_enabled);
+    ini_set_string(ini, "menu", "font_file", settings->font_file);
+
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     ini_set_bool(ini, "menu", "autoload_rom_enabled", settings->rom_autoload_enabled);
     ini_set_string(ini, "autoload", "rom_path", settings->rom_autoload_path);
@@ -111,19 +165,19 @@ void settings_save (settings_t *settings) {
     ini_set_bool(ini, "menu", "reboot_rom_enabled", settings->rom_fast_reboot_enabled);
 #endif
 
-    /* Beta feature flags, they should not save until production ready! */
+    /* ===== Beta 功能（正式发布前不应保存）===== */
     // ini_set_bool(ini, "menu", "show_browser_file_extensions", settings->show_browser_file_extensions);
     // ini_set_bool(ini, "menu", "show_browser_rom_tags", settings->show_browser_rom_tags);
-    ini_set_bool(ini, "menu", "wrap_file_list_scrolling", settings->wrap_file_list_scrolling);
     // ini_set_bool(ini, "menu_beta_flag", "rumble_enabled", settings->rumble_enabled);
 
     if (!ini_save(ini, settings_path)) {
-        debugf("[SETTINGS] Failed to save settings to %s\n", settings_path);
+        debugf("[SETTINGS] 无法将设置保存到 %s\n", settings_path);
     }
 
     ini_free(ini);
 }
 
+/** @brief 重置所有设置为默认值（删除配置文件） */
 void settings_reset_to_defaults() {
     remove(settings_path);
 }

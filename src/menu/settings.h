@@ -1,93 +1,104 @@
 /**
  * @file settings.h
- * @brief Menu Settings
+ * @brief 菜单设置（Menu Settings）
  * @ingroup menu 
  */
+
+ #include "lang.h"  // 放在文件顶部已有 include 的区域
 
 #ifndef SETTINGS_H__
 #define SETTINGS_H__
 
 
-/** @brief Settings Structure */
+/** @brief 设置结构体定义 */
 typedef struct {
-    /** @brief Settings version */
+    /** @brief 设置架构版本（用于兼容性判断） */
     int schema_revision;
 
-    /** @brief First run of the menu */
+    /** @brief 当前界面语言 */
+    lang_id_t language;
+
+    /** @brief 是否为菜单首次运行 */
     bool first_run;
 
-    /** @brief Use 60 Hz refresh rate on a PAL console */
+    /** @brief 在 PAL 主机上强制使用 60Hz 刷新率 */
     bool pal60_enabled;
 
-    /** @brief Direct the VI to force progressive scan output at 240p. Meant for TVs and other devices which struggle to display interlaced video. */
+    /** @brief 强制 VI 输出逐行扫描（240p），适用于无法正确显示隔行信号的电视或设备 */
     bool force_progressive_scan;
 
-    /** @brief Show files/directories that are filtered in the browser */
+    /** @brief 在文件浏览器中显示被过滤/保护的文件或目录 */
     bool show_protected_entries;
 
-    /** @brief Default directory to navigate to when menu loads */
+    /** @brief 菜单启动时默认进入的目录路径 */
     char *default_directory;
 
-    /** @brief Put saves into separate directory */
+    /** @brief 将存档文件放入单独的 saves 子目录中 */
     bool use_saves_folder;
 
-    /** @brief Show saves folder in file browser */ 
+    /** @brief 在文件浏览器中显示 saves 文件夹 */
     bool show_saves_folder;
 
-    /** @brief Show save files in file browser */
+    /** @brief 在文件浏览器中显示存档文件（.sav） */
     bool show_save_files;
 
-    /** @brief Show cheat files in file browser */
+    /** @brief 在文件浏览器中显示金手指文件（.cht） */
     bool show_cheat_files;
 
-    /** @brief Show rom configuration files in file browser */
+    /** @brief 在文件浏览器中显示 ROM 配置文件 */
     bool show_rom_configuration_files;
 
-    /** @brief Show rom file extensions in browser */    
+    /** @brief 在文件浏览器中显示 ROM 文件扩展名 */
     bool show_browser_file_extensions;
 
-    /** @brief Show rom tags in browser */  
+    /** @brief 在文件浏览器中显示 ROM 标签（如 [!]、(U)、(E) 等） */
     bool show_browser_rom_tags;
 
-    /** @brief Wrap file list scrolling (infinite/circular navigation) */
-    bool wrap_file_list_scrolling;
-
-    /** @brief Enable Background music */
+    /** @brief 是否启用背景音乐 */
     bool bgm_enabled;
 
-    /** @brief Enable Sound effects within the menu */
+    /** @brief 是否启用菜单音效 */
     bool soundfx_enabled;
 
-    /** @brief Enable rumble feedback within the menu */
+    /** @brief 是否启用菜单震动反馈 */
     bool rumble_enabled;
 
+    /** @brief 是否启用自定义预览图 */
+    bool preview_enabled;
+
+    /** @brief 使用的字库 */
+    char *font_file;
+
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-    /** @brief Enable the ability to bypass the menu and instantly load a ROM on power and reset button */
+    /** @brief 是否允许跳过菜单，在开机或按下 RESET 时直接加载 ROM */
     bool rom_autoload_enabled;
 
-    /** @brief A path to the autoloaded ROM */
+    /** @brief 自动加载 ROM 的路径 */
     char *rom_autoload_path;
 
-    /** @brief A filename of the autoloaded ROM */
+    /** @brief 自动加载 ROM 的文件名 */
     char *rom_autoload_filename;
     
-    /** @brief Show progress bar when loading a ROM */
+    /** @brief 加载 ROM 时是否显示进度条 */
     bool loading_progress_bar_enabled;
 #else
-    /** @brief Enable the ability to bypass the menu and instantly load a ROM on reset button */
+    /** @brief 是否允许通过 RESET 键快速重启 ROM（不返回菜单） */
     bool rom_fast_reboot_enabled;
 #endif
 
 } settings_t;
 
 
-/** @brief Init settings path */
+/** @brief 初始化设置文件路径 */
 void settings_init (char *path);
-/** @brief The settings to load */
+
+/** @brief 从存储设备加载设置到结构体 */
 void settings_load (settings_t *settings);
-/** @brief The settings to save */
+
+/** @brief 将当前设置保存到存储设备 */
 void settings_save (settings_t *settings);
-/** @brief Reset settings to defaults */
+
+/** @brief 重置所有设置为默认值 */
 void settings_reset_to_defaults();
 
 #endif

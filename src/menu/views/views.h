@@ -1,9 +1,9 @@
 /**
  * @file views.h
- * @brief Declarations for all menu view modules and their display/init functions.
+ * @brief 所有菜单视图模块及其渲染、初始化函数声明
  * @ingroup menu
  *
- * This header provides prototypes for all view initialization and display routines used in the menu system.
+ * 该头文件声明了菜单系统中所有视图的初始化与画面绘制接口函数。
  */
 
 #ifndef VIEWS_H__
@@ -11,356 +11,377 @@
 
 #include "../ui_components.h"
 #include "../menu_state.h"
+#include "../lang.h"
+#include <libcart/cart.h>
+
+/** @brief 格式化烧录卡类型 */
+const char *format_cart_type(void);
 
 /**
  * @addtogroup view
  * @{
- * @brief Menu view modules and their interface functions.
+ * @brief 菜单视图模块及对应接口函数
  */
 
 /**
- * @brief Initialize the startup view.
+ * @brief 初始化启动界面
  *
- * @param menu Pointer to the menu structure.
+ * @param menu 菜单主结构体指针
  */
 void view_startup_init(menu_t *menu);
 
 /**
- * @brief Display the startup view.
+ * @brief 绘制启动界面
  *
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
+ * @param menu 菜单主结构体指针
+ * @param display 画面缓冲区指针
  */
 void view_startup_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief Initialize the browser view.
+ * @brief 初始化文件浏览界面
  *
- * @param menu Pointer to the menu structure.
+ * @param menu 菜单主结构体指针
  */
 void view_browser_init(menu_t *menu);
 
 /**
- * @brief Display the browser view.
+ * @brief 绘制文件浏览界面
  *
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
+ * @param menu 菜单主结构体指针
+ * @param display 画面缓冲区指针
  */
 void view_browser_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief Initialize the file info view.
+ * @brief 初始化文件信息界面
  *
- * @param menu Pointer to the menu structure.
+ * @param menu 菜单主结构体指针
  */
 void view_file_info_init(menu_t *menu);
 
 /**
- * @brief Display the file info view.
+ * @brief 绘制文件信息界面
  *
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
+ * @param menu 菜单主结构体指针
+ * @param display 画面缓冲区指针
  */
 void view_file_info_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief Initialize the system info view.
+ * @brief 初始化系统信息界面
  *
- * @param menu Pointer to the menu structure.
+ * @param menu 菜单主结构体指针
  */
 void view_system_info_init(menu_t *menu);
 
 /**
- * @brief Display the system info view.
+ * @brief 绘制系统信息界面
  *
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
+ * @param menu 菜单主结构体指针
+ * @param display 画面缓冲区指针
  */
 void view_system_info_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief Initialize the image viewer view.
+ * @brief 初始化图片查看界面
  *
- * @param menu Pointer to the menu structure.
+ * @param menu 菜单主结构体指针
  */
 void view_image_viewer_init(menu_t *menu);
 
 /**
- * @brief Display the image viewer view.
+ * @brief 绘制图片查看界面
  *
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
+ * @param menu 菜单主结构体指针
+ * @param display 画面缓冲区指针
  */
 void view_image_viewer_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief Initialize the text viewer view.
+ * @brief 初始化文本查看界面
  *
- * @param menu Pointer to the menu structure.
+ * @param menu 菜单主结构体指针
  */
 void view_text_viewer_init(menu_t *menu);
 
 /**
- * @brief Display the text viewer view.
+ * @brief 绘制文本查看界面
  *
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
+ * @param menu 菜单主结构体指针
+ * @param display 画面缓冲区指针
  */
 void view_text_viewer_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief Initialize the music player view.
+ * @brief 初始化音乐播放界面
  *
- * @param menu Pointer to the menu structure.
+ * @param menu 菜单主结构体指针
  */
 void view_music_player_init(menu_t *menu);
 
 /**
- * @brief Display the music player view.
+ * @brief 绘制音乐播放界面
  *
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
+ * @param menu 菜单主结构体指针
+ * @param display 画面缓冲区指针
  */
 void view_music_player_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief Initialize the credits view.
+ * @brief 初始化视频播放界面
  *
- * @param menu Pointer to the menu structure.
+ * @param menu 菜单主结构体指针
+ */
+void view_video_player_init(menu_t *menu);
+
+/**
+ * @brief 绘制视频播放界面
+ *
+ * @param menu 菜单主结构体指针
+ * @param display 画面缓冲区指针
+ */
+void view_video_player_display(menu_t *menu, surface_t *display);
+
+/**
+ * @brief 初始化关于/致谢界面
+ *
+ * @param menu 菜单主结构体指针
  */
 void view_credits_init(menu_t *menu);
 
 /**
- * @brief Display the credits view.
+ * @brief 绘制关于/致谢界面
  *
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
+ * @param menu 菜单主结构体指针
+ * @param display 画面缓冲区指针
  */
 void view_credits_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief Initialize the settings view.
+ * @brief 初始化设置界面
  *
- * @param menu Pointer to the menu structure.
+ * @param menu 菜单主结构体指针
  */
 void view_settings_init(menu_t *menu);
 
 /**
- * @brief Display the settings view.
+ * @brief 绘制设置界面
  *
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
+ * @param menu 菜单主结构体指针
+ * @param display 画面缓冲区指针
  */
 void view_settings_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief Initialize the RTC view.
+ * @brief 初始化时钟设置界面
  *
- * @param menu Pointer to the menu structure.
+ * @param menu 菜单主结构体指针
  */
 void view_rtc_init(menu_t *menu);
 
 /**
- * @brief Display the RTC view.
+ * @brief 绘制时钟设置界面
  *
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
+ * @param menu 菜单主结构体指针
+ * @param display 画面缓冲区指针
  */
 void view_rtc_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief Initialize the Controller Pak FS manager view.
- * @param menu Pointer to the menu structure.
+ * @brief 初始化手柄记忆卡文件管理界面
+ * @param menu 菜单主结构体指针
  */
 void view_controller_pakfs_init(menu_t *menu);
 /**
- * @brief Display the Controller Pak FS manager view.
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
+ * @brief 绘制手柄记忆卡文件管理界面
+ * @param menu 菜单主结构体指针
+ * @param display 画面缓冲区指针
  */
 void view_controller_pakfs_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief Initialize the Controller Pak dump info view.
- * @param menu Pointer to the menu structure.
+ * @brief 初始化记忆卡备份信息界面
+ * @param menu 菜单主结构体指针
  */
 void view_controller_pak_dump_info_init(menu_t *menu);
 /**
- * @brief Display the Controller Pak dump info view.
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
+ * @brief 绘制记忆卡备份信息界面
+ * @param menu 菜单主结构体指针
+ * @param display 画面缓冲区指针
  */
 void view_controller_pak_dump_info_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief Initialize the Controller Pak note dump info view.
- * @param menu Pointer to the menu structure.
+ * @brief 初始化记忆卡笔记备份信息界面
+ * @param menu 菜单主结构体指针
  */
 void view_controller_pak_note_dump_info_init(menu_t *menu);
 /**
- * @brief Display the Controller Pak note dump info view.
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
+ * @brief 绘制记忆卡笔记备份信息界面
+ * @param menu 菜单主结构体指针
+ * @param display 画面缓冲区指针
  */
 void view_controller_pak_note_dump_info_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief Initialize the flashcart info view.
+ * @brief 初始化烧录卡信息界面
  *
- * @param menu Pointer to the menu structure.
+ * @param menu 菜单主结构体指针
  */
 void view_flashcart_info_init(menu_t *menu);
 
 /**
- * @brief Display the flashcart info view.
+ * @brief 绘制烧录卡信息界面
  *
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
+ * @param menu 菜单主结构体指针
+ * @param display 画面缓冲区指针
  */
 void view_flashcart_info_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief Initialize the load ROM view.
+ * @brief 初始化ROM加载界面
  *
- * @param menu Pointer to the menu structure.
+ * @param menu 菜单主结构体指针
  */
 void view_load_rom_init(menu_t *menu);
 
 /**
- * @brief Display the load ROM view.
+ * @brief 绘制ROM加载界面
  *
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
+ * @param menu 菜单主结构体指针
+ * @param display 画面缓冲区指针
  */
 void view_load_rom_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief Initialize the load disk view.
+ * @brief 初始化光盘镜像加载界面
  *
- * @param menu Pointer to the menu structure.
+ * @param menu 菜单主结构体指针
  */
 void view_load_disk_init(menu_t *menu);
 
 /**
- * @brief Display the load disk view.
+ * @brief 绘制光盘镜像加载界面
  *
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
+ * @param menu 菜单主结构体指针
+ * @param display 画面缓冲区指针
  */
 void view_load_disk_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief Initialize the load emulator view.
+ * @brief 初始化模拟器加载界面
  *
- * @param menu Pointer to the menu structure.
+ * @param menu 菜单主结构体指针
  */
 void view_load_emulator_init(menu_t *menu);
 
 /**
- * @brief Display the load emulator view.
+ * @brief 绘制模拟器加载界面
  *
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
+ * @param menu 菜单主结构体指针
+ * @param display 画面缓冲区指针
  */
 void view_load_emulator_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief Initialize the error view.
+ * @brief 初始化通用错误提示界面
  *
- * @param menu Pointer to the menu structure.
+ * @param menu 菜单主结构体指针
  */
 void view_error_init(menu_t *menu);
 
 /**
- * @brief Display the error view.
+ * @brief 绘制通用错误提示界面
  *
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
+ * @param menu 菜单主结构体指针
+ * @param display 画面缓冲区指针
  */
 void view_error_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief Initialize the fault view.
+ * @brief 初始化严重故障界面
  *
- * @param menu Pointer to the menu structure.
+ * @param menu 菜单主结构体指针
  */
 void view_fault_init(menu_t *menu);
 
 /**
- * @brief Display the fault view.
+ * @brief 绘制严重故障界面
  *
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
+ * @param menu 菜单主结构体指针
+ * @param display 画面缓冲区指针
  */
 void view_fault_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief Initialize the favorite view.
+ * @brief 初始化收藏列表界面
  *
- * @param menu Pointer to the menu structure.
+ * @param menu 菜单主结构体指针
  */
 void view_favorite_init(menu_t *menu);
 
 /**
- * @brief Display the favorite view.
+ * @brief 绘制收藏列表界面
  *
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
+ * @param menu 菜单主结构体指针
+ * @param display 画面缓冲区指针
  */
 void view_favorite_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief Initialize the history view.
+ * @brief 初始化历史记录界面
  *
- * @param menu Pointer to the menu structure.
+ * @param menu 菜单主结构体指针
  */
 void view_history_init(menu_t *menu);
 
 /**
- * @brief Display the history view.
+ * @brief 绘制历史记录界面
  *
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
+ * @param menu 菜单主结构体指针
+ * @param display 画面缓冲区指针
  */
 void view_history_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief Initialize the cheats editor view.
+ * @brief 初始化金手指编辑界面
  *
- * @param menu Pointer to the menu structure.
+ * @param menu 菜单主结构体指针
  */
 void view_datel_code_editor_init(menu_t *menu);
 
 /**
- * @brief Display the cheats editor view.
+ * @brief 绘制金手指编辑界面
  *
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
+ * @param menu 菜单主结构体指针
+ * @param display 画面缓冲区指针
  */
 void view_datel_code_editor_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief Initialize the archive browser view.
+ * @brief 初始化压缩包解压界面
  *
- * @param menu Pointer to the menu structure.
+ * @param menu 菜单主结构体指针
  */
 void view_extract_file_init(menu_t *menu);
 
 /**
- * @brief Display the archive browser view.
+ * @brief 绘制压缩包解压界面
  *
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
+ * @param menu 菜单主结构体指针
+ * @param display 画面缓冲区指针
  */
 void view_extract_file_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief Show an error message in the menu.
+ * @brief 在菜单中弹出错误提示
  *
- * @param menu Pointer to the menu structure.
- * @param error_message Error message to be displayed.
+ * @param menu 菜单主结构体指针
+ * @param error_message 要显示的错误文本
  */
 void menu_show_error(menu_t *menu, char *error_message);
+
 
 /** @} */ /* view */
 

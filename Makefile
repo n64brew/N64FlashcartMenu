@@ -51,6 +51,8 @@ SRCS = \
 	menu/datel_codes.c \
 	menu/disk_info.c \
 	menu/fonts.c \
+	menu/lang.c \
+	menu/lang_other.c \
 	menu/hdmi.c \
 	menu/id3_parser.c \
 	menu/jpeg_decoder.c \
@@ -83,6 +85,7 @@ SRCS = \
 	menu/views/load_emulator.c \
 	menu/views/load_rom.c \
 	menu/views/music_player.c \
+	menu/views/view_video_player.c \
 	menu/views/startup.c \
 	menu/views/system_info.c \
 	menu/views/settings_editor.c \
@@ -96,7 +99,7 @@ SRCS = \
 	utils/utf_converter.c \
 
 FONTS = \
-	Firple-Bold.ttf
+	default_4M.ttf
 
 SOUNDS_WAV = \
 	cursorsound.wav \
@@ -121,7 +124,13 @@ FILESYSTEM = \
 
 $(MINIZ_OBJS): N64_CFLAGS+=-Wno-unused-function -fcompare-debug-second
 $(SPNG_OBJS): N64_CFLAGS+=-DSPNG_USE_MINIZ -fcompare-debug-second
-$(FILESYSTEM_DIR)/Firple-Bold.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 15 --charset $(ASSETS_DIR)/fonts/charset.txt --ellipsis 2026,1
+#$(FILESYSTEM_DIR)/default_8M.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 13 --charset $(ASSETS_DIR)/fonts/cn_8M.txt --ellipsis 2026,1
+$(FILESYSTEM_DIR)/default_4M.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 13 --charset $(ASSETS_DIR)/fonts/cn_4M.txt --ellipsis 2026,1
+#$(FILESYSTEM_DIR)/SourceHanSansHWHC-VF.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 13 --charset $(ASSETS_DIR)/fonts/cn.txt --ellipsis 2026,1
+#$(FILESYSTEM_DIR)/WenQuanYi_12px.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 13 --charset $(ASSETS_DIR)/fonts/cn.txt --ellipsis 2026,1
+#$(FILESYSTEM_DIR)/WenQuanYi_15px.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 13 --charset $(ASSETS_DIR)/fonts/cn.txt --ellipsis 2026,1
+#$(FILESYSTEM_DIR)/hanyixiaosong.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 13 --charset $(ASSETS_DIR)/fonts/cn.txt --ellipsis 2026,1
+#$(FILESYSTEM_DIR)/SourceHanSansHWHC-VF.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 12 --range 0020-007E --range 0080-00FF --range 2000-206F --range 4E00-5FFF --range 3000-303F --range FF00-FFEF --range 2200-22FF --range 25A0-25FF --ellipsis 2026,1
 $(FILESYSTEM_DIR)/%.wav64: AUDIOCONV_FLAGS=--wav-compress 1
 
 $(@info $(shell mkdir -p ./$(FILESYSTEM_DIR) &> /dev/null))

@@ -115,7 +115,8 @@ static void menu_init (boot_params_t *boot_params) {
     
     display_set_fps_limit(FPS_LIMIT);
 
-    path_push(path, MENU_CUSTOM_FONT_FILE);
+    /* 字体初始化 */
+    path_push(path, menu->settings.font_file);
     fonts_init(path_get(path));
     path_pop(path);
 

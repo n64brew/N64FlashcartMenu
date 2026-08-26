@@ -1,31 +1,67 @@
+/**
+ * @file view_controller_pak_note_dump_info.c
+ * @brief 手柄记忆卡 单个存档项恢复界面
+ */
+
 #include <stdbool.h>
 #include <stdio.h>
 #include <libdragon.h>
+
 #include "views.h"
 #include "../sound.h"
 #include "../fonts.h"
+#include "../lang.h"
 #include "utils/cpakfs_utils.h"
 
+/* =========================
+   全局状态
+   ========================= */
+
+/** @brief 手柄记忆卡存档项镜像文件路径 */
 static char cpak_note_path[255];
-static int16_t controller_selected;
+
+/** @brief 当前选中的控制器端口（0–3） */
+static int16_t controller_selected = 0;
+
+/** @brief 错误信息或状态提示 */
 static char failure_message_note[255];
-static bool start_note_restore;
 
+/** @brief 是否开始执行存档项恢复 */
+static bool start_note_restore = false;
+
+/* =========================
+   手柄记忆卡存档项恢复逻辑
+   ========================= */
+
+/**
+ * @brief 将单个手柄记忆卡存档项恢复到实体控制器
+ *
+ * @param controller 控制器端口号（0–3）
+ * @return true 成功，false 失败
+ */
 static bool restore_controller_pak_note(int controller) {
-    snprintf(failure_message_note, sizeof(failure_message_note), " ");
+    snprintf(failure_message_note,
+             sizeof(failure_message_note), " ");
 
+    /* 检查手柄记忆卡是否存在 */
     if (!has_cpak(controller)) {
-        snprintf(failure_message_note, sizeof(failure_message_note), "No Controller Pak detected on controller %d!", controller + 1);
+        snprintf(failure_message_note,
+                 sizeof(failure_message_note),
+                 _T(STR_CPAK_NOTE_DUMP_ERR_NO_CPAK),
+                 controller + 1);
         return false;
     }
 
     char title[256];
     char filename_note[256];
-    FILE *fSource, *fDestination;
+    FILE *fSource = NULL;
+    FILE *fDestination = NULL;
 
-    static cpakfs_stats_t cpakfs_stats; //to monitor free space
+    static cpakfs_stats_t cpakfs_stats;
 
-    extract_title_from_absolute_path(cpak_note_path, title, sizeof title);
+    /* 从路径中提取存档项标题 */
+    extract_title_from_absolute_path(
+        cpak_note_path, title, sizeof(title));
 
     /* Always decode: the old code could not create backups for notes with FAT-invalid chars
      * so any usable legacy backup contains only FAT-safe chars and no %XX sequences.
@@ -36,47 +72,59 @@ static bool restore_controller_pak_note(int controller) {
 
     unmount_all_cpakfs();
 
-    //mounting the CPAK:
-    if (mount_cpakfs(controller) < 0){
-        snprintf(failure_message_note, sizeof failure_message_note,
-            "Failed to mount Controller Pak on controller %d!", controller + 1);
-            return false;
+    /* 挂载目标手柄记忆卡 */
+    if (mount_cpakfs(controller) < 0) {
+        snprintf(failure_message_note,
+                 sizeof(failure_message_note),
+                 _T(STR_CPAK_NOTE_DUMP_ERR_MOUNT),
+                 controller + 1);
+        return false;
     }
-    
-    cpakfs_get_stats(controller, &cpakfs_stats );
 
-    //checking free space in the CPAK:
-    int free_blocks = cpakfs_stats.pages.total - cpakfs_stats.pages.used;
-    int free_notes = cpakfs_stats.notes.total - cpakfs_stats.notes.used;
-    //debugf("Free blocks: %d blocks\n", free_blocks);
-    //debugf("Free notes: %d notes\n", free_notes);
+    /* 获取剩余空间信息 */
+    cpakfs_get_stats(controller, &cpakfs_stats);
 
+    int free_blocks =
+        cpakfs_stats.pages.total - cpakfs_stats.pages.used;
+    int free_notes =
+        cpakfs_stats.notes.total - cpakfs_stats.notes.used;
+
+    /* 检查是否有可用的存档项槽位 */
     if (free_notes <= 0) {
-        snprintf(failure_message_note, sizeof(failure_message_note), "Not enough pages left on Controller Pak in controller %d!\n(Required: 1 / Available: 0)", controller + 1);
+        snprintf(failure_message_note,
+                 sizeof(failure_message_note),
+                 _T(STR_CPAK_NOTE_DUMP_ERR_FULL),
+                 controller + 1);
         cpakfs_unmount(controller);
         return false;
     }
 
-    //debugf("Source filename: %s\n", cpak_note_path);
-
-    //Opening the source file (the dump note file)
+    /* 打开源存档项文件 */
     fSource = fopen(cpak_note_path, "rb");
-    if (fSource == NULL) {
-        snprintf(failure_message_note, sizeof failure_message_note, "Failed to open source file: %s\n", cpak_note_path);
+    if (!fSource) {
+        snprintf(failure_message_note,
+                 sizeof(failure_message_note),
+                 _T(STR_CPAK_NOTE_DUMP_ERR_OPEN_SOURCE),
+                 cpak_note_path);
         cpakfs_unmount(controller);
         return false;
     }
 
+    /* 获取存档项所需的区块数量 */
     int size = get_block_size_from_fs_path(cpak_note_path);
-    //debugf("Size in blocks: %d\n", size);
-
     if (size > free_blocks) {
-        snprintf(failure_message_note, sizeof(failure_message_note), "Not enough space on Controller Pak in controller %d!\n(Required: %d / Available: %d)", controller + 1, size, free_blocks);
+        snprintf(failure_message_note,
+                 sizeof(failure_message_note),
+                 _T(STR_CPAK_NOTE_DUMP_ERR_NO_SPACE),
+                 controller + 1, size, free_blocks);
         fclose(fSource);
         cpakfs_unmount(controller);
         return false;
     }
 
+    /* 构造目标文件路径 */
+    snprintf(filename_note, sizeof(filename_note),
+             "%s%s", CPAK_MOUNT_ARRAY[controller], title);
 
     snprintf(filename_note, sizeof(filename_note), "%s%s", CPAK_MOUNT_ARRAY[controller], decoded_title);
     
@@ -102,20 +150,24 @@ static bool restore_controller_pak_note(int controller) {
         }
     }
 
+    /* 打开目标文件 */
     fDestination = fopen(filename_note, "wb");
     if (!fDestination) {
         fclose(fSource);
         cpakfs_unmount(controller);
-        snprintf(failure_message_note, sizeof failure_message_note,
-                 "Failed to open destination file: %s", filename_note);
+        snprintf(failure_message_note,
+                 sizeof(failure_message_note),
+                 _T(STR_CPAK_NOTE_DUMP_ERR_CREATE_DEST),
+                 filename_note);
         return false;
     }
 
+    /* 显示恢复进度 */
     surface_t *d = display_try_get();
     rdpq_attach(d, NULL);
-    
     ui_components_layout_draw();
-    ui_components_loader_draw(0, "Restoring Controller Pak note...");
+    ui_components_loader_draw(
+        0.0f, _T(STR_CPAK_NOTE_DUMP_WRITING));
     rdpq_detach_show();
 
     char buffer[4096];
@@ -137,10 +189,17 @@ static bool restore_controller_pak_note(int controller) {
 
     cpakfs_unmount(controller);
 
-    snprintf(failure_message_note, sizeof(failure_message_note), "Note restored on controller %d!", controller + 1);
+    snprintf(failure_message_note,
+             sizeof(failure_message_note),
+             _T(STR_CPAK_NOTE_DUMP_SUCCESS),
+             controller + 1);
 
     return true;
 }
+
+/* =========================
+   输入处理
+   ========================= */
 
 static void process (menu_t *menu) {
     if (menu->actions.go_left) {
@@ -158,20 +217,27 @@ static void process (menu_t *menu) {
     }
 }
 
-static void draw (menu_t *menu, surface_t *d) {
+/* =========================
+   界面绘制
+   ========================= */
 
+static void draw (menu_t *menu, surface_t *d) {
     rdpq_attach(d, NULL);
 
     ui_components_background_draw();
-
     ui_components_layout_draw();
 
-    ui_components_main_text_draw(STL_DEFAULT,
+    /* 标题 */
+    ui_components_main_text_draw(
+        STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
-        "Controller Pak dump:\n"
+        "%s\n",
+        _T(STR_CPAK_NOTE_DUMP_TITLE)
     );
-    
-    ui_components_main_text_draw(STL_GREEN,
+
+    /* 镜像路径 */
+    ui_components_main_text_draw(
+        STL_GREEN,
         ALIGN_CENTER, VALIGN_TOP,
         "\n"
         "%s\n"
@@ -181,7 +247,9 @@ static void draw (menu_t *menu, surface_t *d) {
         cpak_note_path
     );
 
-    ui_components_main_text_draw(STL_ORANGE,
+    /* 状态 / 错误信息 */
+    ui_components_main_text_draw(
+        STL_ORANGE,
         ALIGN_CENTER, VALIGN_TOP,
         "\n"
         "\n"
@@ -191,15 +259,13 @@ static void draw (menu_t *menu, surface_t *d) {
         failure_message_note
     );
 
-    
+    /* 确认对话框 */
     ui_components_messagebox_draw(
-        "Do you want to restore this note dump to the Controller Pak?\n\n"
-        "Controller selected: %d\n\n"
-        "A: Yes  B: No \n"
-        "<- / ->: Change controller",
+        _T(STR_CPAK_NOTE_DUMP_RESTORE_CONFIRM),
         controller_selected + 1
     );
 
+    /* 执行恢复 */
     if (start_note_restore) {
         rdpq_detach_show();
         if (restore_controller_pak_note(controller_selected) && !failure_message_note[0]) {

@@ -1,31 +1,65 @@
+/**
+ * @file view_image_viewer.c
+ * @brief PNG 图片查看器界面
+ */
+
 #include <stdlib.h>
 #include <math.h>
 #include <libdragon.h>
 #include "../sound.h"
+#include "../lang.h"
 
 #include "../png_decoder.h"
 #include "views.h"
 
+/* =========================
+   静态状态
+   ========================= */
 
-static bool show_message;
-static bool image_loading;
-static bool image_set_as_background;
-static surface_t *image;
+/** @brief 是否显示确认提示框 */
+static bool show_message = false;
 
+/** @brief 是否正在加载图片 */
+static bool image_loading = false;
 
-static char *convert_error_message (png_err_t err) {
+/** @brief 是否将图片设为背景 */
+static bool image_set_as_background = false;
+
+/** @brief 解码后的图片表面 */
+static surface_t *image = NULL;
+
+/* =========================
+   错误处理
+   ========================= */
+
+/** @brief 将 PNG 解码错误码转换为可读字符串 */
+static char *convert_error_message(png_err_t err) {
     switch (err) {
-        case PNG_ERR_INT: return "Internal PNG decoder error";
-        case PNG_ERR_BUSY: return "PNG decode already in process";
-        case PNG_ERR_OUT_OF_MEM: return "PNG decode failed due to insufficient memory";
-        case PNG_ERR_NO_FILE: return "PNG decoder couldn't open file";
-        case PNG_ERR_BAD_FILE: return "Invalid PNG file";
-        default: return "Unknown PNG decoder error";
+        case PNG_ERR_INT:
+            return _T(STR_IMAGE_ERR_INTERNAL);
+        case PNG_ERR_BUSY:
+            return _T(STR_IMAGE_ERR_BUSY);
+        case PNG_ERR_OUT_OF_MEM:
+            return _T(STR_IMAGE_ERR_OOM);
+        case PNG_ERR_NO_FILE:
+            return _T(STR_IMAGE_ERR_NO_FILE);
+        case PNG_ERR_BAD_FILE:
+            return _T(STR_IMAGE_ERR_BAD_FILE);
+        default:
+            return _T(STR_IMAGE_ERR_UNKNOWN);
     }
 }
 
-static void image_callback (png_err_t err, surface_t *decoded_image, void *callback_data) {
-    menu_t *menu = (menu_t *) (callback_data);
+/* =========================
+   PNG 解码回调
+   ========================= */
+
+static void image_callback(
+    png_err_t err,
+    surface_t *decoded_image,
+    void *callback_data) {
+
+    menu_t *menu = (menu_t *)callback_data;
 
     image_loading = false;
     image = decoded_image;
@@ -37,8 +71,12 @@ static void image_callback (png_err_t err, surface_t *decoded_image, void *callb
     }
 }
 
+/* =========================
+   输入处理
+   ========================= */
 
-static void process (menu_t *menu) {
+static void process(menu_t *menu) {
+    /* B 键：退出或关闭提示 */
     if (menu->actions.back) {
         if (show_message) {
             show_message = false;
@@ -46,6 +84,8 @@ static void process (menu_t *menu) {
             menu->next_mode = MENU_MODE_BROWSER;
         }
         sound_play_effect(SFX_EXIT);
+
+    /* A 键：确认或设置背景 */
     } else if (menu->actions.enter && image) {
         if (show_message) {
             show_message = false;
@@ -58,13 +98,22 @@ static void process (menu_t *menu) {
     }
 }
 
-static void draw (menu_t *menu, surface_t *d) {
+/* =========================
+   界面绘制
+   ========================= */
+
+static void draw(menu_t *menu, surface_t *d) {
+    /* 图片尚未解码完成 */
     if (!image) {
         rdpq_attach(d, NULL);
 
         ui_components_background_draw();
+        ui_components_loader_draw(
+            png_decoder_get_progress(),
+            _T(STR_IMAGE_LOADING)
+        );
 
-        ui_components_loader_draw(png_decoder_get_progress(), "Loading image...");
+    /* 图片已解码完成 */
     } else {
         rdpq_attach_clear(d, NULL);
 
@@ -86,25 +135,35 @@ static void draw (menu_t *menu, surface_t *d) {
             .filtering = true,
         });
 
+        /* 确认是否设为背景 */
         if (show_message) {
             ui_components_messagebox_draw(
-                "Set \"%s\" as background image?\n\n"
-                "A: Yes, B: Back",
+                _T(STR_IMAGE_SET_BG_CONFIRM),
                 menu->browser.entry->name
             );
+
+        /* 正在应用为背景 */
         } else if (image_set_as_background) {
-            ui_components_messagebox_draw("Preparing background…");
+            ui_components_messagebox_draw(
+                _T(STR_IMAGE_SET_BG_PREPARING)
+            );
         }
     }
 
     rdpq_detach_show();
 }
 
-static void deinit (menu_t *menu) {
+/* =========================
+   资源清理
+   ========================= */
+
+static void deinit(menu_t *menu) {
+    /* 中止正在进行的 PNG 解码 */
     if (image_loading) {
         png_decoder_abort();
     }
 
+    /* 释放图片资源 */
     if (image) {
         if (image_set_as_background) {
             ui_components_background_replace_image(image);
@@ -121,8 +180,11 @@ static void deinit (menu_t *menu) {
     image = NULL;
 }
 
+/* =========================
+   视图生命周期
+   ========================= */
 
-void view_image_viewer_init (menu_t *menu) {
+void view_image_viewer_init(menu_t *menu) {
     show_message = false;
     image_loading = true;
     image_set_as_background = false;

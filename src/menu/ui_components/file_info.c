@@ -1,98 +1,195 @@
 /**
  * @file file_info.c
- * @brief Implementation of the file information UI component.
+ * @brief 文件信息 UI 组件实现
  * @ingroup ui_components
  */
 
 #include <stdlib.h>
 
+#include "../views/views.h"
 #include "../ui_components.h"
 #include "../utils/fs.h"
 #include "../fonts.h"
+#include "../lang.h"
 #include "constants.h"
 
-static const char *n64_rom_extensions[] = { "z64", "n64", "v64", "rom", NULL };
-static const char *text_extensions[] = { "txt", NULL };
-static const char *config_extensions[] = { "ini", "cfg", "yml", "yaml", "toml", NULL };
-static const char *save_extensions[] = { "sav", "eep", "eeprom", "sra", "srm", "ram", "fla", "flashram", NULL };
-static const char *patch_extensions[] = { "aps", "bps", "ips", "pps", "ups", "xdelta", NULL };
-static const char *archive_extensions[] = { "zip", "rar", "7z", "tar", "gz", NULL };
-static const char *image_extensions[] = { "png", "jpg", "gif", NULL };
-static const char *music_extensions[] = { "mp3", "wav", "ogg", "wma", "flac", NULL };
-static const char *controller_pak_extensions[] = { "mpk", "pak", NULL };
-static const char *controller_pak_note_extensions[] = { "mpkn", "paknote", NULL };
-static const char *emulator_extensions[] = { "nes", "smc", "gb", "gbc", "sms", "gg", "chf", NULL };
-static const char *cheat_extensions[] = {"cht", "cheats", "datel", "gameshark", NULL};
+/* =========================
+   文件扩展名分类
+   ========================= */
+
+/** @brief N64 ROM 扩展名 */
+static const char *n64_rom_extensions[] = {
+    "z64", "n64", "v64", "rom", NULL
+};
+
+/** @brief 文本文件扩展名 */
+static const char *text_extensions[] = {
+    "txt", NULL
+};
+
+/** @brief 配置文件扩展名 */
+static const char *config_extensions[] = {
+    "ini", "cfg", "yml", "yaml", "toml", NULL
+};
+
+/** @brief 存档文件扩展名 */
+static const char *save_extensions[] = {
+    "sav", "eep", "eeprom", "sra", "srm",
+    "ram", "fla", "flashram", NULL
+};
+
+/** @brief 补丁文件扩展名 */
+static const char *patch_extensions[] = {
+    "aps", "bps", "ips", "pps", "ups", "xdelta", NULL
+};
+
+/** @brief 压缩包扩展名 */
+static const char *archive_extensions[] = {
+    "zip", "rar", "7z", "tar", "gz", NULL
+};
+
+/** @brief 图片文件扩展名 */
+static const char *image_extensions[] = {
+    "png", "jpg", "gif", NULL
+};
+
+/** @brief 音频文件扩展名 */
+static const char *music_extensions[] = {
+    "mp3", "wav", "ogg", "wma", "flac", NULL
+};
+
+/** @brief 手柄记忆卡文件扩展名 */
+static const char *controller_pak_extensions[] = {
+    "mpk", "pak", NULL
+};
+
+/** @brief 手柄记忆卡存档项文件扩展名 */
+static const char *controller_pak_note_extensions[] = {
+    "mpkn", "paknote", NULL
+};
+
+/** @brief 模拟器 ROM 扩展名 */
+static const char *emulator_extensions[] = {
+    "nes", "fc", "sfc", "smc", "fig", "swc",
+    "gb", "gbc", "sms", "gg", "chf", NULL
+};
+
+/** @brief 金手指文件扩展名 */
+static const char *cheat_extensions[] = {
+    "cht", "cheats", "datel", "gameshark", NULL
+};
+
+/* =========================
+   文件类型描述
+   ========================= */
 
 /**
- * @brief Format the file extension into a human-readable file type string.
+ * @brief 根据扩展名格式化人类可读的文件类型
  *
- * @param name The filename including the extension.
- * @param info Pointer to the file information structure (used for flags).
- * @return Constant string describing the file type.
+ * @param name 文件名（含扩展名）
+ * @param info 文件信息结构体指针
+ * @return 常量字符串，描述文件类型
  */
 static const char *format_file_type(char *name, file_info_t *info) {
     if (info->directory) {
-        return "";
-    } if (file_has_extensions(name, n64_rom_extensions)) {
-        return " Type: N64 ROM\n";
-    } else if (file_has_extensions(name, text_extensions)) {
-        return " Type: Text file\n";
-    } else if (file_has_extensions(name, config_extensions)) {
-        return " Type: Config file\n";
-    } else if (file_has_extensions(name, save_extensions)) {
-        return " Type: N64 save\n";
-    } else if (file_has_extensions(name, patch_extensions)) {
-        return " Type: ROM patch\n";
-    } else if (file_has_extensions(name, archive_extensions)) {
-        return " Type: Archive\n";
-    } else if (file_has_extensions(name, image_extensions)) {
-        return " Type: Image file\n";
-    } else if (file_has_extensions(name, music_extensions)) {
-        return " Type: Music file\n";
-    } else if (file_has_extensions(name, controller_pak_extensions)) {
-        info->pak_file_attributes.is_controller_pak_dump = true;
-        return " Type: Controller Pak file\n";
-    } else if (file_has_extensions(name, controller_pak_note_extensions)) {
-        info->pak_file_attributes.is_controller_pak_dump_note = true;
-        return " Type: Controller Pak note file\n";
-    } else if (file_has_extensions(name, emulator_extensions)) {
-        return " Type: Emulator ROM file\n";
-    } else if (file_has_extensions(name, cheat_extensions)) {
-        return " Type: Cheats file\n";
+        return _T(STR_FILE_TYPE_DIR);
     }
-    return " Type: Unknown file\n";
+
+    const char *ext = file_get_extension(name);
+    if (file_has_extensions_ex(ext, n64_rom_extensions)) {
+        return _T(STR_FILE_TYPE_N64_ROM);
+    }
+
+    if (file_has_extensions_ex(ext, text_extensions)) {
+        return _T(STR_FILE_TYPE_TEXT);
+    }
+
+    if (file_has_extensions_ex(ext, config_extensions)) {
+        return _T(STR_FILE_TYPE_CONFIG);
+    }
+
+    if (file_has_extensions_ex(ext, save_extensions)) {
+        return _T(STR_FILE_TYPE_SAVE);
+    }
+
+    if (file_has_extensions_ex(ext, patch_extensions)) {
+        return _T(STR_FILE_TYPE_PATCH);
+    }
+
+    if (file_has_extensions_ex(ext, archive_extensions)) {
+        return _T(STR_FILE_TYPE_ARCHIVE);
+    }
+
+    if (file_has_extensions_ex(ext, image_extensions)) {
+        return _T(STR_FILE_TYPE_IMAGE);
+    }
+
+    if (file_has_extensions_ex(ext, music_extensions)) {
+        return _T(STR_FILE_TYPE_AUDIO);
+    }
+
+    if (file_has_extensions_ex(ext, controller_pak_extensions)) {
+        info->pak_file_attributes.is_controller_pak_dump = true;
+        return _T(STR_FILE_TYPE_PAK_DUMP);
+    }
+
+    if (file_has_extensions_ex(ext, controller_pak_note_extensions)) {
+        info->pak_file_attributes.is_controller_pak_dump_note = true;
+        return _T(STR_FILE_TYPE_PAK_NOTE);
+    }
+
+    if (file_has_extensions_ex(ext, emulator_extensions)) {
+        return _T(STR_FILE_TYPE_EMULATOR);
+    }
+
+    if (file_has_extensions_ex(ext, cheat_extensions)) {
+        return _T(STR_FILE_TYPE_CHEAT);
+    }
+
+    return _T(STR_FILE_TYPE_UNKNOWN);
 }
 
-/**
- * @brief Format the FAT attributes into a human-readable string.
- *
- * @param name The filename including the extension.
- * @param info Pointer to the file information structure (used for flags).
- * @return Constant string describing the FAT attributes.
- */
-static const char *format_fat_file_attributes_type(char *name, file_info_t *info) {
-    static char fat_attributes[5]; // 4 attributes + null terminator (Read-only, Hidden, System, Archive)
-    // FIXME: we only care about the read-only and hidden attributes. The system and archive attributes are not relevant to the user, and just add confusion. Consider removing them.
+/* =========================
+   FAT 属性格式化
+   ========================= */
 
-    snprintf(fat_attributes, sizeof(fat_attributes), "%s%s%s%s",
-        (info->fat_file_attributes.is_read_only ? "R" : "-"), // Read-only attribute
-        (info->fat_file_attributes.is_hidden ? "H" : "-"), // Hidden attribute
-        (info->fat_file_attributes.is_system ? "S" : "-"), // System attribute
-        (info->fat_file_attributes.is_archive ? "A" : "-") // Archive attribute
+/**
+ * @brief 将 FAT 属性格式化为可读字符串
+ *
+ * @param name 文件名
+ * @param info 文件信息结构体指针
+ * @return FAT 属性字符串（如 R-HS）
+ */
+static const char *format_fat_file_attributes_type(
+    char *name, file_info_t *info) {
+
+    static char fat_attributes[5];
+    /* 4 个属性 + 字符串结束符 */
+
+    snprintf(fat_attributes, sizeof(fat_attributes),
+        "%s%s%s%s",
+        (info->fat_file_attributes.is_read_only ? "R" : "-"),
+        (info->fat_file_attributes.is_hidden    ? "H" : "-"),
+        (info->fat_file_attributes.is_system    ? "S" : "-"),
+        (info->fat_file_attributes.is_archive   ? "A" : "-")
     );
 
     return fat_attributes;
-
 }
 
+/* =========================
+   文件信息绘制
+   ========================= */
+
 /**
- * @brief Draw the file information UI component.
+ * @brief 绘制文件信息界面
  *
- * @param filename Name of the file to display information for.
- * @param info Pointer to the file information structure.
+ * @param filename 文件名
+ * @param info 文件信息结构体指针
  */
-void ui_components_file_info_draw(char* filename, file_info_t *info) {
+void ui_components_file_info_draw(
+    char *filename, file_info_t *info) {
+
     if (!info) {
         return;
     }
@@ -100,71 +197,64 @@ void ui_components_file_info_draw(char* filename, file_info_t *info) {
     ui_components_main_text_draw(
         STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
-        "ENTRY INFORMATION\n"
-        "\n"
-        "%s",
+        _T(STR_FILE_INFO_TITLE),
         filename
     );
 
-    const char *file_type = format_file_type(filename, info);
-    const char *file_mode = info->directory ? "Directory" : "File";
-    const char *zip_file_access = info->zip_file_attributes.encrypted ? "(Encrypted)" : info->zip_file_attributes.writeable ? "" : "(Read only)";
+    const char *file_type =
+        format_file_type(filename, info);
+
+    const char *file_mode =
+        info->directory
+            ? _T(STR_FILE_INFO_MODE_DIR)
+            : _T(STR_FILE_INFO_MODE_FILE);
+
+    const char *zip_file_access =
+        info->zip_file_attributes.encrypted
+            ? _T(STR_FILE_INFO_ZIP_ENCRYPTED)
+            : info->zip_file_attributes.writeable
+                ? _T(STR_FILE_INFO_ZIP_NORMAL)
+                : _T(STR_FILE_INFO_ZIP_READONLY);
+
+    /* ZIP / 压缩文件 */
     if (info->zip_file_attributes.compressed_size > 0) {
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "\n"
-            "\n"
-            "\n"
-            "\n"
-            " Actual Size: %llu bytes\n"
-            " Compressed Size: %llu bytes\n"
-            " Attributes: %s %s %s\n"
-            "%s"
-            " Modified: %s"
-            " CRC32: %08X",
+            _T(STR_FILE_INFO_ZIP_DETAIL),
             info->size,
             info->zip_file_attributes.compressed_size,
             file_mode,
             zip_file_access,
             format_fat_file_attributes_type(filename, info),
             file_type,
-            ctime(&info->mtime),
+            format_datetime(&info->mtime),
             info->zip_file_attributes.crc32
         );
-    } else if (info->directory) {
+    }
+    /* 目录 */
+    else if (info->directory) {
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "\n"
-            "\n"
-            "\n"
-            "\n"
-            " Attributes: %s %s\n"
-            "%s"
-            " Modified: %s",
+            _T(STR_FILE_INFO_DIR_DETAIL),
             file_mode,
             format_fat_file_attributes_type(filename, info),
             file_type,
-            ctime(&info->mtime)
+            format_datetime(&info->mtime)
         );
-    }  else {
+    }
+    /* 普通文件 */
+    else {
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "\n"
-            "\n"
-            "\n"
-            "\n"
-            " Size: %llu bytes\n"
-            " Attributes: %s %s\n"
-            "%s"
-            " Modified: %s",
+            _T(STR_FILE_INFO_FILE_DETAIL),
             info->size,
             file_mode,
             format_fat_file_attributes_type(filename, info),
             file_type,
-            ctime(&info->mtime)
+            format_datetime(&info->mtime)
         );
     }
 }

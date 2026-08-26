@@ -1,6 +1,6 @@
 /**
  * @file rom_info.c
- * @brief ROM Information component implementation
+ * @brief ROM 信息组件实现
  * @ingroup menu
  */
 
@@ -17,6 +17,7 @@
 #include "boot/cic.h"
 #include "rom_info.h"
 #include "utils/fs.h"
+#include "lang.h"
 
 
 #define SWAP_VARS(x0, x1)       { typeof(x0) tmp = (x0); (x0) = (x1); (x1) = (tmp); }
@@ -56,45 +57,45 @@ typedef struct  __attribute__((packed)) {
     uint8_t ipl3[IPL3_LENGTH];
 } rom_header_t;
 
-/** @brief ROM Information Match Type Enumeration. */
+/** @brief ROM 信息匹配类型枚举 */
 typedef enum {
-    MATCH_TYPE_ID, /**< Check only game code */
-    MATCH_TYPE_ID_REGION, /**< Check game code and region */
-    MATCH_TYPE_ID_REGION_VERSION, /**< Check game code, region and version */
-    MATCH_TYPE_CHECK_CODE, /**< Check game check code */
-    MATCH_TYPE_HOMEBREW_HEADER, /**< Check for homebrew header ID */
-    MATCH_TYPE_END /**< List end marker */
+    MATCH_TYPE_ID,                    // 仅校验游戏ID
+    MATCH_TYPE_ID_REGION,             // 校验游戏ID+地区
+    MATCH_TYPE_ID_REGION_VERSION,     // 校验游戏ID+地区+版本
+    MATCH_TYPE_CHECK_CODE,            // 校验游戏校验码
+    MATCH_TYPE_HOMEBREW_HEADER,       // 校验自制程序头标识
+    MATCH_TYPE_END                    // 列表结束标记
 } match_type_t;
 
-/** @brief ROM Features Enumeration. */
+/** @brief ROM 功能特性枚举 */
 typedef enum {
-    FEAT_NONE = 0, /**< No features supported */
-    FEAT_CPAK = (1 << 0), /**< Controller Pak */
-    FEAT_RPAK = (1 << 1), /**< Rumble Pak */
-    FEAT_TPAK = (1 << 2), /**< Transfer Pak */
-    FEAT_VRU = (1 << 3), /**< Voice Recognition Unit */
-    FEAT_RTC = (1 << 4), /**< Real Time Clock */
-    FEAT_EXP_PAK_REQUIRED = (1 << 5), /**< Expansion Pak required */
-    FEAT_EXP_PAK_RECOMMENDED = (1 << 6), /**< Expansion Pak recommended */
-    FEAT_EXP_PAK_ENHANCED = (1 << 7), /**< Expansion Pak enhanced */
-    FEAT_EXP_PAK_BROKEN = (1 << 8), /**< Expansion Pak broken */
-    FEAT_64DD_CONVERSION = (1 << 9), /**< 64DD disk to ROM conversion */
-    FEAT_64DD_ENHANCED = (1 << 10) /**< Combo ROM + Disk games */
+    FEAT_NONE = 0,                    // 无附加功能
+    FEAT_CPAK = (1 << 0),             // 支持控制器记忆卡
+    FEAT_RPAK = (1 << 1),             // 支持震动包
+    FEAT_TPAK = (1 << 2),             // 支持传输包
+    FEAT_VRU = (1 << 3),              // 支持语音识别单元
+    FEAT_RTC = (1 << 4),              // 支持实时时钟
+    FEAT_EXP_PAK_REQUIRED = (1 << 5), // 必须使用扩展内存卡
+    FEAT_EXP_PAK_RECOMMENDED = (1 << 6), // 推荐使用扩展内存卡
+    FEAT_EXP_PAK_ENHANCED = (1 << 7),    // 支持扩展内存卡增强模式
+    FEAT_EXP_PAK_BROKEN = (1 << 8),      // 扩展内存卡兼容异常
+    FEAT_64DD_CONVERSION = (1 << 9),     // 64DD 磁碟转ROM
+    FEAT_64DD_ENHANCED = (1 << 10)       // 支持ROM+磁碟复合模式
 } feat_t;
 
-/** @brief ROM Match Structure. */
+/** @brief ROM 匹配规则结构体 */
 typedef struct {
-    match_type_t type; /**< Match type */
+    match_type_t type; // 匹配类型
     union {
         struct {
-            const char *id; /**< Game code or unique ID */
-            uint8_t version; /**< Game version */
+            const char *id;      // 游戏ID或唯一标识
+            uint8_t version;     // 游戏版本
         };
-        uint64_t check_code; /**< Game check code */
+        uint64_t check_code;     // 游戏校验码
     } fields;
     struct {
-        rom_save_type_t save; /**< Save type */
-        feat_t feat; /**< Supported features */
+        rom_save_type_t save;    // 存档类型
+        feat_t feat;             // 支持特性
     } data;
 } match_t;
 
@@ -105,10 +106,7 @@ typedef struct {
 #define MATCH_HOMEBREW_HEADER(i)                { .type = MATCH_TYPE_HOMEBREW_HEADER, .fields = { .id = i }, .data = { .feat = FEAT_NONE } }
 #define MATCH_END                               { .type = MATCH_TYPE_END, .data = { .save = SAVE_TYPE_NONE, .feat = FEAT_NONE } }
 
-
-// List shamelessly stolen from https://github.com/ares-emulator/ares/blob/master/mia/medium/nintendo-64.cpp
-
-// clang-format off
+// 游戏数据库来源：https://github.com/ares-emulator/ares/blob/master/mia/medium/nintendo-64.cpp
 static const match_t database[] = {
     MATCH_HOMEBREW_HEADER("ED"),                                                                                // Homebrew header (ED)
 
@@ -577,10 +575,136 @@ static const match_t database[] = {
     MATCH_ID("NYW", SAVE_TYPE_NONE, FEAT_CPAK),                                                                 // Bokujou Monogatari 2
     MATCH_ID("NZO", SAVE_TYPE_NONE, FEAT_CPAK | FEAT_RPAK),                                                     // Battlezone - Rise of the Black Dogs
 
+    /* =========================
+    * 神游官中（B 开头，强制 4 字节匹配）
+    * ========================= */
+    MATCH_ID_REGION("BAFC", SAVE_TYPE_FLASHRAM_1MBIT, FEAT_CPAK | FEAT_RTC),                    // 动物森林
+    MATCH_ID_REGION("BZLW", SAVE_TYPE_SRAM_256KBIT,  FEAT_RPAK),                                // 塞尔达时光之笛（繁中）
+    MATCH_ID_REGION("BSMC", SAVE_TYPE_EEPROM_4KBIT,  FEAT_NONE),                                // 神游马力欧64
+    MATCH_ID_REGION("BWRC", SAVE_TYPE_EEPROM_4KBIT,  FEAT_CPAK | FEAT_RPAK),                    // 水上摩托64 
+    MATCH_ID_REGION("BFZC", SAVE_TYPE_SRAM_256KBIT,  FEAT_RPAK),                                // F-Zero X
+    MATCH_ID_REGION("BMXC", SAVE_TYPE_SRAM_256KBIT,  FEAT_RPAK | FEAT_TPAK),                    // 越野摩托64
+    MATCH_ID_REGION("BMQC", SAVE_TYPE_FLASHRAM_1MBIT,FEAT_RPAK),                                // 纸片马力欧
+    MATCH_ID_REGION("BCXC", SAVE_TYPE_FLASHRAM_1MBIT,FEAT_RPAK),                                // 组合机器人
+    MATCH_ID_REGION("BGUC", SAVE_TYPE_EEPROM_4KBIT,  FEAT_RPAK),                                // 罪与罚
+    MATCH_ID_REGION("BKTC", SAVE_TYPE_EEPROM_4KBIT, FEAT_CPAK),                                 // 马力欧卡丁车
+    MATCH_ID_REGION("BFXC", SAVE_TYPE_EEPROM_4KBIT, FEAT_RPAK),                                 // 星际火狐
+    MATCH_ID_REGION("BN6C", SAVE_TYPE_EEPROM_4KBIT, FEAT_NONE),                                 // 马力欧医生
+    MATCH_ID_REGION("BALC", SAVE_TYPE_SRAM_256KBIT, FEAT_RPAK),                                 // 任天堂明星大乱斗
+    //MATCH_ID_REGION("BJXC", SAVE_TYPE_FLASHRAM_1MBIT, FEAT_RPAK | FEAT_EXP_PAK_REQUIRED),       // 塞尔达传说：马祖拉的假面（神游官中）
+
+    /* =========================
+    * 恶魔城系列
+    * ========================= */
+    MATCH_ID_REGION("ND3E", SAVE_TYPE_EEPROM_16KBIT, FEAT_RPAK),
+    MATCH_ID_REGION("ND3P", SAVE_TYPE_EEPROM_16KBIT, FEAT_RPAK),
+    MATCH_ID_REGION("ND4E", SAVE_TYPE_EEPROM_16KBIT, FEAT_RPAK),
+    MATCH_ID_REGION("ND4P", SAVE_TYPE_EEPROM_16KBIT, FEAT_RPAK),
+
+    /* =========================
+    * 星之卡比64
+    * ========================= */
+    MATCH_ID_REGION("NK4E", SAVE_TYPE_SRAM_256KBIT, FEAT_RPAK),
+    MATCH_ID_REGION("NK4P", SAVE_TYPE_SRAM_256KBIT, FEAT_RPAK),
+
+    /* RevB / RevC 用 CRC（版本号相同） */
+    MATCH_CHECK_CODE(0xE4206E3D7A1C580C, SAVE_TYPE_SRAM_256KBIT, FEAT_RPAK), // RevB
+    MATCH_CHECK_CODE(0xA25207069FF8B1BC, SAVE_TYPE_SRAM_256KBIT, FEAT_RPAK), // RevC
+
+    /* =========================
+    * 完美黑暗
+    * ========================= */
+    MATCH_ID_REGION("NPDE", SAVE_TYPE_EEPROM_16KBIT,FEAT_CPAK | FEAT_RPAK | FEAT_TPAK | FEAT_EXP_PAK_RECOMMENDED),
+    MATCH_ID_REGION("NPDP", SAVE_TYPE_EEPROM_16KBIT,FEAT_CPAK | FEAT_RPAK | FEAT_TPAK | FEAT_EXP_PAK_REQUIRED),
+
+    /* =========================
+    * Wave Race 64
+    * ========================= */
+    MATCH_ID_REGION("NWRE", SAVE_TYPE_EEPROM_4KBIT, FEAT_CPAK),
+    MATCH_ID_REGION("NWRP", SAVE_TYPE_EEPROM_4KBIT, FEAT_CPAK),
+
+    /* =========================
+    * 其他官方游戏
+    * ========================= */
+    MATCH_ID_REGION("NC2E", SAVE_TYPE_FLASHRAM_1MBIT, FEAT_RPAK),
+    MATCH_ID_REGION("NCFE", SAVE_TYPE_FLASHRAM_1MBIT, FEAT_RPAK),
+    MATCH_ID_REGION("NCFP", SAVE_TYPE_FLASHRAM_1MBIT, FEAT_RPAK),
+    MATCH_ID_REGION("NV2J", SAVE_TYPE_EEPROM_4KBIT,  FEAT_RPAK),
+    MATCH_ID_REGION("NSVJ", SAVE_TYPE_EEPROM_4KBIT,  FEAT_RPAK),
+    MATCH_ID_REGION("NSVP", SAVE_TYPE_EEPROM_4KBIT,  FEAT_RPAK),
+
+    MATCH_ID_REGION("NMKE", SAVE_TYPE_NONE, FEAT_CPAK | FEAT_RPAK),
+    MATCH_ID_REGION("NMKP", SAVE_TYPE_NONE, FEAT_CPAK | FEAT_RPAK),
+
+    MATCH_ID_REGION("NDKE", SAVE_TYPE_EEPROM_4KBIT, FEAT_RPAK),
+    MATCH_ID_REGION("NDKP", SAVE_TYPE_EEPROM_4KBIT, FEAT_RPAK),
+
+    MATCH_ID_REGION("N3HE", SAVE_TYPE_NONE, FEAT_CPAK),
+    MATCH_ID_REGION("N3HP", SAVE_TYPE_NONE, FEAT_CPAK),
+
+    MATCH_ID_REGION("NJOE", SAVE_TYPE_NONE, FEAT_CPAK),
+
+    MATCH_ID_REGION("NJDE", SAVE_TYPE_SRAM_256KBIT, FEAT_RPAK),
+    MATCH_ID_REGION("NDLE", SAVE_TYPE_FLASHRAM_1MBIT, FEAT_RPAK | FEAT_EXP_PAK_REQUIRED),
+
+    MATCH_ID_REGION("NMEE", SAVE_TYPE_NONE, FEAT_CPAK | FEAT_RPAK),
+    MATCH_ID_REGION("NMEP", SAVE_TYPE_NONE, FEAT_CPAK | FEAT_RPAK),
+
+    MATCH_ID_REGION("NMHJ", SAVE_TYPE_NONE, FEAT_CPAK),
+    MATCH_ID_REGION("NMPJ", SAVE_TYPE_NONE, FEAT_CPAK),
+
+    MATCH_ID_REGION("NHBJ", SAVE_TYPE_EEPROM_4KBIT, FEAT_NONE),
+
+    MATCH_ID_REGION("NTYP", SAVE_TYPE_NONE, FEAT_CPAK | FEAT_RPAK),
+    MATCH_ID_REGION("NTYE", SAVE_TYPE_NONE, FEAT_CPAK | FEAT_RPAK),
+
+    MATCH_ID_REGION("NSED", SAVE_TYPE_NONE, FEAT_CPAK | FEAT_RPAK),
+
+    MATCH_ID_REGION("NWAE", SAVE_TYPE_NONE, FEAT_CPAK | FEAT_RPAK),
+    MATCH_ID_REGION("NWAP", SAVE_TYPE_NONE, FEAT_CPAK | FEAT_RPAK),
+
+    MATCH_ID_REGION("NWTE", SAVE_TYPE_NONE, FEAT_CPAK | FEAT_RPAK),
+    MATCH_ID_REGION("NWTP", SAVE_TYPE_NONE, FEAT_CPAK | FEAT_RPAK),
+
+    MATCH_ID_REGION("NCYE", SAVE_TYPE_NONE, FEAT_CPAK | FEAT_RPAK),
+    MATCH_ID_REGION("NCYP", SAVE_TYPE_NONE, FEAT_CPAK | FEAT_RPAK),
+
+    MATCH_ID_REGION("NPQE", SAVE_TYPE_FLASHRAM_1MBIT, FEAT_RPAK),
+    MATCH_ID_REGION("NPHE", SAVE_TYPE_FLASHRAM_1MBIT, FEAT_NONE),
+
+    MATCH_ID_REGION("NELE", SAVE_TYPE_NONE, FEAT_CPAK),
+    MATCH_ID_REGION("NENE", SAVE_TYPE_NONE, FEAT_CPAK),
+
+    MATCH_ID_REGION("NNXE", SAVE_TYPE_NONE, FEAT_CPAK | FEAT_RPAK),
+
+    /* =========================
+    * 原型 / Beta（CRC 唯一）
+    * ========================= */
+    MATCH_CHECK_CODE(0x4E8E98C9FB4EBA96, SAVE_TYPE_NONE, FEAT_CPAK), // 德比赛马64 Beta
+    MATCH_CHECK_CODE(0xB521A34C93B8A075, SAVE_TYPE_NONE, FEAT_CPAK), // 太空堡垒原型
+    MATCH_CHECK_CODE(0x99EA0228BF6E749A, SAVE_TYPE_NONE, FEAT_CPAK), // 恐怖卡通原型
+    MATCH_CHECK_CODE(0x7D63AB1FDD95BDEC, SAVE_TYPE_NONE, FEAT_CPAK), // 悉尼2000 Proto（欧）
+    MATCH_CHECK_CODE(0x33889F5F8080A780, SAVE_TYPE_NONE, FEAT_CPAK), // 悉尼2000 Proto（美）
+    MATCH_CHECK_CODE(0x722CF668B93742A0, SAVE_TYPE_NONE, FEAT_CPAK), // 皮划艇漂流Proto
+    MATCH_CHECK_CODE(0xB3B7F2C6655E9537, SAVE_TYPE_NONE, FEAT_CPAK), // 田宫赛车Proto
+    MATCH_CHECK_CODE(0x2CF35990A98C5421, SAVE_TYPE_NONE, FEAT_CPAK), // 迷你赛车Proto
+    MATCH_CHECK_CODE(0x933255FDCA4D4125, SAVE_TYPE_NONE, FEAT_CPAK), // 手套小子Beta
+    MATCH_CHECK_CODE(0xE5F59F7CB7DB24D1, SAVE_TYPE_NONE, FEAT_CPAK), // 恐龙猎人3 Beta
+    MATCH_CHECK_CODE(0x6A2688B2C4AF4F94, SAVE_TYPE_NONE, FEAT_CPAK), // 超人Beta
+    MATCH_CHECK_CODE(0xA54DD04EC32C9BBC, SAVE_TYPE_FLASHRAM_1MBIT, FEAT_RPAK | FEAT_EXP_PAK_RECOMMENDED),      // 星际争霸64 Beta
+    MATCH_CHECK_CODE(0xFE1DAE06940D2621, SAVE_TYPE_NONE, FEAT_CPAK | FEAT_RPAK),                               // 雷鸣汤米 Proto 
+    MATCH_CHECK_CODE(0xB29CA03AA0EDDF40, SAVE_TYPE_NONE, FEAT_CPAK),                                           //龙之剑64 Proto
+
     MATCH_END,
 };
 // clang-format on
 
+/**
+ * @brief 修复ROM头的字节序
+ *
+ * @param rom_header ROM文件头
+ * @param rom_info 输出信息
+ */
 
 static void fix_rom_header_endianness (rom_header_t *rom_header, rom_info_t *rom_info) {
     uint8_t *raw = (uint8_t *) (rom_header);
@@ -607,7 +731,10 @@ static void fix_rom_header_endianness (rom_header_t *rom_header, rom_info_t *rom
     }
 }
 
-static bool compare_id (const match_t *match, rom_header_t *rom_header) {
+/**
+ * @brief 比对游戏ID是否匹配
+ */
+static bool compare_id(const match_t *match, rom_header_t *rom_header) {
     int characters_to_check = (match->type == MATCH_TYPE_ID) ? 3 : 4;
 
     for (int i = (characters_to_check - 1); i >= 0; i--) {
@@ -625,7 +752,10 @@ static bool compare_id (const match_t *match, rom_header_t *rom_header) {
     return true;
 }
 
-static match_t find_rom_in_database (rom_header_t *rom_header) {
+/**
+ * @brief 在数据库中查找对应ROM信息
+ */
+static match_t find_rom_in_database(rom_header_t *rom_header) {
     const match_t *match;
 
     for (match = database; match->type != MATCH_TYPE_END; match++) {
@@ -658,7 +788,10 @@ static match_t find_rom_in_database (rom_header_t *rom_header) {
     return *match;
 }
 
-static rom_cic_type_t detect_cic_type (uint8_t *ipl3) {
+/**
+ * @brief 检测ROM的CIC加密类型
+ */
+static rom_cic_type_t detect_cic_type(uint8_t *ipl3) {
     switch (cic_detect(ipl3)) {
         case CIC_5101: return ROM_CIC_TYPE_5101;
         case CIC_5167: return ROM_CIC_TYPE_5167;
@@ -677,7 +810,10 @@ static rom_cic_type_t detect_cic_type (uint8_t *ipl3) {
     }
 }
 
-static uint32_t fix_boot_address (rom_cic_type_t cic_type, uint32_t boot_address) {
+/**
+ * @brief 根据CIC类型修正启动地址
+ */
+static uint32_t fix_boot_address(rom_cic_type_t cic_type, uint32_t boot_address) {
     switch (cic_type) {
         case ROM_CIC_TYPE_x103: return (boot_address - 0x100000);
         case ROM_CIC_TYPE_x106: return (boot_address - 0x200000);
@@ -685,41 +821,47 @@ static uint32_t fix_boot_address (rom_cic_type_t cic_type, uint32_t boot_address
     }
 }
 
-static rom_tv_type_t determine_tv_type (rom_destination_type_t rom_destination_code) {
-        // check the market type from the ROM destination_code and return best guess!
-        switch (rom_destination_code) {
-            case MARKET_NORTH_AMERICA:
-            case MARKET_JAPANESE:
-            case MARKET_JAPANESE_MULTI:
-            case MARKET_GATEWAY64_NTSC:
-                return ROM_TV_TYPE_NTSC;
-            case MARKET_BRAZILIAN:
-                return ROM_TV_TYPE_MPAL;
-            case MARKET_GERMAN:
-            case MARKET_FRENCH:
-            case MARKET_DUTCH:
-            case MARKET_ITALIAN:
-            case MARKET_SPANISH:
-            case MARKET_AUSTRALIAN:
-            case MARKET_SCANDINAVIAN:
-            case MARKET_GATEWAY64_PAL:
-            case MARKET_EUROPEAN_BASIC:
-            // FIXME: There might be some interesting errors with OTHER_X and OTHER_Y (e.g. TGR Asia).
-            // But they are mainly PAL regions.
-            case MARKET_OTHER_X:
-            case MARKET_OTHER_Y:
-                return ROM_TV_TYPE_PAL;
-            // FIXME: We cannot be sure on these markets, so just return the default for the moment!
-            case MARKET_CHINESE:
-            case MARKET_CANADIAN:
-            case MARKET_KOREAN:
-            case MARKET_OTHER_Z:
-            default:
-                return ROM_TV_TYPE_UNKNOWN;
-        }
+static rom_tv_type_t determine_tv_type(rom_destination_type_t rom_destination_code) {
+    switch (rom_destination_code) {
+        /* NTSC territories */
+        case MARKET_NORTH_AMERICA:
+        case MARKET_JAPANESE:
+        case MARKET_JAPANESE_MULTI:
+        case MARKET_GATEWAY64_NTSC:
+        case MARKET_CANADIAN:   // ? 明确 NTSC
+        case MARKET_KOREAN:     // ? 明确 NTSC
+        case MARKET_CHINESE:    // ? 中国大陆行货 = NTSC-M
+            return ROM_TV_TYPE_NTSC;
+
+        /* MPAL territory */
+        case MARKET_BRAZILIAN:
+            return ROM_TV_TYPE_MPAL;
+
+        /* PAL territories */
+        case MARKET_GERMAN:
+        case MARKET_FRENCH:
+        case MARKET_DUTCH:
+        case MARKET_ITALIAN:
+        case MARKET_SPANISH:
+        case MARKET_AUSTRALIAN:
+        case MARKET_SCANDINAVIAN:
+        case MARKET_GATEWAY64_PAL:
+        case MARKET_EUROPEAN_BASIC:
+        case MARKET_OTHER_X:    // TGR Asia / PAL variants
+        case MARKET_OTHER_Y:
+            return ROM_TV_TYPE_PAL;
+
+        /* Unknown / truly ambiguous */
+        case MARKET_OTHER_Z:    // 欧洲内部测试/开发卡带常见
+        default:
+            return ROM_TV_TYPE_UNKNOWN;
+    }
 }
 
-static void extract_rom_info (match_t *match, rom_header_t *rom_header, rom_info_t *rom_info) {
+/**
+ * @brief 从ROM头和数据库中提取完整ROM信息
+ */
+static void extract_rom_info(match_t *match, rom_header_t *rom_header, rom_info_t *rom_info) {
     rom_info->cic_type = detect_cic_type(rom_header->ipl3);
 
     if (match->type == MATCH_TYPE_HOMEBREW_HEADER) {
@@ -770,10 +912,10 @@ static void extract_rom_info (match_t *match, rom_header_t *rom_header, rom_info
     }
 
     rom_info->meta.name = strdup("");
-    rom_info->meta.author = strdup("Not specified");
-    rom_info->meta.release_date = strdup("Not specified");
-    rom_info->meta.osi_license = strdup("Not specified");
-    rom_info->meta.website = strdup("Not specified");
+    rom_info->meta.author = strdup(_T(STR_ROM_INFO_UNKNOWN));
+    rom_info->meta.release_date = strdup(_T(STR_ROM_INFO_UNKNOWN));
+    rom_info->meta.osi_license = strdup(_T(STR_ROM_INFO_UNKNOWN));
+    rom_info->meta.website = strdup(_T(STR_ROM_INFO_UNKNOWN));
     rom_info->meta.age_rating = 0;
     rom_info->meta.short_description = strdup("");
     rom_info->meta.size_limit_exceeded = false;
@@ -784,10 +926,7 @@ static void extract_rom_info (match_t *match, rom_header_t *rom_header, rom_info
 }
 
 /**
- * `@brief` Safely replace a heap-allocated string.
- *
- * Duplicates `@p` src first. Only if allocation succeeds does it free the
- * existing *dst and replace it. Returns false on OOM; *dst is unchanged.
+ * @brief 安全替换堆字符串（防止内存泄漏）
  */
 static bool replace_owned_string(char **dst, const char *src) {
     char *copy = strdup(src ? src : "");
@@ -800,14 +939,7 @@ static bool replace_owned_string(char **dst, const char *src) {
 }
 
 /**
- * @brief Try to load metadata from a ZIP file path (e.g., .meta file)
- * 
- * Opens a ZIP file and extracts metadata.ini from it, parsing the content
- * directly from memory without writing to disk.
- * 
- * @param zip_path Path to ZIP file
- * @param rom_info Output: metadata loaded into rom_info->meta
- * @return true if metadata was found and loaded, false otherwise
+ * @brief 从ZIP文件中加载元数据（.meta/metadata.ini）
  */
 static bool load_metadata_from_zip_file (const char *zip_path, rom_info_t *rom_info) {
     debugf("[META] load_metadata_from_zip_file: path='%s'\n", zip_path);
@@ -897,13 +1029,13 @@ static bool load_metadata_from_zip_file (const char *zip_path, rom_info_t *rom_i
     bool success = false;
     if (meta_ini) {
         bool ok = true;
-        ok &= replace_owned_string(&rom_info->meta.name,              ini_get_string(meta_ini, "meta", "name",         ""));
-        ok &= replace_owned_string(&rom_info->meta.author,            ini_get_string(meta_ini, "meta", "author",       "Not specified"));
-        ok &= replace_owned_string(&rom_info->meta.release_date,      ini_get_string(meta_ini, "meta", "release-date", "Not specified"));
-        ok &= replace_owned_string(&rom_info->meta.osi_license,       ini_get_string(meta_ini, "meta", "osi-license",  "Not specified"));
-        ok &= replace_owned_string(&rom_info->meta.website,           ini_get_string(meta_ini, "meta", "website",      "Not specified"));
+        ok &= replace_owned_string(&rom_info->meta.name, ini_get_string(meta_ini, "meta", "name", ""));
+        ok &= replace_owned_string(&rom_info->meta.author, ini_get_string(meta_ini, "meta", "author", _T(STR_ROM_INFO_UNKNOWN)));
+        ok &= replace_owned_string(&rom_info->meta.release_date, ini_get_string(meta_ini, "meta", "release-date", _T(STR_ROM_INFO_UNKNOWN)));
+        ok &= replace_owned_string(&rom_info->meta.osi_license, ini_get_string(meta_ini, "meta", "osi-license", _T(STR_ROM_INFO_UNKNOWN)));
+        ok &= replace_owned_string(&rom_info->meta.website, ini_get_string(meta_ini, "meta", "website", _T(STR_ROM_INFO_UNKNOWN)));
         rom_info->meta.age_rating = ini_get_int(meta_ini, "meta", "age-rating", 0);
-        ok &= replace_owned_string(&rom_info->meta.short_description, ini_get_string(meta_ini, "meta", "short-desc",   ""));
+        ok &= replace_owned_string(&rom_info->meta.short_description, ini_get_string(meta_ini, "meta", "short-desc", ""));
         ini_free(meta_ini);
         success = ok;
         if (ok) {
@@ -1038,22 +1170,18 @@ static bool load_rom_meta_from_embedded_zip (const char *rom_path, rom_header_t 
     
     // Parse from buffer using ini parser (no disk I/O needed)
     ini_t *meta_ini = ini_parse_buffer(metadata_content, uncomp_size);
-    if (used_scratch) {
-        scratch_free(metadata_content);
-    } else {
-        free(metadata_content);
-    }
+    free(metadata_content);
     
     bool success = false;
     if (meta_ini) {
         bool ok = true;
-        ok &= replace_owned_string(&rom_info->meta.name,              ini_get_string(meta_ini, "meta", "name",         ""));
-        ok &= replace_owned_string(&rom_info->meta.author,            ini_get_string(meta_ini, "meta", "author",       "Not specified"));
-        ok &= replace_owned_string(&rom_info->meta.release_date,      ini_get_string(meta_ini, "meta", "release-date", "Not specified"));
-        ok &= replace_owned_string(&rom_info->meta.osi_license,       ini_get_string(meta_ini, "meta", "osi-license",  "Not specified"));
-        ok &= replace_owned_string(&rom_info->meta.website,           ini_get_string(meta_ini, "meta", "website",      "Not specified"));
+        ok &= replace_owned_string(&rom_info->meta.name, ini_get_string(meta_ini, "meta", "name", ""));
+        ok &= replace_owned_string(&rom_info->meta.author, ini_get_string(meta_ini, "meta", "author", _T(STR_ROM_INFO_UNKNOWN)));
+        ok &= replace_owned_string(&rom_info->meta.release_date, ini_get_string(meta_ini, "meta", "release-date", _T(STR_ROM_INFO_UNKNOWN)));
+        ok &= replace_owned_string(&rom_info->meta.osi_license, ini_get_string(meta_ini, "meta", "osi-license", _T(STR_ROM_INFO_UNKNOWN)));
+        ok &= replace_owned_string(&rom_info->meta.website, ini_get_string(meta_ini, "meta", "website", _T(STR_ROM_INFO_UNKNOWN)));
         rom_info->meta.age_rating = ini_get_int(meta_ini, "meta", "age-rating", 0);
-        ok &= replace_owned_string(&rom_info->meta.short_description, ini_get_string(meta_ini, "meta", "short-desc",   ""));
+        ok &= replace_owned_string(&rom_info->meta.short_description, ini_get_string(meta_ini, "meta", "short-desc", ""));
         ini_free(meta_ini);
         success = ok;
         if (ok) {
@@ -1115,13 +1243,13 @@ static void load_rom_meta_from_file (path_t *path, rom_info_t *rom_info) {
     if (rom_meta_ini) {
         debugf("[META] load_rom_meta_from_file: loaded as INI file\n");
         bool ok = true;
-        ok &= replace_owned_string(&rom_info->meta.name,              ini_get_string(rom_meta_ini, "meta", "name",         ""));
-        ok &= replace_owned_string(&rom_info->meta.author,            ini_get_string(rom_meta_ini, "meta", "author",       "Not specified"));
-        ok &= replace_owned_string(&rom_info->meta.release_date,      ini_get_string(rom_meta_ini, "meta", "release-date", "Not specified"));
-        ok &= replace_owned_string(&rom_info->meta.osi_license,       ini_get_string(rom_meta_ini, "meta", "osi-license",  "Not specified"));
-        ok &= replace_owned_string(&rom_info->meta.website,           ini_get_string(rom_meta_ini, "meta", "website",      "Not specified"));
+        ok &= replace_owned_string(&rom_info->meta.name, ini_get_string(rom_meta_ini, "meta", "name", ""));
+        ok &= replace_owned_string(&rom_info->meta.author, ini_get_string(rom_meta_ini, "meta", "author", _T(STR_ROM_INFO_UNKNOWN)));
+        ok &= replace_owned_string(&rom_info->meta.release_date, ini_get_string(rom_meta_ini, "meta", "release-date", _T(STR_ROM_INFO_UNKNOWN)));
+        ok &= replace_owned_string(&rom_info->meta.osi_license, ini_get_string(rom_meta_ini, "meta", "osi-license", _T(STR_ROM_INFO_UNKNOWN)));
+        ok &= replace_owned_string(&rom_info->meta.website, ini_get_string(rom_meta_ini, "meta", "website", _T(STR_ROM_INFO_UNKNOWN)));
         rom_info->meta.age_rating = ini_get_int(rom_meta_ini, "meta", "age-rating", 0);
-        ok &= replace_owned_string(&rom_info->meta.short_description, ini_get_string(rom_meta_ini, "meta", "short-desc",   ""));
+        ok &= replace_owned_string(&rom_info->meta.short_description, ini_get_string(rom_meta_ini, "meta", "short-desc", ""));
         ini_free(rom_meta_ini);
         if (ok) {
             debugf("[META] Loaded from INI file: name='%s', author='%s'\n", rom_info->meta.name, rom_info->meta.author);
@@ -1164,7 +1292,10 @@ void rom_info_free_meta(rom_info_t *rom_info) {
     }
 }
 
-static void load_rom_config_from_file (path_t *path, rom_info_t *rom_info) {
+/**
+ * @brief 从INI文件加载ROM配置
+ */
+static void load_rom_config_from_file(path_t *path, rom_info_t *rom_info) {
     path_t *rom_info_path = path_clone(path);
 
     path_ext_replace(rom_info_path, "ini");
@@ -1203,7 +1334,10 @@ static void load_rom_config_from_file (path_t *path, rom_info_t *rom_info) {
     path_free(rom_info_path);
 }
 
-static rom_err_t save_rom_config_setting_to_file (path_t *path, const char *type, const char *id, int value, int default_value) {
+/**
+ * @brief 保存ROM配置项到INI文件
+ */
+static rom_err_t save_rom_config_setting_to_file(path_t *path, const char *type, const char *id, int value, int default_value) {
     path_t *rom_info_path = path_clone(path);
 
     path_ext_replace(rom_info_path, "ini");
@@ -1244,6 +1378,7 @@ static rom_err_t save_rom_config_setting_to_file (path_t *path, const char *type
     return ROM_OK;
 }
 
+// ===================== 对外接口 =====================
 
 rom_cic_type_t rom_info_get_cic_type (rom_info_t *rom_info) {
     if (rom_info->boot_override.cic) {
@@ -1353,6 +1488,17 @@ rom_err_t rom_config_load (path_t *path, rom_info_t *rom_info) {
     fix_rom_header_endianness(&rom_header, rom_info);
 
     match_t match = find_rom_in_database(&rom_header);
+
+    /* ---------- 兜底：未知 ROM ---------- */
+    if (match.type == MATCH_TYPE_END) {
+        memset(&match.data, 0, sizeof(match.data));
+
+        /* 默认：控制器记忆卡 */
+        match.data.save = SAVE_TYPE_NONE;
+        match.data.feat = FEAT_CPAK;
+
+        debugf("[ROM] Unknown ROM, defaulting to Controller Pak\n");
+    }
 
     extract_rom_info(&match, &rom_header, rom_info);
     debugf("[META] rom_config_load: game_code='%c%c%c%c', CIC type=%d\\n", 

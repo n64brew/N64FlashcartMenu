@@ -1,6 +1,6 @@
 /**
  * @file context_menu.c
- * @brief Implementation of the context menu UI component.
+ * @brief 上下文菜单 UI 组件实现
  * @ingroup ui_components
  */
 
@@ -10,10 +10,10 @@
 #include "constants.h"
 
 /**
- * @brief Get the current submenu from a context menu component.
+ * @brief 获取当前菜单的最深层子菜单
  *
- * @param cm Pointer to the context menu component.
- * @return Pointer to the current submenu (deepest submenu in the chain).
+ * @param cm 菜单组件指针
+ * @return 当前最底层的子菜单
  */
 static component_context_menu_t *get_current_submenu(component_context_menu_t *cm) {
     while (cm->submenu != NULL) {
@@ -23,24 +23,26 @@ static component_context_menu_t *get_current_submenu(component_context_menu_t *c
 }
 
 /**
- * @brief Initialize the context menu component.
+ * @brief 初始化上下文菜单
  *
- * @param cm Pointer to the context menu component.
+ * @param cm 菜单组件指针
  */
 void ui_components_context_menu_init(component_context_menu_t *cm) {
     cm->row_selected = -1;
     cm->row_count = 0;
     cm->hide_pending = false;
     cm->parent = NULL;
+
+    // 统计菜单项数量
     for (int i = 0; (cm->list[i].text) != NULL; i++) {
         cm->row_count += 1;
     }
 }
 
 /**
- * @brief Show the context menu component (reset selection and submenu).
+ * @brief 显示上下文菜单（重置选择与子菜单）
  *
- * @param cm Pointer to the context menu component.
+ * @param cm 菜单组件指针
  */
 void ui_components_context_menu_show(component_context_menu_t *cm) {
     cm->row_selected = 0;
@@ -48,21 +50,21 @@ void ui_components_context_menu_show(component_context_menu_t *cm) {
 }
 
 /**
- * @brief Process the context menu actions (navigation, selection, etc).
+ * @brief 处理菜单交互（上下选择、确认、返回）
  *
- * @param menu Pointer to the menu structure.
- * @param cm Pointer to the context menu component.
- * @return true if the context menu is processed, false otherwise.
+ * @param menu 菜单全局结构体
+ * @param cm 菜单组件指针
+ * @return 菜单是否正在显示
  */
 bool ui_components_context_menu_process(menu_t *menu, component_context_menu_t *cm) {
-    if (!cm || (cm->row_selected < 0)) {
+    if (!cm || cm->row_selected < 0) {
         return false;
     }
 
     component_context_menu_t *top = cm;
-
     cm = get_current_submenu(cm);
 
+    // 按下返回键
     if (menu->actions.back) {
         if (cm->parent) {
             cm->parent->submenu = NULL;
@@ -70,32 +72,42 @@ bool ui_components_context_menu_process(menu_t *menu, component_context_menu_t *
             cm->hide_pending = true;
         }
         sound_play_effect(SFX_EXIT);
-    } else if (menu->actions.enter) {
+    }
+    // 按下确认键
+    else if (menu->actions.enter) {
+        // 打开子菜单
         if (cm->list[cm->row_selected].submenu) {
             cm->submenu = cm->list[cm->row_selected].submenu;
             ui_components_context_menu_init(cm->submenu);
-            // Use custom default selection if available, otherwise default to 0
+
+            // 设置默认选中项
             if (cm->submenu->get_default_selection) {
                 cm->submenu->row_selected = cm->submenu->get_default_selection(menu);
             } else {
                 cm->submenu->row_selected = 0;
             }
             cm->submenu->parent = cm;
-        } else if (cm->list[cm->row_selected].action) {
+        }
+        // 执行选项动作
+        else if (cm->list[cm->row_selected].action) {
             cm->list[cm->row_selected].action(menu, cm->list[cm->row_selected].arg);
             top->hide_pending = true;
         }
         sound_play_effect(SFX_ENTER);
-    } else if (menu->actions.go_up) {
-        cm->row_selected -= 1;
+    }
+    // 向上选择
+    else if (menu->actions.go_up) {
+        cm->row_selected--;
         if (cm->row_selected < 0) {
             cm->row_selected = 0;
         }
         sound_play_effect(SFX_CURSOR);
-    } else if (menu->actions.go_down) {
-        cm->row_selected += 1;
+    }
+    // 向下选择
+    else if (menu->actions.go_down) {
+        cm->row_selected++;
         if (cm->row_selected >= cm->row_count) {
-            cm->row_selected = (cm->row_count - 1);
+            cm->row_selected = cm->row_count - 1;
         }
         sound_play_effect(SFX_CURSOR);
     }
@@ -104,19 +116,19 @@ bool ui_components_context_menu_process(menu_t *menu, component_context_menu_t *
 }
 
 /**
- * @brief Draw the context menu UI component.
+ * @brief 绘制上下文菜单
  *
- * @param cm Pointer to the context menu component.
+ * @param cm 菜单组件指针
  */
 void ui_components_context_menu_draw(component_context_menu_t *cm) {
-    if (!cm || (cm->row_selected < 0)) {
+    if (!cm || cm->row_selected < 0) {
         return;
     }
 
     component_context_menu_t *top = cm;
-
     cm = get_current_submenu(cm);
 
+    // 开始构建菜单文本
     rdpq_paragraph_builder_begin(
         &(rdpq_textparms_t) {
             .width = VISIBLE_AREA_WIDTH,
@@ -129,6 +141,7 @@ void ui_components_context_menu_draw(component_context_menu_t *cm) {
         NULL
     );
 
+    // 绘制所有菜单项
     for (int i = 0; i < cm->row_count; i++) {
         const char *text = cm->list[i].text;
         rdpq_paragraph_builder_span(text, strlen(text));
@@ -139,16 +152,20 @@ void ui_components_context_menu_draw(component_context_menu_t *cm) {
 
     rdpq_paragraph_t *layout = rdpq_paragraph_builder_end();
 
-    int width = layout->bbox.x1 - layout->bbox.x0 + MESSAGEBOX_MARGIN;
-    int height = layout->bbox.y1 - layout->bbox.y0 + MESSAGEBOX_MARGIN;
+    // 计算菜单宽高
+    int width = (layout->bbox.x1 - layout->bbox.x0) + MESSAGEBOX_MARGIN;
+    int height = (layout->bbox.y1 - layout->bbox.y0) + MESSAGEBOX_MARGIN;
 
+    // 绘制菜单背景对话框
     ui_components_dialog_draw(width, height);
 
-    int highlight_x0 = DISPLAY_CENTER_X - (width / 2);
-    int highlight_x1 = DISPLAY_CENTER_X + (width / 2);
+    // 计算高亮条位置
+    int highlight_x0 = DISPLAY_CENTER_X - width / 2;
+    int highlight_x1 = DISPLAY_CENTER_X + width / 2;
     int highlight_height = (layout->bbox.y1 - layout->bbox.y0) / layout->nlines;
-    int highlight_y = VISIBLE_AREA_Y0 + layout->bbox.y0 + ((cm->row_selected) * highlight_height);
+    int highlight_y = VISIBLE_AREA_Y0 + layout->bbox.y0 + cm->row_selected * highlight_height;
 
+    // 绘制选中高亮框
     ui_components_box_draw(
         highlight_x0,
         highlight_y,
@@ -157,10 +174,11 @@ void ui_components_context_menu_draw(component_context_menu_t *cm) {
         CONTEXT_MENU_HIGHLIGHT_COLOR
     );
 
+    // 渲染菜单文字
     rdpq_paragraph_render(layout, VISIBLE_AREA_X0, VISIBLE_AREA_Y0);
-
     rdpq_paragraph_free(layout);
 
+    // 隐藏菜单
     if (top->hide_pending) {
         top->hide_pending = false;
         top->row_selected = -1;

@@ -1,7 +1,7 @@
 /**
  * @file png_decoder.h
- * @brief PNG decoder
- * @ingroup menu 
+ * @brief PNG 图片解码器
+ * @ingroup menu
  */
 
 #ifndef PNG_DECODER_H__
@@ -9,42 +9,37 @@
 
 #include <surface.h>
 
-/** 
- * @brief PNG decoder errors 
- * 
- * Enumeration for different types of errors that can occur in the PNG decoder.
+/**
+ * @brief PNG 解码器错误码
  */
 typedef enum {
-    PNG_OK,               /**< No error */
-    PNG_ERR_INT,          /**< Internal error */
-    PNG_ERR_BUSY,         /**< Decoder is busy */
-    PNG_ERR_OUT_OF_MEM,   /**< Out of memory error */
-    PNG_ERR_NO_FILE,      /**< No file found error */
-    PNG_ERR_BAD_FILE,     /**< Bad file error */
+    PNG_OK,               /**< 解码成功，无错误 */
+    PNG_ERR_INT,          /**< 解码器内部错误 */
+    PNG_ERR_BUSY,         /**< 解码器正忙 */
+    PNG_ERR_OUT_OF_MEM,   /**< 内存不足 */
+    PNG_ERR_NO_FILE,      /**< 未找到文件 */
+    PNG_ERR_BAD_FILE,     /**< 文件格式损坏或无效 */
+    PNG_ERR_ABORTED,     /**< 解码中断 */
 } png_err_t;
 
 /**
- * @brief PNG decoder callback type.
- * 
- * This typedef defines the callback function type used by the PNG decoder.
- * 
- * @param err Error code indicating the result of the decoding process.
- * @param decoded_image Pointer to the decoded image surface.
- * @param callback_data User-defined data passed to the callback function.
+ * @brief PNG 解码完成回调函数类型
+ *
+ * @param err 解码结果错误码
+ * @param decoded_image 解码完成后的图像缓冲区
+ * @param callback_data 用户自定义数据
  */
 typedef void png_callback_t (png_err_t err, surface_t *decoded_image, void *callback_data);
 
 /**
- * @brief Start the PNG decoding process.
- * 
- * This function starts the PNG decoding process for the specified file.
- * 
- * @param path Path to the PNG file.
- * @param max_width Maximum width of the decoded image.
- * @param max_height Maximum height of the decoded image.
- * @param callback Callback function to be called when decoding is complete.
- * @param callback_data User-defined data to be passed to the callback function.
- * @return png_err_t Error code indicating the result of the start operation.
+ * @brief 启动 PNG 异步解码
+ *
+ * @param path PNG 文件路径
+ * @param max_width 最大宽度（超出会缩放）
+ * @param max_height 最大高度（超出会缩放）
+ * @param callback 解码完成回调函数
+ * @param callback_data 回调自定义数据
+ * @return png_err_t 启动结果错误码
  */
 png_err_t png_decoder_start (char *path, int max_width, int max_height, png_callback_t *callback, void *callback_data);
 
@@ -76,18 +71,14 @@ png_err_t png_decoder_start_mem (void *buf, size_t buf_size, int max_width, int 
 void png_decoder_abort (void);
 
 /**
- * @brief Get the progress of the PNG decoding process.
- * 
- * This function returns the current progress of the PNG decoding process as a percentage.
- * 
- * @return float Current progress of the decoding process (0.0 to 100.0).
+ * @brief 获取解码进度
+ *
+ * @return float 进度 0.0 ~ 100.0
  */
 float png_decoder_get_progress (void);
 
 /**
- * @brief Poll the PNG decoder.
- * 
- * This function polls the PNG decoder to handle any ongoing decoding tasks.
+ * @brief 轮询解码器（驱动解码流程）
  */
 void png_decoder_poll (void);
 

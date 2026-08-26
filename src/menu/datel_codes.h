@@ -1,6 +1,6 @@
 /**
  * @file datel_codes.h
- * @brief Datel Codes
+ * @brief 金手指代码管理
  * @ingroup menu 
  */
 
@@ -10,68 +10,92 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
+#include "path.h"
 
-// The maximum number of cheat codes to support is dependent on the available space in the N64 RAM.
-// However, for simplicity, we will hardcode it to 64 for now, as this number of codes should handle most games (keeping it low allows us to collect caveats).
-// The Krikzz official menu only supports upto 34 codes, so this is already an improvement.
-#define MAX_CHEAT_CODES (64) // Maximum number of cheat codes to support. This can be changed later if needed.
-#define MAX_CHEAT_CODE_ARRAYLIST_SIZE (MAX_CHEAT_CODES * 2 + 2) // Maximum size of the cheat code list (address/value pairs + two trailing zeros)
+// 支持的最大金手指数量取决于 N64 内存空间
+// 暂时硬编码为 1024 个，可满足绝大多数游戏需求（官方菜单仅支持 34 个）
+#define MAX_CHEAT_CODES (1024)  // 最大支持金手指数量，可根据需要调整
 
-/** @brief Cheat file code Structure. */
-typedef struct {
-    uint32_t address; /**< Cheat address */
-    uint16_t value; /**< Cheat value */
-    bool enabled; /**< Cheat enabled flag */
-    char description[32]; /**< Cheat description */
-} cheat_file_code_t;
-
-
-/** @brief Cheat code loading enum */
-typedef enum {
-    CHEAT_FILE_LOAD_OK,
-    CHEAT_FILE_LOAD_ERR_MEMORY_ALLOC_FAIL,
-    CHEAT_FILE_LOAD_ERR_FILE_OPEN_FAIL,
-    CHEAT_FILE_LOAD_ERR_FILE_STAT_FAIL,
-    CHEAT_FILE_LOAD_ERR_FILE_EMPTY,
-    CHEAT_FILE_LOAD_ERR_FILE_TOO_BIG,
-    CHEAT_FILE_LOAD_ERR_FILE_CONTENTS_ALLOC_FAIL,
-    CHEAT_FILE_LOAD_ERR_FILE_READ_FAIL,
-    CHEAT_FILE_LOAD_ERR_FILE_CLOSE_FAIL,
-    CHEAT_FILE_LOAD_ERR_UNKNOWN
-} cheat_file_load_err_t;
-
+// 金手指数组最大容量：地址+值对 + 结尾两个 0 作为结束标记
+#define MAX_CHEAT_CODE_ARRAYLIST_SIZE (MAX_CHEAT_CODES * 2 + 2)
 
 /**
- * @brief Generate a cheats array containing enabled cheats as address/value pairs.
- *        The last two entries will always be zero.
+ * @brief 金手指代码结构体
+ */
+typedef struct {
+    uint32_t address;      // 金手指内存地址
+    uint16_t value;        // 金手指数值
+    bool enabled;         // 金手指启用标记
+    char description[32]; // 金手指描述文字
+} cheat_file_code_t;
+
+/**
+ * @brief 金手指文件加载错误码枚举
+ */
+typedef enum {
+    CHEAT_FILE_LOAD_OK,                    // 加载成功
+    CHEAT_FILE_LOAD_ERR_MEMORY_ALLOC_FAIL, // 内存分配失败
+    CHEAT_FILE_LOAD_ERR_FILE_OPEN_FAIL,    // 文件打开失败
+    CHEAT_FILE_LOAD_ERR_FILE_STAT_FAIL,    // 获取文件信息失败
+    CHEAT_FILE_LOAD_ERR_FILE_EMPTY,        // 文件为空
+    CHEAT_FILE_LOAD_ERR_FILE_TOO_BIG,      // 文件过大
+    CHEAT_FILE_LOAD_ERR_FILE_CONTENTS_ALLOC_FAIL, // 文件内容缓冲区分配失败
+    CHEAT_FILE_LOAD_ERR_FILE_READ_FAIL,    // 文件读取失败
+    CHEAT_FILE_LOAD_ERR_FILE_CLOSE_FAIL,   // 文件关闭失败
+    CHEAT_FILE_LOAD_ERR_UNKNOWN            // 未知错误
+} cheat_file_load_err_t;
+
+/**
+ * @brief 获取金手指代码对应的 Datel 格式文件路径
  * 
- * @param cheats_in Input array of type cheat_file_code_t.
- * @param cheats_out Output array (must be at least (MAX_CHEAT_CODES * 2 + 2) in size).
- * @return Number of address/value pairs written (including the trailing zeros).
+ * @param rom_path 当前 ROM 游戏的路径对象（用于提取游戏名称）
+ * @return path_t* 返回拼接好的 Datel 代码文件路径对象（调用者需负责释放内存）
+ */
+path_t *get_cheat_datel_path(path_t *rom_path);
+
+/**
+ * @brief 获取金手指代码对应的 Datel 格式文本说明文件路径
+ * 
+ * @param rom_path 当前 ROM 游戏的路径对象（用于提取游戏名称）
+ * @return path_t* 返回拼接好的 Datel 文本文件路径对象（调用者需负责释放内存）
+ */
+path_t *get_cheat_datel_txt_path(path_t *rom_path);
+
+/**
+ * @brief 生成仅包含已启用金手指的地址/值数组
+ *        数组最后两项固定为 0 作为结束标记
+ * 
+ * @param cheats_in  输入金手指结构体数组
+ * @param cheats_out 输出 uint32_t 数组（容量至少 MAX_CHEAT_CODE_ARRAYLIST_SIZE）
+ * @return 写入的地址/值对数量（包含结尾 0）
  */
 size_t generate_enabled_cheats_array(cheat_file_code_t *cheats_in, uint32_t *cheats_out);
 
-/** * @brief Get the cheat codes.
+/**
+ * @brief 获取金手指代码数组指针
  * 
- * @return Pointer to the array of cheat codes.
+ * @return 金手指结构体数组指针
  */
 cheat_file_code_t *get_cheat_codes(void);
 
-/** * @brief Set the cheat codes.
+/**
+ * @brief 设置金手指代码数组
  * 
- * @param cheats Pointer to the array of cheat codes.
+ * @param cheats 金手指结构体数组指针
  */
 void set_cheat_codes(cheat_file_code_t *cheats);
 
-/** * @brief Load cheats from a file.
+/**
+ * @brief 从文件加载金手指
  * 
- * @param path Path to the file containing cheat codes.
+ * @param path 金手指文件路径
  */
 void load_cheats_from_file(char *path);
 
-/** * @brief Save cheats to a file.
+/**
+ * @brief 保存金手指到文件
  * 
- * @param path Path to the file where cheat codes should be saved.
+ * @param path 保存文件路径
  */
 void save_cheats_to_file(char *path);
 

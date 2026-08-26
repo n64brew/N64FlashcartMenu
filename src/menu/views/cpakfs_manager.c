@@ -1,3 +1,8 @@
+/**
+ * @file view_controller_pakfs.c
+ * @brief 手柄记忆卡管理器主界面
+ */
+
 #include <stdbool.h>
 #include <stdio.h>
 #include <libdragon.h>
@@ -9,82 +14,139 @@
 #include "utils/fs.h"
 #include "utils/cpakfs_utils.h"
 
+#include <stdarg.h>
+
+#include "../ui_components/constants.h"
+
+/* =========================
+   常量定义
+   ========================= */
+
 #define MAX_STRING_LENGTH 62
 
+/** @brief 手柄记忆卡单块容量（32 KB） */
 #define MEMPAK_BANK_SIZE 32768
 
-#define CPAK_EXTENSION ".pak"   
+/** @brief 手柄记忆卡完整镜像扩展名 */
+#define CPAK_EXTENSION ".pak"
+
+/** @brief 手柄记忆卡存档项镜像扩展名 */
 #define CPAK_NOTE_EXTENSION ".paknote"
 
+/* =========================
+   全局状态
+   ========================= */
+
+/** @brief 是否启用 RTC（用于生成时间戳文件名） */
 static bool use_rtc;
+
+/** @brief 格式化后的日期时间字符串 */
 static char string_datetime_cpak[26];
+
+/** @brief 错误提示信息 */
 static char failure_message_note[255];
 
-static int16_t controller_selected;
-static int16_t index_selected;
+/** @brief 当前选中的控制器端口（0–3） */
+static int16_t controller_selected = 0;
 
+/** @brief 当前选中的存档项索引 */
+static int16_t index_selected = 0;
+
+/** @brief 各端口挂载 / 存在 / 损坏状态 */
 static bool mounted[4] = { false, false, false, false };
 static bool has_pak[4] = { false, false, false, false };
 static bool corrupted[4] = { false, false, false, false };
+
+/** @brief 各端口手柄记忆卡状态信息 */
 static cpakfs_stats_t stats_per_port[4];
 
-static bool has_mem;
-static bool corrupted_pak;
-static bool unmounted;
-static bool ctr_p_data_loop; // to avoid repopulating the list multiple times
+/* =========================
+   界面与流程状态
+   ========================= */
+
+static bool has_mem = false;
+static bool corrupted_pak = false;
+static bool unmounted = false;
+static bool ctr_p_data_loop = false;
+
 static cpakfs_stats_t cpakfs_stats;
 static dir_t dir_entry;
 
-static bool process_complete_full_dump;
-static bool process_complete_note_dump;
-static bool process_complete_format;
-static bool process_complete_delete;
-static bool error_message_displayed;
+static bool process_complete_full_dump = false;
+static bool process_complete_note_dump = false;
+static bool process_complete_format = false;
+static bool process_complete_delete = false;
+static bool error_message_displayed = false;
+
+/* =========================
+   存档项列表数据
+   ========================= */
 
 static char controller_pak_name_notes[MAX_NUM_NOTES][MAX_STRING_LENGTH];
-static char controller_pak_name_notes_bank_size[MAX_NUM_NOTES][6]; // "(XXX)" = 5 chars + \0
+static char controller_pak_name_notes_bank_size[MAX_NUM_NOTES][6];
 
 static cpakfs_path_strings_t cpakfs_path_strings[MAX_NUM_NOTES];
 
-static bool show_complete_dump_confirm_message;
-static bool show_single_note_dump_confirm_message;
-static bool show_single_note_delete_confirm_message;
-static bool show_format_controller_pak_confirm_message;
-static bool show_complete_write_confirm_message;
-static bool show_single_note_write_info_message;
+/* =========================
+   确认对话框状态
+   ========================= */
 
-static bool start_complete_dump;
-static bool start_single_note_dump;
-static bool start_single_note_delete;
-static bool start_format_controller_pak;
+static bool show_complete_dump_confirm_message = false;
+static bool show_single_note_dump_confirm_message = false;
+static bool show_single_note_delete_confirm_message = false;
+static bool show_format_controller_pak_confirm_message = false;
+static bool show_complete_write_confirm_message = false;
+static bool show_single_note_write_info_message = false;
 
-static char * CPAK_PATH = "sd:/cpak_saves";
-static char * CPAK_NOTES_PATH = "sd:/cpak_saves/notes";
+/* =========================
+   操作触发状态
+   ========================= */
 
-static void reset_vars(){
+static bool start_complete_dump = false;
+static bool start_single_note_dump = false;
+static bool start_single_note_delete = false;
+static bool start_format_controller_pak = false;
+
+/* =========================
+   路径定义
+   ========================= */
+
+static char *CPAK_PATH = "sd:/cpak_saves";
+static char *CPAK_NOTES_PATH = "sd:/cpak_saves/notes";
+
+/* =========================
+   工具函数
+   ========================= */
+
+/** @brief 重置所有流程与错误状态 */
+static void reset_vars(void) {
     has_mem = false;
     corrupted_pak = false;
     ctr_p_data_loop = false;
+
     show_complete_dump_confirm_message = false;
     show_single_note_dump_confirm_message = false;
     show_single_note_delete_confirm_message = false;
     show_format_controller_pak_confirm_message = false;
     show_complete_write_confirm_message = false;
     show_single_note_write_info_message = false;
+
     start_complete_dump = false;
     start_single_note_dump = false;
     start_single_note_delete = false;
     start_format_controller_pak = false;
+
     process_complete_full_dump = false;
     process_complete_note_dump = false;
     process_complete_format = false;
     process_complete_delete = false;
+
     error_message_displayed = false;
 }
 
-static void get_rtc_time(char* formatted_time) {
+/** @brief 获取当前 RTC 时间字符串 */
+static void get_rtc_time(char *formatted_time) {
     time_t t = time(NULL);
-
     struct tm tm = *localtime(&t);
 
     sprintf(formatted_time, "%04d-%02d-%02d_%02d%02d%02d",
@@ -116,36 +178,33 @@ static void check_accessories(int controller) {
             mounted[controller] = false;
         }
         corrupted[controller] = false;
-        memset(&stats_per_port[controller], 0, sizeof(stats_per_port[controller]));
-
+        memset(&stats_per_port[controller], 0,
+               sizeof(stats_per_port[controller]));
         if (was_present) {
             free_controller_pak_name_notes();
             ctr_p_data_loop = false;
         }
-
-        has_mem       = false;
-        corrupted_pak = false;
-        memset(&cpakfs_stats, 0, sizeof(cpakfs_stats));
         return;
     }
 
     if (!mounted[controller]) {
-        corrupted[controller] = (mount_cpakfs(controller) < 0);
+        corrupted[controller] =
+            (mount_cpakfs(controller) < 0);
         if (!corrupted[controller]) {
-            cpakfs_get_stats(controller, &stats_per_port[controller]);
+            cpakfs_get_stats(controller,
+                             &stats_per_port[controller]);
             mounted[controller] = true;
-        } else {
-            mounted[controller] = false;
         }
     } else {
         if (!corrupted[controller]) {
-            cpakfs_get_stats(controller, &stats_per_port[controller]);
+            cpakfs_get_stats(controller,
+                             &stats_per_port[controller]);
         }
     }
 
-    has_mem       = has_pak[controller];
+    has_mem = has_pak[controller];
     corrupted_pak = corrupted[controller];
-    cpakfs_stats  = stats_per_port[controller];
+    cpakfs_stats = stats_per_port[controller];
 
     if (!was_present && present) {
         free_controller_pak_name_notes();
@@ -153,101 +212,165 @@ static void check_accessories(int controller) {
     }
 }
 
-static void format_controller_pak () {
-    snprintf(failure_message_note, sizeof(failure_message_note), " ");
+/* =========================
+   操作：格式化手柄记忆卡
+   ========================= */
+
+static void format_controller_pak(void) {
+    snprintf(failure_message_note,
+             sizeof(failure_message_note), " ");
+
     int res = cpakfs_format(controller_selected, false);
     if (res < 0) {
-        snprintf(failure_message_note, sizeof(failure_message_note), "Unable to format Controller Pak on controller %d!\nError code: %d", controller_selected + 1, res);
+        snprintf(failure_message_note,
+                 sizeof(failure_message_note),
+                 _T(STR_CPAK_FORMAT_FAILED),
+                 controller_selected + 1, res);
         error_message_displayed = true;
     }
+
     reset_vars();
     cpakfs_unmount(controller_selected);
     mounted[controller_selected] = false;
     has_pak[controller_selected] = false;
-    corrupted[controller_selected] = false; 
+    corrupted[controller_selected] = false;
     process_complete_format = true;
 }
 
-static void active_single_note_delete_message(menu_t *menu, void *arg) {
+/* =========================
+   上下文菜单
+   ========================= */
+
+static void active_single_note_delete_message(
+    menu_t *menu, void *arg) {
     show_single_note_delete_confirm_message = true;
 }
 
-static void active_format_controller_pak_message(menu_t *menu, void *arg) {
+static void active_format_controller_pak_message(
+    menu_t *menu, void *arg) {
     show_format_controller_pak_confirm_message = true;
 }
 
-static void active_restore_controller_pak_message(menu_t *menu, void *arg) {
+static void active_restore_controller_pak_message(
+    menu_t *menu, void *arg) {
     show_complete_write_confirm_message = true;
 }
 
-static void active_restore_controller_pak_note_message(menu_t *menu, void *arg) {
+static void active_restore_controller_pak_note_message(
+    menu_t *menu, void *arg) {
     show_single_note_write_info_message = true;
 }
 
 static component_context_menu_t options_context_menu = {
     .list = {
-        { .text = "Format Controller Pak", .action = active_format_controller_pak_message },
-        { .text = "Delete single note", .action = active_single_note_delete_message },
-        { .text = "Restore a dump to the Controller Pak", .action = active_restore_controller_pak_message },
-        { .text = "Restore a note to the Controller Pak", .action = active_restore_controller_pak_note_message },
+        { NULL, active_format_controller_pak_message },
+        { NULL, active_single_note_delete_message },
+        { NULL, active_restore_controller_pak_message },
+        { NULL, active_restore_controller_pak_note_message },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
 
-static void write_note_name_info_list(int16_t controller, int index, char* entry_name) {
-    char filename_cpak[256];
-    snprintf(filename_cpak, sizeof(filename_cpak), "%s%s", CPAK_MOUNT_ARRAY[controller], entry_name);
-    int size = get_block_size_from_fs_path(filename_cpak);
-
-    if (size < 0) {
-        snprintf(controller_pak_name_notes_bank_size[index], sizeof(controller_pak_name_notes_bank_size[index]), " ");
-    } else {
-        snprintf(controller_pak_name_notes_bank_size[index], sizeof(controller_pak_name_notes_bank_size[index]), "%-3.3d", size);
-    }
-    snprintf(controller_pak_name_notes[index], MAX_STRING_LENGTH, "%s", entry_name);
-    parse_cpakfs_fullname(entry_name, &cpakfs_path_strings[index]);
+/** @brief 上下文菜单文本运行时初始化（多语言） */
+void view_controller_pakfs_text_init(void) {
+    options_context_menu.list[0].text =
+        (char *)_T(STR_CPAK_MENU_FORMAT);
+    options_context_menu.list[1].text =
+        (char *)_T(STR_CPAK_MENU_DELETE_NOTE);
+    options_context_menu.list[2].text =
+        (char *)_T(STR_CPAK_MENU_RESTORE_FULL);
+    options_context_menu.list[3].text =
+        (char *)_T(STR_CPAK_MENU_RESTORE_NOTE);
 }
 
-static void populate_list_cpakfs() {  
+/* =========================
+   存档项列表填充
+   ========================= */
+
+static void write_note_name_info_list(
+    int16_t controller, int index, char *entry_name) {
+
+    char filename_cpak[256];
+    snprintf(filename_cpak, sizeof(filename_cpak),
+             "%s%s",
+             CPAK_MOUNT_ARRAY[controller],
+             entry_name);
+
+    int size =
+        get_block_size_from_fs_path(filename_cpak);
+
+    if (size < 0) {
+        snprintf(
+            controller_pak_name_notes_bank_size[index],
+            sizeof(controller_pak_name_notes_bank_size[index]),
+            " ");
+    } else {
+        snprintf(
+            controller_pak_name_notes_bank_size[index],
+            sizeof(controller_pak_name_notes_bank_size[index]),
+            "(%-3.3d)", size);
+    }
+
+    snprintf(controller_pak_name_notes[index],
+             MAX_STRING_LENGTH, "%s", entry_name);
+
+    parse_cpakfs_fullname(
+        entry_name, &cpakfs_path_strings[index]);
+}
+
+static void populate_list_cpakfs(void) {
     if (has_mem && !ctr_p_data_loop) {
-        
         free_controller_pak_name_notes();
 
-        if (dir_findfirst(CPAK_MOUNT_ARRAY[controller_selected], &dir_entry) >= 0) {
-            
-            write_note_name_info_list(controller_selected, 0, dir_entry.d_name);
+        if (dir_findfirst(
+                CPAK_MOUNT_ARRAY[controller_selected],
+                &dir_entry) >= 0) {
 
-            int i = 1;     
-            while(dir_findnext(CPAK_MOUNT_ARRAY[controller_selected], &dir_entry) == 0) {
-                
-                write_note_name_info_list(controller_selected, i, dir_entry.d_name);
-            
+            write_note_name_info_list(
+                controller_selected, 0, dir_entry.d_name);
+
+            int i = 1;
+            while (dir_findnext(
+                       CPAK_MOUNT_ARRAY[controller_selected],
+                       &dir_entry) == 0) {
+
+                write_note_name_info_list(
+                    controller_selected, i, dir_entry.d_name);
+
                 i++;
                 if (i >= MAX_NUM_NOTES) break;
-
-                ctr_p_data_loop = true;
             }
+            ctr_p_data_loop = true;
         }
     }
 }
 
-static void dump_complete_cpak(int port) {
-    snprintf(failure_message_note, sizeof(failure_message_note), " ");
+/* =========================
+   操作：完整记忆卡备份
+   ========================= */
 
-    
+static void dump_complete_cpak(int port) {
+    snprintf(failure_message_note,
+             sizeof(failure_message_note), " ");
+
     int banks = cpak_probe_banks(port);
     if (banks < 1) {
-        // Fallback to 1 bank if probing not available; or show error.
         banks = 1;
     }
 
     get_rtc_time(string_datetime_cpak);
+
     char complete_filename[200];
-    snprintf(complete_filename, sizeof(complete_filename), "%s/CPAK_%s%s", CPAK_PATH, string_datetime_cpak, CPAK_EXTENSION);
+    snprintf(complete_filename, sizeof(complete_filename),
+             "%s/CPAK_%s%s",
+             CPAK_PATH, string_datetime_cpak, CPAK_EXTENSION);
 
     FILE *fp = fopen(complete_filename, "wb");
     if (!fp) {
-        snprintf(failure_message_note, sizeof(failure_message_note), "Failed to open file for writing: %s\n", complete_filename);
+        snprintf(failure_message_note,
+                 sizeof(failure_message_note),
+                 _T(STR_CPAK_CREATE_FILE_FAILED),
+                 complete_filename);
         error_message_displayed = true;
         return;
     }
@@ -259,7 +382,9 @@ static void dump_complete_cpak(int port) {
         bankbuf = malloc(MEMPAK_BANK_SIZE);
     }
     if (!bankbuf) {
-        snprintf(failure_message_note, sizeof(failure_message_note), "Memory allocation failed!");
+        snprintf(failure_message_note,
+                 sizeof(failure_message_note),
+                 _T(STR_CPAK_MEM_ALLOC_FAILED));
         error_message_displayed = true;
         fclose(fp);
         return;
@@ -268,7 +393,10 @@ static void dump_complete_cpak(int port) {
     for (int b = 0; b < banks; ++b) {
         int rd = cpak_read((joypad_port_t)port, (uint8_t)b, 0, bankbuf, MEMPAK_BANK_SIZE);
         if (rd < 0 || rd != MEMPAK_BANK_SIZE) {
-            snprintf(failure_message_note, sizeof(failure_message_note), "Failed to read Controller Pak bank %d (err=%d)", b, (rd < 0) ? errno : -1);
+            snprintf(failure_message_note,
+                     sizeof(failure_message_note),
+                     _T(STR_CPAK_READ_BANK_FAILED),
+                     b, rd);
             error_message_displayed = true;
             if (used_scratch) {
                 scratch_free(bankbuf);
@@ -281,7 +409,10 @@ static void dump_complete_cpak(int port) {
 
         size_t wr = fwrite(bankbuf, 1, MEMPAK_BANK_SIZE, fp);
         if (wr != MEMPAK_BANK_SIZE) {
-            snprintf(failure_message_note, sizeof(failure_message_note), "Failed to write data to file: %s", complete_filename);
+            snprintf(failure_message_note,
+                     sizeof(failure_message_note),
+                     _T(STR_CPAK_WRITE_FILE_FAILED),
+                     complete_filename);
             error_message_displayed = true;
             if (used_scratch) {
                 scratch_free(bankbuf);
@@ -302,56 +433,76 @@ static void dump_complete_cpak(int port) {
     process_complete_full_dump = true;
 }
 
-static void dump_single_note(int _port, int16_t selected_index) {
-    snprintf(failure_message_note, sizeof(failure_message_note), " ");
-    FILE *fSource, *fDump;
+/* =========================
+   操作：单个存档项备份
+   ========================= */
+
+static void dump_single_note(
+    int _port, int16_t selected_index) {
+
+    snprintf(failure_message_note,
+             sizeof(failure_message_note), " ");
+
     char filename_note[256];
+    snprintf(filename_note, sizeof(filename_note),
+             "%s%s",
+             CPAK_MOUNT_ARRAY[controller_selected],
+             controller_pak_name_notes[selected_index]);
 
-    get_rtc_time(string_datetime_cpak);
-
-    snprintf(filename_note, sizeof(filename_note), "%s%s", CPAK_MOUNT_ARRAY[controller_selected], controller_pak_name_notes[selected_index]);
-
-    fSource = fopen(filename_note, "rb");
-    if (fSource == NULL) {
-        snprintf(failure_message_note, sizeof(failure_message_note), "No note found in controller %d at slot %d!", controller_selected + 1, selected_index + 1);
+    FILE *fSource = fopen(filename_note, "rb");
+    if (!fSource) {
+        snprintf(failure_message_note,
+                 sizeof(failure_message_note),
+                 _T(STR_CPAK_NOTE_NOT_FOUND),
+                 controller_selected + 1,
+                 selected_index + 1);
         error_message_displayed = true;
         return;
     }
+
+    get_rtc_time(string_datetime_cpak);
 
     char sanitized_note_name[MAX_STRING_LENGTH];
     cpakfs_sanitize_fat_filename(sanitized_note_name, controller_pak_name_notes[selected_index], sizeof(sanitized_note_name));
     snprintf(filename_note, sizeof(filename_note), "%s/%s_%s%s", CPAK_NOTES_PATH, sanitized_note_name, string_datetime_cpak, CPAK_NOTE_EXTENSION);
 
-    fDump = fopen(filename_note, "wb");
-    if (fDump == NULL) {
-        snprintf(failure_message_note, sizeof(failure_message_note), "Unable to create dump file: %s", filename_note);
+
+    FILE *fDump = fopen(filename_note, "wb");
+    if (!fDump) {
         fclose(fSource);
+        snprintf(failure_message_note,
+                 sizeof(failure_message_note),
+                 _T(STR_CPAK_CREATE_NOTE_FAILED),
+                 filename_note);
         error_message_displayed = true;
         return;
     }
 
     surface_t *d = display_try_get();
     rdpq_attach(d, NULL);
-    
     ui_components_messagebox_draw(
-        "Which note would you like to dump?\n\n"
-        "Note selected: N.%-2.2d\n\n"
-        "A: Select    B: No\n"
-        "▼▲: Select note number",
-        index_selected + 1
+        _T(STR_CPAK_BACKING_UP_NOTE),
+        selected_index + 1
     );
-    ui_components_loader_draw(0, "Saving Controller Pak note...");
+    ui_components_loader_draw(
+        0.0f, (char *)_T(STR_CPAK_SAVING_NOTE));
     rdpq_detach_show();
 
     char buffer[4096];
-    size_t bytesRead;
+    size_t bytes_read;
 
-    while ((bytesRead = fread(buffer, 1, sizeof(buffer), fSource)) > 0) {
-        size_t bytesWritten = fwrite(buffer, 1, bytesRead, fDump);
-        if (bytesWritten < bytesRead) {
+    while ((bytes_read =
+            fread(buffer, 1, sizeof(buffer), fSource)) > 0) {
+
+        size_t written =
+            fwrite(buffer, 1, bytes_read, fDump);
+
+        if (written < bytes_read) {
             fclose(fSource);
             fclose(fDump);
-            snprintf(failure_message_note, sizeof(failure_message_note), "Write error while copying to destination!");
+            snprintf(failure_message_note,
+                     sizeof(failure_message_note),
+                     _T(STR_CPAK_WRITE_NOTE_FAILED));
             error_message_displayed = true;
             return;
         }
@@ -360,17 +511,30 @@ static void dump_single_note(int _port, int16_t selected_index) {
     fclose(fSource);
     fclose(fDump);
     process_complete_note_dump = true;
-
 }
 
-static void delete_single_note(int _port, unsigned short selected_index) {
-    snprintf(failure_message_note, sizeof(failure_message_note), " ");
-    char filename_note[256];
+/* =========================
+   操作：删除单个存档项
+   ========================= */
 
-    snprintf(filename_note, sizeof(filename_note), "%s%s", CPAK_MOUNT_ARRAY[controller_selected], controller_pak_name_notes[selected_index]);
+static void delete_single_note(
+    int _port, unsigned short selected_index) {
+
+    snprintf(failure_message_note,
+             sizeof(failure_message_note), " ");
+
+    char filename_note[256];
+    snprintf(filename_note, sizeof(filename_note),
+             "%s%s",
+             CPAK_MOUNT_ARRAY[controller_selected],
+             controller_pak_name_notes[selected_index]);
 
     if (!file_exists(filename_note)) {
-        snprintf(failure_message_note, sizeof(failure_message_note), "No note found in controller %d at slot %d!", controller_selected + 1, selected_index + 1);
+        snprintf(failure_message_note,
+                 sizeof(failure_message_note),
+                 _T(STR_CPAK_NOTE_NOT_FOUND),
+                 controller_selected + 1,
+                 selected_index + 1);
         error_message_displayed = true;
         return;
     }
@@ -378,626 +542,675 @@ static void delete_single_note(int _port, unsigned short selected_index) {
     remove(filename_note);
 
     if (file_exists(filename_note)) {
-        snprintf(failure_message_note, sizeof(failure_message_note), "Failed to delete file: %s", filename_note);
+        snprintf(failure_message_note,
+                 sizeof(failure_message_note),
+                 _T(STR_CPAK_DELETE_FAILED),
+                 filename_note);
         error_message_displayed = true;
         return;
-    }  
+    }
 
     reset_vars();
     cpakfs_unmount(controller_selected);
     mounted[controller_selected] = false;
     has_pak[controller_selected] = false;
-    corrupted[controller_selected] = false; 
+    corrupted[controller_selected] = false;
     unmounted = true;
     process_complete_delete = true;
 }
 
-static bool is_one_of_process_complete() {
-    return process_complete_full_dump 
-    || process_complete_note_dump 
-    || process_complete_format 
-    || process_complete_delete
-    || error_message_displayed;
+/* =========================
+   输入处理
+   ========================= */
+
+static bool is_one_of_process_complete(void) {
+    return process_complete_full_dump ||
+           process_complete_note_dump ||
+           process_complete_format ||
+           process_complete_delete ||
+           error_message_displayed;
 }
 
-
-static void process (menu_t *menu) {
-
+static void process(menu_t *menu) {
     if (is_one_of_process_complete()) {
-     
-        if(process_complete_full_dump && menu->actions.enter) {
+        if (process_complete_full_dump &&
+            menu->actions.enter) {
             sound_play_effect(SFX_ENTER);
             process_complete_full_dump = false;
             return;
         }
-
-        if(process_complete_note_dump && menu->actions.enter) {
+        if (process_complete_note_dump &&
+            menu->actions.enter) {
             sound_play_effect(SFX_ENTER);
             process_complete_note_dump = false;
             return;
         }
-
-        if(process_complete_format && menu->actions.enter) {
+        if (process_complete_format &&
+            menu->actions.enter) {
             sound_play_effect(SFX_ENTER);
             process_complete_format = false;
             return;
         }
-
-        if(process_complete_delete && menu->actions.enter) {
+        if (process_complete_delete &&
+            menu->actions.enter) {
             sound_play_effect(SFX_ENTER);
             process_complete_delete = false;
             return;
         }
-
-        if(error_message_displayed && menu->actions.enter) {
+        if (error_message_displayed &&
+            menu->actions.enter) {
             sound_play_effect(SFX_ENTER);
             error_message_displayed = false;
             return;
         }
-        
-    } else {
+        return;
+    }
 
-        if (ui_components_context_menu_process(menu, &options_context_menu)) {
+    if (ui_components_context_menu_process(
+            menu, &options_context_menu)) {
+        return;
+    }
+
+    if (!show_complete_dump_confirm_message &&
+        !show_complete_write_confirm_message &&
+        !show_single_note_write_info_message &&
+        !show_single_note_dump_confirm_message &&
+        !show_single_note_delete_confirm_message &&
+        !show_format_controller_pak_confirm_message) {
+
+        if (menu->actions.go_left) {
+            sound_play_effect(SFX_SETTING);
+            controller_selected =
+                ((controller_selected - 1) + 4) % 4;
+            reset_vars();
+        } else if (menu->actions.go_right) {
+            sound_play_effect(SFX_SETTING);
+            controller_selected =
+                ((controller_selected + 1) + 4) % 4;
+            reset_vars();
+        } else if (menu->actions.back) {
+            unmount_all_cpakfs();
+            reset_vars();
+            for (int i = 0; i < 4; i++) {
+                mounted[i] = false;
+                has_pak[i] = false;
+                corrupted[i] = false;
+                memset(&stats_per_port[i], 0,
+                       sizeof(stats_per_port[i]));
+            }
+            sound_play_effect(SFX_EXIT);
+            menu->next_mode = MENU_MODE_BROWSER;
             return;
+        } else if (menu->actions.options &&
+                   use_rtc && has_mem) {
+            sound_play_effect(SFX_SETTING);
+            ui_components_context_menu_show(
+                &options_context_menu);
         }
+    }
 
-        if (!show_complete_dump_confirm_message && 
-            !show_complete_write_confirm_message && 
+    check_accessories(controller_selected);
+    populate_list_cpakfs();
+
+    if (has_mem && !corrupted_pak) {
+        if (menu->actions.enter &&
+            use_rtc &&
+            !show_complete_dump_confirm_message &&
+            !show_complete_write_confirm_message &&
             !show_single_note_write_info_message &&
             !show_single_note_dump_confirm_message &&
             !show_single_note_delete_confirm_message &&
             !show_format_controller_pak_confirm_message) {
-            if(menu->actions.go_left) {
-                sound_play_effect(SFX_SETTING);
-                controller_selected = ((controller_selected - 1) + 4) % 4;
-                reset_vars();
-            } else if (menu->actions.go_right) {
-                sound_play_effect(SFX_SETTING);
-                controller_selected = ((controller_selected + 1) + 4) % 4;
-                reset_vars();
-            } else if (menu->actions.back) {
-                unmount_all_cpakfs();
-                reset_vars();
-                for(int i = 0; i < 4; i++){
-                    mounted[i] = false;
-                    has_pak[i] = false;
-                    corrupted[i] = false;
-                    memset(&stats_per_port[i], 0, sizeof(stats_per_port[i]));
-                }
-                sound_play_effect(SFX_EXIT);
-                menu->next_mode = MENU_MODE_BROWSER;
-            } else if (menu->actions.options && use_rtc && has_mem) {
-                sound_play_effect(SFX_SETTING);
-                ui_components_context_menu_show(&options_context_menu);
-            }
+
+            sound_play_effect(SFX_ENTER);
+            show_complete_dump_confirm_message = true;
+            return;
         }
 
-        check_accessories(controller_selected);
+        if (menu->actions.lz_context &&
+            use_rtc &&
+            !show_complete_dump_confirm_message &&
+            !show_complete_write_confirm_message &&
+            !show_single_note_write_info_message &&
+            !show_single_note_dump_confirm_message &&
+            !show_single_note_delete_confirm_message &&
+            !show_format_controller_pak_confirm_message) {
 
-        populate_list_cpakfs();
+            sound_play_effect(SFX_ENTER);
+            show_single_note_dump_confirm_message = true;
+            return;
+        }
 
-        if (has_mem && !corrupted_pak) {
-
-            // Pressing A : dump the Controller Pak
-            if (menu->actions.enter && 
-                use_rtc && 
-                !show_complete_dump_confirm_message && 
-                !show_complete_write_confirm_message &&
-                !show_single_note_write_info_message &&
-                !show_single_note_dump_confirm_message &&
-                !show_single_note_delete_confirm_message &&
-                !show_format_controller_pak_confirm_message) {
+        if (show_complete_dump_confirm_message) {
+            if (menu->actions.enter) {
                 sound_play_effect(SFX_ENTER);
-                show_complete_dump_confirm_message = true;
-                return;
-            } 
+                show_complete_dump_confirm_message = false;
+                start_complete_dump = true;
+            } else if (menu->actions.back) {
+                sound_play_effect(SFX_EXIT);
+                show_complete_dump_confirm_message = false;
+            }
+            return;
+        }
 
-            // Pressing L or Z : dump a single note
-            else if (menu->actions.lz_context && 
-                use_rtc && 
-                !show_complete_write_confirm_message &&
-                !show_single_note_write_info_message &&
-                !show_complete_dump_confirm_message &&
-                !show_single_note_dump_confirm_message &&
-                !show_single_note_delete_confirm_message &&
-                !show_format_controller_pak_confirm_message) {
+        if (show_single_note_dump_confirm_message) {
+            if (menu->actions.enter) {
                 sound_play_effect(SFX_ENTER);
-                show_single_note_dump_confirm_message = true;
-                return;
+                show_single_note_dump_confirm_message = false;
+                start_single_note_dump = true;
+            } else if (menu->actions.back) {
+                sound_play_effect(SFX_EXIT);
+                show_single_note_dump_confirm_message = false;
+            } else if (menu->actions.go_up) {
+                sound_play_effect(SFX_CURSOR);
+                index_selected = dec_index_note(index_selected);
+            } else if (menu->actions.go_down) {
+                sound_play_effect(SFX_CURSOR);
+                index_selected = inc_index_note(index_selected);
             }
+            return;
+        }
 
-            if (show_complete_dump_confirm_message && 
-                !show_complete_write_confirm_message &&
-                !show_single_note_write_info_message &&
-                !show_single_note_dump_confirm_message &&
-                !show_single_note_delete_confirm_message &&
-                !show_format_controller_pak_confirm_message) {
-                if (menu->actions.enter) {
-                    sound_play_effect(SFX_ENTER);
-                    show_complete_dump_confirm_message = false;
-                    start_complete_dump = true;
-                } else if (menu->actions.back) {
-                    sound_play_effect(SFX_EXIT);
-                    show_complete_dump_confirm_message = false;
-                }
-                return;
-            } else if (show_complete_write_confirm_message &&
-                !show_single_note_write_info_message &&
-                !show_complete_dump_confirm_message &&
-                !show_single_note_dump_confirm_message &&
-                !show_single_note_delete_confirm_message &&
-                !show_format_controller_pak_confirm_message) {
-                if (menu->actions.back) {
-                    sound_play_effect(SFX_EXIT);
-                    show_complete_write_confirm_message = false;                    
-                }
-                return;
-            } else if (show_single_note_write_info_message &&
-                !show_complete_write_confirm_message &&
-                !show_complete_dump_confirm_message &&
-                !show_single_note_dump_confirm_message &&
-                !show_single_note_delete_confirm_message &&
-                !show_format_controller_pak_confirm_message) {
-                if (menu->actions.back) {
-                    sound_play_effect(SFX_EXIT);
-                    show_single_note_write_info_message = false;                    
-                }
-                return;
-            } else if (show_single_note_dump_confirm_message && 
-                !show_complete_dump_confirm_message &&
-                !show_complete_write_confirm_message &&
-                !show_single_note_write_info_message &&
-                !show_single_note_delete_confirm_message &&
-                !show_format_controller_pak_confirm_message) {
-                if (menu->actions.enter) {
-                    sound_play_effect(SFX_ENTER);
-                    show_single_note_dump_confirm_message = false;
-                    start_single_note_dump = true;
-                } else if (menu->actions.back) {
-                    sound_play_effect(SFX_EXIT);
-                    show_single_note_dump_confirm_message = false;                    
-                } else if (menu->actions.go_up) {
-                    sound_play_effect(SFX_CURSOR);
-                    index_selected = dec_index_note(index_selected);
-                } else if (menu->actions.go_down) {
-                    sound_play_effect(SFX_CURSOR);
-                    index_selected = inc_index_note(index_selected);
-                }
-                return;
-            }  else if (show_single_note_delete_confirm_message && 
-                !show_complete_dump_confirm_message &&
-                !show_complete_write_confirm_message &&
-                !show_single_note_write_info_message &&
-                !show_single_note_dump_confirm_message &&
-                !show_format_controller_pak_confirm_message) {
-                if (menu->actions.enter) {
-                    show_single_note_delete_confirm_message = false;
-                    sound_play_effect(SFX_ENTER);
-                    start_single_note_delete = true;
-                } else if (menu->actions.back) {
-                    show_single_note_delete_confirm_message = false;
-                    sound_play_effect(SFX_EXIT);
-                } else if (menu->actions.go_left) {
-                    sound_play_effect(SFX_CURSOR);
-                    index_selected = dec_index_note(index_selected);
-                } else if (menu->actions.go_right) {
-                    sound_play_effect(SFX_CURSOR);
-                    index_selected = inc_index_note(index_selected);
-                }
-                return;
-            } else if (show_format_controller_pak_confirm_message && 
-                !show_complete_dump_confirm_message &&
-                !show_complete_write_confirm_message &&
-                !show_single_note_write_info_message &&
-                !show_single_note_dump_confirm_message &&
-                !show_single_note_delete_confirm_message) {
-                if (menu->actions.enter) {
-                    sound_play_effect(SFX_ENTER);
-                    show_format_controller_pak_confirm_message = false;
-                    start_format_controller_pak = true;
-                } else if (menu->actions.back) {
-                    sound_play_effect(SFX_EXIT);
-                    show_format_controller_pak_confirm_message = false;                    
-                } 
-                return;
+        if (show_single_note_delete_confirm_message) {
+            if (menu->actions.enter) {
+                sound_play_effect(SFX_ENTER);
+                show_single_note_delete_confirm_message = false;
+                start_single_note_delete = true;
+            } else if (menu->actions.back) {
+                sound_play_effect(SFX_EXIT);
+                show_single_note_delete_confirm_message = false;
+            } else if (menu->actions.go_left) {
+                sound_play_effect(SFX_CURSOR);
+                index_selected = dec_index_note(index_selected);
+            } else if (menu->actions.go_right) {
+                sound_play_effect(SFX_CURSOR);
+                index_selected = inc_index_note(index_selected);
             }
-        } else if (has_mem && corrupted_pak) {
+            return;
+        }
 
-            if (!show_format_controller_pak_confirm_message) {
-                if (menu->actions.back) {
-                    sound_play_effect(SFX_EXIT);
-                    menu->next_mode = MENU_MODE_BROWSER;
-                } else if (menu->actions.enter) {
-                    sound_play_effect(SFX_ENTER);
-                    show_format_controller_pak_confirm_message = true;
-                }
-            } else {
-                if (menu->actions.enter) {
-                    sound_play_effect(SFX_ENTER);
-                    show_format_controller_pak_confirm_message = false;
-                    start_format_controller_pak = true;
-                } else if (menu->actions.back) {
-                    sound_play_effect(SFX_EXIT);
-                    show_format_controller_pak_confirm_message = false;
-                } 
+        if (show_format_controller_pak_confirm_message) {
+            if (menu->actions.enter) {
+                sound_play_effect(SFX_ENTER);
+                show_format_controller_pak_confirm_message = false;
+                start_format_controller_pak = true;
+            } else if (menu->actions.back) {
+                sound_play_effect(SFX_EXIT);
+                show_format_controller_pak_confirm_message = false;
+            }
+            return;
+        }
+    } else if (has_mem && corrupted_pak) {
+        if (!show_format_controller_pak_confirm_message) {
+            if (menu->actions.back) {
+                sound_play_effect(SFX_EXIT);
+                menu->next_mode = MENU_MODE_BROWSER;
+            } else if (menu->actions.enter) {
+                sound_play_effect(SFX_ENTER);
+                show_format_controller_pak_confirm_message = true;
+            }
+        } else {
+            if (menu->actions.enter) {
+                sound_play_effect(SFX_ENTER);
+                show_format_controller_pak_confirm_message = false;
+                start_format_controller_pak = true;
+            } else if (menu->actions.back) {
+                sound_play_effect(SFX_EXIT);
+                show_format_controller_pak_confirm_message = false;
             }
         }
     }
 }
 
-static void draw (menu_t *menu, surface_t *d) {
+/** 计算字符串显示宽度（全角×2，半角×1，忽略换行） */
+static int calc_indent_spaces(const char *s) {
+    int w = 0;
+    while (*s) {
+        if (*s == '\t') {
+            /* \t 按制表位宽度算 */
+            w += 32;
+            s++;
+        } else if ((unsigned char)*s >= 0x80) {
+            int bytes = ((*s & 0xF0) == 0xF0) ? 4 :
+                        ((*s & 0xE0) == 0xE0) ? 3 :
+                        ((*s & 0xC0) == 0xC0) ? 2 : 1;
+            s += bytes;
+            w += 2;
+        } else {
+            if (*s != '\n' && *s != '\r') w += 1;
+            s++;
+        }
+    }
+    return w * 2;
+}
+
+/** 根据已格式化字符串生成空格缩进 */
+static void make_indent(const char *formatted, char *buf, int buf_size) {
+    int spaces = calc_indent_spaces(formatted) + 2;
+    if (spaces > buf_size - 1) spaces = buf_size - 1;
+    memset(buf, ' ', spaces);
+    buf[spaces] = '\0';
+}
+
+/**
+ * @brief 绘制主区域格式化文本（不换行，支持自定义制表位）
+ *
+ * 专门用于需要对齐多列的表格场景。wrap=WRAP_NONE 保证 \t 和空格不被折叠。
+ * 制表位由调用方通过 tabstops 数组指定（像素值，0-terminated），
+ * NULL 则使用 libdragon 默认（每32像素一个）。
+ *
+ * @param style    字体样式
+ * @param align    水平对齐
+ * @param valign   垂直对齐
+ * @param tabstops 制表位像素数组（0-terminated），传 NULL 用默认值
+ * @param fmt      格式化字符串
+ * @param ...      可变参数
+ */
+void ui_components_main_text_draw_nowrap(
+    menu_font_type_t style,
+    rdpq_align_t align,
+    rdpq_valign_t valign,
+    const int16_t *tabstops,
+    const char *fmt,
+    ...
+) {
+    char buffer[1024];
+    size_t nbytes = sizeof(buffer);
+
+    va_list va;
+    va_start(va, fmt);
+    char *formatted = vasnprintf(buffer, &nbytes, fmt, va);
+    va_end(va);
+
+    rdpq_text_printn(
+        &(rdpq_textparms_t) {
+            .style_id    = style,
+            .width       = VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2),
+            .height      = LAYOUT_ACTIONS_SEPARATOR_Y - OVERSCAN_HEIGHT - (TEXT_MARGIN_VERTICAL * 2),
+            .align       = align,
+            .valign      = valign,
+            .wrap        = WRAP_NONE,
+            .line_spacing = TEXT_LINE_SPACING_ADJUST,
+            .tabstops    = (int16_t *)tabstops,
+        },
+        FNT_DEFAULT,
+        VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL,
+        VISIBLE_AREA_Y0 + TEXT_MARGIN_VERTICAL + TEXT_OFFSET_VERTICAL,
+        formatted,
+        nbytes
+    );
+
+    if (formatted != buffer) {
+        free(formatted);
+    }
+}
+
+/* =========================
+   界面绘制
+   ========================= */
+static void draw(menu_t *menu, surface_t *d) {
     rdpq_attach(d, NULL);
 
     ui_components_background_draw();
-
     ui_components_layout_draw();
 
     char has_mem_text[64];
     char free_space_cpak_text[64];
-    menu_font_type_t style;
-
-    style = STL_DEFAULT;
+    menu_font_type_t style = STL_DEFAULT;
 
     if (has_mem) {
-            snprintf(has_mem_text, sizeof(has_mem_text), "Controller Pak detected");
+        snprintf(has_mem_text, sizeof(has_mem_text),
+                 "  %s", _T(STR_CPAK_DETECTED));
         style = STL_GREEN;
 
-        if (has_mem && !corrupted_pak) {
-            style = STL_GREEN;
-            snprintf(free_space_cpak_text, sizeof(free_space_cpak_text), "%d/%d free blocks available", cpakfs_stats.pages.total - cpakfs_stats.pages.used, cpakfs_stats.pages.total);
-        } else if (has_mem && corrupted_pak) {
-            snprintf(has_mem_text, sizeof(has_mem_text), "Controller Pak detected (Corrupted)");
+        if (!corrupted_pak) {
+            snprintf(free_space_cpak_text,
+                     sizeof(free_space_cpak_text),
+                     "%d / 123 %s",
+                     cpakfs_stats.pages.total -
+                         cpakfs_stats.pages.used,
+                     _T(STR_CPAK_FREE_PAGES));
+        } else {
+            snprintf(has_mem_text, sizeof(has_mem_text),
+                     "  %s", _T(STR_CPAK_CORRUPTED));
             style = STL_ORANGE;
-            snprintf(free_space_cpak_text, sizeof(free_space_cpak_text), " ");
+            snprintf(free_space_cpak_text,
+                     sizeof(free_space_cpak_text), " ");
         }
     } else {
-        snprintf(has_mem_text, sizeof(has_mem_text), "No Controller Pak detected");
+        snprintf(has_mem_text, sizeof(has_mem_text),
+                 "  %s", _T(STR_CPAK_NOT_DETECTED));
         style = STL_ORANGE;
-        snprintf(free_space_cpak_text, sizeof(free_space_cpak_text), " ");
+        snprintf(free_space_cpak_text,
+                 sizeof(free_space_cpak_text), " ");
     }
 
-    ui_components_main_text_draw(STL_DEFAULT,
+    /* ---- 标题 ---- */
+    ui_components_main_text_draw(
+        STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
-        "CONTROLLER PAK MANAGEMENT\n"
+        _T(STR_CPAK_TITLE)
     );
 
-    ui_components_main_text_draw(STL_DEFAULT,
+    char str_line[64]={0};
+    /* ---- 控制器行 ---- */
+    snprintf(str_line, sizeof(str_line),
+            _T(STR_CPAK_CONTROLLER), controller_selected + 1);
+    ui_components_main_text_draw(
+        STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, str_line);
+
+    char indent_spaces[64]={0};
+    make_indent(str_line, indent_spaces, sizeof(indent_spaces));
+
+    /* ---- 状态文本 ---- */
+    ui_components_main_text_draw(
+        style,
         ALIGN_LEFT, VALIGN_TOP,
-        "\n"
-        "Controller: < %d >\n",
-            controller_selected + 1
+        "\n%s%s\n",
+        indent_spaces, has_mem_text
     );
 
-    ui_components_main_text_draw(style,
-        ALIGN_LEFT, VALIGN_TOP,
-        "\n"
-        "                   %s\n",
-        has_mem_text
-    );
-
-    if (has_mem) {
-        ui_components_main_text_draw(STL_DEFAULT,
+    if (has_mem && !corrupted_pak) {
+        /* ---- 空闲区块 ---- */
+        ui_components_main_text_draw(
+            STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "\n"
-            "\n"
-            "                   %s\n",
+            "\n\n%s\n",
             free_space_cpak_text
         );
 
-        ui_components_main_text_draw(STL_DEFAULT,
-            ALIGN_LEFT, VALIGN_TOP,
-            "\n"
-            "\n"
-            "\n"
-            "            Name           Code    Ext.    Blocks used\n"
+        /* ---- ★ 4列一次画完，\t 对齐，WRAP_NONE ---- */
+        static const int16_t cpak_tabstops[] = {
+            220,   /* gamecode 列起始（第一列宽 ~220px） */
+            300,   /* ext 列起始 */
+            360,   /* size 列起始 */
+            0      /* 0-terminated，必须 */
+        };
+
+        /* ---- 列头 ---- */
+        snprintf(str_line, sizeof(str_line), "N.01: " );
+        make_indent(str_line, indent_spaces, sizeof(indent_spaces));
+        ui_components_main_text_draw_nowrap(
+            STL_DEFAULT,
+            ALIGN_LEFT, VALIGN_TOP,cpak_tabstops,
+            "\n\n\n"
+            "%s%s\t%s\t%s\t%s\n",
+            indent_spaces,
+            _T(STR_CPAK_COL_HEADER_NAME),
+            _T(STR_CPAK_COL_HEADER_CODE),
+            _T(STR_CPAK_COL_HEADER_EXT),
+            _T(STR_CPAK_COL_HEADER_SIZE)
         );
 
-        ui_components_main_text_draw(style,
-            ALIGN_LEFT, VALIGN_TOP,
-            "\n"
-            "\n"
-            "\n"
-            "\n"
-            "N.01: %s\n"
-            "N.02: %s\n"
-            "N.03: %s\n"
-            "N.04: %s\n"
-            "N.05: %s\n"
-            "N.06: %s\n"
-            "N.07: %s\n"
-            "N.08: %s\n"
-            "N.09: %s\n"
-            "N.10: %s\n"
-            "N.11: %s\n"
-            "N.12: %s\n"
-            "N.13: %s\n"
-            "N.14: %s\n"
-            "N.15: %s\n"
-            "N.16: %s\n",
+        ui_components_main_text_draw_nowrap(
+            style, ALIGN_LEFT, VALIGN_TOP, cpak_tabstops,
+            "\n\n\n\n"
+            "N.01: %s\t%s\t%s\t%s\n"
+            "N.02: %s\t%s\t%s\t%s\n"
+            "N.03: %s\t%s\t%s\t%s\n"
+            "N.04: %s\t%s\t%s\t%s\n"
+            "N.05: %s\t%s\t%s\t%s\n"
+            "N.06: %s\t%s\t%s\t%s\n"
+            "N.07: %s\t%s\t%s\t%s\n"
+            "N.08: %s\t%s\t%s\t%s\n"
+            "N.09: %s\t%s\t%s\t%s\n"
+            "N.10: %s\t%s\t%s\t%s\n"
+            "N.11: %s\t%s\t%s\t%s\n"
+            "N.12: %s\t%s\t%s\t%s\n"
+            "N.13: %s\t%s\t%s\t%s\n"
+            "N.14: %s\t%s\t%s\t%s\n"
+            "N.15: %s\t%s\t%s\t%s\n"
+            "N.16: %s\t%s\t%s\t%s\n",
+            /* 行01 */
             cpakfs_path_strings[0].filename,
-            cpakfs_path_strings[1].filename,
-            cpakfs_path_strings[2].filename,
-            cpakfs_path_strings[3].filename,
-            cpakfs_path_strings[4].filename,
-            cpakfs_path_strings[5].filename,
-            cpakfs_path_strings[6].filename,
-            cpakfs_path_strings[7].filename,
-            cpakfs_path_strings[8].filename,
-            cpakfs_path_strings[9].filename,
-            cpakfs_path_strings[10].filename,
-            cpakfs_path_strings[11].filename,
-            cpakfs_path_strings[12].filename,
-            cpakfs_path_strings[13].filename,
-            cpakfs_path_strings[14].filename,
-            cpakfs_path_strings[15].filename
-        );
-
-        ui_components_main_text_draw(style,
-            ALIGN_LEFT, VALIGN_TOP,
-            "\n"
-            "\n"
-            "\n"
-            "\n"
-            "                           %s\n"
-            "                           %s\n"
-            "                           %s\n"
-            "                           %s\n"
-            "                           %s\n"
-            "                           %s\n"
-            "                           %s\n"
-            "                           %s\n"
-            "                           %s\n"
-            "                           %s\n"
-            "                           %s\n"
-            "                           %s\n"
-            "                           %s\n"
-            "                           %s\n"
-            "                           %s\n"
-            "                           %s\n",
             cpakfs_path_strings[0].gamecode,
-            cpakfs_path_strings[1].gamecode,
-            cpakfs_path_strings[2].gamecode,
-            cpakfs_path_strings[3].gamecode,
-            cpakfs_path_strings[4].gamecode,
-            cpakfs_path_strings[5].gamecode,
-            cpakfs_path_strings[6].gamecode,
-            cpakfs_path_strings[7].gamecode,
-            cpakfs_path_strings[8].gamecode,
-            cpakfs_path_strings[9].gamecode,
-            cpakfs_path_strings[10].gamecode,
-            cpakfs_path_strings[11].gamecode,
-            cpakfs_path_strings[12].gamecode,
-            cpakfs_path_strings[13].gamecode,
-            cpakfs_path_strings[14].gamecode,
-            cpakfs_path_strings[15].gamecode
-        );
-
-        ui_components_main_text_draw(style,
-            ALIGN_LEFT, VALIGN_TOP,
-            "\n"
-            "\n"
-            "\n"
-            "\n"
-            "                                    %s\n"
-            "                                    %s\n"
-            "                                    %s\n"
-            "                                    %s\n"
-            "                                    %s\n"
-            "                                    %s\n"
-            "                                    %s\n"
-            "                                    %s\n"
-            "                                    %s\n"
-            "                                    %s\n"
-            "                                    %s\n"
-            "                                    %s\n"
-            "                                    %s\n"
-            "                                    %s\n"
-            "                                    %s\n"
-            "                                    %s\n", 
             cpakfs_path_strings[0].ext,
-            cpakfs_path_strings[1].ext,
-            cpakfs_path_strings[2].ext,
-            cpakfs_path_strings[3].ext,
-            cpakfs_path_strings[4].ext,
-            cpakfs_path_strings[5].ext,
-            cpakfs_path_strings[6].ext,
-            cpakfs_path_strings[7].ext,
-            cpakfs_path_strings[8].ext,
-            cpakfs_path_strings[9].ext,
-            cpakfs_path_strings[10].ext,
-            cpakfs_path_strings[11].ext,
-            cpakfs_path_strings[12].ext,
-            cpakfs_path_strings[13].ext,
-            cpakfs_path_strings[14].ext,
-            cpakfs_path_strings[15].ext
-        );
-
-        ui_components_main_text_draw(style,
-            ALIGN_LEFT, VALIGN_TOP,
-            "\n"
-            "\n"
-            "\n"
-            "\n"
-            "                                              %s\n"
-            "                                              %s\n"
-            "                                              %s\n"
-            "                                              %s\n"
-            "                                              %s\n"
-            "                                              %s\n"
-            "                                              %s\n"
-            "                                              %s\n"
-            "                                              %s\n"
-            "                                              %s\n"
-            "                                              %s\n"
-            "                                              %s\n"
-            "                                              %s\n"
-            "                                              %s\n"
-            "                                              %s\n"
-            "                                              %s\n", 
             controller_pak_name_notes_bank_size[0],
+            /* 行02 */
+            cpakfs_path_strings[1].filename,
+            cpakfs_path_strings[1].gamecode,
+            cpakfs_path_strings[1].ext,
             controller_pak_name_notes_bank_size[1],
+            /* 行03 */
+            cpakfs_path_strings[2].filename,
+            cpakfs_path_strings[2].gamecode,
+            cpakfs_path_strings[2].ext,
             controller_pak_name_notes_bank_size[2],
+            /* 行04 */
+            cpakfs_path_strings[3].filename,
+            cpakfs_path_strings[3].gamecode,
+            cpakfs_path_strings[3].ext,
             controller_pak_name_notes_bank_size[3],
+            /* 行05 */
+            cpakfs_path_strings[4].filename,
+            cpakfs_path_strings[4].gamecode,
+            cpakfs_path_strings[4].ext,
             controller_pak_name_notes_bank_size[4],
+            /* 行06 */
+            cpakfs_path_strings[5].filename,
+            cpakfs_path_strings[5].gamecode,
+            cpakfs_path_strings[5].ext,
             controller_pak_name_notes_bank_size[5],
+            /* 行07 */
+            cpakfs_path_strings[6].filename,
+            cpakfs_path_strings[6].gamecode,
+            cpakfs_path_strings[6].ext,
             controller_pak_name_notes_bank_size[6],
+            /* 行08 */
+            cpakfs_path_strings[7].filename,
+            cpakfs_path_strings[7].gamecode,
+            cpakfs_path_strings[7].ext,
             controller_pak_name_notes_bank_size[7],
+            /* 行09 */
+            cpakfs_path_strings[8].filename,
+            cpakfs_path_strings[8].gamecode,
+            cpakfs_path_strings[8].ext,
             controller_pak_name_notes_bank_size[8],
+            /* 行10 */
+            cpakfs_path_strings[9].filename,
+            cpakfs_path_strings[9].gamecode,
+            cpakfs_path_strings[9].ext,
             controller_pak_name_notes_bank_size[9],
+            /* 行11 */
+            cpakfs_path_strings[10].filename,
+            cpakfs_path_strings[10].gamecode,
+            cpakfs_path_strings[10].ext,
             controller_pak_name_notes_bank_size[10],
+            /* 行12 */
+            cpakfs_path_strings[11].filename,
+            cpakfs_path_strings[11].gamecode,
+            cpakfs_path_strings[11].ext,
             controller_pak_name_notes_bank_size[11],
+            /* 行13 */
+            cpakfs_path_strings[12].filename,
+            cpakfs_path_strings[12].gamecode,
+            cpakfs_path_strings[12].ext,
             controller_pak_name_notes_bank_size[12],
+            /* 行14 */
+            cpakfs_path_strings[13].filename,
+            cpakfs_path_strings[13].gamecode,
+            cpakfs_path_strings[13].ext,
             controller_pak_name_notes_bank_size[13],
+            /* 行15 */
+            cpakfs_path_strings[14].filename,
+            cpakfs_path_strings[14].gamecode,
+            cpakfs_path_strings[14].ext,
             controller_pak_name_notes_bank_size[14],
+            /* 行16 */
+            cpakfs_path_strings[15].filename,
+            cpakfs_path_strings[15].gamecode,
+            cpakfs_path_strings[15].ext,
             controller_pak_name_notes_bank_size[15]
         );
     }
 
+    /* ---- 上下文菜单 ---- */
     ui_components_context_menu_draw(&options_context_menu);
 
-    style = (has_mem && !corrupted_pak) ? STL_DEFAULT : STL_GRAY;
+    style = (has_mem && !corrupted_pak)
+                ? STL_DEFAULT
+                : STL_GRAY;
 
     if (!use_rtc) {
-        ui_components_main_text_draw(STL_ORANGE,
+        ui_components_main_text_draw(
+            STL_ORANGE,
             ALIGN_LEFT, VALIGN_TOP,
-            "No RTC\n"
+            "%s",
+            _T(STR_CPAK_RTC_DISABLED)
         );
         style = STL_GRAY;
     }
 
     if (!corrupted_pak) {
-
-        ui_components_actions_bar_text_draw(style,
+        ui_components_actions_bar_text_draw(
+            style,
             ALIGN_LEFT, VALIGN_TOP,
-            "A: Backup whole Pak\n"
-            "B: Back\n"
+            "%s%s",
+            _T(STR_CPAK_ACT_BACKUP_FULL),
+            _T(STR_CPAK_ACT_BACK)
         );
-        ui_components_actions_bar_text_draw(style,
+        ui_components_actions_bar_text_draw(
+            style,
             ALIGN_RIGHT, VALIGN_TOP,
-            "L|Z: Backup a Note\n"
-            "R: Options\n"
+            "%s%s",
+            _T(STR_CPAK_ACT_BACKUP_NOTE),
+            _T(STR_CPAK_ACT_OPTIONS)
         );
     } else {
-        ui_components_actions_bar_text_draw(style,
+        ui_components_actions_bar_text_draw(
+            style,
             ALIGN_LEFT, VALIGN_TOP,
-            "A: Format Controller Pak\n"
-            "\n"
+            "%s\n"
+            "\n",
+            _T(STR_CPAK_ACT_FORMAT)
         );
     }
 
-    ui_components_actions_bar_text_draw(style,
+    ui_components_actions_bar_text_draw(
+        style,
         ALIGN_CENTER, VALIGN_TOP,
-        "\n"
-        "◀ Change Controller ▶\n"
+        _T(STR_CPAK_ACT_SWITCH_PORT)
     );
 
+    /* ---- 消息框 ---- */
     if (error_message_displayed) {
         ui_components_messagebox_draw(
-            "Error: %s\n\n"
-            "Press A to continue.",
-            failure_message_note
-        );   
+            "%s：%s\n\n%s",
+            _T(STR_CPAK_ERROR), failure_message_note,
+            _T(STR_CPAK_PRESS_A_CONTINUE)
+        );
     }
 
     if (process_complete_format) {
         ui_components_messagebox_draw(
-            "Controller Pak formatted.\n\n"
-            "Press A to continue."
-        );   
+            "%s\n\n%s",
+            _T(STR_CPAK_FORMAT_COMPLETE),
+            _T(STR_CPAK_PRESS_A_CONTINUE)
+        );
     }
 
     if (process_complete_full_dump) {
         ui_components_messagebox_draw(
-            "Pak saved to:\n"
-            "%s\n\n"
-            "Press A to continue.",
-            CPAK_PATH
-        );   
+            "%s\n%s\n\n%s",
+            _T(STR_CPAK_DUMP_SAVED_TO), CPAK_PATH,
+            _T(STR_CPAK_PRESS_A_CONTINUE)
+        );
     }
 
     if (process_complete_note_dump) {
         ui_components_messagebox_draw(
-            "Note saved to:\n"
-            "%s/notes\n\n"
-            "Press A to continue.",
-            CPAK_PATH
-        );   
+            "%s\n%s/notes\n\n%s",
+            _T(STR_CPAK_NOTE_SAVED_TO), CPAK_PATH,
+            _T(STR_CPAK_PRESS_A_CONTINUE)
+        );
     }
 
     if (process_complete_delete) {
         ui_components_messagebox_draw(
-            "Note %d deleted from Controller Pak.\n\n"
-            "Press A to continue.",
-            index_selected + 1
-        );   
+            "%s %d %s\n\n%s",
+            _T(STR_CPAK_NOTE_DELETED), index_selected + 1,
+            _T(STR_CPAK_FROM_PAK),
+            _T(STR_CPAK_PRESS_A_CONTINUE)
+        );
     }
 
-    if (show_complete_dump_confirm_message && 
+    if (show_complete_dump_confirm_message &&
         !start_complete_dump) {
         ui_components_messagebox_draw(
-            "Do you want to backup the Controller Pak?\n\n"
-            "A: Yes        B: No"
-        );   
-    } else if (show_complete_write_confirm_message) {
-        ui_components_messagebox_draw(
-            "To write a complete backup, browse to a file"
-            " with the extension \".mpk\" or \".pak\" in the menu filebrowser.\n\n"
-            "B: Back"
-        );   
-    } else if (show_single_note_write_info_message) {
-        ui_components_messagebox_draw(
-            "To write a single note, browse to a file"
-            " with the extension \".mpkn\" or \".paknote\" in the menu filebrowser.\n\n"
-            "B: Back"
-        );   
+            "%s\n\n%s    %s",
+            _T(STR_CPAK_CONFIRM_FULL_DUMP),
+            _T(STR_CPAK_CONFIRM_A), _T(STR_CPAK_CONFIRM_B)
+        );
     }
 
     if (show_single_note_dump_confirm_message &&
         !start_single_note_dump) {
         ui_components_messagebox_draw(
-            "Which note would you like to backup?\n\n"
-            "Note selected: N.%-2.2d\n\n"
-            "A: Select    B: No\n"
-            "▼▲: Select note number",
-            index_selected + 1
+            "%s\n\n%s：N.%02d\n\n%s    %s\n%s",
+            _T(STR_CPAK_SELECT_NOTE_DUMP),
+            _T(STR_CPAK_CURRENT_NOTE), index_selected + 1,
+            _T(STR_CPAK_CONFIRM_A), _T(STR_CPAK_CONFIRM_B),
+            _T(STR_CPAK_NAV_UP_DOWN)
         );
     }
 
     if (show_single_note_delete_confirm_message &&
         !start_single_note_delete) {
         ui_components_messagebox_draw(
-            "Which note would you like to delete?\n\n"
-            "Note selected: N.%-2.2d\n\n"
-            "A: Select    B: No\n"
-            "▼▲: Select note number",
-            index_selected + 1
+            "%s\n\n%s：N.%02d\n\n%s    %s\n%s",
+            _T(STR_CPAK_SELECT_NOTE_DELETE),
+            _T(STR_CPAK_CURRENT_NOTE), index_selected + 1,
+            _T(STR_CPAK_CONFIRM_A), _T(STR_CPAK_CONFIRM_B),
+            _T(STR_CPAK_NAV_LEFT_RIGHT)
         );
     }
 
-    if (show_format_controller_pak_confirm_message && 
+    if (show_format_controller_pak_confirm_message &&
         !start_format_controller_pak) {
         ui_components_messagebox_draw(
-            "Do you want to format the Controller pak?\n\n"
-            "A: Yes        B: No"
-        );   
+            "%s\n\n%s    %s",
+            _T(STR_CPAK_CONFIRM_FORMAT),
+            _T(STR_CPAK_CONFIRM_A), _T(STR_CPAK_CONFIRM_B)
+        );
     }
 
-    if (start_complete_dump) {
+    if (show_complete_write_confirm_message) {
+        ui_components_messagebox_draw(
+            "%s%s\n\n%s",
+            _T(STR_CPAK_RESTORE_FULL_INFO),
+            _T(STR_CPAK_RESTORE_FULL_EXT),
+            _T(STR_CPAK_ACT_BACK)
+        );
+    }
 
+    if (show_single_note_write_info_message) {
+        ui_components_messagebox_draw(
+            "%s%s\n\n%s",
+            _T(STR_CPAK_RESTORE_NOTE_INFO),
+            _T(STR_CPAK_RESTORE_NOTE_EXT),
+            _T(STR_CPAK_ACT_BACK)
+        );
+    }
+
+    /* 执行实际操作 */
+    if (start_complete_dump) {
         if (cpakfs_stats.pages.used <= 0) {
             rdpq_detach_show();
-            snprintf(failure_message_note, sizeof(failure_message_note), "No data found on Controller Pak on controller %d!", controller_selected + 1);
+            snprintf(failure_message_note,
+                     sizeof(failure_message_note),
+                     _T(STR_CPAK_NO_DATA),
+                     controller_selected + 1);
             error_message_displayed = true;
             start_complete_dump = false;
             return;
-
-        } else {
-            ui_components_loader_draw(0, "Saving Controller Pak...");
-            rdpq_detach_show();
-            dump_complete_cpak(controller_selected);
-            start_complete_dump = false;
-            return;
         }
+
+        ui_components_loader_draw(
+            0.0f, _T(STR_CPAK_SAVING));
+        rdpq_detach_show();
+        dump_complete_cpak(controller_selected);
+        start_complete_dump = false;
+        return;
     }
 
     if (start_single_note_dump) {
@@ -1020,25 +1233,30 @@ static void draw (menu_t *menu, surface_t *d) {
         start_format_controller_pak = false;
         return;
     }
-    
+
     rdpq_detach_show();
 }
 
-void view_controller_pakfs_init (menu_t *menu) {
+/* =========================
+   视图生命周期
+   ========================= */
+
+void view_controller_pakfs_init(menu_t *menu) {
     ctr_p_data_loop = false;
     controller_selected = 0;
     reset_vars();
     unmount_all_cpakfs();
     unmounted = true;
 
-    for(int i = 0; i < 4; i++){
+    for (int i = 0; i < 4; i++) {
         mounted[i] = false;
         has_pak[i] = false;
         corrupted[i] = false;
-        memset(&stats_per_port[i], 0, sizeof(stats_per_port[i]));
+        memset(&stats_per_port[i], 0,
+               sizeof(stats_per_port[i]));
     }
 
-    use_rtc = menu->current_time >= 0 ? true : false;
+    use_rtc = (menu->current_time >= 0);
 
     directory_create(CPAK_PATH);
     directory_create(CPAK_NOTES_PATH);

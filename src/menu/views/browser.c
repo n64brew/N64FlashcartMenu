@@ -1,3 +1,9 @@
+/**
+ * @file view_browser.c
+ * @brief 文件浏览器视图（右侧原生Boxart预览图 + 视频播放支持）
+ * @note 多语言版：所有 _T() 调用均在函数体内，菜单文本在 init 时 strdup 填充
+ */
+
 #include <errno.h>
 #include <miniz.h>
 #include <miniz_zip.h>
@@ -9,21 +15,74 @@
 #include "../cart_load.h"
 #include "../fonts.h"
 #include "../zip_entry_count.h"
+#include "../rom_info.h"
 #include "utils/fs.h"
 #include "views.h"
 #include "../sound.h"
+#include "../ui_components/constants.h"
+#include "../ui_components.h"
+#include "../png_decoder.h"
+#include "../lang.h"
 
+/* =========================
+   预览图：缓存 + 快速切换优化
+   ========================= */
+#define BOXART_CACHE_MAX 1
+#define BOXART_DISPLAY_W  320
+#define BOXART_DISPLAY_H  320
+#define BOXART_DISPLAY_TIME  350
+
+typedef struct {
+    char filename[512];
+    component_boxart_t *boxart;
+} boxart_cache_entry_t;
+
+static boxart_cache_entry_t boxart_cache[BOXART_CACHE_MAX] = {0};
+
+static boxart_cache_entry_t *browser_entry_t = NULL;
+static entry_t *pending_preview_entry = NULL;
+static entry_t *current_preview_entry = NULL;
+static uint32_t preview_change_time = ~0;
+
+/** @brief 压缩包扩展名 */
 static const char *archive_extensions[] = { "zip", NULL };
-static const char *cheat_extensions[] = {"cht", "cheats", "datel", "gameshark", NULL};
+
+/** @brief 金手指文件扩展名 */
+static const char *cheat_extensions[] = {
+    "cht", "cheats", "datel", "gameshark", NULL
+};
+
+/** @brief 64DD 磁盘镜像扩展名 */
 static const char *disk_extensions[] = { "ndd", NULL };
-static const char *emulator_extensions[] = { "nes", "sfc", "smc", "gb", "gbc", "sms", "gg", "sg", "chf", "rzx", "mx1", "mx2", "emu", NULL };
+
+/** @brief 模拟器 ROM 扩展名 */
+static const char *emulator_extensions[] = {"nes","fc","sfc","smc","fig","swc","gb","gbc","sms","gg","sg","chf", "rzx", "mx1", "mx2", "emu", NULL };
+
+/** @brief 图片文件扩展名 */
 static const char *image_extensions[] = { "png", NULL };
+
+/** @brief 音乐文件扩展名 */
 static const char *music_extensions[] = { "mp3", NULL };
-static const char *n64_rom_extensions[] = { "z64", "n64", "v64", "rom", NULL };
-static const char *patch_extensions[] = { "bps", "ips", "aps", "ups", "xdelta", NULL };
-static const char *save_extensions[] = { "sav", "eep", "sra", "srm", "fla", NULL };
-static const char *text_extensions[] = { "txt", "ini", "yml", "yaml", NULL };
-static const char *rom_meta_extensions[] = { "meta", "metadata", NULL };
+
+/** @brief N64 ROM 扩展名 */
+static const char *n64_rom_extensions[] = { "z64","n64","v64","rom", NULL };
+
+/** @brief 视频文件扩展名 */
+static const char *video_extensions[] = {
+    "m1v","mpg","mpeg","dat","dv64","h264","264","avc", NULL
+};
+
+/** @brief 补丁文件扩展名 */
+static const char *patch_extensions[] = { "bps","ips","aps","ups","xdelta", NULL };
+
+/** @brief 存档文件扩展名 */
+static const char *save_extensions[] = { "sav","eep","sra","srm","fla", NULL };
+
+/** @brief 文本文件扩展名 */
+static const char *text_extensions[] = { "txt","yml","yaml", NULL };
+
+/** @brief ROM 元数据文件扩展名 */
+static const char *rom_meta_extensions[] = { "meta","metadata", NULL };
 
 #define ARCHIVE_MAX_ENTRIES_JUMPER_PAK 512
 // Fixed cap keeps memory use predictable on 4MB systems when scanning huge folders.
@@ -33,6 +92,9 @@ static bool archive_entry_limit_exceeded = false;
 static bool archive_entry_precheck_failed = false;
 static bool directory_entry_limit_exceeded = false;
 
+/* =========================
+   受保护 / 隐藏路径
+   ========================= */
 static const char *hidden_root_paths[] = {
     "/menu.bin",
     "/menu",
@@ -111,6 +173,177 @@ static bool path_is_hidden (path_t *path) {
 
     return false;
 }
+
+
+/* =========================
+   预览清理
+   ========================= */
+static void preview_cleanup(void) {
+    browser_entry_t = NULL;
+    pending_preview_entry = NULL;
+    current_preview_entry = NULL;
+}
+
+/* =========================
+   标记待加载：快速切换直接覆盖，只保留最后一项
+   ========================= */
+static void browser_mark_preview_pending(menu_t *menu, entry_t *entry) {
+    if (!menu->settings.preview_enabled || !entry) {
+        preview_cleanup();
+        return;
+    }
+    if (entry == current_preview_entry) return;
+
+    // 直接覆盖 → 快速切换只保留最后一个
+    pending_preview_entry = entry;
+}
+
+/**
+ * @brief PNG 解码完成后的回调函数
+ *
+ * 当 PNG 解码完成时，由解码器调用此函数。
+ *
+ * @param err 解码错误码
+ * @param decoded_image 解码后的图像表面
+ * @param callback_data 指向 boxart 组件的指针
+ */
+static void decoder_callback(
+    png_err_t err,
+    surface_t *decoded_image,
+    void *callback_data) {
+
+    bool isFind = false;
+    component_boxart_t *boxart = (component_boxart_t *)callback_data;
+    for (int i = 0; i < BOXART_CACHE_MAX; i++) 
+    {
+        if (boxart_cache[i].boxart == boxart) 
+        {
+            isFind = true;
+            break;
+        }
+    }
+
+    if(!isFind)
+    {//已被释放了
+        if (decoded_image) 
+        {
+            surface_free(decoded_image);
+            free(decoded_image);
+        }
+        return;
+    }
+
+    boxart->image = decoded_image;
+    if(err == PNG_OK)
+    {
+        boxart->state = BOXART_STATE_COMPLETED;
+    }
+    else if(err == PNG_ERR_ABORTED)
+    {
+        boxart->state = BOXART_STATE_ABORTED;//中断
+    }
+    else
+    {
+        boxart->state = BOXART_STATE_FAILED;
+    }
+}
+
+/**
+ * @brief 从指定图片路径初始化并加载游戏封面组件
+ * 
+ * @param Img_path 封面图片的完整路径（.png）
+ * @param current_image_view 需要加载的图片显示类型
+ * @return component_boxart_t* 初始化完成的封面组件指针，失败返回 NULL
+ */
+static component_boxart_t *ui_components_boxart_init_from_rom_path(char *Img_path)
+{
+    // 分配封面组件结构体内存
+    component_boxart_t *b;
+    if ((b = calloc(1, sizeof(component_boxart_t))) == NULL) {
+        return NULL;
+    }
+
+    // 标记封面正在加载状态
+    b->state = BOXART_STATE_LOADING;
+    b->image = NULL;
+    //debugf("自定义封面路径：%s\n", Img_path);
+
+    png_err_t err = png_decoder_start(
+            Img_path,
+            BOXART_DISPLAY_W,
+            BOXART_DISPLAY_H,
+            decoder_callback,
+            b);
+    // ------------------------------
+    // 3. 启动异步加载
+    // ------------------------------
+    if (err != PNG_OK) 
+    {
+        b->state = BOXART_STATE_FAILED;
+    }
+
+    // 加载失败，释放内存
+    //free(boxart);
+    return b;
+}
+
+/* =========================
+   一步加载：优先缓存 → 无缓存才加载
+   ========================= */
+static void browser_do_load_preview(menu_t *menu) {
+    if (!pending_preview_entry) return;
+    if (pending_preview_entry == current_preview_entry) return;
+
+    uint32_t now = get_ticks();
+
+    // 只处理 ROM/模拟器
+    if (pending_preview_entry->type != ENTRY_TYPE_ROM && pending_preview_entry->type != ENTRY_TYPE_EMULATOR)
+    {
+        preview_change_time = now;
+        current_preview_entry = pending_preview_entry;
+        pending_preview_entry = NULL;
+        browser_entry_t = NULL;
+        return;
+    }
+
+    if (now - preview_change_time < BOXART_DISPLAY_TIME)
+        return;
+
+    preview_change_time = now;
+    current_preview_entry = pending_preview_entry;
+    pending_preview_entry = NULL;
+    browser_entry_t = NULL;
+
+    char current_boxart_path[1024] = {0};
+    const char *dir = path_get(menu->browser.directory);
+    const char *name = menu->browser.entry->name;
+
+    // 优化：手动拼接路径，避免 snprintf 的格式化开销
+    size_t dir_len = strlen(dir);
+    size_t name_len = strlen(name);
+    
+    // 查找后缀 '.' 的位置
+    const char *dot = strrchr(name, '.');
+    size_t base_name_len = dot ? (size_t)(dot - name) : name_len;
+
+    // 检查缓冲区是否足够: dir + "/boxart/" + base_name + ".png" + '\0'
+    size_t total_len = dir_len + 8 + base_name_len + 4 + 1; 
+    if (total_len >= sizeof(current_boxart_path)) return; // 防止溢出
+
+    // 高效内存拷贝拼接
+    char *ptr = current_boxart_path;
+    memcpy(ptr, dir, dir_len); ptr += dir_len;
+    memcpy(ptr, "/boxart/", 8); ptr += 8;
+    memcpy(ptr, name, base_name_len); ptr += base_name_len;
+    memcpy(ptr, ".png", 4); ptr += 4;
+    *ptr = '\0';
+
+    browser_entry_t = &boxart_cache[0];
+    ui_components_boxart_free(browser_entry_t->boxart);
+    // 仅当 isNew == true 时，才真正去初始化并加载 Boxart
+    browser_entry_t->boxart = ui_components_boxart_init_from_rom_path(current_boxart_path);
+}
+
 
 static int compare_entry (const void *pa, const void *pb) {
     entry_t *a = (entry_t *) (pa);
@@ -295,6 +528,7 @@ static bool load_directory (menu_t *menu) {
 
     while (result == 0) {
         bool hide = false;
+        const char *ext = NULL; // 移到循环内，每个文件单独获取扩展名
 
         if (!menu->settings.show_protected_entries) {
             path_push(path, info.d_name);
@@ -302,31 +536,30 @@ static bool load_directory (menu_t *menu) {
             path_pop(path);
         }
 
-        if (!menu->settings.show_saves_folder) {
-            path_push(path, info.d_name);
-            // Skip the "saves" directory if it is hidden (this is case sensitive)
+        // 只对文件获取扩展名，目录不需要
+        if (info.d_type != DT_DIR) {
+            ext = file_get_extension(info.d_name);
+        }
+
+        // 隐藏 saves 文件夹
+        if (!hide && !menu->settings.show_saves_folder) {
             if (strcmp(info.d_name, SAVE_DIRECTORY_NAME) == 0) {
                 hide = true;
             }
-            path_pop(path);
         }
 
-        if (!menu->settings.show_save_files) {
-            path_push(path, info.d_name);
-            // Skip save files if they are hidden (this is case sensitive)
-            if (file_has_extensions(info.d_name, save_extensions)) {
+        // 隐藏存档文件
+        if (!hide && !menu->settings.show_save_files) {
+            if (ext && file_has_extensions_ex(ext, save_extensions)) {
                 hide = true;
             }
-            path_pop(path);
         }
 
-        if (!menu->settings.show_cheat_files) {
-            path_push(path, info.d_name);
-            // Skip cheat files if they are hidden (this is case sensitive)
-            if (file_has_extensions(info.d_name, cheat_extensions)) {
+        // 隐藏金手指文件
+        if (!hide && !menu->settings.show_cheat_files) {
+            if (ext && file_has_extensions_ex(ext, cheat_extensions)) {
                 hide = true;
             }
-            path_pop(path);
         }
 
         if (!hide) {
@@ -352,34 +585,21 @@ static bool load_directory (menu_t *menu) {
                 return true;
             }
 
-            if (info.d_type == DT_DIR) {
-                entry->type = ENTRY_TYPE_DIR;
-            } else if (file_has_extensions(entry->name, n64_rom_extensions)) {
-                entry->type = ENTRY_TYPE_ROM;
-            } else if (file_has_extensions(entry->name, disk_extensions)) {
-                entry->type = ENTRY_TYPE_DISK;
-            } else if (file_has_extensions(entry->name, patch_extensions)) {
-                entry->type = ENTRY_TYPE_ROM_PATCH;
-            } else if (file_has_extensions(entry->name, cheat_extensions)) {
-                entry->type = ENTRY_TYPE_ROM_CHEAT;
-            } else if (file_has_extensions(entry->name, emulator_extensions)) {
-                entry->type = ENTRY_TYPE_EMULATOR;
-            } else if (file_has_extensions(entry->name, save_extensions)) {
-                entry->type = ENTRY_TYPE_SAVE;
-            } else if (file_has_extensions(entry->name, image_extensions)) {
-                entry->type = ENTRY_TYPE_IMAGE;
-            } else if (file_has_extensions(entry->name, text_extensions)) {
-                entry->type = ENTRY_TYPE_TEXT;
-            } else if (file_has_extensions(entry->name, music_extensions)) {
-                entry->type = ENTRY_TYPE_MUSIC;
-            } else if (file_has_extensions(entry->name, archive_extensions)) {
-                entry->type = ENTRY_TYPE_ARCHIVE;
-            } else if (file_has_extensions(entry->name, rom_meta_extensions)) {
-                entry->type = ENTRY_TYPE_ROM_META;
-            } else {
-                entry->type = ENTRY_TYPE_OTHER;
-            }
-
+            if (info.d_type == DT_DIR) entry->type = ENTRY_TYPE_DIR;
+            else if (ext) {
+                if (file_has_extensions_ex(ext, n64_rom_extensions)) entry->type = ENTRY_TYPE_ROM;
+                else if (file_has_extensions_ex(ext, disk_extensions)) entry->type = ENTRY_TYPE_DISK;
+                else if (file_has_extensions_ex(ext, patch_extensions)) entry->type = ENTRY_TYPE_ROM_PATCH;
+                else if (file_has_extensions_ex(ext, cheat_extensions)) entry->type = ENTRY_TYPE_ROM_CHEAT;
+                else if (file_has_extensions_ex(ext, emulator_extensions)) entry->type = ENTRY_TYPE_EMULATOR;
+                else if (file_has_extensions_ex(ext, save_extensions)) entry->type = ENTRY_TYPE_SAVE;
+                else if (file_has_extensions_ex(ext, image_extensions)) entry->type = ENTRY_TYPE_IMAGE;
+                else if (file_has_extensions_ex(ext, text_extensions)) entry->type = ENTRY_TYPE_TEXT;
+                else if (file_has_extensions_ex(ext, music_extensions)) entry->type = ENTRY_TYPE_MUSIC;
+                else if (file_has_extensions_ex(ext, archive_extensions)) entry->type = ENTRY_TYPE_ARCHIVE;
+                else if (file_has_extensions_ex(ext, rom_meta_extensions)) entry->type = ENTRY_TYPE_ROM_META;
+                else entry->type = ENTRY_TYPE_OTHER;
+            } else entry->type = ENTRY_TYPE_OTHER;
             entry->size = info.d_size;
             entry->index = menu->browser.entries;
             menu->browser.entries++;
@@ -398,6 +618,7 @@ static bool load_directory (menu_t *menu) {
     if (menu->browser.entries > 0) {
         menu->browser.selected = 0;
         menu->browser.entry = &menu->browser.list[menu->browser.selected];
+        browser_mark_preview_pending(menu, menu->browser.entry);
     }
 
     qsort(menu->browser.list, menu->browser.entries, sizeof(entry_t), compare_entry);
@@ -417,7 +638,7 @@ static bool reload_directory (menu_t *menu) {
         menu->browser.selected = menu->browser.entries - 1;
     }
     menu->browser.entry = menu->browser.selected >= 0 ? &menu->browser.list[menu->browser.selected] : NULL;
-
+    browser_mark_preview_pending(menu, menu->browser.entry);
     return false;
 }
 
@@ -452,6 +673,7 @@ static bool pop_directory (menu_t *menu) {
         if (strcmp(menu->browser.list[i].name, path_last_get(previous_directory)) == 0) {
             menu->browser.selected = i;
             menu->browser.entry = &menu->browser.list[menu->browser.selected];
+            browser_mark_preview_pending(menu, menu->browser.entry);
             break;
         }
     }
@@ -478,6 +700,7 @@ static bool select_file (menu_t *menu, path_t *file) {
         if (strcmp(menu->browser.list[i].name, path_last_get(file)) == 0) {
             menu->browser.selected = i;
             menu->browser.entry = &menu->browser.list[menu->browser.selected];
+            browser_mark_preview_pending(menu, menu->browser.entry);
             break;
         }
     }
@@ -496,20 +719,16 @@ static void delete_entry (menu_t *menu, void *arg) {
 
     if (remove(path_get(path))) {
         menu->browser.valid = false;
-        if (menu->browser.entry->type == ENTRY_TYPE_DIR) {
-            menu_show_error(menu, "Couldn't delete directory\nDirectory might not be empty");
-        } else {
-            menu_show_error(menu, "Couldn't delete file");
-        }
-        path_free(path);
-        return;
+        menu_show_error(menu, (char*)(menu->browser.entry->type == ENTRY_TYPE_DIR
+            ? _T(STR_ERR_DELETE_DIR) : _T(STR_ERR_DELETE_FILE)));
+        path_free(path); return;
     }
 
     path_free(path);
 
     if (reload_directory(menu)) {
         menu->browser.valid = false;
-        menu_show_error(menu, "Couldn't refresh directory contents after delete operation");
+        menu_show_error(menu, (char*)_T(STR_ERR_REFRESH));
     }
 }
 
@@ -524,78 +743,69 @@ static void set_default_directory (menu_t *menu, void *arg) {
     settings_save(&menu->settings);
 }
 
+static void set_menu_next_mode(menu_t *menu, void *a) {
+    menu->next_mode = (menu_mode_t)a;
+}
+
+/* =========================
+   右键菜单定义（.text 全部 NULL，运行时填充）
+   ========================= */
 static component_context_menu_t entry_context_menu = {
     .list = {
-        { .text = "Show entry properties", .action = show_properties },
-        { .text = "Delete selected entry", .action = delete_entry },
-        { .text = "Set current directory as default", .action = set_default_directory },
+        { NULL, show_properties,       NULL },
+        { NULL, delete_entry,          NULL },
+        { NULL, set_default_directory, NULL },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
 
 static component_context_menu_t archive_context_menu = {
     .list = {
-        { .text = "Show entry properties", .action = show_properties },
-        { .text = "Extract selected entry", .action = extract_entry },
+        { NULL, show_properties, NULL },
+        { NULL, extract_entry,   NULL },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
-
-static void set_menu_next_mode (menu_t *menu, void *arg) {
-    menu_mode_t next_mode = (menu_mode_t) (arg);
-    menu->next_mode = next_mode;
-}
 
 static component_context_menu_t settings_context_menu = {
     .list = {
-        { .text = "Controller Pak manager", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CONTROLLER_PAKFS) },
-        { .text = "Menu settings", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_SETTINGS_EDITOR) },
-        { .text = "Time (RTC) settings", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_RTC) },
-        { .text = "Menu information", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CREDITS) },
-        { .text = "Flashcart information", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_FLASHCART) },
-        { .text = "N64 information", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_SYSTEM_INFO) },
+        { NULL, set_menu_next_mode, (void*)MENU_MODE_CONTROLLER_PAKFS },
+        { NULL, set_menu_next_mode, (void*)MENU_MODE_SETTINGS_EDITOR },
+        { NULL, set_menu_next_mode, (void*)MENU_MODE_RTC },
+        { NULL, set_menu_next_mode, (void*)MENU_MODE_CREDITS },
+        { NULL, set_menu_next_mode, (void*)MENU_MODE_FLASHCART },
+        { NULL, set_menu_next_mode, (void*)MENU_MODE_SYSTEM_INFO },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
 
-static void process (menu_t *menu) {
-    if (ui_components_context_menu_process(menu, menu->browser.archive ? &archive_context_menu : &entry_context_menu)) {
-        return;
+/* =========================
+   输入处理
+   ========================= */
+static void process(menu_t *menu) {
+    if (ui_components_context_menu_process(menu,
+        menu->browser.archive ? &archive_context_menu : &entry_context_menu)) return;
+    if (ui_components_context_menu_process(menu, &settings_context_menu)) return;
+
+    int sp = menu->actions.go_fast ? 10 : 1;
+    int old = menu->browser.selected;
+    int total = menu->browser.entries;
+
+    if (menu->actions.go_up) {
+        menu->browser.selected -= sp;
+        if (menu->browser.selected < 0 && total > 1)
+            menu->browser.selected = total - 1;
+        sound_play_effect(SFX_CURSOR);
     }
-
-    if (ui_components_context_menu_process(menu, &settings_context_menu)) {
-        return;
+    if (menu->actions.go_down) {
+        menu->browser.selected += sp;
+        if (menu->browser.selected >= total && total > 1)
+            menu->browser.selected = 0;
+        sound_play_effect(SFX_CURSOR);
     }
-
-    int scroll_speed = menu->actions.go_fast ? 10 : 1;
-
-    if (menu->browser.entries > 1) {
-        if (menu->actions.go_up) {
-            menu->browser.selected -= scroll_speed;
-            if (menu->settings.wrap_file_list_scrolling) {
-                // Wrap around to end if we go past the beginning
-                menu->browser.selected = (menu->browser.selected % menu->browser.entries + menu->browser.entries) % menu->browser.entries;
-            } else {
-                // Clamp to beginning
-                if (menu->browser.selected < 0) {
-                    menu->browser.selected = 0;
-                }
-            }
-            sound_play_effect(SFX_CURSOR);
-        } else if (menu->actions.go_down) {
-            menu->browser.selected += scroll_speed;
-            if (menu->settings.wrap_file_list_scrolling) {
-                // Wrap around to beginning if we go past the end
-                menu->browser.selected = menu->browser.selected % menu->browser.entries;
-            } else {
-                // Clamp to end
-                if (menu->browser.selected >= menu->browser.entries) {
-                    menu->browser.selected = menu->browser.entries - 1;
-                }
-            }
-            sound_play_effect(SFX_CURSOR);
-        }
+    if (old != menu->browser.selected) {
         menu->browser.entry = &menu->browser.list[menu->browser.selected];
+        browser_mark_preview_pending(menu, menu->browser.entry);
     }
 
     if (menu->actions.enter && menu->browser.entry) {
@@ -604,14 +814,7 @@ static void process (menu_t *menu) {
             case ENTRY_TYPE_ARCHIVE:
                 if (push_directory(menu, menu->browser.entry->name, true)) {
                     menu->browser.valid = false;
-                    menu_show_error(
-                        menu,
-                        archive_entry_limit_exceeded
-                            ? "Archive is too large for Jumper Pak\nUse a smaller archive or an Expansion Pak"
-                            : archive_entry_precheck_failed
-                                ? "Could not inspect archive safely\nTry another archive"
-                            : "Couldn't open file archive"
-                    );
+                    menu_show_error(menu, (char*)_T(STR_ERR_OPEN_ARCHIVE));
                 }
                 break;
             case ENTRY_TYPE_ARCHIVED:
@@ -620,12 +823,7 @@ static void process (menu_t *menu) {
             case ENTRY_TYPE_DIR:
                 if (push_directory(menu, menu->browser.entry->name, false)) {
                     menu->browser.valid = false;
-                    menu_show_error(
-                        menu,
-                        directory_entry_limit_exceeded
-                            ? "Directory is too large for Jumper Pak\nUse an Expansion Pak"
-                            : "Couldn't open next directory"
-                    );
+                    menu_show_error(menu, (char*)_T(STR_ERR_OPEN_DIR));
                 }
                 break;
             case ENTRY_TYPE_DISK:
@@ -663,12 +861,7 @@ static void process (menu_t *menu) {
     } else if (menu->actions.back && !path_is_root(menu->browser.directory)) {
         if (pop_directory(menu)) {
             menu->browser.valid = false;
-            menu_show_error(
-                menu,
-                directory_entry_limit_exceeded
-                    ? "Directory is too large for Jumper Pak\nUse an Expansion Pak"
-                    : "Couldn't open last directory"
-            );
+            menu_show_error(menu, (char*)_T(STR_ERR_GO_BACK));
         }
         sound_play_effect(SFX_EXIT);
     } else if (menu->actions.options && menu->browser.entry) {
@@ -686,7 +879,25 @@ static void process (menu_t *menu) {
     }
 }
 
-static void draw (menu_t *menu, surface_t *d) {
+/* =========================
+   绘制UI
+   ========================= */
+static const char* get_act_text(entry_type_t type) {
+    switch (type) {
+        case ENTRY_TYPE_DIR:    return _T(STR_ACT_ENTER);
+        case ENTRY_TYPE_ROM:    return _T(STR_ACT_LOAD);
+        case ENTRY_TYPE_DISK:   return _T(STR_ACT_LOAD);
+        case ENTRY_TYPE_IMAGE:  return _T(STR_ACT_VIEW);
+        case ENTRY_TYPE_TEXT:   return _T(STR_ACT_BROWSE);
+        case ENTRY_TYPE_MUSIC:  return _T(STR_ACT_PLAY);
+        case ENTRY_TYPE_ARCHIVE:return _T(STR_ACT_OPEN);
+        //case ENTRY_TYPE_VIDEO:  return _T(STR_ACT_PLAY_VIDEO);
+        default:                return _T(STR_ACT_INFO);
+    }
+}
+
+static void draw(menu_t *menu, surface_t *d) {
+    browser_do_load_preview(menu);
     rdpq_attach(d, NULL);
 
     ui_components_background_draw();
@@ -697,54 +908,37 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_file_list_draw(menu->browser.list, menu->browser.entries, menu->browser.selected);
 
-    const char *action = NULL;
-
-    if (menu->browser.entry) {
-        switch (menu->browser.entry->type) {
-            case ENTRY_TYPE_DIR: action = "A: Enter"; break;
-            case ENTRY_TYPE_ROM: action = "A: Load"; break;
-            case ENTRY_TYPE_DISK: action = "A: Load"; break;
-            case ENTRY_TYPE_IMAGE: action = "A: Show"; break;
-            case ENTRY_TYPE_TEXT: action = "A: View"; break;
-            case ENTRY_TYPE_MUSIC: action = "A: Play"; break;
-            case ENTRY_TYPE_ARCHIVE: action = "A: Open"; break;
-            default: action = "A: Info"; break;
-        }
-    }
+    const char *act = get_act_text(
+        menu->browser.entry ? menu->browser.entry->type : 0);
 
     ui_components_actions_bar_text_draw(
-        STL_DEFAULT,
-        ALIGN_LEFT, VALIGN_TOP,
-        "%s\n"
-        "^%02XB: Back^00",
-        menu->browser.entries == 0 ? "" : action,
-        path_is_root(menu->browser.directory) ? STL_GRAY : STL_DEFAULT
-    );
+    STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP,
+    "%s\n^%02X%s^00",
+    menu->browser.entries == 0 ? "" : act,
+    path_is_root(menu->browser.directory) ? STL_GRAY : STL_DEFAULT,
+    _T(STR_ROM_ACT_BACK));
 
     ui_components_actions_bar_text_draw(
-        STL_DEFAULT,
-        ALIGN_RIGHT, VALIGN_TOP,
-        "^%02XStart: Settings^00\n"
-        "^%02XR:  Options^00",
-        menu->browser.entries == 0 ? STL_GRAY : STL_DEFAULT
-    );
+        STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP,
+        "^%02X%s^00\n^%02X%s^00",
+        menu->browser.entries == 0 ? STL_GRAY : STL_DEFAULT, _T(STR_BAR_SETTINGS),
+        menu->browser.entries == 0 ? STL_GRAY : STL_DEFAULT, _T(STR_BAR_OPTIONS));
 
     if (menu->current_time >= 0) {
         ui_components_actions_bar_text_draw(
-            STL_DEFAULT,
-            ALIGN_CENTER, VALIGN_TOP,
-            "C-▼▲ Fast Scroll | ◀ Tabs ▶ \n"
-            "%s",
-            ctime(&menu->current_time)
-        );
+            STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP,
+            "%s\n%s", _T(STR_BAR_SCROLL_TABS),
+            format_datetime(&menu->current_time));
     } else {
         ui_components_actions_bar_text_draw(
-            STL_DEFAULT,
-            ALIGN_CENTER, VALIGN_TOP,
-            "C-▼▲ Fast Scroll | ◀ Tabs ▶ \n"
-            "\n"
-        );
+            STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP,
+            "%s\n", _T(STR_BAR_SCROLL_TABS));
     }
+
+    if (browser_entry_t && browser_entry_t->boxart &&
+        browser_entry_t->boxart->state == BOXART_STATE_COMPLETED)
+        ui_components_boxart_draw_bottom_center(
+            browser_entry_t->boxart, BOXART_X + 20, BOXART_Y + 120);
 
     ui_components_context_menu_draw(menu->browser.archive ? &archive_context_menu : &entry_context_menu);
 
@@ -753,8 +947,26 @@ static void draw (menu_t *menu, surface_t *d) {
     rdpq_detach_show();
 }
 
+void view_browser_text_init(void) {
+    entry_context_menu.list[0].text = strdup(_T(STR_CTX_PROPERTIES));
+    entry_context_menu.list[1].text = strdup(_T(STR_CTX_DELETE));
+    entry_context_menu.list[2].text = strdup(_T(STR_CTX_SET_DEFAULT_DIR));
 
-void view_browser_init (menu_t *menu) {
+    archive_context_menu.list[0].text = strdup(_T(STR_CTX_PROPERTIES));
+    archive_context_menu.list[1].text = strdup(_T(STR_CTX_EXTRACT));
+
+    settings_context_menu.list[0].text = strdup(_T(STR_MENU_CONTROLLER_PAK));
+    settings_context_menu.list[1].text = strdup(_T(STR_MENU_SETTINGS));
+    settings_context_menu.list[2].text = strdup(_T(STR_MENU_RTC));
+    settings_context_menu.list[3].text = strdup(_T(STR_MENU_ABOUT));
+    settings_context_menu.list[4].text = strdup(_T(STR_MENU_FLASHCART));
+    settings_context_menu.list[5].text = strdup(_T(STR_MENU_SYSTEM_INFO));
+}
+
+/* =========================
+   视图初始化
+   ========================= */
+void view_browser_init(menu_t *menu) {
     if (!menu->browser.valid) {
         ui_components_context_menu_init(&entry_context_menu);
         ui_components_context_menu_init(&archive_context_menu);
@@ -762,12 +974,7 @@ void view_browser_init (menu_t *menu) {
         if (load_directory(menu)) {
             path_free(menu->browser.directory);
             menu->browser.directory = path_init(menu->storage_prefix, "");
-            menu_show_error(
-                menu,
-                directory_entry_limit_exceeded
-                    ? "Initial directory is too large for Jumper Pak\nUse an Expansion Pak"
-                    : "Error while opening initial directory"
-            );
+            menu_show_error(menu, (char*)_T(STR_ERR_DIR_FAILED));
         } else {
             menu->browser.valid = true;
         }
@@ -776,12 +983,7 @@ void view_browser_init (menu_t *menu) {
     if (menu->browser.select_file) {
         if (select_file(menu, menu->browser.select_file)) {
             menu->browser.valid = false;
-            menu_show_error(
-                menu,
-                directory_entry_limit_exceeded
-                    ? "Target directory is too large for Jumper Pak\nUse an Expansion Pak"
-                    : "Error while navigating to file"
-            );
+            menu_show_error(menu, (char*)_T(STR_ERR_JUMP_FILE));
         }
         path_free(menu->browser.select_file);
         menu->browser.select_file = NULL;
@@ -790,12 +992,7 @@ void view_browser_init (menu_t *menu) {
     if (menu->browser.reload) {
         menu->browser.reload = false;
         if (reload_directory(menu)) {
-            menu_show_error(
-                menu,
-                directory_entry_limit_exceeded
-                    ? "Current directory is too large for Jumper Pak\nUse an Expansion Pak"
-                    : "Error while reloading current directory"
-            );
+            menu_show_error(menu, (char*)_T(STR_ERR_REFRESH));
             menu->browser.valid = false;
         }
     }

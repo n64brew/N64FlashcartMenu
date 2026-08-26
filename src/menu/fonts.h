@@ -1,6 +1,6 @@
 /**
  * @file fonts.h
- * @brief Menu fonts
+ * @brief 菜单字体管理
  * @ingroup menu 
  */
 
@@ -8,38 +8,35 @@
 #define FONTS_H__
 
 /**
- * @brief Font type enumeration.
+ * @brief 字体类型枚举
  * 
- * This enumeration defines the different types of fonts that can be used
- * in the menu system.
+ * 定义菜单系统中可使用的所有字体类型
  */
 typedef enum {
-    FNT_DEFAULT = 1, /**< Default font type */
+    FNT_DEFAULT = 1, /**< 默认字体 */
 } menu_font_type_t;
 
 /**
- * @brief Font style enumeration.
+ * @brief 字体样式（颜色）枚举
  * 
- * This enumeration defines the different styles of fonts that can be used
- * in the menu system.
+ * 定义菜单系统中可使用的所有字体显示样式（主要为颜色区分）
  */
 typedef enum {
-    STL_DEFAULT = 0, /**< Default font style */
-    STL_GREEN,       /**< Green font style */
-    STL_BLUE,        /**< Blue font style */
-    STL_YELLOW,      /**< Yellow font style */
-    STL_ORANGE,      /**< Orange font style */
-    STL_RED,         /**< Red font style */
-    STL_GRAY,        /**< Gray font style */
+    STL_DEFAULT = 0, /**< 默认样式 */
+    STL_GREEN,       /**< 绿色样式 */
+    STL_BLUE,        /**< 蓝色样式 */
+    STL_YELLOW,      /**< 黄色样式 */
+    STL_ORANGE,      /**< 橙色样式 */
+    STL_RED,         /**< 红色样式 */
+    STL_GRAY,        /**< 灰色样式 */
 } menu_font_style_t;
 
 /**
- * @brief Initialize fonts.
+ * @brief 初始化字体系统
  * 
- * This function initializes the fonts used in the menu system. It can load
- * custom fonts from the specified path.
+ * 初始化菜单使用的字体资源，可从指定路径加载自定义字体
  * 
- * @param custom_font_path Path to the custom font file.
+ * @param custom_font_path 自定义字体文件路径
  */
 void fonts_init(char *custom_font_path);
 
