@@ -126,7 +126,6 @@ void ui_components_file_list_draw(entry_t *list, int entries, int selected) {
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "%s",
             _T(STR_FILE_LIST_EMPTY),
             STL_GRAY
         );
@@ -244,11 +243,13 @@ void ui_components_file_list_draw(entry_t *list, int entries, int selected) {
             entry_t *entry = &list[starting_position + i];
 
             if (entry->type != ENTRY_TYPE_DIR) {
-                // TODO: add option to use font icons instead of file sizes.
-                rdpq_paragraph_builder_span(file_size, format_file_size(file_size, entry->size));
-            }
-            else {
-                rdpq_paragraph_builder_span(directory_icon, 5);
+                /* 显示文件大小 */
+                rdpq_paragraph_builder_span(
+                    file_size,
+                    format_file_size(file_size, entry->size));
+            } else {
+                /* 目录显示“[目录]” */
+                rdpq_paragraph_builder_span(directory_icon, strlen(directory_icon));
             }
 
             if ((i + 1) >= visible_entries) {
