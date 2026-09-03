@@ -140,7 +140,10 @@ static void enable_all_cheats(
 
     debugf("金手指编辑器：启用所有金手指\n");
     for (int i = 0; i < MAX_CHEAT_CODES; i++) {
-        cheat_codes[i].enabled = true;
+        if (cheat_codes[i].address != 0 ){
+            cheat_codes[i].enabled = true;
+        }
+        
     }
     set_cheat_codes(cheat_codes);
     sound_play_effect(SFX_SETTING);
