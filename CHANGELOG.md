@@ -12,7 +12,7 @@ Files are made available:
 	- None.
 
 - **Bug Fixes**
-	- None.
+	- Fixed a crash when opening the Flashcart Info tab when no supported flashcart is detected (for example in an emulator).
 
 - **Documentation**
 	- None.
