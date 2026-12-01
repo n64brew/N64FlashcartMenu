@@ -235,7 +235,7 @@ bool load_cheats_from_file(char *path) {
         char *saveptr = NULL;
         char *token = strtok_r(line, "\n", &saveptr);
 
-        while (token && code_count < MAX_CHEAT_CODES) {
+        while (token) {
             // Trim leading whitespace
             char *p = token;
             while (*p && isspace((unsigned char)*p)) p++;
@@ -248,15 +248,19 @@ bool load_cheats_from_file(char *path) {
             }
             // Skip empty or comment-only lines (#, ;, or //)
             if (*p && !(p[0] == '#' || p[0] == ';' || (p[0] == '/' && p[1] == '/'))) {
-                parse_cheat_code_string(&cheat_codes[code_count], p);
-                bool parsed_ok = (cheat_codes[code_count].address != 0)
-                              || (cheat_codes[code_count].value   != 0);
-                if (parsed_ok) {
-                    if (disabled)
-                        cheat_codes[code_count].enabled = false;
-                    code_count++;
-                } else {
+                if (code_count >= MAX_CHEAT_CODES) {
                     unsupported_line = true;
+                } else {
+                    parse_cheat_code_string(&cheat_codes[code_count], p);
+                    bool parsed_ok = (cheat_codes[code_count].address != 0)
+                                  || (cheat_codes[code_count].value   != 0);
+                    if (parsed_ok) {
+                        if (disabled)
+                            cheat_codes[code_count].enabled = false;
+                        code_count++;
+                    } else {
+                        unsupported_line = true;
+                    }
                 }
             }
             token = strtok_r(NULL, "\n", &saveptr);

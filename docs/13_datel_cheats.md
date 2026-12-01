@@ -54,7 +54,7 @@ The files use the following content format (as aligned to text files made popula
 - An optional description can be added after the value (with a preceding space).
 - A line that starts with `#` or `;` or `//` will be ignored as a comment (though will be lost if saved from the editor).
 - A line that starts with `:` (followed by a space) and then a valid cheat will be loaded, but disabled.
-- Lines using unsupported cheat syntax are not treated as valid cheat files and will not be loaded or silently overwritten from the Datel Code Editor.
+- Lines using unsupported cheat syntax or more than 64 valid cheat codes are not treated as valid cheat files and will not be loaded or silently overwritten from the Datel Code Editor.
 
 > [!TIP]
 > All codes in the file are active by default. Use the Datel Code Editor to disable individual cheats (or prefix the line with `:` (followed by a space) in the file).
