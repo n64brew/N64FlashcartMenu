@@ -235,16 +235,6 @@ void view_load_rom_init(menu_t *menu);
 void view_load_rom_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief Initialize the load ROM patch view.
- */
-void view_load_rom_patch_init(menu_t *menu);
-
-/**
- * @brief Display the load ROM patch view.
- */
-void view_load_rom_patch_display(menu_t *menu, surface_t *display);
-
-/**
  * @brief Initialize the load disk view.
  *
  * @param menu Pointer to the menu structure.
