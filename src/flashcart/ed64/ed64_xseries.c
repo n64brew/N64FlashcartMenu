@@ -105,6 +105,12 @@ static flashcart_err_t ed64_xseries_load_rom (char *rom_path, flashcart_progress
     return FLASHCART_OK;
 }
 
+static flashcart_err_t ed64_xseries_overwrite_rom (uint32_t rom_offset, const void *data, uint32_t data_size) {
+    if (rom_offset > MiB(64) || data_size > MiB(64) - rom_offset) return FLASHCART_ERR_ARGS;
+    memcpy((void *)(ROM_ADDRESS + rom_offset), data, data_size);
+    return FLASHCART_OK;
+}
+
 static flashcart_err_t ed64_xseries_load_file (char *file_path, uint32_t rom_offset, uint32_t file_offset) {
     FIL fil;
     UINT br;
@@ -159,6 +165,7 @@ static flashcart_t flashcart_ed64_xseries = {
     .has_feature = ed64_xseries_has_feature,
     .get_firmware_version = ed64_xseries_get_firmware_version,
     .load_rom = ed64_xseries_load_rom,
+    .overwrite_rom = ed64_xseries_overwrite_rom,
     .load_file = ed64_xseries_load_file,
     .load_save = ed64_xseries_load_save,
     .load_64dd_ipl = NULL,

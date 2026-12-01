@@ -520,7 +520,14 @@ static void set_patcher_option(menu_t *menu, void *arg) {
     rom_config_setting_set_patches(menu->load.rom_path, &menu->load.rom_info, enabled);
     menu->browser.reload = true;
 }
+
 #endif
+
+static void open_patch_browser(menu_t *menu, void *arg) {
+    (void)arg;
+    menu->load.rom_patch_selection_pending = true;
+    menu->next_mode = MENU_MODE_BROWSER;
+}
 
 static void set_clear_rdram_option(menu_t *menu, void *arg) {
     bool enabled = (bool)arg;
@@ -754,6 +761,7 @@ static component_context_menu_t options_context_menu = { .list = {
 #ifdef FEATURE_PATCHER_GUI_ENABLED
     { .text = "Use Patches", .submenu = &set_patcher_options_menu },
 #endif
+    { .text = "Apply Patch", .action = open_patch_browser },
     { .text = "Clear RDRAM on boot", .submenu = &set_clear_rdram_options_menu },
     { .text = "Add to favorites", .action = add_favorite },
     COMPONENT_CONTEXT_MENU_LIST_END,

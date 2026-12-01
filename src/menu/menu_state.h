@@ -39,6 +39,7 @@ typedef enum {
     MENU_MODE_CONTROLLER_PAK_DUMP_NOTE_INFO,
     MENU_MODE_FLASHCART,
     MENU_MODE_LOAD_ROM,
+    MENU_MODE_LOAD_ROM_PATCH,
     MENU_MODE_LOAD_DISK,
     MENU_MODE_LOAD_EMULATOR,
     MENU_MODE_ERROR,
@@ -137,6 +138,7 @@ typedef struct {
         int32_t load_history_id;
         int32_t load_favorite_id;
         bool combined_disk_rom;
+        bool rom_patch_selection_pending;
     } load;
 
     struct {

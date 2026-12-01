@@ -650,7 +650,7 @@ static void process (menu_t *menu) {
                 menu->next_mode = MENU_MODE_DATEL_CODE_EDITOR;
                 break;
             case ENTRY_TYPE_ROM_PATCH:
-                menu->next_mode = MENU_MODE_FILE_INFO; // FIXME: Implement MENU_MODE_LOAD_ROM_PATCH.
+                menu->next_mode = MENU_MODE_LOAD_ROM_PATCH;
                 break;
             case ENTRY_TYPE_TEXT:
                 menu->text_viewer.return_mode = MENU_MODE_BROWSER;

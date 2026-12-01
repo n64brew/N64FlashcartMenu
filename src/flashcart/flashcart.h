@@ -86,6 +86,8 @@ typedef struct {
     flashcart_firmware_version_t (*get_firmware_version) (void);
     /** @brief The flashcart ROM load function */
     flashcart_err_t (*load_rom) (char *rom_path, flashcart_progress_callback_t *progress);
+    /** @brief Overwrite bytes in the currently loaded ROM image */
+    flashcart_err_t (*overwrite_rom) (uint32_t rom_offset, const void *data, uint32_t data_size);
     /** @brief The flashcart file load function */
     flashcart_err_t (*load_file) (char *file_path, uint32_t rom_offset, uint32_t file_offset);
     /** @brief The flashcart save file load function */
@@ -155,6 +157,11 @@ flashcart_firmware_version_t flashcart_get_firmware_version (void);
  * @return flashcart_err_t Error code.
  */
 flashcart_err_t flashcart_load_rom (char *rom_path, bool byte_swap, flashcart_progress_callback_t *progress);
+
+/**
+ * @brief Overwrite bytes in the currently loaded ROM image.
+ */
+flashcart_err_t flashcart_overwrite_rom (uint32_t rom_offset, const void *data, uint32_t data_size);
 
 /**
  * @brief Load a file onto the flashcart.
