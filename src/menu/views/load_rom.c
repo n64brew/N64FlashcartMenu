@@ -824,7 +824,8 @@ static bool rom_requires_missing_expansion_pak (menu_t *menu) {
 
 /** @brief Check whether this ROM has cheats enabled and at least one enabled cheat code loaded. */
 static bool rom_has_enabled_cheats_available (menu_t *menu) {
-    if (!is_memory_expanded() || !menu->load.rom_info.settings.cheats_enabled) {
+    if (!is_memory_expanded() || !menu->load.rom_info.settings.cheats_enabled ||
+        !cheats_loaded_for_rom_path(menu->load.rom_path)) {
         return false;
     }
     uint32_t tmp_cheats[MAX_CHEAT_CODE_ARRAYLIST_SIZE];
@@ -1190,7 +1191,8 @@ static void load (menu_t *menu) {
     // Handle cheat codes only if Expansion Pak is present, cheats are enabled, and the
     // user didn't choose to launch without them for this one boot (see
     // confirm_launch_without_cheats()).
-    if (is_memory_expanded() && menu->load.rom_info.settings.cheats_enabled && !boot_without_cheats) {
+    if (is_memory_expanded() && menu->load.rom_info.settings.cheats_enabled &&
+        !boot_without_cheats && cheats_loaded_for_rom_path(menu->load.rom_path)) {
         uint32_t tmp_cheats[MAX_CHEAT_CODE_ARRAYLIST_SIZE];
         size_t cheat_item_count = generate_enabled_cheats_array(get_cheat_codes(), tmp_cheats);
 

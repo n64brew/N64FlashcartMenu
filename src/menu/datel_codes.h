@@ -80,8 +80,9 @@ bool load_cheats_from_file(char *path);
  * are never carried over.
  *
  * @param rom_path Path to the ROM file.
+ * @return true if the file loaded or was confirmed absent, false on I/O or syntax failure.
  */
-void load_cheats_for_rom_path(path_t *rom_path);
+bool load_cheats_for_rom_path(path_t *rom_path);
 
 /**
  * @brief Check whether the in-memory cheat list is already current for this ROM: either

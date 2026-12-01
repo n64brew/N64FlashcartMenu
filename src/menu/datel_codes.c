@@ -220,7 +220,9 @@ bool load_cheats_from_file(char *path) {
 
     debugf("Cheat Editor: Loading cheats from path %s.\n", path);
 
-    set_cheat_codes(NULL);
+    cheat_file_code_t previous_cheats[MAX_CHEAT_CODES];
+    memcpy(previous_cheats, cheat_codes, sizeof(previous_cheats));
+
     cheat_file_load_err_t res_file_open = open_cheat_file(path);
 
     if (res_file_open == CHEAT_FILE_LOAD_OK) {
@@ -266,7 +268,7 @@ bool load_cheats_from_file(char *path) {
         }
 
         if (unsupported_line) {
-            set_cheat_codes(NULL);
+            set_cheat_codes(previous_cheats);
             deinit_cheat_file();
             debugf("Cheat Editor: Cheat file contains unsupported syntax.\n");
             return false;
@@ -288,15 +290,13 @@ bool load_cheats_from_file(char *path) {
     }
     else {
         cheat_file_open_res_debug(res_file_open);
-        set_cheat_codes(NULL);
+        set_cheat_codes(previous_cheats);
         deinit_cheat_file();
         return false;
     }
 }
 
-void load_cheats_for_rom_path(path_t *rom_path) {
-    invalidate_cheats_sync();
-
+bool load_cheats_for_rom_path(path_t *rom_path) {
     path_t *rom_datel_filepath = path_clone(rom_path);
     path_ext_replace(rom_datel_filepath, "datel");
 
@@ -318,6 +318,8 @@ void load_cheats_for_rom_path(path_t *rom_path) {
         path_free(cheats_synced_rom_path);
         cheats_synced_rom_path = path_clone(rom_path);
     }
+
+    return loaded;
 }
 
 bool cheats_loaded_for_rom_path(path_t *rom_path) {

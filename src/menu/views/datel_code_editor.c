@@ -491,6 +491,7 @@ void view_datel_code_editor_init (menu_t *menu) {
         bool standalone_loaded = load_cheats_from_file(path_get(menu->datel_editor.standalone_path));
         invalidate_cheats_sync();
         if (!standalone_loaded) {
+            set_cheat_codes(NULL);
             menu->text_viewer.return_mode = MENU_MODE_BROWSER;
             menu->text_viewer.content = NULL;
             menu->next_mode = MENU_MODE_TEXT_VIEWER;
@@ -501,7 +502,10 @@ void view_datel_code_editor_init (menu_t *menu) {
     } else if (!cheats_loaded_for_rom_path(menu->load.rom_path)) {
         // Only reload from the cheat file if not already in sync for this exact ROM, so
         // re-entering the editor doesn't discard a previous, still-unsaved Apply to ROM.
-        load_cheats_for_rom_path(menu->load.rom_path);
+        if (!load_cheats_for_rom_path(menu->load.rom_path)) {
+            menu_show_error(menu, "Couldn't load cheat file\nExisting file was not changed");
+            return;
+        }
     }
     cheat_codes = get_cheat_codes();
 }
