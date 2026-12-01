@@ -6,7 +6,6 @@
 #include "views.h"
 
 static bool load_pending;
-static path_t *rom_patch_path;
 
 static char *convert_error_message(rom_patch_err_t err) {
     switch (err) {
@@ -41,16 +40,34 @@ static void draw_creating_save(float progress) {
 
 static void process(menu_t *menu) {
     if (menu->actions.enter) {
-        if (!menu->load.rom_patch_selection_pending || !menu->load.rom_path) {
+        if (!menu->load.rom_patch_path) {
             sound_play_effect(SFX_ERROR);
-            menu_show_error(menu, "Select a ROM, then choose Apply Patch");
+            menu_show_error(menu, "Select a patch from the browser first");
+            return;
+        }
+        if (!menu->load.rom_patch_rom_selected) {
+            menu->load.rom_patch_selecting_rom = true;
+            menu->next_mode = MENU_MODE_BROWSER;
+            return;
+        }
+        if (!menu->load.rom_path) {
+            sound_play_effect(SFX_ERROR);
+            menu_show_error(menu, "Choose a ROM before applying this patch");
             return;
         }
         load_pending = true;
     } else if (menu->actions.back) {
-        menu->load.rom_patch_selection_pending = false;
         sound_play_effect(SFX_EXIT);
-        menu->next_mode = MENU_MODE_BROWSER;
+        if (menu->load.rom_patch_rom_selected) {
+            menu->load.rom_patch_rom_selected = false;
+            menu->load.rom_patch_selecting_rom = true;
+            menu->next_mode = MENU_MODE_BROWSER;
+        } else {
+            path_free(menu->load.rom_patch_path);
+            menu->load.rom_patch_path = NULL;
+            menu->load.rom_patch_selecting_rom = false;
+            menu->next_mode = MENU_MODE_BROWSER;
+        }
     }
 }
 
@@ -62,26 +79,42 @@ static void draw(menu_t *menu, surface_t *display) {
         ui_components_loader_draw(0.0f, NULL);
     } else {
         ui_components_layout_draw();
-        ui_components_main_text_draw(
-            STL_DEFAULT,
-            ALIGN_CENTER,
-            VALIGN_TOP,
-            "Patch ROM\n\n%s",
-            rom_patch_path ? path_last_get(rom_patch_path) : "No patch selected"
-        );
-        ui_components_main_text_draw(
-            STL_DEFAULT,
-            ALIGN_LEFT,
-            VALIGN_TOP,
-            "\n\n\n\n\n ROM: %s",
-            menu->load.rom_path ? path_last_get(menu->load.rom_path) : "None selected"
-        );
-        ui_components_actions_bar_text_draw(
-            STL_DEFAULT,
-            ALIGN_LEFT,
-            VALIGN_TOP,
-            "A: Load patched ROM\nB: Exit"
-        );
+        if (menu->load.rom_patch_rom_selected && menu->load.rom_path) {
+            ui_components_main_text_draw(
+                STL_DEFAULT,
+                ALIGN_CENTER,
+                VALIGN_TOP,
+                "Apply IPS Patch?\n\n%s",
+                path_last_get(menu->load.rom_patch_path)
+            );
+            ui_components_main_text_draw(
+                STL_DEFAULT,
+                ALIGN_LEFT,
+                VALIGN_TOP,
+                "\n\n\n\n\n ROM: %s",
+                path_last_get(menu->load.rom_path)
+            );
+            ui_components_actions_bar_text_draw(
+                STL_DEFAULT,
+                ALIGN_LEFT,
+                VALIGN_TOP,
+                "A: Apply and boot\nB: Choose another ROM"
+            );
+        } else {
+            ui_components_main_text_draw(
+                STL_DEFAULT,
+                ALIGN_CENTER,
+                VALIGN_TOP,
+                "Choose an N64 ROM to patch\n\n%s",
+                path_last_get(menu->load.rom_patch_path)
+            );
+            ui_components_actions_bar_text_draw(
+                STL_DEFAULT,
+                ALIGN_LEFT,
+                VALIGN_TOP,
+                "A: Choose ROM\nB: Cancel"
+            );
+        }
     }
 
     rdpq_detach_show();
@@ -94,20 +127,22 @@ static void load(menu_t *menu) {
         draw_creating_save
     );
     if (cart_err != CART_LOAD_OK) {
-        menu->load.rom_patch_selection_pending = false;
+        menu->load.rom_patch_rom_selected = false;
+        menu->load.rom_patch_selecting_rom = true;
         menu_show_error(menu, cart_load_convert_error_message(cart_err));
         return;
     }
 
     rom_patch_err_t patch_err;
-    if (file_has_extensions(path_get(rom_patch_path), (const char *[]){ "ips", NULL })) {
-        patch_err = rom_patch_apply_ips(menu->load.rom_path, rom_patch_path);
+    if (file_has_extensions(path_get(menu->load.rom_patch_path), (const char *[]){ "ips", NULL })) {
+        patch_err = rom_patch_apply_ips(menu->load.rom_path, menu->load.rom_patch_path);
     } else {
         patch_err = ROM_PATCH_ERR_UNSUPPORTED;
     }
 
     if (patch_err != ROM_PATCH_OK) {
-        menu->load.rom_patch_selection_pending = false;
+        menu->load.rom_patch_rom_selected = false;
+        menu->load.rom_patch_selecting_rom = true;
         menu_show_error(menu, convert_error_message(patch_err));
         return;
     }
@@ -123,20 +158,28 @@ static void load(menu_t *menu) {
     }
     menu->boot_params->cheat_list = NULL;
     menu->boot_params->clear_rdram = menu->load.rom_info.settings.clear_rdram_enabled;
-    menu->load.rom_patch_selection_pending = false;
+    menu->load.rom_patch_selecting_rom = false;
+    menu->load.rom_patch_rom_selected = false;
+    path_free(menu->load.rom_patch_path);
+    menu->load.rom_patch_path = NULL;
 }
 
 void view_load_rom_patch_init(menu_t *menu) {
-    if (!menu->load.rom_patch_selection_pending) {
-        menu_show_error(menu, "Choose Apply Patch from the ROM info screen first");
+    load_pending = false;
+    if (!menu->load.rom_patch_path) {
+        menu_show_error(menu, "Select a patch from the browser first");
         return;
     }
-    if (rom_patch_path) {
-        path_free(rom_patch_path);
-        rom_patch_path = NULL;
+
+    if (menu->load.rom_patch_rom_selected && menu->load.rom_path) {
+        rom_info_free_meta(&menu->load.rom_info);
+        if (rom_config_load(menu->load.rom_path, &menu->load.rom_info) != ROM_OK) {
+            menu->load.rom_patch_rom_selected = false;
+            menu->load.rom_patch_selecting_rom = true;
+            menu_show_error(menu, "Couldn't load selected ROM information");
+            return;
+        }
     }
-    rom_patch_path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
-    load_pending = false;
 }
 
 void view_load_rom_patch_display(menu_t *menu, surface_t *display) {
@@ -148,11 +191,4 @@ void view_load_rom_patch_display(menu_t *menu, surface_t *display) {
         load(menu);
     }
 
-    if (menu->next_mode != MENU_MODE_LOAD_ROM_PATCH) {
-        menu->load.rom_patch_selection_pending = false;
-        if (rom_patch_path) {
-            path_free(rom_patch_path);
-            rom_patch_path = NULL;
-        }
-    }
 }
