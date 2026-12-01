@@ -598,13 +598,6 @@ static void process (menu_t *menu) {
     }
 
     if (menu->actions.enter && menu->browser.entry) {
-        if (menu->load.rom_patch_selecting_rom &&
-            menu->browser.entry->type != ENTRY_TYPE_DIR &&
-            menu->browser.entry->type != ENTRY_TYPE_ROM) {
-            sound_play_effect(SFX_ERROR);
-            menu_show_error(menu, "Choose an N64 ROM to patch");
-            return;
-        }
         sound_play_effect(SFX_ENTER);
         switch (menu->browser.entry->type) {
             case ENTRY_TYPE_ARCHIVE:
@@ -647,18 +640,7 @@ static void process (menu_t *menu) {
                 menu->next_mode = MENU_MODE_MUSIC_PLAYER;
                 break;
             case ENTRY_TYPE_ROM:
-                if (menu->load.rom_patch_selecting_rom) {
-                    rom_info_free_meta(&menu->load.rom_info);
-                    path_free(menu->load.rom_path);
-                    menu->load.rom_path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
-                    menu->load.load_history_id = -1;
-                    menu->load.load_favorite_id = -1;
-                    menu->load.rom_patch_selecting_rom = false;
-                    menu->load.rom_patch_rom_selected = true;
-                    menu->next_mode = MENU_MODE_LOAD_ROM_PATCH;
-                } else {
-                    menu->next_mode = MENU_MODE_LOAD_ROM;
-                }
+                menu->next_mode = MENU_MODE_LOAD_ROM;
                 break;
             case ENTRY_TYPE_ROM_CHEAT:
                 // Try the Datel Code Editor first; it falls back to the text viewer
@@ -668,10 +650,6 @@ static void process (menu_t *menu) {
                 menu->next_mode = MENU_MODE_DATEL_CODE_EDITOR;
                 break;
             case ENTRY_TYPE_ROM_PATCH:
-                path_free(menu->load.rom_patch_path);
-                menu->load.rom_patch_path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
-                menu->load.rom_patch_selecting_rom = true;
-                menu->load.rom_patch_rom_selected = false;
                 menu->next_mode = MENU_MODE_LOAD_ROM_PATCH;
                 break;
             case ENTRY_TYPE_TEXT:
@@ -687,12 +665,6 @@ static void process (menu_t *menu) {
                 menu->next_mode = MENU_MODE_FILE_INFO;
                 break;
         }
-    } else if (menu->actions.back && menu->load.rom_patch_selecting_rom && path_is_root(menu->browser.directory)) {
-        path_free(menu->load.rom_patch_path);
-        menu->load.rom_patch_path = NULL;
-        menu->load.rom_patch_selecting_rom = false;
-        menu->load.rom_patch_rom_selected = false;
-        sound_play_effect(SFX_EXIT);
     } else if (menu->actions.back && !path_is_root(menu->browser.directory)) {
         if (pop_directory(menu)) {
             menu->browser.valid = false;
@@ -732,13 +704,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
     const char *action = NULL;
 
-    if (menu->load.rom_patch_selecting_rom && menu->browser.entry) {
-        switch (menu->browser.entry->type) {
-            case ENTRY_TYPE_DIR: action = "A: Open folder"; break;
-            case ENTRY_TYPE_ROM: action = "A: Select base ROM"; break;
-            default: action = "Choose an N64 ROM"; break;
-        }
-    } else if (menu->browser.entry) {
+    if (menu->browser.entry) {
         switch (menu->browser.entry->type) {
             case ENTRY_TYPE_DIR: action = "A: Enter"; break;
             case ENTRY_TYPE_ROM: action = "A: Load"; break;
