@@ -58,7 +58,5 @@ void fatfs_fix_file_size (FIL *fil);
  * @return true if successful, false otherwise.
  */
 bool fatfs_get_file_sectors (char *path, uint32_t *address, address_type_t address_type, uint32_t max_sectors);
-/** @brief Safely overwrite bytes in a ROM window using aligned PI word accesses. */
-bool flashcart_overwrite_rom_bytes (uint32_t rom_base, uint32_t rom_capacity, uint32_t offset, const void *data, uint32_t data_size);
 
 #endif /* FLASHCART_UTILS_H__ */

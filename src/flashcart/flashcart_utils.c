@@ -118,29 +118,3 @@ bool fatfs_get_file_sectors (char *path, uint32_t *address, address_type_t type,
 
     return error;
 }
-
-bool flashcart_overwrite_rom_bytes (uint32_t rom_base, uint32_t rom_capacity, uint32_t offset, const void *data, uint32_t data_size) {
-    if (!data || data_size == 0 || offset > rom_capacity || data_size > rom_capacity - offset) {
-        return false;
-    }
-
-    const uint8_t *source = data;
-    uint32_t end = offset + data_size;
-    uint32_t word_offset = offset & ~3u;
-
-    while (word_offset < end) {
-        pi_addr_t address = PhysicalAddr((void *)(rom_base + word_offset));
-        uint32_t word = io_read(address);
-        for (uint32_t lane = 0; lane < 4; lane++) {
-            uint32_t byte_offset = word_offset + lane;
-            if (byte_offset >= offset && byte_offset < end) {
-                uint32_t shift = (3 - lane) * 8;
-                word = (word & ~(0xFFu << shift)) | ((uint32_t)source[byte_offset - offset] << shift);
-            }
-        }
-        io_write(address, word);
-        word_offset += 4;
-    }
-
-    return true;
-}

@@ -16,6 +16,7 @@
 
 #include "../flashcart_utils.h"
 #include "64drive_ll.h"
+#include "boot/boot_io.h"
 #include "64drive.h"
 
 #define ROM_ADDRESS                 (0x10000000)
@@ -185,8 +186,10 @@ static flashcart_err_t d64_load_rom (char *rom_path, flashcart_progress_callback
  * @return flashcart_err_t Error code.
  */
 static flashcart_err_t d64_overwrite_rom (uint32_t rom_offset, const void *data, uint32_t data_size) {
-    return flashcart_overwrite_rom_bytes(ROM_ADDRESS, MiB(64), rom_offset, data, data_size)
-        ? FLASHCART_OK : FLASHCART_ERR_ARGS;
+    if (rom_offset > MiB(64) || data_size > MiB(64) - rom_offset) return FLASHCART_ERR_ARGS;
+    void *rom_address = (void *)(ROM_ADDRESS + rom_offset);
+    memcpy(UNCACHED(rom_address), data, data_size);
+    return FLASHCART_OK;
 }
 
 static flashcart_err_t d64_load_file (char *file_path, uint32_t rom_offset, uint32_t file_offset) {
