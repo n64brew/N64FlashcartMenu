@@ -89,6 +89,14 @@ void parse_cheat_code_string(cheat_file_code_t *code, const char *code_str) {
         unsigned int addr = 0, val = 0;
         char description[32] = {0};
         int parsed = sscanf(code_str, " %x %x %31[^\n]", &addr, &val, description);
+        if ((parsed == 2 || parsed == 3) && val > UINT16_MAX) {
+            debugf("Failed to parse cheat code value above FFFF: %s\n", code_str);
+            code->address = 0;
+            code->value = 0;
+            code->enabled = false;
+            code->description[0] = '\0';
+            return;
+        }
         if (parsed == 3) {
             code->address = (uint32_t)addr;
             code->value   = (uint32_t)val;
