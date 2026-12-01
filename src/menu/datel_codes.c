@@ -292,6 +292,12 @@ bool load_cheats_from_file(char *path) {
 
         return true;
     }
+    else if (res_file_open == CHEAT_FILE_LOAD_ERR_FILE_EMPTY) {
+        set_cheat_codes(NULL);
+        deinit_cheat_file();
+        debugf("Cheat Editor: Cheat file is empty; loaded as an empty list.\n");
+        return true;
+    }
     else {
         cheat_file_open_res_debug(res_file_open);
         set_cheat_codes(previous_cheats);
