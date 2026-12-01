@@ -67,7 +67,8 @@ void set_cheat_codes(cheat_file_code_t *cheats);
 /** * @brief Load cheats from a file.
  * 
  * @param path Path to the file containing cheat codes.
- * @return true if the file was opened, read, and parsed successfully, false on I/O error.
+ * @return true if the file was read and contains only comments or supported cheat lines,
+ * false on I/O error or unsupported syntax.
  */
 bool load_cheats_from_file(char *path);
 
@@ -106,7 +107,8 @@ void invalidate_cheats_sync(void);
 /** * @brief Save cheats to a file.
  * 
  * @param path Path to the file where cheat codes should be saved.
+ * @return true if the file was written and closed successfully, false otherwise.
  */
-void save_cheats_to_file(char *path);
+bool save_cheats_to_file(char *path);
 
 #endif /* DATEL_CODES_H__ */
