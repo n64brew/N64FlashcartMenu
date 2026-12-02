@@ -9,7 +9,7 @@ This information display has three tabs. Use `D-Pad Left` and `D-Pad Right` to s
 This tab shows the menu version, build date, developer credits, and licensing information. Press `L` or `Z` to see the open-source libraries used by the menu.
 
 ### Flashcart Information
-This tab shows information about the flashcart, including its firmware version and supported features. The information shown depends on the flashcart in use. When no supported flashcart is detected (for example in an emulator), the type shows as `Emulator?` with firmware version `0.0.0`. If a flashcart driver does not report a firmware version, the version shows as `Not provided by driver`.
+This tab shows information about the flashcart, including its firmware version and supported features. The information shown depends on the flashcart in use.
 ![Screenshot of the Flashcart information screen](./images/sc64-flashcart-information.png "Screenshot of the Flashcart information screen")
 On flashcarts that support diagnostics, press `L` or `Z` to view the current button state, voltage, and temperature.
 

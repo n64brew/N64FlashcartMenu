@@ -245,7 +245,7 @@ bool flashcart_has_firmware_version (void) {
 /**
  * @brief Get the firmware version of the flashcart.
  * 
- * @return flashcart_firmware_version_t The firmware version, or 0.0.0 if the driver does not report one.
+ * @return flashcart_firmware_version_t The firmware version.
  */
 flashcart_firmware_version_t flashcart_get_firmware_version (void) {
     if (!flashcart->get_firmware_version) {
