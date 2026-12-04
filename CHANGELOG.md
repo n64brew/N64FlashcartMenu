@@ -43,13 +43,13 @@ Files are made available:
 	- USB commands to manage the files on the SD card while the menu is in operation (see the developer guide).
 
 - **Bug Fixes**
-	- None.
+	- Avoid Flashcart Info crash without a flashcart.
 
 - **Documentation**
 	- None.
 
 - **Refactor**
-	- None.
+	- Simplify Datel cheats UX and allow opening cheat files from the browser.
 
 - **Other**
 	- None.
