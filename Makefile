@@ -63,7 +63,11 @@ SRCS = \
 	menu/path.c \
 	menu/png_decoder.c \
 	menu/rom_info.c \
-	menu/rom_patch_info.c \
+	menu/rom_patch_common.c \
+	menu/rom_patch_ips.c \
+	menu/rom_patch_bps.c \
+	menu/rom_patch_ups.c \
+	menu/rom_patch_aps.c \
 	menu/settings.c \
 	menu/sound.c \
 	menu/zip_entry_count.c \
