@@ -1,10 +1,13 @@
 #include <string.h>
 #include <sys/stat.h>
 
-#include "rom_patch_internal.h"
-#include "../flashcart/flashcart.h"
+#include "internal.h"
 
-rom_patch_err_t rom_patch_apply_ips(path_t *rom_path, path_t *patch_path) {
+rom_patch_err_t rom_patch_apply_ips(
+    path_t *rom_path,
+    path_t *patch_path,
+    rom_patch_progress_callback_t *progress
+) {
     FILE *rom = fopen(path_get(rom_path), "rb");
     if (!rom) return ROM_PATCH_ERR_NO_FILE;
 
@@ -13,7 +16,7 @@ rom_patch_err_t rom_patch_apply_ips(path_t *rom_path, path_t *patch_path) {
         fclose(rom);
         return ROM_PATCH_ERR_INVALID;
     }
-    if (rom_stat.st_size > (off_t)ROM_PATCH_MAX_SIZE) {
+    if (rom_stat.st_size > (off_t)flashcart_get_rom_write_capacity()) {
         fclose(rom);
         return ROM_PATCH_ERR_TOO_LARGE;
     }
@@ -30,9 +33,19 @@ rom_patch_err_t rom_patch_apply_ips(path_t *rom_path, path_t *patch_path) {
 
     uint8_t record_offset[3];
     uint8_t data[PATCH_COPY_CHUNK_SIZE];
+    float last_progress = 0.0f;
+    if (progress) progress(0.0f);
+
+    struct stat patch_stat;
+    if (fstat(fileno(patch), &patch_stat) != 0 || patch_stat.st_size <= 5) {
+        fclose(patch);
+        return ROM_PATCH_ERR_INVALID;
+    }
+
     while (rom_patch_read_exact(patch, record_offset, sizeof(record_offset))) {
         if (memcmp(record_offset, "EOF", sizeof(record_offset)) == 0) {
             fclose(patch);
+            rom_patch_report_progress(progress, &last_progress, 1.0f);
             return ROM_PATCH_OK;
         }
 
@@ -86,8 +99,13 @@ rom_patch_err_t rom_patch_apply_ips(path_t *rom_path, path_t *patch_path) {
                 remaining -= chunk;
             }
         }
+        long position = ftell(patch);
+        if (position >= 0) {
+            rom_patch_report_progress(progress, &last_progress, position / (float)patch_stat.st_size);
+        }
     }
 
     fclose(patch);
+    rom_patch_report_progress(progress, &last_progress, 1.0f);
     return ROM_PATCH_ERR_INVALID;
 }

@@ -6,9 +6,9 @@
 
 #include <miniz.h>
 
-#include "rom_patch_info.h"
+#include "../rom_patch_info.h"
+#include "../../flashcart/flashcart.h"
 
-#define ROM_PATCH_MAX_SIZE      (78 * 1024 * 1024)
 #define PATCH_COPY_CHUNK_SIZE   (4 * 1024)
 
 typedef struct {

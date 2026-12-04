@@ -1,8 +1,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
-#include "rom_patch_internal.h"
-#include "../flashcart/flashcart.h"
+#include "internal.h"
 
 static uint32_t read_le32_bytes(const uint8_t *bytes) {
     return (uint32_t)bytes[0] |
@@ -44,7 +43,8 @@ rom_patch_err_t rom_patch_apply_aps(path_t *rom_path, path_t *patch_path, rom_pa
         fclose(rom);
         return ROM_PATCH_ERR_INVALID;
     }
-    if (rom_stat.st_size > (off_t)ROM_PATCH_MAX_SIZE) {
+    uint32_t rom_write_capacity = flashcart_get_rom_write_capacity();
+    if (rom_write_capacity == 0 || rom_stat.st_size > (off_t)rom_write_capacity) {
         fclose(rom);
         return ROM_PATCH_ERR_TOO_LARGE;
     }
@@ -97,7 +97,7 @@ rom_patch_err_t rom_patch_apply_aps(path_t *rom_path, path_t *patch_path, rom_pa
         return ROM_PATCH_ERR_UNSUPPORTED;
     }
 
-    if (target_size == 0 || target_size > ROM_PATCH_MAX_SIZE) {
+    if (target_size == 0 || target_size > rom_write_capacity) {
         fclose(patch);
         fclose(rom);
         return ROM_PATCH_ERR_TOO_LARGE;

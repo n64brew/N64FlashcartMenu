@@ -145,7 +145,11 @@ static void load(menu_t *menu) {
 
     rom_patch_err_t patch_err;
     if (file_has_extensions(path_get(menu->load.rom_patch_path), (const char *[]){ "ips", NULL })) {
-        patch_err = rom_patch_apply_ips(menu->load.rom_path, menu->load.rom_patch_path);
+        patch_err = rom_patch_apply_ips(
+            menu->load.rom_path,
+            menu->load.rom_patch_path,
+            draw_applying_patch
+        );
     } else if (file_has_extensions(path_get(menu->load.rom_patch_path), (const char *[]){ "bps", NULL })) {
         patch_err = rom_patch_apply_bps(menu->load.rom_path, menu->load.rom_patch_path, draw_applying_patch);
     } else if (file_has_extensions(path_get(menu->load.rom_patch_path), (const char *[]){ "ups", NULL })) {

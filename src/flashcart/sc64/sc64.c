@@ -784,6 +784,7 @@ static flashcart_t flashcart_sc64 = {
     .deinit = sc64_deinit,
     .has_feature = sc64_has_feature,
     .get_firmware_version = sc64_get_firmware_version,
+    .rom_write_capacity = MiB(64),
     .load_rom = sc64_load_rom,
     .read_rom = sc64_read_rom,
     .overwrite_rom = sc64_overwrite_rom,

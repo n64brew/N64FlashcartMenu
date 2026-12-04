@@ -168,6 +168,7 @@ static flashcart_t flashcart_ed64_xseries = {
     .deinit = ed64_xseries_deinit,
     .has_feature = ed64_xseries_has_feature,
     .get_firmware_version = ed64_xseries_get_firmware_version,
+    .rom_write_capacity = MiB(64),
     .load_rom = ed64_xseries_load_rom,
     .read_rom = ed64_xseries_read_rom,
     .overwrite_rom = ed64_xseries_overwrite_rom,

@@ -1,7 +1,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
-#include "rom_patch_internal.h"
+#include "internal.h"
 
 rom_patch_err_t rom_patch_apply_bps(path_t *rom_path, path_t *patch_path, rom_patch_progress_callback_t *progress) {
     FILE *rom = fopen(path_get(rom_path), "rb");
@@ -12,7 +12,8 @@ rom_patch_err_t rom_patch_apply_bps(path_t *rom_path, path_t *patch_path, rom_pa
         fclose(rom);
         return ROM_PATCH_ERR_INVALID;
     }
-    if (rom_stat.st_size > (off_t)ROM_PATCH_MAX_SIZE) {
+    uint32_t rom_write_capacity = flashcart_get_rom_write_capacity();
+    if (rom_write_capacity == 0 || rom_stat.st_size > (off_t)rom_write_capacity) {
         fclose(rom);
         return ROM_PATCH_ERR_TOO_LARGE;
     }
@@ -36,7 +37,7 @@ rom_patch_err_t rom_patch_apply_bps(path_t *rom_path, path_t *patch_path, rom_pa
         !rom_patch_read_varint(patch, &metadata_size) ||
         source_size != (uint64_t)rom_stat.st_size ||
         target_size == 0 ||
-        target_size > ROM_PATCH_MAX_SIZE) {
+        target_size > rom_write_capacity) {
         fclose(patch);
         fclose(rom);
         return ROM_PATCH_ERR_INVALID;

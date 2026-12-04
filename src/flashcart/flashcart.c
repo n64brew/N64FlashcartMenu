@@ -118,6 +118,7 @@ static flashcart_t *flashcart = &((flashcart_t) {
     .deinit = NULL,
     .has_feature = dummy_has_feature,
     .get_firmware_version = dummy_get_firmware_version,
+    .rom_write_capacity = 0,
     .load_rom = dummy_load_rom,
     .read_rom = dummy_read_rom,
     .overwrite_rom = dummy_overwrite_rom,
@@ -285,6 +286,10 @@ flashcart_err_t flashcart_load_rom (char *rom_path, bool byte_swap, flashcart_pr
     cart_card_byteswap = false;
 
     return err;
+}
+
+uint32_t flashcart_get_rom_write_capacity (void) {
+    return (uint32_t)flashcart->rom_write_capacity;
 }
 
 flashcart_err_t flashcart_overwrite_rom (uint32_t rom_offset, const void *data, uint32_t data_size) {

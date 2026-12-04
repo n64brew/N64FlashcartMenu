@@ -376,6 +376,7 @@ static flashcart_t flashcart_d64 = {
     .deinit = d64_deinit,
     .has_feature = d64_has_feature,
     .get_firmware_version = d64_get_firmware_version,
+    .rom_write_capacity = MiB(64),
     .load_rom = d64_load_rom,
     .read_rom = d64_read_rom,
     .overwrite_rom = d64_overwrite_rom,

@@ -84,6 +84,8 @@ typedef struct {
     bool (*has_feature) (flashcart_features_t feature);
     /** @brief The flashcart firmware version function */
     flashcart_firmware_version_t (*get_firmware_version) (void);
+    /** @brief Maximum ROM bytes writable by the patcher */
+    size_t rom_write_capacity;
     /** @brief The flashcart ROM load function */
     flashcart_err_t (*load_rom) (char *rom_path, flashcart_progress_callback_t *progress);
     /** @brief Read bytes from the currently loaded ROM image */
@@ -166,6 +168,11 @@ flashcart_firmware_version_t flashcart_get_firmware_version (void);
  * @return flashcart_err_t Error code.
  */
 flashcart_err_t flashcart_load_rom (char *rom_path, bool byte_swap, flashcart_progress_callback_t *progress);
+
+/**
+ * @brief Get the maximum ROM size writable by the active flashcart patcher.
+ */
+uint32_t flashcart_get_rom_write_capacity (void);
 
 /**
  * @brief Read bytes from the currently loaded ROM image.

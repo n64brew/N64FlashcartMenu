@@ -1,7 +1,6 @@
 #include <string.h>
 
-#include "rom_patch_internal.h"
-#include "../flashcart/flashcart.h"
+#include "internal.h"
 
 bool rom_patch_read_exact(FILE *file, void *buffer, size_t size) {
     return fread(buffer, 1, size, file) == size;

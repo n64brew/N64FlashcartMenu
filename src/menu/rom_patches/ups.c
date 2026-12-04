@@ -1,7 +1,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
-#include "rom_patch_internal.h"
+#include "internal.h"
 
 static bool write_source_range(
     rom_patch_output_t *output,
@@ -41,7 +41,8 @@ rom_patch_err_t rom_patch_apply_ups(path_t *rom_path, path_t *patch_path, rom_pa
         fclose(rom);
         return ROM_PATCH_ERR_INVALID;
     }
-    if (rom_stat.st_size > (off_t)ROM_PATCH_MAX_SIZE) {
+    uint32_t rom_write_capacity = flashcart_get_rom_write_capacity();
+    if (rom_write_capacity == 0 || rom_stat.st_size > (off_t)rom_write_capacity) {
         fclose(rom);
         return ROM_PATCH_ERR_TOO_LARGE;
     }
@@ -61,8 +62,8 @@ rom_patch_err_t rom_patch_apply_ups(path_t *rom_path, path_t *patch_path, rom_pa
         !rom_patch_read_exact(patch, header, sizeof(header)) || memcmp(header, "UPS1", sizeof(header)) != 0 ||
         !rom_patch_read_varint(patch, &input_size) ||
         !rom_patch_read_varint(patch, &output_size) ||
-        input_size > ROM_PATCH_MAX_SIZE ||
-        output_size > ROM_PATCH_MAX_SIZE) {
+        input_size > rom_write_capacity ||
+        output_size > rom_write_capacity) {
         fclose(patch);
         fclose(rom);
         return ROM_PATCH_ERR_INVALID;
