@@ -72,6 +72,14 @@ static flashcart_err_t dummy_load_rom (char *rom_path, flashcart_progress_callba
     return FLASHCART_OK;
 }
 
+static flashcart_err_t dummy_read_rom (uint32_t rom_offset, void *data, uint32_t data_size) {
+    return FLASHCART_OK;
+}
+
+static flashcart_err_t dummy_overwrite_rom (uint32_t rom_offset, const void *data, uint32_t data_size) {
+    return FLASHCART_OK;
+}
+
 /**
  * @brief Dummy function to load a file into the flashcart.
  * 
@@ -111,6 +119,8 @@ static flashcart_t *flashcart = &((flashcart_t) {
     .has_feature = dummy_has_feature,
     .get_firmware_version = dummy_get_firmware_version,
     .load_rom = dummy_load_rom,
+    .read_rom = dummy_read_rom,
+    .overwrite_rom = dummy_overwrite_rom,
     .load_file = dummy_load_file,
     .load_save = dummy_load_save,
     .load_64dd_ipl = NULL,
@@ -275,6 +285,20 @@ flashcart_err_t flashcart_load_rom (char *rom_path, bool byte_swap, flashcart_pr
     cart_card_byteswap = false;
 
     return err;
+}
+
+flashcart_err_t flashcart_overwrite_rom (uint32_t rom_offset, const void *data, uint32_t data_size) {
+    if (!flashcart || !flashcart->overwrite_rom || !data || data_size == 0) {
+        return FLASHCART_ERR_ARGS;
+    }
+    return flashcart->overwrite_rom(rom_offset, data, data_size);
+}
+
+flashcart_err_t flashcart_read_rom (uint32_t rom_offset, void *data, uint32_t data_size) {
+    if (!flashcart || !flashcart->read_rom || !data || data_size == 0) {
+        return FLASHCART_ERR_ARGS;
+    }
+    return flashcart->read_rom(rom_offset, data, data_size);
 }
 
 /**
