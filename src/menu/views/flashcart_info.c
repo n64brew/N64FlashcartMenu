@@ -30,6 +30,10 @@ static const char *format_cart_type () {
 }
 
 static const char *format_cart_version () {
+    if (!flashcart_has_firmware_version()) {
+        return "Not available";
+    }
+
     flashcart_firmware_version_t version = flashcart_get_firmware_version();
     static char buffer[16];
     snprintf(buffer, sizeof(buffer), "%u.%u.%lu", version.major, version.minor, version.revision);
