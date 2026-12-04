@@ -153,6 +153,13 @@ flashcart_err_t flashcart_deinit (void);
 bool flashcart_has_feature (flashcart_features_t feature);
 
 /**
+ * @brief Check whether the flashcart driver reports a firmware version.
+ *
+ * @return bool True if supported.
+ */
+bool flashcart_has_firmware_version (void);
+
+/**
  * @brief Get the flashcart firmware version.
  * 
  * @return flashcart_firmware_version_t The firmware version.

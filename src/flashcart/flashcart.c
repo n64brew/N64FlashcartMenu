@@ -53,6 +53,15 @@ static bool dummy_has_feature (flashcart_features_t feature) {
 }
 
 /**
+ * @brief Dummy function to get the flashcart firmware version.
+ *
+ * @return flashcart_firmware_version_t A zeroed firmware version.
+ */
+static flashcart_firmware_version_t dummy_get_firmware_version (void) {
+    return (flashcart_firmware_version_t) { 0 };
+}
+
+/**
  * @brief Dummy function to load a ROM into the flashcart.
  * 
  * @param rom_path Path to the ROM file.
@@ -100,6 +109,7 @@ static flashcart_t *flashcart = &((flashcart_t) {
     .init = dummy_init,
     .deinit = NULL,
     .has_feature = dummy_has_feature,
+    .get_firmware_version = dummy_get_firmware_version,
     .load_rom = dummy_load_rom,
     .load_file = dummy_load_file,
     .load_save = dummy_load_save,
@@ -225,11 +235,24 @@ bool flashcart_has_feature (flashcart_features_t feature) {
 }
 
 /**
+ * @brief Check whether the flashcart driver reports a firmware version.
+ *
+ * @return bool True if supported.
+ */
+bool flashcart_has_firmware_version (void) {
+    return (flashcart->get_firmware_version != NULL);
+}
+
+/**
  * @brief Get the firmware version of the flashcart.
  * 
  * @return flashcart_firmware_version_t The firmware version.
  */
 flashcart_firmware_version_t flashcart_get_firmware_version (void) {
+    if (!flashcart->get_firmware_version) {
+        return (flashcart_firmware_version_t) { 0 };
+    }
+
     return flashcart->get_firmware_version();
 }
 
