@@ -40,7 +40,7 @@ Files are made available:
 ## Release Notes 202x-vNext
 
 - **New Features**
-	- None.
+	- USB commands to manage the files on the SD card while the menu is in operation (see the developer guide).
 
 - **Bug Fixes**
 	- None.
