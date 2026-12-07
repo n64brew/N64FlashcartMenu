@@ -97,10 +97,10 @@ rom_patch_err_t rom_patch_apply_aps(path_t *rom_path, path_t *patch_path, rom_pa
         return ROM_PATCH_ERR_UNSUPPORTED;
     }
 
-    if (target_size == 0 || target_size > rom_write_capacity) {
+    if (target_size == 0) {
         fclose(patch);
         fclose(rom);
-        return ROM_PATCH_ERR_TOO_LARGE;
+        return ROM_PATCH_ERR_INVALID;
     }
     if (patch_byte_swap && (target_size & 1)) {
         fclose(patch);
@@ -110,6 +110,12 @@ rom_patch_err_t rom_patch_apply_aps(path_t *rom_path, path_t *patch_path, rom_pa
     if (progress) progress(0.0f);
 
     if (target_size > (uint32_t)rom_stat.st_size) {
+        if ((uint32_t)rom_stat.st_size >= rom_write_capacity ||
+            target_size > rom_write_capacity) {
+            fclose(patch);
+            fclose(rom);
+            return ROM_PATCH_ERR_TOO_LARGE;
+        }
         uint8_t zero[PATCH_COPY_CHUNK_SIZE] = { 0 };
         uint32_t offset = (uint32_t)rom_stat.st_size;
         while (offset < target_size) {
@@ -146,7 +152,7 @@ rom_patch_err_t rom_patch_apply_aps(path_t *rom_path, path_t *patch_path, rom_pa
 
         uint32_t offset = read_le32_bytes(offset_bytes);
         int length_byte = fgetc(patch);
-        if (length_byte == EOF || (uint64_t)offset >= target_size) {
+        if (length_byte == EOF || (uint64_t)offset >= target_size || offset >= rom_write_capacity) {
             fclose(patch);
             fclose(rom);
             return ROM_PATCH_ERR_INVALID;
@@ -163,6 +169,7 @@ rom_patch_err_t rom_patch_apply_aps(path_t *rom_path, path_t *patch_path, rom_pa
             length = rle[1];
             memset(data, rle[0], length);
             if ((uint64_t)offset + length > target_size ||
+                (uint64_t)offset + length > rom_write_capacity ||
                 !rom_patch_write_source_order_bytes(
                     offset,
                     data,
@@ -175,6 +182,7 @@ rom_patch_err_t rom_patch_apply_aps(path_t *rom_path, path_t *patch_path, rom_pa
             }
         } else {
             if ((uint64_t)offset + length > target_size ||
+                (uint64_t)offset + length > rom_write_capacity ||
                 !rom_patch_read_exact(patch, data, length)) {
                 fclose(patch);
                 fclose(rom);
