@@ -48,7 +48,15 @@ rom_patch_err_t rom_patch_apply_ips(
     while (rom_patch_read_exact(patch, record_offset, sizeof(record_offset))) {
         if (memcmp(record_offset, "EOF", sizeof(record_offset)) == 0) {
             int trailing = fgetc(patch);
+            if (ferror(patch)) {
+                fclose(patch);
+                return ROM_PATCH_ERR_IO;
+            }
             if (trailing != EOF) {
+                fclose(patch);
+                return ROM_PATCH_ERR_INVALID;
+            }
+            if (byte_swap && (output_size & 1)) {
                 fclose(patch);
                 return ROM_PATCH_ERR_INVALID;
             }

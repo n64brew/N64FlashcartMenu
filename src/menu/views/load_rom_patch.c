@@ -173,6 +173,8 @@ static void load(menu_t *menu) {
     }
 
     if (rom_info_refresh_from_flashcart(&menu->load.rom_info) != ROM_OK) {
+        menu->load.rom_patch_rom_selected = false;
+        menu->load.rom_patch_selecting_rom = true;
         menu_show_error(menu, "Couldn't load patched ROM information");
         return;
     }

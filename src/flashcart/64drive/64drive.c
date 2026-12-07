@@ -28,6 +28,8 @@
 static d64_device_variant_t device_variant = DEVICE_VARIANT_UNKNOWN;
 static d64_save_type_t current_save_type = SAVE_TYPE_NONE;
 
+static flashcart_t flashcart_d64;
+
 /**
  * @brief Initialize the 64drive.
  * 
@@ -44,6 +46,9 @@ static flashcart_err_t d64_init (void) {
     if (d64_ll_get_version(&device_variant, &fpga_revision, &bootloader_version)) {
         return FLASHCART_ERR_INT;
     }
+    flashcart_d64.rom_write_capacity = device_variant == DEVICE_VARIANT_A
+        ? SAVE_ADDRESS_DEV_A - ROM_ADDRESS
+        : MiB(64);
 
     if (fpga_revision < SUPPORTED_FPGA_REVISION) {
         return FLASHCART_ERR_OUTDATED;

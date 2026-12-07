@@ -73,11 +73,11 @@ static flashcart_err_t dummy_load_rom (char *rom_path, flashcart_progress_callba
 }
 
 static flashcart_err_t dummy_read_rom (uint32_t rom_offset, void *data, uint32_t data_size) {
-    return FLASHCART_OK;
+    return FLASHCART_ERR_FUNCTION_NOT_SUPPORTED;
 }
 
 static flashcart_err_t dummy_overwrite_rom (uint32_t rom_offset, const void *data, uint32_t data_size) {
-    return FLASHCART_OK;
+    return FLASHCART_ERR_FUNCTION_NOT_SUPPORTED;
 }
 
 /**

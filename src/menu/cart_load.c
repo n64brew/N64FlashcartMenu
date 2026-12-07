@@ -78,6 +78,9 @@ static path_t *create_patch_save_path(path_t *patch_path, path_t *rom_path) {
     size_t stem_length = extension ? (size_t)(extension - patch_filename) : strlen(patch_filename);
     size_t max_stem_length = 255 - 1 - 8 - 4;
     if (stem_length > max_stem_length) stem_length = max_stem_length;
+    while (stem_length > 0 && (patch_filename[stem_length] & 0xC0) == 0x80) {
+        stem_length--;
+    }
 
     char save_filename[256];
     snprintf(
