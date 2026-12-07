@@ -6,6 +6,7 @@
 
 #include <string.h>
 #include <libdragon.h>
+#include <miniz.h>
 #include "cart_load.h"
 #include "ini_parser.h"
 #include "path.h"
@@ -67,6 +68,33 @@ static flashcart_save_type_t convert_save_type (rom_save_type_t save_type) {
     }
 }
 
+static path_t *create_patch_save_path(path_t *patch_path, path_t *rom_path) {
+    mz_ulong identity = mz_crc32(0, NULL, 0);
+    identity = mz_crc32(identity, (const uint8_t *)path_get(rom_path), strlen(path_get(rom_path)));
+    identity = mz_crc32(identity, (const uint8_t *)path_get(patch_path), strlen(path_get(patch_path)));
+
+    const char *patch_filename = path_last_get(patch_path);
+    const char *extension = strrchr(patch_filename, '.');
+    size_t stem_length = extension ? (size_t)(extension - patch_filename) : strlen(patch_filename);
+    size_t max_stem_length = 255 - 1 - 8 - 4;
+    if (stem_length > max_stem_length) stem_length = max_stem_length;
+
+    char save_filename[256];
+    snprintf(
+        save_filename,
+        sizeof(save_filename),
+        "%.*s-%08lX.sav",
+        (int)stem_length,
+        patch_filename,
+        (unsigned long)identity
+    );
+
+    path_t *save_path = path_clone(patch_path);
+    path_pop(save_path);
+    path_push(save_path, save_filename);
+    return save_path;
+}
+
 /**
  * @brief Convert the cart load error code to a human-readable message.
  * 
@@ -119,9 +147,10 @@ cart_load_err_t cart_load_n64_rom_and_save (
 
     if (save_identity_path) {
         path_free(path);
-        path = path_clone(save_identity_path);
+        path = create_patch_save_path(save_identity_path, menu->load.rom_path);
+    } else {
+        path_ext_replace(path, "sav");
     }
-    path_ext_replace(path, "sav");
     if (menu->settings.use_saves_folder) {
         if ((save_type != FLASHCART_SAVE_TYPE_NONE) && create_saves_subdirectory(path)) {
             path_free(path);

@@ -61,9 +61,7 @@ rom_patch_err_t rom_patch_apply_ups(path_t *rom_path, path_t *patch_path, rom_pa
     if (fstat(fileno(patch), &patch_stat) != 0 || patch_stat.st_size < 20 ||
         !rom_patch_read_exact(patch, header, sizeof(header)) || memcmp(header, "UPS1", sizeof(header)) != 0 ||
         !rom_patch_read_varint(patch, &input_size) ||
-        !rom_patch_read_varint(patch, &output_size) ||
-        input_size > rom_write_capacity ||
-        output_size > rom_write_capacity) {
+        !rom_patch_read_varint(patch, &output_size)) {
         fclose(patch);
         fclose(rom);
         return ROM_PATCH_ERR_INVALID;
@@ -122,7 +120,7 @@ rom_patch_err_t rom_patch_apply_ups(path_t *rom_path, path_t *patch_path, rom_pa
         return ROM_PATCH_ERR_INVALID;
     }
 
-    if (target_size == 0) {
+    if (target_size == 0 || target_size > rom_write_capacity) {
         fclose(patch);
         fclose(rom);
         return ROM_PATCH_ERR_INVALID;
