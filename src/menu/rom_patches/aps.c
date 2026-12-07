@@ -34,6 +34,122 @@ static rom_patch_err_t validate_n64_header(
     return ROM_PATCH_OK;
 }
 
+rom_patch_err_t rom_patch_preflight_aps(
+    path_t *rom_path,
+    path_t *patch_path,
+    rom_patch_progress_callback_t *progress
+) {
+    FILE *rom = fopen(path_get(rom_path), "rb");
+    if (!rom) return ROM_PATCH_ERR_NO_FILE;
+    struct stat rom_stat;
+    if (fstat(fileno(rom), &rom_stat) != 0 || rom_stat.st_size <= 0) {
+        fclose(rom);
+        return ROM_PATCH_ERR_INVALID;
+    }
+    bool source_byte_swap = rom_patch_is_byte_swapped_rom(rom);
+
+    FILE *patch = fopen(path_get(patch_path), "rb");
+    if (!patch) {
+        fclose(rom);
+        return ROM_PATCH_ERR_NO_FILE;
+    }
+    struct stat patch_stat;
+    uint8_t header[78];
+    if (fstat(fileno(patch), &patch_stat) != 0 ||
+        patch_stat.st_size < 57 ||
+        !rom_patch_read_exact(patch, header, 57) ||
+        memcmp(header, "APS10", 5) != 0 ||
+        header[6] != 0) {
+        fclose(patch);
+        fclose(rom);
+        return ROM_PATCH_ERR_INVALID;
+    }
+    if (progress) progress(0.05f);
+
+    uint32_t target_size;
+    if (header[5] == 0) {
+        if (!rom_patch_read_exact(patch, header + 57, 4)) {
+            fclose(patch);
+            fclose(rom);
+            return ROM_PATCH_ERR_INVALID;
+        }
+        target_size = read_le32_bytes(header + 57);
+    } else if (header[5] == 1) {
+        if (!rom_patch_read_exact(patch, header + 57, 21)) {
+            fclose(patch);
+            fclose(rom);
+            return ROM_PATCH_ERR_INVALID;
+        }
+        rom_patch_err_t err = validate_n64_header(rom, source_byte_swap, header);
+        if (err != ROM_PATCH_OK) {
+            fclose(patch);
+            fclose(rom);
+            return err == ROM_PATCH_ERR_INVALID ? ROM_PATCH_ERR_MISMATCH : err;
+        }
+        target_size = read_le32_bytes(header + 74);
+    } else {
+        fclose(patch);
+        fclose(rom);
+        return ROM_PATCH_ERR_UNSUPPORTED;
+    }
+
+    uint32_t capacity = flashcart_get_rom_write_capacity();
+    if (target_size == 0) {
+        fclose(patch);
+        fclose(rom);
+        return ROM_PATCH_ERR_INVALID;
+    }
+    while (true) {
+        uint8_t offset_bytes[4];
+        size_t read = fread(offset_bytes, 1, sizeof(offset_bytes), patch);
+        if (read == 0) {
+            if (ferror(patch)) {
+                fclose(patch);
+                fclose(rom);
+                return ROM_PATCH_ERR_IO;
+            }
+            break;
+        }
+        if (read != sizeof(offset_bytes)) {
+            fclose(patch);
+            fclose(rom);
+            return ROM_PATCH_ERR_INVALID;
+        }
+        uint32_t offset = read_le32_bytes(offset_bytes);
+        int length_byte = fgetc(patch);
+        if (length_byte == EOF || (uint64_t)offset >= target_size) {
+            fclose(patch);
+            fclose(rom);
+            return ROM_PATCH_ERR_INVALID;
+        }
+        uint32_t length = (uint8_t)length_byte;
+        if (length == 0) {
+            uint8_t rle[2];
+            if (!rom_patch_read_exact(patch, rle, sizeof(rle)) || rle[1] == 0) {
+                fclose(patch);
+                fclose(rom);
+                return ROM_PATCH_ERR_INVALID;
+            }
+            length = rle[1];
+        } else if (fseek(patch, length, SEEK_CUR) != 0) {
+            fclose(patch);
+            fclose(rom);
+            return ROM_PATCH_ERR_INVALID;
+        }
+        if ((uint64_t)offset + length > target_size ||
+            (uint64_t)offset + length > capacity) {
+            fclose(patch);
+            fclose(rom);
+            return ROM_PATCH_ERR_TOO_LARGE;
+        }
+    }
+
+    fclose(patch);
+    fclose(rom);
+    if (progress) progress(0.25f);
+    return ROM_PATCH_OK;
+}
+
 rom_patch_err_t rom_patch_apply_aps(path_t *rom_path, path_t *patch_path, rom_patch_progress_callback_t *progress) {
     FILE *rom = fopen(path_get(rom_path), "rb");
     if (!rom) return ROM_PATCH_ERR_NO_FILE;

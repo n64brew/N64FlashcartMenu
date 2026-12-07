@@ -3,7 +3,108 @@
 
 #include "internal.h"
 
-rom_patch_err_t rom_patch_apply_bps(path_t *rom_path, path_t *patch_path, rom_patch_progress_callback_t *progress) {
+rom_patch_err_t rom_patch_preflight_bps(path_t *rom_path, path_t *patch_path, rom_patch_progress_callback_t *progress) {
+    FILE *rom = fopen(path_get(rom_path), "rb");
+    if (!rom) return ROM_PATCH_ERR_NO_FILE;
+
+    struct stat rom_stat;
+    if (fstat(fileno(rom), &rom_stat) != 0 || rom_stat.st_size <= 0) {
+        fclose(rom);
+        return ROM_PATCH_ERR_INVALID;
+    }
+    uint32_t rom_write_capacity = flashcart_get_rom_write_capacity();
+    if (rom_write_capacity == 0) {
+        fclose(rom);
+        return ROM_PATCH_ERR_TOO_LARGE;
+    }
+    bool byte_swap = rom_patch_is_byte_swapped_rom(rom);
+
+    FILE *patch = fopen(path_get(patch_path), "rb");
+    if (!patch) {
+        fclose(rom);
+        return ROM_PATCH_ERR_NO_FILE;
+    }
+
+    struct stat patch_stat;
+    uint8_t header[4];
+    uint64_t source_size;
+    uint64_t target_size;
+    uint64_t metadata_size;
+    if (fstat(fileno(patch), &patch_stat) != 0 || patch_stat.st_size < 16 ||
+        !rom_patch_read_exact(patch, header, sizeof(header)) || memcmp(header, "BPS1", sizeof(header)) != 0 ||
+        !rom_patch_read_varint(patch, &source_size) ||
+        !rom_patch_read_varint(patch, &target_size) ||
+        !rom_patch_read_varint(patch, &metadata_size) ||
+        source_size != (uint64_t)rom_stat.st_size ||
+        target_size == 0 ||
+        target_size > rom_write_capacity) {
+        fclose(patch);
+        fclose(rom);
+        return ROM_PATCH_ERR_INVALID;
+    }
+
+    long header_end = ftell(patch);
+    if (header_end < 0 ||
+        metadata_size > (uint64_t)(patch_stat.st_size - header_end - 12) ||
+        fseek(patch, (long)metadata_size, SEEK_CUR) != 0) {
+        fclose(patch);
+        fclose(rom);
+        return ROM_PATCH_ERR_INVALID;
+    }
+
+    uint32_t source_crc;
+    uint32_t target_crc;
+    uint32_t patch_crc;
+    if (fseek(patch, -12L, SEEK_END) != 0 ||
+        !rom_patch_read_le32(patch, &source_crc) ||
+        !rom_patch_read_le32(patch, &target_crc) ||
+        !rom_patch_read_le32(patch, &patch_crc)) {
+        fclose(patch);
+        fclose(rom);
+        return ROM_PATCH_ERR_INVALID;
+    }
+
+    if (progress) progress(0.05f);
+    uint32_t actual_crc;
+    if (!rom_patch_calculate_crc32(patch, (uint64_t)patch_stat.st_size - 4, &actual_crc) ||
+        actual_crc != patch_crc) {
+        fclose(patch);
+        fclose(rom);
+        return ROM_PATCH_ERR_INVALID;
+    }
+    if (!rom_patch_calculate_source_crc32(
+            rom,
+            source_size,
+            byte_swap,
+            &actual_crc,
+            0.05f,
+            0.20f,
+            progress
+        ) || actual_crc != source_crc) {
+        uint32_t raw_crc;
+        if (byte_swap &&
+            rom_patch_calculate_crc32(rom, source_size, &raw_crc) &&
+            raw_crc == source_crc) {
+            fclose(patch);
+            fclose(rom);
+            return ROM_PATCH_ERR_UNSUPPORTED;
+        }
+        fclose(patch);
+        fclose(rom);
+        return ROM_PATCH_ERR_MISMATCH;
+    }
+
+    fclose(patch);
+    fclose(rom);
+    return ROM_PATCH_OK;
+}
+
+rom_patch_err_t rom_patch_apply_bps(
+    path_t *rom_path,
+    path_t *patch_path,
+    rom_patch_progress_callback_t *progress,
+    bool prevalidated
+) {
     FILE *rom = fopen(path_get(rom_path), "rb");
     if (!rom) return ROM_PATCH_ERR_NO_FILE;
 
@@ -65,33 +166,35 @@ rom_patch_err_t rom_patch_apply_bps(path_t *rom_path, path_t *patch_path, rom_pa
     }
 
     uint32_t actual_crc;
-    if (progress) progress(0.05f);
-    if (!rom_patch_calculate_crc32(patch, (uint64_t)patch_stat.st_size - 4, &actual_crc) ||
-        actual_crc != patch_crc) {
-        fclose(patch);
-        fclose(rom);
-        return ROM_PATCH_ERR_INVALID;
-    }
-    if (!rom_patch_calculate_source_crc32(
-            rom,
-            source_size,
-            byte_swap,
-            &actual_crc,
-            0.05f,
-            0.20f,
-            progress
-        ) || actual_crc != source_crc) {
-        uint32_t raw_crc;
-        if (byte_swap &&
-            rom_patch_calculate_crc32(rom, source_size, &raw_crc) &&
-            raw_crc == source_crc) {
+    if (!prevalidated) {
+        if (progress) progress(0.05f);
+        if (!rom_patch_calculate_crc32(patch, (uint64_t)patch_stat.st_size - 4, &actual_crc) ||
+            actual_crc != patch_crc) {
             fclose(patch);
             fclose(rom);
-            return ROM_PATCH_ERR_UNSUPPORTED;
+            return ROM_PATCH_ERR_INVALID;
         }
-        fclose(patch);
-        fclose(rom);
-        return ROM_PATCH_ERR_MISMATCH;
+        if (!rom_patch_calculate_source_crc32(
+                rom,
+                source_size,
+                byte_swap,
+                &actual_crc,
+                0.05f,
+                0.20f,
+                progress
+            ) || actual_crc != source_crc) {
+            uint32_t raw_crc;
+            if (byte_swap &&
+                rom_patch_calculate_crc32(rom, source_size, &raw_crc) &&
+                raw_crc == source_crc) {
+                fclose(patch);
+                fclose(rom);
+                return ROM_PATCH_ERR_UNSUPPORTED;
+            }
+            fclose(patch);
+            fclose(rom);
+            return ROM_PATCH_ERR_MISMATCH;
+        }
     }
 
     if (fseek(patch, 0, SEEK_SET) != 0 ||
@@ -108,8 +211,6 @@ rom_patch_err_t rom_patch_apply_bps(path_t *rom_path, path_t *patch_path, rom_pa
     uint8_t data[PATCH_COPY_CHUNK_SIZE];
     rom_patch_output_t output = {
         .crc = mz_crc32(0, NULL, 0),
-        .detect_target_order = true,
-        .target_size = target_size,
         .detect_target_order = true,
         .target_size = target_size,
     };

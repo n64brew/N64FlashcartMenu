@@ -135,12 +135,29 @@ static void draw(menu_t *menu, surface_t *display) {
 }
 
 static void load(menu_t *menu) {
-    // ROM loading overwrites the rom:/ window used by streamed BGM and SFX assets.
-    // Leave audio stopped for this session rather than decode unrelated ROM bytes.
-    sound_use_sfx(false);
-    sound_use_bgm(false);
+    rom_patch_err_t preflight_err = ROM_PATCH_OK;
+    if (file_has_extensions(path_get(menu->load.rom_patch_path), (const char *[]){ "ips", NULL })) {
+        preflight_err = rom_patch_preflight_ips(menu->load.rom_path, menu->load.rom_patch_path, draw_applying_patch);
+    } else if (file_has_extensions(path_get(menu->load.rom_patch_path), (const char *[]){ "bps", NULL })) {
+        preflight_err = rom_patch_preflight_bps(menu->load.rom_path, menu->load.rom_patch_path, draw_applying_patch);
+    } else if (file_has_extensions(path_get(menu->load.rom_patch_path), (const char *[]){ "ups", NULL })) {
+        preflight_err = rom_patch_preflight_ups(menu->load.rom_path, menu->load.rom_patch_path, draw_applying_patch);
+    } else if (file_has_extensions(path_get(menu->load.rom_patch_path), (const char *[]){ "aps", NULL })) {
+        preflight_err = rom_patch_preflight_aps(menu->load.rom_path, menu->load.rom_patch_path, draw_applying_patch);
+    } else if (file_has_extensions(path_get(menu->load.rom_patch_path), (const char *[]){ "xdelta", "vcdiff", NULL })) {
+        preflight_err = rom_patch_preflight_xdelta(menu->load.rom_path, menu->load.rom_patch_path, draw_applying_patch);
+    }
+    if (preflight_err != ROM_PATCH_OK) {
+        menu->load.rom_patch_rom_selected = false;
+        menu->load.rom_patch_selecting_rom = true;
+        menu_show_error(menu, convert_error_message(preflight_err));
+        return;
+    }
+
+    sound_suspend_for_rom_load();
     cart_load_err_t cart_err = cart_load_n64_rom(menu, draw_progress);
     if (cart_err != CART_LOAD_OK) {
+        sound_resume_after_rom_load();
         menu->load.rom_patch_rom_selected = false;
         menu->load.rom_patch_selecting_rom = true;
         menu_show_error(menu, cart_load_convert_error_message(cart_err));
@@ -155,7 +172,12 @@ static void load(menu_t *menu) {
             draw_applying_patch
         );
     } else if (file_has_extensions(path_get(menu->load.rom_patch_path), (const char *[]){ "bps", NULL })) {
-        patch_err = rom_patch_apply_bps(menu->load.rom_path, menu->load.rom_patch_path, draw_applying_patch);
+        patch_err = rom_patch_apply_bps(
+            menu->load.rom_path,
+            menu->load.rom_patch_path,
+            draw_applying_patch,
+            true
+        );
     } else if (file_has_extensions(path_get(menu->load.rom_patch_path), (const char *[]){ "ups", NULL })) {
         patch_err = rom_patch_apply_ups(menu->load.rom_path, menu->load.rom_patch_path, draw_applying_patch);
     } else if (file_has_extensions(path_get(menu->load.rom_patch_path), (const char *[]){ "aps", NULL })) {
@@ -174,6 +196,7 @@ static void load(menu_t *menu) {
     }
 
     if (patch_err != ROM_PATCH_OK) {
+        sound_resume_after_rom_load();
         menu->load.rom_patch_rom_selected = false;
         menu->load.rom_patch_selecting_rom = true;
         menu_show_error(menu, convert_error_message(patch_err));
@@ -181,6 +204,7 @@ static void load(menu_t *menu) {
     }
 
     if (rom_info_refresh_from_flashcart(&menu->load.rom_info) != ROM_OK) {
+        sound_resume_after_rom_load();
         menu->load.rom_patch_rom_selected = false;
         menu->load.rom_patch_selecting_rom = true;
         menu_show_error(menu, "Couldn't load patched ROM information");
@@ -189,6 +213,7 @@ static void load(menu_t *menu) {
 
     cart_err = cart_load_n64_save(menu, draw_creating_save, menu->load.rom_patch_path);
     if (cart_err != CART_LOAD_OK) {
+        sound_resume_after_rom_load();
         menu->load.rom_patch_rom_selected = false;
         menu->load.rom_patch_selecting_rom = true;
         menu_show_error(menu, cart_load_convert_error_message(cart_err));

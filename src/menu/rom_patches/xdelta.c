@@ -279,6 +279,75 @@ static bool read_section_integer(FILE *file, long *position, long limit, uint64_
     return *position <= limit;
 }
 
+rom_patch_err_t rom_patch_preflight_xdelta(
+    path_t *rom_path,
+    path_t *patch_path,
+    rom_patch_progress_callback_t *progress
+) {
+    FILE *rom = fopen(path_get(rom_path), "rb");
+    if (!rom) return ROM_PATCH_ERR_NO_FILE;
+    struct stat rom_stat;
+    if (fstat(fileno(rom), &rom_stat) != 0 || rom_stat.st_size <= 0) {
+        fclose(rom);
+        return ROM_PATCH_ERR_INVALID;
+    }
+    if (rom_patch_is_byte_swapped_rom(rom)) {
+        fclose(rom);
+        return ROM_PATCH_ERR_UNSUPPORTED;
+    }
+
+    FILE *patch = fopen(path_get(patch_path), "rb");
+    if (!patch) {
+        fclose(rom);
+        return ROM_PATCH_ERR_NO_FILE;
+    }
+    struct stat patch_stat;
+    uint8_t header[5];
+    if (fstat(fileno(patch), &patch_stat) != 0 ||
+        !rom_patch_read_exact(patch, header, sizeof(header)) ||
+        memcmp(header, (const uint8_t[]){ 0xD6, 0xC3, 0xC4, 0x00 }, 4) != 0 ||
+        (header[4] & ~0x05) != 0 ||
+        (header[4] & 0x02) != 0) {
+        fclose(patch);
+        fclose(rom);
+        return ROM_PATCH_ERR_UNSUPPORTED;
+    }
+    if (header[4] & 0x01) {
+        if (fgetc(patch) == EOF) {
+            fclose(patch);
+            fclose(rom);
+            return ROM_PATCH_ERR_INVALID;
+        }
+    }
+    if (header[4] & 0x04) {
+        uint64_t app_size;
+        long app_position = ftell(patch);
+        if (!rom_patch_read_be_varint(patch, &app_size)) {
+            fclose(patch);
+            fclose(rom);
+            return ROM_PATCH_ERR_INVALID;
+        }
+        app_position = ftell(patch);
+        if (app_position < 0 ||
+            app_size > (uint64_t)patch_stat.st_size - (uint64_t)app_position ||
+            fseek(patch, (long)app_size, SEEK_CUR) != 0) {
+            fclose(patch);
+            fclose(rom);
+            return ROM_PATCH_ERR_INVALID;
+        }
+    }
+
+    if (ftell(patch) >= patch_stat.st_size) {
+        fclose(patch);
+        fclose(rom);
+        return ROM_PATCH_ERR_INVALID;
+    }
+    if (progress) progress(0.25f);
+    fclose(patch);
+    fclose(rom);
+    return ROM_PATCH_OK;
+}
+
 rom_patch_err_t rom_patch_apply_xdelta(
     path_t *rom_path,
     path_t *patch_path,
