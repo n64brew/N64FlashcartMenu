@@ -135,6 +135,10 @@ static void draw(menu_t *menu, surface_t *display) {
 }
 
 static void load(menu_t *menu) {
+    // ROM loading overwrites the rom:/ window used by streamed BGM and SFX assets.
+    // Leave audio stopped for this session rather than decode unrelated ROM bytes.
+    sound_use_sfx(false);
+    sound_use_bgm(false);
     cart_load_err_t cart_err = cart_load_n64_rom(menu, draw_progress);
     if (cart_err != CART_LOAD_OK) {
         menu->load.rom_patch_rom_selected = false;
