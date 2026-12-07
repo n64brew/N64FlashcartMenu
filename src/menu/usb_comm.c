@@ -419,7 +419,6 @@ static void command_make_dir (menu_t *menu) {
     FRESULT result = f_mkdir(path);
 
     menu->browser.reload = true;
-    view_grid_library_changed();
 
     usb_comm_send_result(result);
 }
@@ -485,7 +484,6 @@ static void command_delete (menu_t *menu) {
     FRESULT result = delete_tree(path, 0);
 
     menu->browser.reload = true;
-    view_grid_library_changed();
 
     usb_comm_send_result(result);
 }
@@ -513,7 +511,6 @@ static void command_rename (menu_t *menu) {
     FRESULT result = f_rename(old_path, new_path);
 
     menu->browser.reload = true;
-    view_grid_library_changed();
 
     usb_comm_send_result(result);
 }
