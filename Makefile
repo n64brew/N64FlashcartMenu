@@ -68,6 +68,7 @@ SRCS = \
 	menu/rom_patches/bps.c \
 	menu/rom_patches/ups.c \
 	menu/rom_patches/aps.c \
+	menu/rom_patches/xdelta.c \
 	menu/settings.c \
 	menu/sound.c \
 	menu/zip_entry_count.c \

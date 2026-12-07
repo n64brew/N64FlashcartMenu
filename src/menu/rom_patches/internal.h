@@ -22,6 +22,7 @@ bool rom_patch_read_exact(FILE *file, void *buffer, size_t size);
 bool rom_patch_read_be16(FILE *file, uint16_t *value);
 bool rom_patch_read_le32(FILE *file, uint32_t *value);
 bool rom_patch_read_varint(FILE *file, uint64_t *value);
+bool rom_patch_read_be_varint(FILE *file, uint64_t *value);
 bool rom_patch_relative_offset(FILE *patch, uint64_t *offset);
 
 bool rom_patch_is_byte_swapped_rom(FILE *rom);

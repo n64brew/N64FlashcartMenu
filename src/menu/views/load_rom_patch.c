@@ -156,6 +156,15 @@ static void load(menu_t *menu) {
         patch_err = rom_patch_apply_ups(menu->load.rom_path, menu->load.rom_patch_path, draw_applying_patch);
     } else if (file_has_extensions(path_get(menu->load.rom_patch_path), (const char *[]){ "aps", NULL })) {
         patch_err = rom_patch_apply_aps(menu->load.rom_path, menu->load.rom_patch_path, draw_applying_patch);
+    } else if (file_has_extensions(
+            path_get(menu->load.rom_patch_path),
+            (const char *[]){ "xdelta", "vcdiff", NULL }
+        )) {
+        patch_err = rom_patch_apply_xdelta(
+            menu->load.rom_path,
+            menu->load.rom_patch_path,
+            draw_applying_patch
+        );
     } else {
         patch_err = ROM_PATCH_ERR_UNSUPPORTED;
     }

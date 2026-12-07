@@ -49,6 +49,22 @@ bool rom_patch_read_varint(FILE *file, uint64_t *value) {
     return false;
 }
 
+bool rom_patch_read_be_varint(FILE *file, uint64_t *value) {
+    uint64_t result = 0;
+
+    for (unsigned int i = 0; i < 10; i++) {
+        int byte = fgetc(file);
+        if (byte == EOF || result > (UINT64_MAX >> 7)) return false;
+        result = (result << 7) | (uint64_t)(byte & 0x7F);
+        if (!(byte & 0x80)) {
+            *value = result;
+            return true;
+        }
+    }
+
+    return false;
+}
+
 bool rom_patch_relative_offset(FILE *patch, uint64_t *offset) {
     uint64_t encoded;
     if (!rom_patch_read_varint(patch, &encoded)) return false;

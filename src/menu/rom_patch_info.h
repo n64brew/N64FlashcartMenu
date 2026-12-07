@@ -24,5 +24,10 @@ rom_patch_err_t rom_patch_apply_ips(
 rom_patch_err_t rom_patch_apply_bps(path_t *rom_path, path_t *patch_path, rom_patch_progress_callback_t *progress);
 rom_patch_err_t rom_patch_apply_ups(path_t *rom_path, path_t *patch_path, rom_patch_progress_callback_t *progress);
 rom_patch_err_t rom_patch_apply_aps(path_t *rom_path, path_t *patch_path, rom_patch_progress_callback_t *progress);
+rom_patch_err_t rom_patch_apply_xdelta(
+    path_t *rom_path,
+    path_t *patch_path,
+    rom_patch_progress_callback_t *progress
+);
 
 #endif
