@@ -190,7 +190,7 @@ BETA_SETTINGS
 FEATURE_DEPRECATED_FUNCTIONALITY
 ```
 An example build command would be:
-`make clean && FLAGS="-DFEATURE_DEPRECATED_FUNCTIONALITY" make all`
+`make clean && FLAGS="-DFEATURE_AUTOLOAD_ROM_ENABLED" make all`
 
 An example that updates the menu version would be:
 `make clean && MENU_VERSION=V0.X.0 FLAGS=-DNDEBUG make all`

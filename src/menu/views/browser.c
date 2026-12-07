@@ -761,7 +761,9 @@ static void draw (menu_t *menu, surface_t *d) {
         "%s\n"
         "^%02XB: Back^00",
         menu->browser.entries == 0 ? "" : action,
-        path_is_root(menu->browser.directory) ? STL_GRAY : STL_DEFAULT
+        path_is_root(menu->browser.directory) && !menu->load.rom_patch_selecting_rom
+            ? STL_GRAY
+            : STL_DEFAULT
     );
 
     ui_components_actions_bar_text_draw(
