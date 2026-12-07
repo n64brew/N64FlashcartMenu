@@ -102,6 +102,11 @@ rom_patch_err_t rom_patch_apply_aps(path_t *rom_path, path_t *patch_path, rom_pa
         fclose(rom);
         return ROM_PATCH_ERR_TOO_LARGE;
     }
+    if (patch_byte_swap && (target_size & 1)) {
+        fclose(patch);
+        fclose(rom);
+        return ROM_PATCH_ERR_INVALID;
+    }
     if (progress) progress(0.0f);
 
     if (target_size > (uint32_t)rom_stat.st_size) {

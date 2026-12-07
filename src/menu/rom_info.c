@@ -15,6 +15,7 @@
 #include "ini_parser.h"
 
 #include "boot/cic.h"
+#include "flashcart/flashcart.h"
 #include "rom_info.h"
 #include "utils/fs.h"
 
@@ -1709,6 +1710,34 @@ rom_err_t rom_config_setting_set_cheats (path_t *path, rom_info_t *rom_info, boo
 rom_err_t rom_config_setting_set_clear_rdram (path_t *path, rom_info_t *rom_info, bool enabled) {
     rom_info->settings.clear_rdram_enabled = enabled;
     return save_rom_config_setting_to_file(path, "", "clear_rdram_enabled", enabled, false);
+}
+
+rom_err_t rom_info_refresh_from_flashcart(rom_info_t *rom_info) {
+    rom_header_t rom_header;
+    if (flashcart_read_rom(0, &rom_header, sizeof(rom_header)) != FLASHCART_OK) {
+        return ROM_ERR_LOAD_IO;
+    }
+
+    rom_info_t refreshed = { 0 };
+    fix_rom_header_endianness(&rom_header, &refreshed);
+    match_t match = find_rom_in_database(&rom_header);
+    extract_rom_info(&match, &rom_header, &refreshed);
+
+    rom_info->endianness = ENDIANNESS_BIG;
+    rom_info->clock_rate = refreshed.clock_rate;
+    rom_info->boot_address = refreshed.boot_address;
+    rom_info->libultra = refreshed.libultra;
+    rom_info->check_code = refreshed.check_code;
+    memcpy(rom_info->title, refreshed.title, sizeof(rom_info->title));
+    memcpy(rom_info->game_code, refreshed.game_code, sizeof(rom_info->game_code));
+    rom_info->version = refreshed.version;
+    rom_info->cic_type = refreshed.cic_type;
+    rom_info->save_type = refreshed.save_type;
+    rom_info->tv_type = refreshed.tv_type;
+    rom_info->features = refreshed.features;
+
+    rom_info_free_meta(&refreshed);
+    return ROM_OK;
 }
 
 rom_err_t rom_config_load (path_t *path, rom_info_t *rom_info) {

@@ -332,7 +332,13 @@ rom_patch_err_t rom_patch_apply_xdelta(
         uint64_t application_header_size;
         long application_header_position = ftell(patch);
         if (application_header_position < 0 ||
-            !rom_patch_read_be_varint(patch, &application_header_size) ||
+            !rom_patch_read_be_varint(patch, &application_header_size)) {
+            fclose(patch);
+            fclose(rom);
+            return ROM_PATCH_ERR_INVALID;
+        }
+        application_header_position = ftell(patch);
+        if (application_header_position < 0 ||
             application_header_size > (uint64_t)patch_stat.st_size - (uint64_t)application_header_position ||
             application_header_size > (uint64_t)(LONG_MAX - application_header_position) ||
             fseek(patch, (long)application_header_size, SEEK_CUR) != 0) {
@@ -348,6 +354,7 @@ rom_patch_err_t rom_patch_apply_xdelta(
     };
     float last_progress = 0.0f;
     uint8_t scratch[PATCH_COPY_CHUNK_SIZE];
+    bool decoded_window = false;
 
     while (true) {
         int indicator = fgetc(patch);
@@ -475,11 +482,13 @@ rom_patch_err_t rom_patch_apply_xdelta(
         uint8_t near_slot = 0;
         uint64_t produced = 0;
         uint64_t target_window_start = output.offset + output.size;
+        decoded_window = target_length > 0;
 
         while (instruction_position < instruction_limit) {
             if (fseek(patch, instruction_position, SEEK_SET) != 0) {
                 fclose(patch);
                 fclose(rom);
+                if (!decoded_window) return ROM_PATCH_ERR_INVALID;
                 return ROM_PATCH_ERR_INVALID;
             }
             int index = fgetc(patch);

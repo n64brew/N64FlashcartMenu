@@ -108,6 +108,17 @@ rom_patch_err_t rom_patch_apply_ups(path_t *rom_path, path_t *patch_path, rom_pa
         fclose(rom);
         return ROM_PATCH_ERR_INVALID;
     }
+    uint32_t raw_source_crc = 0;
+    bool raw_source_match = byte_swap &&
+                            rom_patch_calculate_crc32(rom, source_size, &raw_source_crc) &&
+                            ((source_size == input_size && raw_source_crc == input_crc) ||
+                             (source_size == output_size && raw_source_crc == output_crc));
+    if (raw_source_match) {
+        fclose(patch);
+        fclose(rom);
+        return ROM_PATCH_ERR_UNSUPPORTED;
+    }
+
     if (source_size == input_size && source_crc == input_crc) {
         target_size = output_size;
         expected_target_crc = output_crc;
@@ -141,6 +152,8 @@ rom_patch_err_t rom_patch_apply_ups(path_t *rom_path, path_t *patch_path, rom_pa
     uint64_t cursor = 0;
     uint64_t declared_max_size = input_size > output_size ? input_size : output_size;
     long patch_end = patch_stat.st_size - 12;
+    uint8_t xor_data[2 * 1024];
+    uint8_t source_data[sizeof(xor_data)] = { 0 };
 
     while (ftell(patch) < patch_end) {
         uint64_t skip;
@@ -158,38 +171,62 @@ rom_patch_err_t rom_patch_apply_ups(path_t *rom_path, path_t *patch_path, rom_pa
         }
         cursor = changed;
 
-        while (true) {
-            if (ftell(patch) >= patch_end) {
-                fclose(patch);
-                fclose(rom);
-                return ROM_PATCH_ERR_INVALID;
-            }
-            int xor_byte = fgetc(patch);
-            if (xor_byte == EOF) {
-                fclose(patch);
-                fclose(rom);
-                return ROM_PATCH_ERR_INVALID;
-            }
-            if (xor_byte == 0) {
-                break;
+        bool run_finished = false;
+        while (!run_finished) {
+            size_t xor_count = 0;
+            while (xor_count < sizeof(xor_data)) {
+                if (ftell(patch) >= patch_end) {
+                    fclose(patch);
+                    fclose(rom);
+                    return ROM_PATCH_ERR_INVALID;
+                }
+                int xor_byte = fgetc(patch);
+                if (xor_byte == EOF) {
+                    fclose(patch);
+                    fclose(rom);
+                    return ROM_PATCH_ERR_INVALID;
+                }
+                if (xor_byte == 0) {
+                    run_finished = true;
+                    break;
+                }
+                xor_data[xor_count++] = (uint8_t)xor_byte;
             }
 
-            uint8_t source_byte = 0;
-            if (cursor < source_size &&
-                !rom_patch_read_source_bytes(rom, (uint32_t)cursor, &source_byte, 1, byte_swap)) {
-                fclose(patch);
-                fclose(rom);
-                return ROM_PATCH_ERR_INVALID;
+            if (xor_count == 0) continue;
+
+            memset(source_data, 0, xor_count);
+            if (cursor < source_size) {
+                uint32_t source_count = (uint32_t)(xor_count < source_size - cursor
+                    ? xor_count
+                    : source_size - cursor);
+                if (!rom_patch_read_source_bytes(
+                        rom,
+                        (uint32_t)cursor,
+                        source_data,
+                        source_count,
+                        byte_swap
+                    )) {
+                    fclose(patch);
+                    fclose(rom);
+                    return ROM_PATCH_ERR_INVALID;
+                }
             }
-            if (cursor < target_size) {
-                uint8_t target_byte = source_byte ^ (uint8_t)xor_byte;
-                if (!rom_patch_output_write(&output, &target_byte, 1)) {
+
+            uint32_t emit_count = (uint32_t)(cursor < target_size
+                ? (xor_count < target_size - cursor ? xor_count : target_size - cursor)
+                : 0);
+            if (emit_count > 0) {
+                for (size_t i = 0; i < emit_count; i++) {
+                    source_data[i] ^= xor_data[i];
+                }
+                if (!rom_patch_output_write(&output, source_data, emit_count)) {
                     fclose(patch);
                     fclose(rom);
                     return ROM_PATCH_ERR_IO;
                 }
             }
-            cursor++;
+            cursor += xor_count;
         }
         rom_patch_report_progress(
             progress,

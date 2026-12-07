@@ -128,23 +128,22 @@ char *cart_load_convert_error_message (cart_load_err_t err) {
  * @param progress Progress callback function.
  * @return cart_load_err_t Error code.
  */
-cart_load_err_t cart_load_n64_rom_and_save (
+cart_load_err_t cart_load_n64_rom(menu_t *menu, flashcart_progress_callback_t progress) {
+    bool byte_swap = (menu->load.rom_info.endianness == ENDIANNESS_BYTE_SWAP);
+    menu->flashcart_err = flashcart_load_rom(path_get(menu->load.rom_path), byte_swap, progress);
+    if (menu->flashcart_err != FLASHCART_OK) {
+        return CART_LOAD_ERR_ROM_LOAD_FAIL;
+    }
+    return CART_LOAD_OK;
+}
+
+cart_load_err_t cart_load_n64_save(
     menu_t *menu,
-    flashcart_progress_callback_t progress,
     flashcart_progress_callback_t save_progress,
     path_t *save_identity_path
 ) {
     path_t *path = path_clone(menu->load.rom_path);
-
-    bool byte_swap = (menu->load.rom_info.endianness == ENDIANNESS_BYTE_SWAP);
     flashcart_save_type_t save_type = convert_save_type(rom_info_get_save_type(&menu->load.rom_info));
-
-    menu->flashcart_err = flashcart_load_rom(path_get(path), byte_swap, progress);
-    if (menu->flashcart_err != FLASHCART_OK) {
-        path_free(path);
-        return CART_LOAD_ERR_ROM_LOAD_FAIL;
-    }
-
     if (save_identity_path) {
         path_free(path);
         path = create_patch_save_path(save_identity_path, menu->load.rom_path);
@@ -185,6 +184,17 @@ cart_load_err_t cart_load_n64_rom_and_save (
     path_free(path);
 
     return CART_LOAD_OK;
+}
+
+cart_load_err_t cart_load_n64_rom_and_save (
+    menu_t *menu,
+    flashcart_progress_callback_t progress,
+    flashcart_progress_callback_t save_progress,
+    path_t *save_identity_path
+) {
+    cart_load_err_t err = cart_load_n64_rom(menu, progress);
+    if (err != CART_LOAD_OK) return err;
+    return cart_load_n64_save(menu, save_progress, save_identity_path);
 }
 
 /**

@@ -11,7 +11,7 @@ static char *convert_error_message(rom_patch_err_t err) {
     switch (err) {
         case ROM_PATCH_ERR_NO_FILE: return "Couldn't open patch file";
         case ROM_PATCH_ERR_INVALID: return "Invalid patch file";
-        case ROM_PATCH_ERR_UNSUPPORTED: return "Patch type is not supported";
+        case ROM_PATCH_ERR_UNSUPPORTED: return "Patch type or source ROM format is not supported";
         case ROM_PATCH_ERR_IO: return "Couldn't patch loaded ROM";
         case ROM_PATCH_ERR_TOO_LARGE: return "ROM is too large to patch";
         default: return "Unknown patch error";
@@ -131,12 +131,7 @@ static void draw(menu_t *menu, surface_t *display) {
 }
 
 static void load(menu_t *menu) {
-    cart_load_err_t cart_err = cart_load_n64_rom_and_save(
-        menu,
-        draw_progress,
-        draw_creating_save,
-        menu->load.rom_patch_path
-    );
+    cart_load_err_t cart_err = cart_load_n64_rom(menu, draw_progress);
     if (cart_err != CART_LOAD_OK) {
         menu->load.rom_patch_rom_selected = false;
         menu->load.rom_patch_selecting_rom = true;
@@ -174,6 +169,17 @@ static void load(menu_t *menu) {
         menu->load.rom_patch_rom_selected = false;
         menu->load.rom_patch_selecting_rom = true;
         menu_show_error(menu, convert_error_message(patch_err));
+        return;
+    }
+
+    if (rom_info_refresh_from_flashcart(&menu->load.rom_info) != ROM_OK) {
+        menu_show_error(menu, "Couldn't load patched ROM information");
+        return;
+    }
+
+    cart_err = cart_load_n64_save(menu, draw_creating_save, menu->load.rom_patch_path);
+    if (cart_err != CART_LOAD_OK) {
+        menu_show_error(menu, cart_load_convert_error_message(cart_err));
         return;
     }
 

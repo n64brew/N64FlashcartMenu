@@ -67,8 +67,12 @@ rom_patch_err_t rom_patch_apply_bps(path_t *rom_path, path_t *patch_path, rom_pa
     uint32_t actual_crc;
     if (progress) progress(0.0f);
     if (!rom_patch_calculate_crc32(patch, (uint64_t)patch_stat.st_size - 4, &actual_crc) ||
-        actual_crc != patch_crc ||
-        !rom_patch_calculate_source_crc32(
+        actual_crc != patch_crc) {
+        fclose(patch);
+        fclose(rom);
+        return ROM_PATCH_ERR_INVALID;
+    }
+    if (!rom_patch_calculate_source_crc32(
             rom,
             source_size,
             byte_swap,
@@ -76,8 +80,15 @@ rom_patch_err_t rom_patch_apply_bps(path_t *rom_path, path_t *patch_path, rom_pa
             0.05f,
             0.20f,
             progress
-        ) ||
-        actual_crc != source_crc) {
+        ) || actual_crc != source_crc) {
+        uint32_t raw_crc;
+        if (byte_swap &&
+            rom_patch_calculate_crc32(rom, source_size, &raw_crc) &&
+            raw_crc == source_crc) {
+            fclose(patch);
+            fclose(rom);
+            return ROM_PATCH_ERR_UNSUPPORTED;
+        }
         fclose(patch);
         fclose(rom);
         return ROM_PATCH_ERR_INVALID;

@@ -100,6 +100,12 @@ cart_load_err_t cart_load_n64_rom_and_save(
     flashcart_progress_callback_t save_progress,
     path_t *save_identity_path
 );
+cart_load_err_t cart_load_n64_rom(menu_t *menu, flashcart_progress_callback_t progress);
+cart_load_err_t cart_load_n64_save(
+    menu_t *menu,
+    flashcart_progress_callback_t save_progress,
+    path_t *save_identity_path
+);
 
 /**
  * @brief Load the 64DD IPL (BIOS) and disk.

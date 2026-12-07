@@ -320,6 +320,14 @@ rom_tv_type_t rom_info_get_tv_type(rom_info_t *rom_info);
 void rom_info_free_meta(rom_info_t *rom_info);
 
 /**
+ * @brief Refresh automatically detected ROM header fields from flashcart memory.
+ *
+ * @param rom_info Existing ROM information; configuration overrides are preserved.
+ * @return rom_err_t Error code.
+ */
+rom_err_t rom_info_refresh_from_flashcart(rom_info_t *rom_info);
+
+/**
  * @brief Override the TV type for the ROM.
  * 
  * @param path Pointer to the path structure
