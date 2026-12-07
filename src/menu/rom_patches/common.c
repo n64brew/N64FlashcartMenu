@@ -176,6 +176,18 @@ bool rom_patch_calculate_source_crc32(
 
 bool rom_patch_output_flush(rom_patch_output_t *output) {
     if (output->size == 0) return true;
+    if (output->detect_target_order && output->offset == 0) {
+        if (output->size < 4) return false;
+        if (output->data[0] == 0x37 && output->data[1] == 0x80 &&
+            output->data[2] == 0x40 && output->data[3] == 0x12) {
+            if (output->target_size & 1) return false;
+            output->byte_swap = true;
+        } else if (output->data[0] != 0x80 || output->data[1] != 0x37 ||
+                   output->data[2] != 0x12 || output->data[3] != 0x40) {
+            return false;
+        }
+        output->detect_target_order = false;
+    }
     if (!rom_patch_write_source_order_bytes(
             (uint32_t)output->offset,
             output->data,

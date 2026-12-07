@@ -147,7 +147,8 @@ rom_patch_err_t rom_patch_apply_ups(path_t *rom_path, path_t *patch_path, rom_pa
 
     rom_patch_output_t output = {
         .crc = mz_crc32(0, NULL, 0),
-        .byte_swap = source_byte_swap && !byte_swap,
+        .detect_target_order = source_byte_swap && raw_source_match,
+        .target_size = target_size,
     };
     float last_progress = 0.25f;
     uint64_t cursor = 0;
