@@ -13,7 +13,7 @@ rom_patch_err_t rom_patch_apply_bps(path_t *rom_path, path_t *patch_path, rom_pa
         return ROM_PATCH_ERR_INVALID;
     }
     uint32_t rom_write_capacity = flashcart_get_rom_write_capacity();
-    if (rom_write_capacity == 0 || rom_stat.st_size > (off_t)rom_write_capacity) {
+    if (rom_write_capacity == 0) {
         fclose(rom);
         return ROM_PATCH_ERR_TOO_LARGE;
     }

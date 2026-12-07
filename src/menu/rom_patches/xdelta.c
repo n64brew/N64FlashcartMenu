@@ -293,7 +293,7 @@ rom_patch_err_t rom_patch_apply_xdelta(
         return ROM_PATCH_ERR_INVALID;
     }
     uint32_t capacity = flashcart_get_rom_write_capacity();
-    if (capacity == 0 || rom_stat.st_size > (off_t)capacity) {
+    if (capacity == 0) {
         fclose(rom);
         return ROM_PATCH_ERR_TOO_LARGE;
     }
