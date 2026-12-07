@@ -37,7 +37,7 @@ rom_patch_err_t rom_patch_apply_ips(
     uint8_t data[PATCH_COPY_CHUNK_SIZE];
     uint64_t output_size = (uint64_t)rom_stat.st_size;
     float last_progress = 0.0f;
-    if (progress) progress(0.0f);
+    if (progress) progress(0.05f);
 
     struct stat patch_stat;
     if (fstat(fileno(patch), &patch_stat) != 0 || patch_stat.st_size <= 5) {

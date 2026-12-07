@@ -348,7 +348,7 @@ rom_patch_err_t rom_patch_apply_xdelta(
         }
     }
 
-    if (progress) progress(0.0f);
+    if (progress) progress(0.05f);
     rom_patch_output_t output = {
         .crc = mz_crc32(0, NULL, 0),
     };

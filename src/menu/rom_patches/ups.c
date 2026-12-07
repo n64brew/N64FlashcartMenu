@@ -84,7 +84,7 @@ rom_patch_err_t rom_patch_apply_ups(path_t *rom_path, path_t *patch_path, rom_pa
     uint32_t expected_target_crc;
     uint64_t source_size = (uint64_t)rom_stat.st_size;
     uint64_t target_size;
-    if (progress) progress(0.0f);
+    if (progress) progress(0.05f);
     if (!rom_patch_calculate_crc32(patch, (uint64_t)patch_stat.st_size - 4, &source_crc)) {
         fclose(patch);
         fclose(rom);

@@ -107,7 +107,7 @@ rom_patch_err_t rom_patch_apply_aps(path_t *rom_path, path_t *patch_path, rom_pa
         fclose(rom);
         return ROM_PATCH_ERR_INVALID;
     }
-    if (progress) progress(0.0f);
+    if (progress) progress(0.05f);
 
     if (target_size > (uint32_t)rom_stat.st_size) {
         if ((uint32_t)rom_stat.st_size >= rom_write_capacity ||

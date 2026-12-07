@@ -65,7 +65,7 @@ rom_patch_err_t rom_patch_apply_bps(path_t *rom_path, path_t *patch_path, rom_pa
     }
 
     uint32_t actual_crc;
-    if (progress) progress(0.0f);
+    if (progress) progress(0.05f);
     if (!rom_patch_calculate_crc32(patch, (uint64_t)patch_stat.st_size - 4, &actual_crc) ||
         actual_crc != patch_crc) {
         fclose(patch);
