@@ -10,7 +10,8 @@ static bool load_pending;
 static char *convert_error_message(rom_patch_err_t err) {
     switch (err) {
         case ROM_PATCH_ERR_NO_FILE: return "Couldn't open patch file";
-        case ROM_PATCH_ERR_INVALID: return "Invalid patch file";
+        case ROM_PATCH_ERR_INVALID: return "Patch file is invalid or malformed";
+        case ROM_PATCH_ERR_MISMATCH: return "Patch does not match the selected ROM";
         case ROM_PATCH_ERR_UNSUPPORTED: return "Patch type or source ROM format is not supported";
         case ROM_PATCH_ERR_IO: return "Couldn't patch loaded ROM";
         case ROM_PATCH_ERR_TOO_LARGE: return "ROM is too large to patch";
@@ -49,10 +50,6 @@ static void draw_applying_patch(float progress) {
         ui_components_loader_draw(progress, "Applying ROM patch...");
         rdpq_detach_show();
     }
-}
-
-static void restore_bgm(menu_t *menu) {
-    sound_use_bgm(menu->settings.bgm_enabled);
 }
 
 static void process(menu_t *menu) {
@@ -138,12 +135,10 @@ static void draw(menu_t *menu, surface_t *display) {
 }
 
 static void load(menu_t *menu) {
-    sound_use_bgm(false);
     cart_load_err_t cart_err = cart_load_n64_rom(menu, draw_progress);
     if (cart_err != CART_LOAD_OK) {
         menu->load.rom_patch_rom_selected = false;
         menu->load.rom_patch_selecting_rom = true;
-        restore_bgm(menu);
         menu_show_error(menu, cart_load_convert_error_message(cart_err));
         return;
     }
@@ -177,7 +172,6 @@ static void load(menu_t *menu) {
     if (patch_err != ROM_PATCH_OK) {
         menu->load.rom_patch_rom_selected = false;
         menu->load.rom_patch_selecting_rom = true;
-        restore_bgm(menu);
         menu_show_error(menu, convert_error_message(patch_err));
         return;
     }
@@ -185,7 +179,6 @@ static void load(menu_t *menu) {
     if (rom_info_refresh_from_flashcart(&menu->load.rom_info) != ROM_OK) {
         menu->load.rom_patch_rom_selected = false;
         menu->load.rom_patch_selecting_rom = true;
-        restore_bgm(menu);
         menu_show_error(menu, "Couldn't load patched ROM information");
         return;
     }
@@ -194,7 +187,6 @@ static void load(menu_t *menu) {
     if (cart_err != CART_LOAD_OK) {
         menu->load.rom_patch_rom_selected = false;
         menu->load.rom_patch_selecting_rom = true;
-        restore_bgm(menu);
         menu_show_error(menu, cart_load_convert_error_message(cart_err));
         return;
     }

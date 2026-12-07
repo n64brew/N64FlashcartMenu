@@ -91,7 +91,7 @@ rom_patch_err_t rom_patch_apply_bps(path_t *rom_path, path_t *patch_path, rom_pa
         }
         fclose(patch);
         fclose(rom);
-        return ROM_PATCH_ERR_INVALID;
+        return ROM_PATCH_ERR_MISMATCH;
     }
 
     if (fseek(patch, 0, SEEK_SET) != 0 ||

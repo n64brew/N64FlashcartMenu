@@ -128,7 +128,7 @@ rom_patch_err_t rom_patch_apply_ups(path_t *rom_path, path_t *patch_path, rom_pa
     } else {
         fclose(patch);
         fclose(rom);
-        return ROM_PATCH_ERR_INVALID;
+        return ROM_PATCH_ERR_MISMATCH;
     }
 
     if (target_size == 0 || target_size > rom_write_capacity) {
