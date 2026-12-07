@@ -19,6 +19,7 @@ static char *convert_error_message(rom_patch_err_t err) {
 }
 
 static void draw_progress(float progress) {
+    sound_poll();
     surface_t *display = (progress >= 1.0f) ? display_get() : display_try_get();
     if (display) {
         rdpq_attach(display, NULL);
@@ -29,6 +30,7 @@ static void draw_progress(float progress) {
 }
 
 static void draw_creating_save(float progress) {
+    sound_poll();
     surface_t *display = display_get();
     if (display) {
         rdpq_attach(display, NULL);
@@ -39,6 +41,7 @@ static void draw_creating_save(float progress) {
 }
 
 static void draw_applying_patch(float progress) {
+    sound_poll();
     surface_t *display = (progress >= 1.0f) ? display_get() : display_try_get();
     if (display) {
         rdpq_attach(display, NULL);
@@ -46,6 +49,10 @@ static void draw_applying_patch(float progress) {
         ui_components_loader_draw(progress, "Applying ROM patch...");
         rdpq_detach_show();
     }
+}
+
+static void restore_bgm(menu_t *menu) {
+    sound_use_bgm(menu->settings.bgm_enabled);
 }
 
 static void process(menu_t *menu) {
@@ -131,10 +138,12 @@ static void draw(menu_t *menu, surface_t *display) {
 }
 
 static void load(menu_t *menu) {
+    sound_use_bgm(false);
     cart_load_err_t cart_err = cart_load_n64_rom(menu, draw_progress);
     if (cart_err != CART_LOAD_OK) {
         menu->load.rom_patch_rom_selected = false;
         menu->load.rom_patch_selecting_rom = true;
+        restore_bgm(menu);
         menu_show_error(menu, cart_load_convert_error_message(cart_err));
         return;
     }
@@ -168,6 +177,7 @@ static void load(menu_t *menu) {
     if (patch_err != ROM_PATCH_OK) {
         menu->load.rom_patch_rom_selected = false;
         menu->load.rom_patch_selecting_rom = true;
+        restore_bgm(menu);
         menu_show_error(menu, convert_error_message(patch_err));
         return;
     }
@@ -175,6 +185,7 @@ static void load(menu_t *menu) {
     if (rom_info_refresh_from_flashcart(&menu->load.rom_info) != ROM_OK) {
         menu->load.rom_patch_rom_selected = false;
         menu->load.rom_patch_selecting_rom = true;
+        restore_bgm(menu);
         menu_show_error(menu, "Couldn't load patched ROM information");
         return;
     }
@@ -183,6 +194,7 @@ static void load(menu_t *menu) {
     if (cart_err != CART_LOAD_OK) {
         menu->load.rom_patch_rom_selected = false;
         menu->load.rom_patch_selecting_rom = true;
+        restore_bgm(menu);
         menu_show_error(menu, cart_load_convert_error_message(cart_err));
         return;
     }
