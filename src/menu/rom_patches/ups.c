@@ -80,6 +80,7 @@ rom_patch_err_t rom_patch_apply_ups(path_t *rom_path, path_t *patch_path, rom_pa
     }
 
     uint32_t source_crc;
+    bool source_byte_swap = byte_swap;
     uint32_t expected_target_crc;
     uint64_t source_size = (uint64_t)rom_stat.st_size;
     uint64_t target_size;
@@ -114,9 +115,8 @@ rom_patch_err_t rom_patch_apply_ups(path_t *rom_path, path_t *patch_path, rom_pa
                             ((source_size == input_size && raw_source_crc == input_crc) ||
                              (source_size == output_size && raw_source_crc == output_crc));
     if (raw_source_match) {
-        fclose(patch);
-        fclose(rom);
-        return ROM_PATCH_ERR_UNSUPPORTED;
+        source_crc = raw_source_crc;
+        byte_swap = false;
     }
 
     if (source_size == input_size && source_crc == input_crc) {
@@ -147,6 +147,7 @@ rom_patch_err_t rom_patch_apply_ups(path_t *rom_path, path_t *patch_path, rom_pa
 
     rom_patch_output_t output = {
         .crc = mz_crc32(0, NULL, 0),
+        .byte_swap = source_byte_swap && !byte_swap,
     };
     float last_progress = 0.25f;
     uint64_t cursor = 0;

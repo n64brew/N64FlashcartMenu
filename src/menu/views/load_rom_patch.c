@@ -179,6 +179,8 @@ static void load(menu_t *menu) {
 
     cart_err = cart_load_n64_save(menu, draw_creating_save, menu->load.rom_patch_path);
     if (cart_err != CART_LOAD_OK) {
+        menu->load.rom_patch_rom_selected = false;
+        menu->load.rom_patch_selecting_rom = true;
         menu_show_error(menu, cart_load_convert_error_message(cart_err));
         return;
     }

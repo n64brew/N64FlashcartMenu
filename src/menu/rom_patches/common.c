@@ -176,7 +176,12 @@ bool rom_patch_calculate_source_crc32(
 
 bool rom_patch_output_flush(rom_patch_output_t *output) {
     if (output->size == 0) return true;
-    if (flashcart_overwrite_rom((uint32_t)output->offset, output->data, output->size) != FLASHCART_OK) {
+    if (!rom_patch_write_source_order_bytes(
+            (uint32_t)output->offset,
+            output->data,
+            output->size,
+            output->byte_swap
+        )) {
         return false;
     }
     output->offset += output->size;

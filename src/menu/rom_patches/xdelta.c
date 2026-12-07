@@ -607,6 +607,7 @@ rom_patch_err_t rom_patch_apply_xdelta(
 
     fclose(patch);
     fclose(rom);
+    if (!decoded_window) return ROM_PATCH_ERR_INVALID;
     if (!rom_patch_output_flush(&output)) return ROM_PATCH_ERR_IO;
     rom_patch_report_progress(progress, &last_progress, 1.0f);
     return ROM_PATCH_OK;

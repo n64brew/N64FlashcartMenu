@@ -16,6 +16,7 @@ typedef struct {
     uint64_t offset;
     uint32_t size;
     mz_ulong crc;
+    bool byte_swap;
 } rom_patch_output_t;
 
 bool rom_patch_read_exact(FILE *file, void *buffer, size_t size);
