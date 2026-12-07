@@ -110,6 +110,8 @@ rom_patch_err_t rom_patch_apply_bps(path_t *rom_path, path_t *patch_path, rom_pa
         .crc = mz_crc32(0, NULL, 0),
         .detect_target_order = true,
         .target_size = target_size,
+        .detect_target_order = true,
+        .target_size = target_size,
     };
     float last_progress = 0.25f;
     uint64_t source_relative = 0;

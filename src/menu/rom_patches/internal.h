@@ -66,5 +66,11 @@ bool rom_patch_write_source_order_bytes(
     uint32_t data_size,
     bool byte_swap
 );
+bool rom_patch_read_cart_order_bytes(
+    uint32_t offset,
+    uint8_t *data,
+    uint32_t data_size,
+    bool byte_swap
+);
 
 #endif

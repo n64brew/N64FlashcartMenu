@@ -245,7 +245,12 @@ bool rom_patch_output_target_copy(
                 chunk = (uint32_t)(output->offset - source_offset);
             }
             if (chunk == 0 ||
-                flashcart_read_rom((uint32_t)source_offset, scratch, chunk) != FLASHCART_OK ||
+                !rom_patch_read_cart_order_bytes(
+                    (uint32_t)source_offset,
+                    scratch,
+                    chunk,
+                    output->byte_swap
+                ) ||
                 !rom_patch_output_write(output, scratch, chunk)) {
                 return false;
             }
@@ -253,6 +258,30 @@ bool rom_patch_output_target_copy(
 
         source_offset += chunk;
         data_size -= chunk;
+    }
+    return true;
+}
+
+bool rom_patch_read_cart_order_bytes(
+    uint32_t offset,
+    uint8_t *data,
+    uint32_t data_size,
+    bool byte_swap
+) {
+    if (!byte_swap) {
+        return flashcart_read_rom(offset, data, data_size) == FLASHCART_OK;
+    }
+
+    uint8_t cart_bytes[PATCH_COPY_CHUNK_SIZE + 2];
+    uint32_t cart_offset = offset & ~1u;
+    uint32_t skip = offset - cart_offset;
+    uint32_t cart_size = (skip + data_size + 1) & ~1u;
+    if (cart_size > sizeof(cart_bytes) ||
+        flashcart_read_rom(cart_offset, cart_bytes, cart_size) != FLASHCART_OK) {
+        return false;
+    }
+    for (uint32_t i = 0; i < data_size; i++) {
+        data[i] = cart_bytes[(skip + i) ^ 1];
     }
     return true;
 }
