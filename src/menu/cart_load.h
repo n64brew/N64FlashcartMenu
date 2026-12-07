@@ -91,9 +91,15 @@ char *cart_load_convert_error_message(cart_load_err_t err);
  * @param menu Pointer to the menu structure.
  * @param progress Callback function for ROM load progress updates.
  * @param save_progress Callback invoked once when a new save file is being created, or NULL.
+ * @param save_identity_path Optional path whose filename identifies the save, or NULL to use the ROM.
  * @return cart_load_err_t Error code.
  */
-cart_load_err_t cart_load_n64_rom_and_save(menu_t *menu, flashcart_progress_callback_t progress, flashcart_progress_callback_t save_progress);
+cart_load_err_t cart_load_n64_rom_and_save(
+    menu_t *menu,
+    flashcart_progress_callback_t progress,
+    flashcart_progress_callback_t save_progress,
+    path_t *save_identity_path
+);
 
 /**
  * @brief Load the 64DD IPL (BIOS) and disk.

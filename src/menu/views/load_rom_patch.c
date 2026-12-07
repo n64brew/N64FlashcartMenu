@@ -116,7 +116,7 @@ static void draw(menu_t *menu, surface_t *display) {
                 ALIGN_CENTER,
                 VALIGN_TOP,
                 "Choose an N64 ROM to patch\n\n%s",
-                path_last_get(menu->load.rom_patch_path)
+                menu->load.rom_patch_path ? path_last_get(menu->load.rom_patch_path) : ""
             );
             ui_components_actions_bar_text_draw(
                 STL_DEFAULT,
@@ -134,7 +134,8 @@ static void load(menu_t *menu) {
     cart_load_err_t cart_err = cart_load_n64_rom_and_save(
         menu,
         draw_progress,
-        draw_creating_save
+        draw_creating_save,
+        menu->load.rom_patch_path
     );
     if (cart_err != CART_LOAD_OK) {
         menu->load.rom_patch_rom_selected = false;

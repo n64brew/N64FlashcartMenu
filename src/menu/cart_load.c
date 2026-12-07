@@ -100,7 +100,12 @@ char *cart_load_convert_error_message (cart_load_err_t err) {
  * @param progress Progress callback function.
  * @return cart_load_err_t Error code.
  */
-cart_load_err_t cart_load_n64_rom_and_save (menu_t *menu, flashcart_progress_callback_t progress, flashcart_progress_callback_t save_progress) {
+cart_load_err_t cart_load_n64_rom_and_save (
+    menu_t *menu,
+    flashcart_progress_callback_t progress,
+    flashcart_progress_callback_t save_progress,
+    path_t *save_identity_path
+) {
     path_t *path = path_clone(menu->load.rom_path);
 
     bool byte_swap = (menu->load.rom_info.endianness == ENDIANNESS_BYTE_SWAP);
@@ -112,6 +117,10 @@ cart_load_err_t cart_load_n64_rom_and_save (menu_t *menu, flashcart_progress_cal
         return CART_LOAD_ERR_ROM_LOAD_FAIL;
     }
 
+    if (save_identity_path) {
+        path_free(path);
+        path = path_clone(save_identity_path);
+    }
     path_ext_replace(path, "sav");
     if (menu->settings.use_saves_folder) {
         if ((save_type != FLASHCART_SAVE_TYPE_NONE) && create_saves_subdirectory(path)) {

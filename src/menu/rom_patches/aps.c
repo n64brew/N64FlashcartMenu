@@ -71,7 +71,7 @@ rom_patch_err_t rom_patch_apply_aps(path_t *rom_path, path_t *patch_path, rom_pa
     uint32_t target_size;
     bool patch_byte_swap = source_byte_swap;
     if (header[5] == 0) {
-        if (!rom_patch_read_exact(patch, header + 57, 5)) {
+        if (!rom_patch_read_exact(patch, header + 57, 4)) {
             fclose(patch);
             fclose(rom);
             return ROM_PATCH_ERR_INVALID;
@@ -104,12 +104,35 @@ rom_patch_err_t rom_patch_apply_aps(path_t *rom_path, path_t *patch_path, rom_pa
     }
     if (progress) progress(0.0f);
 
+    if (target_size > (uint32_t)rom_stat.st_size) {
+        uint8_t zero[PATCH_COPY_CHUNK_SIZE] = { 0 };
+        uint32_t offset = (uint32_t)rom_stat.st_size;
+        while (offset < target_size) {
+            uint32_t chunk = target_size - offset < sizeof(zero)
+                ? target_size - offset
+                : sizeof(zero);
+            if (flashcart_overwrite_rom(offset, zero, chunk) != FLASHCART_OK) {
+                fclose(patch);
+                fclose(rom);
+                return ROM_PATCH_ERR_IO;
+            }
+            offset += chunk;
+        }
+    }
+
     float last_progress = 0.0f;
     uint8_t data[PATCH_COPY_CHUNK_SIZE];
     while (true) {
         uint8_t offset_bytes[4];
         size_t read = fread(offset_bytes, 1, sizeof(offset_bytes), patch);
-        if (read == 0) break;
+        if (read == 0) {
+            if (ferror(patch)) {
+                fclose(patch);
+                fclose(rom);
+                return ROM_PATCH_ERR_IO;
+            }
+            break;
+        }
         if (read != sizeof(offset_bytes)) {
             fclose(patch);
             fclose(rom);
@@ -166,22 +189,6 @@ rom_patch_err_t rom_patch_apply_aps(path_t *rom_path, path_t *patch_path, rom_pa
                 &last_progress,
                 position / (float)patch_stat.st_size
             );
-        }
-    }
-
-    if (target_size > (uint32_t)rom_stat.st_size) {
-        memset(data, 0, sizeof(data));
-        uint32_t offset = (uint32_t)rom_stat.st_size;
-        while (offset < target_size) {
-            uint32_t chunk = target_size - offset < sizeof(data)
-                ? target_size - offset
-                : sizeof(data);
-            if (flashcart_overwrite_rom(offset, data, chunk) != FLASHCART_OK) {
-                fclose(patch);
-                fclose(rom);
-                return ROM_PATCH_ERR_IO;
-            }
-            offset += chunk;
         }
     }
 

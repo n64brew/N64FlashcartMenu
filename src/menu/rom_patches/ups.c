@@ -141,17 +141,19 @@ rom_patch_err_t rom_patch_apply_ups(path_t *rom_path, path_t *patch_path, rom_pa
     };
     float last_progress = 0.25f;
     uint64_t cursor = 0;
+    uint64_t declared_max_size = input_size > output_size ? input_size : output_size;
     long patch_end = patch_stat.st_size - 12;
 
     while (ftell(patch) < patch_end) {
         uint64_t skip;
-        if (!rom_patch_read_varint(patch, &skip) || skip > target_size - cursor) {
+        if (!rom_patch_read_varint(patch, &skip) || cursor > declared_max_size || skip > declared_max_size - cursor) {
             fclose(patch);
             fclose(rom);
             return ROM_PATCH_ERR_INVALID;
         }
         uint64_t changed = cursor + skip;
-        if (!write_source_range(&output, rom, cursor, changed, source_size, byte_swap)) {
+        uint64_t emitted_end = changed < target_size ? changed : target_size;
+        if (!write_source_range(&output, rom, cursor, emitted_end, source_size, byte_swap)) {
             fclose(patch);
             fclose(rom);
             return ROM_PATCH_ERR_IO;
@@ -170,11 +172,8 @@ rom_patch_err_t rom_patch_apply_ups(path_t *rom_path, path_t *patch_path, rom_pa
                 fclose(rom);
                 return ROM_PATCH_ERR_INVALID;
             }
-            if (xor_byte == 0) break;
-            if (cursor >= target_size) {
-                fclose(patch);
-                fclose(rom);
-                return ROM_PATCH_ERR_INVALID;
+            if (xor_byte == 0) {
+                break;
             }
 
             uint8_t source_byte = 0;
@@ -184,22 +183,25 @@ rom_patch_err_t rom_patch_apply_ups(path_t *rom_path, path_t *patch_path, rom_pa
                 fclose(rom);
                 return ROM_PATCH_ERR_INVALID;
             }
-            uint8_t target_byte = source_byte ^ (uint8_t)xor_byte;
-            if (!rom_patch_output_write(&output, &target_byte, 1)) {
-                fclose(patch);
-                fclose(rom);
-                return ROM_PATCH_ERR_IO;
+            if (cursor < target_size) {
+                uint8_t target_byte = source_byte ^ (uint8_t)xor_byte;
+                if (!rom_patch_output_write(&output, &target_byte, 1)) {
+                    fclose(patch);
+                    fclose(rom);
+                    return ROM_PATCH_ERR_IO;
+                }
             }
             cursor++;
         }
         rom_patch_report_progress(
             progress,
             &last_progress,
-            0.25f + (cursor / (float)target_size) * 0.75f
+            0.25f + ((cursor < target_size ? cursor : target_size) / (float)target_size) * 0.75f
         );
     }
 
-    if (!write_source_range(&output, rom, cursor, target_size, source_size, byte_swap) ||
+    if ((cursor < target_size &&
+         !write_source_range(&output, rom, cursor, target_size, source_size, byte_swap)) ||
         !rom_patch_output_flush(&output) ||
         (uint32_t)output.crc != expected_target_crc) {
         fclose(patch);

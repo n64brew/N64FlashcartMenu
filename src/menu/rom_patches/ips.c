@@ -16,7 +16,8 @@ rom_patch_err_t rom_patch_apply_ips(
         fclose(rom);
         return ROM_PATCH_ERR_INVALID;
     }
-    if (rom_stat.st_size > (off_t)flashcart_get_rom_write_capacity()) {
+    uint32_t rom_write_capacity = flashcart_get_rom_write_capacity();
+    if (rom_write_capacity == 0 || rom_stat.st_size > (off_t)rom_write_capacity) {
         fclose(rom);
         return ROM_PATCH_ERR_TOO_LARGE;
     }
@@ -33,6 +34,7 @@ rom_patch_err_t rom_patch_apply_ips(
 
     uint8_t record_offset[3];
     uint8_t data[PATCH_COPY_CHUNK_SIZE];
+    uint64_t output_size = (uint64_t)rom_stat.st_size;
     float last_progress = 0.0f;
     if (progress) progress(0.0f);
 
@@ -65,11 +67,26 @@ rom_patch_err_t rom_patch_apply_ips(
             }
             uint8_t rle_byte;
             if (rle_size == 0 || !rom_patch_read_exact(patch, &rle_byte, 1) ||
-                (uint64_t)offset + rle_size > (uint64_t)rom_stat.st_size) {
+                (uint64_t)offset + rle_size > rom_write_capacity) {
                 fclose(patch);
                 return ROM_PATCH_ERR_INVALID;
             }
             memset(data, rle_byte, sizeof(data));
+            if (offset > output_size) {
+                uint8_t zero[sizeof(data)] = { 0 };
+                uint32_t gap = (uint32_t)(offset - output_size);
+                uint32_t zero_offset = (uint32_t)output_size;
+                while (gap > 0) {
+                    uint32_t chunk = gap < sizeof(zero) ? gap : sizeof(zero);
+                    if (flashcart_overwrite_rom(zero_offset, zero, chunk) != FLASHCART_OK) {
+                        fclose(patch);
+                        return ROM_PATCH_ERR_IO;
+                    }
+                    zero_offset += chunk;
+                    gap -= chunk;
+                }
+                output_size = offset;
+            }
             uint32_t remaining = rle_size;
             uint32_t write_offset = offset;
             while (remaining > 0) {
@@ -81,10 +98,26 @@ rom_patch_err_t rom_patch_apply_ips(
                 write_offset += chunk;
                 remaining -= chunk;
             }
+            if (offset + rle_size > output_size) output_size = offset + rle_size;
         } else {
-            if ((uint64_t)offset + size > (uint64_t)rom_stat.st_size) {
+            if ((uint64_t)offset + size > rom_write_capacity) {
                 fclose(patch);
                 return ROM_PATCH_ERR_INVALID;
+            }
+            if (offset > output_size) {
+                uint8_t zero[sizeof(data)] = { 0 };
+                uint32_t gap = (uint32_t)(offset - output_size);
+                uint32_t zero_offset = (uint32_t)output_size;
+                while (gap > 0) {
+                    uint32_t chunk = gap < sizeof(zero) ? gap : sizeof(zero);
+                    if (flashcart_overwrite_rom(zero_offset, zero, chunk) != FLASHCART_OK) {
+                        fclose(patch);
+                        return ROM_PATCH_ERR_IO;
+                    }
+                    zero_offset += chunk;
+                    gap -= chunk;
+                }
+                output_size = offset;
             }
             uint32_t remaining = size;
             uint32_t write_offset = offset;
@@ -98,6 +131,7 @@ rom_patch_err_t rom_patch_apply_ips(
                 write_offset += chunk;
                 remaining -= chunk;
             }
+            if (offset + size > output_size) output_size = offset + size;
         }
         long position = ftell(patch);
         if (position >= 0) {

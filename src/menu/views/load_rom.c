@@ -1128,12 +1128,12 @@ static void load (menu_t *menu) {
     cart_load_err_t err;
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     if (!menu->settings.loading_progress_bar_enabled) {
-        err = cart_load_n64_rom_and_save(menu, NULL, NULL);
+        err = cart_load_n64_rom_and_save(menu, NULL, NULL, NULL);
     } else  {
-        err = cart_load_n64_rom_and_save(menu, draw_progress, draw_creating_save);
+        err = cart_load_n64_rom_and_save(menu, draw_progress, draw_creating_save, NULL);
     }
 #else
-    err = cart_load_n64_rom_and_save(menu, draw_progress, draw_creating_save);
+    err = cart_load_n64_rom_and_save(menu, draw_progress, draw_creating_save, NULL);
 #endif
 
     if (err != CART_LOAD_OK) {
