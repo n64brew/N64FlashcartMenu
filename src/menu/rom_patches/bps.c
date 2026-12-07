@@ -3,6 +3,55 @@
 
 #include "internal.h"
 
+static bool validate_bps_commands(
+    FILE *patch,
+    long patch_end,
+    uint64_t source_size,
+    uint64_t target_size
+) {
+    uint64_t output_offset = 0;
+    uint64_t source_relative = 0;
+    uint64_t target_relative = 0;
+
+    while (output_offset < target_size) {
+        uint64_t command;
+        if (!rom_patch_read_varint(patch, &command) || ftell(patch) > patch_end) {
+            return false;
+        }
+
+        uint64_t length = (command >> 2) + 1;
+        unsigned int mode = command & 3;
+        if (length > target_size - output_offset) return false;
+
+        if (mode == 2) {
+            if (!rom_patch_relative_offset(patch, &source_relative) ||
+                source_relative > source_size ||
+                length > source_size - source_relative) {
+                return false;
+            }
+            source_relative += length;
+        } else if (mode == 3) {
+            if (!rom_patch_relative_offset(patch, &target_relative) ||
+                target_relative >= output_offset) {
+                return false;
+            }
+            target_relative += length;
+        } else if (mode == 1) {
+            if ((uint64_t)length > (uint64_t)(patch_end - ftell(patch)) ||
+                fseek(patch, (long)length, SEEK_CUR) != 0) {
+                return false;
+            }
+        } else if (mode == 0 &&
+                   (output_offset > source_size || length > source_size - output_offset)) {
+            return false;
+        }
+
+        output_offset += length;
+    }
+
+    return output_offset == target_size && ftell(patch) == patch_end;
+}
+
 rom_patch_err_t rom_patch_preflight_bps(path_t *rom_path, path_t *patch_path, rom_patch_progress_callback_t *progress) {
     FILE *rom = fopen(path_get(rom_path), "rb");
     if (!rom) return ROM_PATCH_ERR_NO_FILE;
@@ -92,6 +141,18 @@ rom_patch_err_t rom_patch_preflight_bps(path_t *rom_path, path_t *patch_path, ro
         fclose(patch);
         fclose(rom);
         return ROM_PATCH_ERR_MISMATCH;
+    }
+
+    if (fseek(patch, 0, SEEK_SET) != 0 ||
+        !rom_patch_read_exact(patch, header, sizeof(header)) ||
+        !rom_patch_read_varint(patch, &source_size) ||
+        !rom_patch_read_varint(patch, &target_size) ||
+        !rom_patch_read_varint(patch, &metadata_size) ||
+        fseek(patch, (long)metadata_size, SEEK_CUR) != 0 ||
+        !validate_bps_commands(patch, (long)patch_stat.st_size - 12, source_size, target_size)) {
+        fclose(patch);
+        fclose(rom);
+        return ROM_PATCH_ERR_INVALID;
     }
 
     fclose(patch);
