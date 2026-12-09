@@ -15,6 +15,8 @@ rom_patch_err_t rom_patch_preflight_ips(
         fclose(rom);
         return ROM_PATCH_ERR_INVALID;
     }
+    bool byte_swap = rom_patch_is_byte_swapped_rom(rom);
+    uint64_t output_size = (uint64_t)rom_stat.st_size;
     fclose(rom);
 
     FILE *patch = fopen(path_get(patch_path), "rb");
@@ -39,6 +41,10 @@ rom_patch_err_t rom_patch_preflight_ips(
         if (memcmp(offset_bytes, "EOF", sizeof(offset_bytes)) == 0) {
             int trailing = fgetc(patch);
             if (ferror(patch) || trailing != EOF) {
+                fclose(patch);
+                return ROM_PATCH_ERR_INVALID;
+            }
+            if (byte_swap && (output_size & 1)) {
                 fclose(patch);
                 return ROM_PATCH_ERR_INVALID;
             }
@@ -67,6 +73,9 @@ rom_patch_err_t rom_patch_preflight_ips(
                 fclose(patch);
                 return ROM_PATCH_ERR_TOO_LARGE;
             }
+            if ((uint64_t)offset + length > output_size) {
+                output_size = (uint64_t)offset + length;
+            }
         } else {
             if ((uint64_t)offset + size > capacity ||
                 fseek(patch, size, SEEK_CUR) != 0) {
@@ -74,6 +83,9 @@ rom_patch_err_t rom_patch_preflight_ips(
                 return ((uint64_t)offset + size > capacity)
                     ? ROM_PATCH_ERR_TOO_LARGE
                     : ROM_PATCH_ERR_INVALID;
+            }
+            if ((uint64_t)offset + size > output_size) {
+                output_size = (uint64_t)offset + size;
             }
         }
     }

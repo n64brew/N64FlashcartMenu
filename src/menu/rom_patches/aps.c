@@ -67,6 +67,7 @@ rom_patch_err_t rom_patch_preflight_aps(
     if (progress) progress(0.05f);
 
     uint32_t target_size;
+    bool patch_byte_swap = source_byte_swap;
     if (header[5] == 0) {
         if (!rom_patch_read_exact(patch, header + 57, 4)) {
             fclose(patch);
@@ -80,6 +81,7 @@ rom_patch_err_t rom_patch_preflight_aps(
             fclose(rom);
             return ROM_PATCH_ERR_INVALID;
         }
+        patch_byte_swap = (header[57] == 0);
         rom_patch_err_t err = validate_n64_header(rom, source_byte_swap, header);
         if (err != ROM_PATCH_OK) {
             fclose(patch);
@@ -94,10 +96,16 @@ rom_patch_err_t rom_patch_preflight_aps(
     }
 
     uint32_t capacity = flashcart_get_rom_write_capacity();
-    if (target_size == 0) {
+    if (target_size == 0 ||
+        (patch_byte_swap && (target_size & 1))) {
         fclose(patch);
         fclose(rom);
         return ROM_PATCH_ERR_INVALID;
+    }
+    if (target_size > (uint32_t)rom_stat.st_size && target_size > capacity) {
+        fclose(patch);
+        fclose(rom);
+        return ROM_PATCH_ERR_TOO_LARGE;
     }
     while (true) {
         uint8_t offset_bytes[4];

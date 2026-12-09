@@ -342,6 +342,100 @@ rom_patch_err_t rom_patch_preflight_xdelta(
         fclose(rom);
         return ROM_PATCH_ERR_INVALID;
     }
+    uint32_t capacity = flashcart_get_rom_write_capacity();
+    uint64_t target_size = 0;
+    bool decoded_window = false;
+    while (true) {
+        int indicator = fgetc(patch);
+        if (indicator == EOF) {
+            if (ferror(patch)) {
+                fclose(patch);
+                fclose(rom);
+                return ROM_PATCH_ERR_IO;
+            }
+            break;
+        }
+        if ((indicator & ~(VCD_SOURCE | VCD_TARGET | VCD_ADLER32)) != 0 ||
+            ((indicator & VCD_SOURCE) && (indicator & VCD_TARGET))) {
+            fclose(patch);
+            fclose(rom);
+            return ROM_PATCH_ERR_INVALID;
+        }
+
+        uint64_t source_length = 0;
+        uint64_t source_position = 0;
+        uint8_t source_indicator = indicator & (VCD_SOURCE | VCD_TARGET);
+        if (source_indicator != 0 &&
+            (!rom_patch_read_be_varint(patch, &source_length) ||
+             !rom_patch_read_be_varint(patch, &source_position) ||
+             source_position > UINT32_MAX ||
+             source_length > UINT32_MAX ||
+             ((source_indicator & VCD_SOURCE) &&
+              source_position + source_length > (uint64_t)rom_stat.st_size) ||
+             ((source_indicator & VCD_TARGET) &&
+              source_position + source_length > target_size))) {
+            fclose(patch);
+            fclose(rom);
+            return ROM_PATCH_ERR_INVALID;
+        }
+
+        uint64_t delta_length;
+        long delta_start = ftell(patch);
+        if (delta_start < 0 ||
+            !rom_patch_read_be_varint(patch, &delta_length) ||
+            delta_length > (uint64_t)patch_stat.st_size - (uint64_t)ftell(patch)) {
+            fclose(patch);
+            fclose(rom);
+            return ROM_PATCH_ERR_INVALID;
+        }
+        uint64_t target_length;
+        uint64_t data_length;
+        uint64_t instruction_length;
+        uint64_t address_length;
+        int delta_indicator;
+        long header_start = ftell(patch);
+        if (header_start < 0 ||
+            delta_length > (uint64_t)(LONG_MAX - delta_start) ||
+            !rom_patch_read_be_varint(patch, &target_length) ||
+            (delta_indicator = fgetc(patch)) == EOF ||
+            delta_indicator != 0 ||
+            !rom_patch_read_be_varint(patch, &data_length) ||
+            !rom_patch_read_be_varint(patch, &instruction_length) ||
+            !rom_patch_read_be_varint(patch, &address_length) ||
+            target_length == 0 ||
+            target_length > capacity - target_size) {
+            fclose(patch);
+            fclose(rom);
+            return ROM_PATCH_ERR_UNSUPPORTED;
+        }
+        if (indicator & VCD_ADLER32) {
+            uint8_t checksum[4];
+            if (!rom_patch_read_exact(patch, checksum, sizeof(checksum))) {
+                fclose(patch);
+                fclose(rom);
+                return ROM_PATCH_ERR_INVALID;
+            }
+        }
+        long sections_start = ftell(patch);
+        long delta_end = delta_start + (long)delta_length;
+        if (sections_start < 0 ||
+            sections_start > delta_end ||
+            data_length > (uint64_t)(delta_end - sections_start) ||
+            instruction_length > (uint64_t)(delta_end - sections_start) - data_length ||
+            address_length != (uint64_t)(delta_end - sections_start) - data_length - instruction_length ||
+            fseek(patch, delta_end, SEEK_SET) != 0) {
+            fclose(patch);
+            fclose(rom);
+            return ROM_PATCH_ERR_INVALID;
+        }
+        target_size += target_length;
+        decoded_window = true;
+    }
+    if (!decoded_window || (target_size & 1)) {
+        fclose(patch);
+        fclose(rom);
+        return ROM_PATCH_ERR_INVALID;
+    }
     if (progress) progress(0.25f);
     fclose(patch);
     fclose(rom);
@@ -421,6 +515,7 @@ rom_patch_err_t rom_patch_apply_xdelta(
     rom_patch_output_t output = {
         .crc = mz_crc32(0, NULL, 0),
         .detect_target_order = true,
+        .defer_target_size_validation = true,
     };
     float last_progress = 0.05f;
     uint8_t scratch[PATCH_COPY_CHUNK_SIZE];
@@ -497,6 +592,7 @@ rom_patch_err_t rom_patch_apply_xdelta(
             fclose(rom);
             return ROM_PATCH_ERR_UNSUPPORTED;
         }
+        output.target_size += target_length;
 
         uint32_t expected_adler = 0;
         if (indicator & VCD_ADLER32) {
@@ -634,7 +730,8 @@ rom_patch_err_t rom_patch_apply_xdelta(
             return ROM_PATCH_ERR_INVALID;
         }
 
-        if (!rom_patch_output_flush(&output)) {
+        if (!(output.detect_target_order && output.offset == 0 && output.size < 4) &&
+            !rom_patch_output_flush(&output)) {
             fclose(patch);
             fclose(rom);
             return ROM_PATCH_ERR_IO;
@@ -647,12 +744,16 @@ rom_patch_err_t rom_patch_apply_xdelta(
                 uint32_t chunk = checksum_remaining < sizeof(scratch)
                     ? (uint32_t)checksum_remaining
                     : sizeof(scratch);
-                if (!rom_patch_read_cart_order_bytes(
-                        (uint32_t)checksum_offset,
-                        scratch,
-                        chunk,
-                        output.byte_swap
-                    )) {
+                if (output.detect_target_order &&
+                    output.offset == 0 &&
+                    checksum_offset + chunk <= output.size) {
+                    memcpy(scratch, output.data + checksum_offset, chunk);
+                } else if (!rom_patch_read_cart_order_bytes(
+                               (uint32_t)checksum_offset,
+                               scratch,
+                               chunk,
+                               output.byte_swap
+                           )) {
                     fclose(patch);
                     fclose(rom);
                     return ROM_PATCH_ERR_IO;
@@ -684,6 +785,7 @@ rom_patch_err_t rom_patch_apply_xdelta(
     fclose(rom);
     if (!decoded_window) return ROM_PATCH_ERR_INVALID;
     if (!rom_patch_output_flush(&output)) return ROM_PATCH_ERR_IO;
+    if (output.byte_swap && (output.target_size & 1)) return ROM_PATCH_ERR_INVALID;
     rom_patch_report_progress(progress, &last_progress, 1.0f);
     return ROM_PATCH_OK;
 }

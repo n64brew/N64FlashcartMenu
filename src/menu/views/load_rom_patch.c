@@ -170,7 +170,6 @@ static void load(menu_t *menu) {
 
     cart_load_err_t cart_err = cart_load_n64_rom(menu, draw_progress);
     if (cart_err != CART_LOAD_OK) {
-        sound_resume_after_rom_load();
         path_free(menu->load.rom_patch_path);
         menu->load.rom_patch_path = NULL;
         menu->load.rom_patch_rom_selected = false;
@@ -211,7 +210,6 @@ static void load(menu_t *menu) {
     }
 
     if (patch_err != ROM_PATCH_OK) {
-        sound_resume_after_rom_load();
         path_free(menu->load.rom_patch_path);
         menu->load.rom_patch_path = NULL;
         menu->load.rom_patch_rom_selected = false;
@@ -221,7 +219,6 @@ static void load(menu_t *menu) {
     }
 
     if (rom_info_refresh_from_flashcart(&menu->load.rom_info) != ROM_OK) {
-        sound_resume_after_rom_load();
         path_free(menu->load.rom_patch_path);
         menu->load.rom_patch_path = NULL;
         menu->load.rom_patch_rom_selected = false;
@@ -232,7 +229,6 @@ static void load(menu_t *menu) {
 
     cart_err = cart_load_n64_save(menu, draw_creating_save, menu->load.rom_patch_path);
     if (cart_err != CART_LOAD_OK) {
-        sound_resume_after_rom_load();
         path_free(menu->load.rom_patch_path);
         menu->load.rom_patch_path = NULL;
         menu->load.rom_patch_rom_selected = false;

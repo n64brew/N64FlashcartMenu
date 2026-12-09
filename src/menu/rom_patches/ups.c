@@ -98,6 +98,15 @@ rom_patch_err_t rom_patch_preflight_ups(
     }
 
     uint64_t target_size;
+    uint32_t raw_source_crc = 0;
+    bool raw_source_match = byte_swap &&
+                            rom_patch_calculate_crc32(rom, (uint64_t)rom_stat.st_size, &raw_source_crc) &&
+                            (((uint64_t)rom_stat.st_size == input_size && raw_source_crc == input_crc) ||
+                             ((uint64_t)rom_stat.st_size == output_size && raw_source_crc == output_crc));
+    if (raw_source_match) {
+        actual_crc = raw_source_crc;
+    }
+
     if ((uint64_t)rom_stat.st_size == input_size && actual_crc == input_crc) {
         target_size = output_size;
     } else if ((uint64_t)rom_stat.st_size == output_size && actual_crc == output_crc) {
