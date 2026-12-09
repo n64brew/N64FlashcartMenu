@@ -253,7 +253,7 @@ static void process(menu_t *menu) {
             menu->load.rom_patch_selecting_rom = false;
             menu->next_mode = MENU_MODE_BROWSER;
         }
-    } else if (menu->actions.options && menu->load.rom_patch_rom_selected) {
+    } else if (menu->actions.options) {
         ui_components_context_menu_show(&options_context_menu);
         sound_play_effect(SFX_SETTING);
     }
@@ -307,6 +307,12 @@ static void draw(menu_t *menu, surface_t *display) {
                 ALIGN_LEFT,
                 VALIGN_TOP,
                 "A: Choose ROM\nB: Cancel"
+            );
+            ui_components_actions_bar_text_draw(
+                STL_DEFAULT,
+                ALIGN_RIGHT,
+                VALIGN_TOP,
+                "R: Options"
             );
         }
         if (show_expansion_pak_warning) {
@@ -477,13 +483,13 @@ void view_load_rom_patch_init(menu_t *menu) {
             menu_show_error(menu, "Couldn't load selected ROM information");
             return;
         }
-        rom_config_load_patch_overrides(menu->load.rom_patch_path, &menu->load.rom_info);
-        ui_components_context_menu_init(&set_cic_type_context_menu);
-        ui_components_context_menu_init(&set_save_type_context_menu);
-        ui_components_context_menu_init(&set_tv_type_context_menu);
-        ui_components_context_menu_init(&set_clear_rdram_context_menu);
-        ui_components_context_menu_init(&options_context_menu);
     }
+    rom_config_load_patch_overrides(menu->load.rom_patch_path, &menu->load.rom_info);
+    ui_components_context_menu_init(&set_cic_type_context_menu);
+    ui_components_context_menu_init(&set_save_type_context_menu);
+    ui_components_context_menu_init(&set_tv_type_context_menu);
+    ui_components_context_menu_init(&set_clear_rdram_context_menu);
+    ui_components_context_menu_init(&options_context_menu);
 }
 
 void view_load_rom_patch_display(menu_t *menu, surface_t *display) {
