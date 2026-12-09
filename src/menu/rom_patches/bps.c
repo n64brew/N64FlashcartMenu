@@ -3,46 +3,11 @@
 
 #include "internal.h"
 
-static bool bps_crc_read_exact(FILE *patch, uint8_t *data, size_t size, mz_ulong *crc) {
-    if (!rom_patch_read_exact(patch, data, size)) return false;
-    *crc = mz_crc32(*crc, data, size);
-    return true;
-}
-
-static bool bps_crc_read_varint(FILE *patch, uint64_t *value, mz_ulong *crc) {
-    uint64_t result = 0;
-    for (uint64_t shift = 1, i = 0; i < 10; i++, shift <<= 7) {
-        uint8_t byte;
-        if (!bps_crc_read_exact(patch, &byte, 1, crc)) return false;
-        result += (uint64_t)(byte & 0x7F) * shift;
-        if (byte & 0x80) {
-            *value = result;
-            return true;
-        }
-    }
-    return false;
-}
-
-static bool bps_crc_relative_offset(FILE *patch, uint64_t *offset, mz_ulong *crc) {
-    uint64_t data;
-    if (!bps_crc_read_varint(patch, &data, crc)) return false;
-    uint64_t distance = data >> 1;
-    if (data & 1) {
-        if (*offset < distance) return false;
-        *offset -= distance;
-    } else {
-        if (*offset > UINT64_MAX - distance) return false;
-        *offset += distance;
-    }
-    return true;
-}
-
 static bool validate_bps_commands(
     FILE *patch,
     long patch_end,
     uint64_t source_size,
-    uint64_t target_size,
-    mz_ulong *patch_crc
+    uint64_t target_size
 ) {
     uint64_t output_offset = 0;
     uint64_t source_relative = 0;
@@ -50,7 +15,7 @@ static bool validate_bps_commands(
 
     while (output_offset < target_size) {
         uint64_t command;
-        if (!bps_crc_read_varint(patch, &command, patch_crc) || ftell(patch) > patch_end) {
+        if (!rom_patch_read_varint(patch, &command) || ftell(patch) > patch_end) {
             return false;
         }
 
@@ -59,28 +24,22 @@ static bool validate_bps_commands(
         if (length > target_size - output_offset) return false;
 
         if (mode == 2) {
-            if (!bps_crc_relative_offset(patch, &source_relative, patch_crc) ||
+            if (!rom_patch_relative_offset(patch, &source_relative) ||
                 source_relative > source_size ||
                 length > source_size - source_relative) {
                 return false;
             }
             source_relative += length;
         } else if (mode == 3) {
-            if (!bps_crc_relative_offset(patch, &target_relative, patch_crc) ||
+            if (!rom_patch_relative_offset(patch, &target_relative) ||
                 target_relative >= output_offset) {
                 return false;
             }
             target_relative += length;
         } else if (mode == 1) {
-            uint64_t remaining = length;
-            uint8_t data[PATCH_COPY_CHUNK_SIZE];
-            if (remaining > (uint64_t)(patch_end - ftell(patch))) {
+            if ((uint64_t)length > (uint64_t)(patch_end - ftell(patch)) ||
+                fseek(patch, (long)length, SEEK_CUR) != 0) {
                 return false;
-            }
-            while (remaining > 0) {
-                size_t chunk = remaining < sizeof(data) ? (size_t)remaining : sizeof(data);
-                if (!bps_crc_read_exact(patch, data, chunk, patch_crc)) return false;
-                remaining -= chunk;
             }
         } else if (mode == 0 &&
                    (output_offset > source_size || length > source_size - output_offset)) {
@@ -161,6 +120,12 @@ rom_patch_err_t rom_patch_preflight_bps(
 
     if (progress) progress(0.05f);
     uint32_t actual_crc;
+    if (!rom_patch_calculate_crc32(patch, (uint64_t)patch_stat.st_size - 4, &actual_crc) ||
+        actual_crc != patch_crc) {
+        fclose(patch);
+        fclose(rom);
+        return ROM_PATCH_ERR_INVALID;
+    }
     if (!rom_patch_calculate_source_crc32(
             rom,
             source_size,
@@ -194,38 +159,8 @@ rom_patch_err_t rom_patch_preflight_bps(
         !rom_patch_read_varint(patch, &source_size) ||
         !rom_patch_read_varint(patch, &target_size) ||
         !rom_patch_read_varint(patch, &metadata_size) ||
-        fseek(patch, (long)metadata_size, SEEK_CUR) != 0) {
-        fclose(patch);
-        fclose(rom);
-        return ROM_PATCH_ERR_INVALID;
-    }
-
-    mz_ulong calculated_patch_crc = mz_crc32(0, NULL, 0);
-    uint8_t crc_data[PATCH_COPY_CHUNK_SIZE];
-    if (fseek(patch, 0, SEEK_SET) != 0) {
-        fclose(patch);
-        fclose(rom);
-        return ROM_PATCH_ERR_INVALID;
-    }
-    uint64_t prefix_remaining = (uint64_t)commands_position;
-    while (prefix_remaining > 0) {
-        size_t chunk = prefix_remaining < sizeof(crc_data) ? (size_t)prefix_remaining : sizeof(crc_data);
-        if (!bps_crc_read_exact(patch, crc_data, chunk, &calculated_patch_crc)) {
-            fclose(patch);
-            fclose(rom);
-            return ROM_PATCH_ERR_IO;
-        }
-        prefix_remaining -= chunk;
-    }
-    if (!validate_bps_commands(
-            patch,
-            (long)patch_stat.st_size - 12,
-            source_size,
-            target_size,
-            &calculated_patch_crc
-        ) ||
-        !bps_crc_read_exact(patch, crc_data, 8, &calculated_patch_crc) ||
-        (uint32_t)calculated_patch_crc != patch_crc) {
+        fseek(patch, (long)metadata_size, SEEK_CUR) != 0 ||
+        !validate_bps_commands(patch, (long)patch_stat.st_size - 12, source_size, target_size)) {
         fclose(patch);
         fclose(rom);
         return ROM_PATCH_ERR_INVALID;
