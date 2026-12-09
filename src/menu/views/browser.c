@@ -738,8 +738,8 @@ static void draw (menu_t *menu, surface_t *d) {
     if (menu->load.rom_patch_selecting_rom && menu->browser.entry) {
         switch (menu->browser.entry->type) {
             case ENTRY_TYPE_DIR: action = "A: Open folder"; break;
-            case ENTRY_TYPE_ROM: action = "A: Select base ROM"; break;
-            default: action = "Choose an N64 ROM"; break;
+            case ENTRY_TYPE_ROM: action = "A: Select ROM"; break;
+            default: action = "Choose a ROM"; break;
         }
     } else if (menu->browser.entry) {
         switch (menu->browser.entry->type) {
