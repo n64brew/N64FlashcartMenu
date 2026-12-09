@@ -42,40 +42,51 @@ typedef struct {
 rom_patch_err_t rom_patch_apply_ips(
     path_t *rom_path,
     path_t *patch_path,
-    rom_patch_progress_callback_t *progress
+    rom_patch_progress_callback_t *progress,
+    uint32_t *target_size
 );
 rom_patch_err_t rom_patch_preflight_bps(
     path_t *rom_path,
     path_t *patch_path,
     rom_patch_progress_callback_t *progress,
-    rom_patch_bps_validation_t *validation
+    rom_patch_bps_validation_t *validation,
+    uint32_t *target_size
 );
 rom_patch_err_t rom_patch_preflight_ups(
     path_t *rom_path,
     path_t *patch_path,
     rom_patch_progress_callback_t *progress,
-    rom_patch_ups_validation_t *validation
+    rom_patch_ups_validation_t *validation,
+    uint32_t *target_size
 );
-rom_patch_err_t rom_patch_preflight_ips(path_t *rom_path, path_t *patch_path, rom_patch_progress_callback_t *progress);
-rom_patch_err_t rom_patch_preflight_aps(path_t *rom_path, path_t *patch_path, rom_patch_progress_callback_t *progress);
-rom_patch_err_t rom_patch_preflight_xdelta(path_t *rom_path, path_t *patch_path, rom_patch_progress_callback_t *progress);
+rom_patch_err_t rom_patch_preflight_ips(path_t *rom_path, path_t *patch_path, rom_patch_progress_callback_t *progress, uint32_t *target_size);
+rom_patch_err_t rom_patch_preflight_aps(path_t *rom_path, path_t *patch_path, rom_patch_progress_callback_t *progress, uint32_t *target_size);
+rom_patch_err_t rom_patch_preflight_xdelta(path_t *rom_path, path_t *patch_path, rom_patch_progress_callback_t *progress, uint32_t *target_size);
 rom_patch_err_t rom_patch_apply_bps(
     path_t *rom_path,
     path_t *patch_path,
     rom_patch_progress_callback_t *progress,
-    const rom_patch_bps_validation_t *validation
+    const rom_patch_bps_validation_t *validation,
+    uint32_t *target_size
 );
 rom_patch_err_t rom_patch_apply_ups(
     path_t *rom_path,
     path_t *patch_path,
     rom_patch_progress_callback_t *progress,
-    const rom_patch_ups_validation_t *validation
+    const rom_patch_ups_validation_t *validation,
+    uint32_t *target_size
 );
-rom_patch_err_t rom_patch_apply_aps(path_t *rom_path, path_t *patch_path, rom_patch_progress_callback_t *progress);
+rom_patch_err_t rom_patch_apply_aps(
+    path_t *rom_path,
+    path_t *patch_path,
+    rom_patch_progress_callback_t *progress,
+    uint32_t *target_size
+);
 rom_patch_err_t rom_patch_apply_xdelta(
     path_t *rom_path,
     path_t *patch_path,
-    rom_patch_progress_callback_t *progress
+    rom_patch_progress_callback_t *progress,
+    uint32_t *target_size
 );
 
 #endif

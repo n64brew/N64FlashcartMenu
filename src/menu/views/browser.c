@@ -690,7 +690,9 @@ static void process (menu_t *menu) {
                 menu->next_mode = MENU_MODE_FILE_INFO;
                 break;
         }
-    } else if (menu->actions.back && menu->load.rom_patch_selecting_rom && path_is_root(menu->browser.directory)) {
+    } else if ((menu->actions.lz_context && menu->load.rom_patch_selecting_rom) ||
+               (menu->actions.back && menu->load.rom_patch_selecting_rom &&
+                path_is_root(menu->browser.directory))) {
         path_free(menu->load.rom_patch_path);
         menu->load.rom_patch_path = NULL;
         menu->load.rom_patch_selecting_rom = false;
@@ -739,7 +741,7 @@ static void draw (menu_t *menu, surface_t *d) {
         switch (menu->browser.entry->type) {
             case ENTRY_TYPE_DIR: action = "A: Open folder"; break;
             case ENTRY_TYPE_ROM: action = "A: Select ROM"; break;
-            default: action = "Choose a ROM"; break;
+            default: action = "A: Choose a ROM"; break;
         }
     } else if (menu->browser.entry) {
         switch (menu->browser.entry->type) {
@@ -759,8 +761,10 @@ static void draw (menu_t *menu, surface_t *d) {
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
         "%s\n"
+        "%s\n"
         "^%02XB: Back^00",
         menu->browser.entries == 0 ? "" : action,
+        menu->load.rom_patch_selecting_rom ? "^00L|Z: Cancel patch^00" : "",
         path_is_root(menu->browser.directory) && !menu->load.rom_patch_selecting_rom
             ? STL_GRAY
             : STL_DEFAULT
@@ -771,6 +775,7 @@ static void draw (menu_t *menu, surface_t *d) {
         ALIGN_RIGHT, VALIGN_TOP,
         "^%02XStart: Settings^00\n"
         "^%02XR:  Options^00",
+        menu->browser.entries == 0 ? STL_GRAY : STL_DEFAULT,
         menu->browser.entries == 0 ? STL_GRAY : STL_DEFAULT
     );
 

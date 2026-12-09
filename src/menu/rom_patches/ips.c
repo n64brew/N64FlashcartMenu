@@ -6,7 +6,8 @@
 rom_patch_err_t rom_patch_preflight_ips(
     path_t *rom_path,
     path_t *patch_path,
-    rom_patch_progress_callback_t *progress
+    rom_patch_progress_callback_t *progress,
+    uint32_t *target_size
 ) {
     FILE *rom = fopen(path_get(rom_path), "rb");
     if (!rom) return ROM_PATCH_ERR_NO_FILE;
@@ -48,6 +49,7 @@ rom_patch_err_t rom_patch_preflight_ips(
                 fclose(patch);
                 return ROM_PATCH_ERR_INVALID;
             }
+            if (target_size) *target_size = (uint32_t)output_size;
             if (progress) progress(0.25f);
             fclose(patch);
             return ROM_PATCH_OK;
@@ -96,7 +98,8 @@ rom_patch_err_t rom_patch_preflight_ips(
 rom_patch_err_t rom_patch_apply_ips(
     path_t *rom_path,
     path_t *patch_path,
-    rom_patch_progress_callback_t *progress
+    rom_patch_progress_callback_t *progress,
+    uint32_t *target_size
 ) {
     FILE *rom = fopen(path_get(rom_path), "rb");
     if (!rom) return ROM_PATCH_ERR_NO_FILE;
@@ -151,6 +154,7 @@ rom_patch_err_t rom_patch_apply_ips(
                 return ROM_PATCH_ERR_INVALID;
             }
             fclose(patch);
+            if (target_size) *target_size = (uint32_t)output_size;
             rom_patch_report_progress(progress, &last_progress, 1.0f);
             return ROM_PATCH_OK;
         }

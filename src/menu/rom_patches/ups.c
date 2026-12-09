@@ -36,7 +36,8 @@ rom_patch_err_t rom_patch_preflight_ups(
     path_t *rom_path,
     path_t *patch_path,
     rom_patch_progress_callback_t *progress,
-    rom_patch_ups_validation_t *validation
+    rom_patch_ups_validation_t *validation,
+    uint32_t *target_size_out
 ) {
     FILE *rom = fopen(path_get(rom_path), "rb");
     if (!rom) return ROM_PATCH_ERR_NO_FILE;
@@ -139,6 +140,7 @@ rom_patch_err_t rom_patch_preflight_ups(
             .byte_swap = byte_swap,
         };
     }
+    if (target_size_out) *target_size_out = (uint32_t)target_size;
 
     fclose(patch);
     fclose(rom);
@@ -149,7 +151,8 @@ rom_patch_err_t rom_patch_apply_ups(
     path_t *rom_path,
     path_t *patch_path,
     rom_patch_progress_callback_t *progress,
-    const rom_patch_ups_validation_t *validation
+    const rom_patch_ups_validation_t *validation,
+    uint32_t *target_size_out
 ) {
     FILE *rom = fopen(path_get(rom_path), "rb");
     if (!rom) return ROM_PATCH_ERR_NO_FILE;
@@ -398,6 +401,7 @@ rom_patch_err_t rom_patch_apply_ups(
 
     fclose(patch);
     fclose(rom);
+    if (target_size_out) *target_size_out = (uint32_t)target_size;
     rom_patch_report_progress(progress, &last_progress, 1.0f);
     return ROM_PATCH_OK;
 }

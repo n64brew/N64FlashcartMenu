@@ -411,7 +411,8 @@ static rom_patch_err_t scan_vcdiff_windows(
 rom_patch_err_t rom_patch_preflight_xdelta(
     path_t *rom_path,
     path_t *patch_path,
-    rom_patch_progress_callback_t *progress
+    rom_patch_progress_callback_t *progress,
+    uint32_t *target_size_out
 ) {
     FILE *rom = fopen(path_get(rom_path), "rb");
     if (!rom) return ROM_PATCH_ERR_NO_FILE;
@@ -485,6 +486,7 @@ rom_patch_err_t rom_patch_preflight_xdelta(
         return err;
     }
     if (progress) progress(0.25f);
+    if (target_size_out) *target_size_out = (uint32_t)target_size;
     fclose(patch);
     fclose(rom);
     return ROM_PATCH_OK;
@@ -493,7 +495,8 @@ rom_patch_err_t rom_patch_preflight_xdelta(
 rom_patch_err_t rom_patch_apply_xdelta(
     path_t *rom_path,
     path_t *patch_path,
-    rom_patch_progress_callback_t *progress
+    rom_patch_progress_callback_t *progress,
+    uint32_t *target_size_out
 ) {
     FILE *rom = fopen(path_get(rom_path), "rb");
     if (!rom) return ROM_PATCH_ERR_NO_FILE;
@@ -822,6 +825,7 @@ rom_patch_err_t rom_patch_apply_xdelta(
     if (!decoded_window) return ROM_PATCH_ERR_INVALID;
     if (!rom_patch_output_flush(&output)) return ROM_PATCH_ERR_IO;
     if (output.byte_swap && (output.target_size & 1)) return ROM_PATCH_ERR_INVALID;
+    if (target_size_out) *target_size_out = (uint32_t)output.target_size;
     rom_patch_report_progress(progress, &last_progress, 1.0f);
     return ROM_PATCH_OK;
 }

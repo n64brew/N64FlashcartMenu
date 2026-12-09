@@ -1,6 +1,7 @@
 #include "views.h"
 #include "info_tabs.h"
 #include "../sound.h"
+#include "utils/fs.h"
 #include <libcart/cart.h>
 
 static bool show_extra_info_message = false;
@@ -87,6 +88,21 @@ static const char *format_voltage_temperature (void) {
     return buffer;
 }
 
+static const char *format_sd_capacity(void) {
+    static char buffer[64];
+    uint64_t total_bytes;
+    uint64_t free_bytes;
+    if (!filesystem_capacity(&total_bytes, &free_bytes)) return "Unavailable";
+    snprintf(
+        buffer,
+        sizeof(buffer),
+        "%lu / %lu MiB",
+        (unsigned long)(free_bytes / (1024u * 1024u)),
+        (unsigned long)(total_bytes / (1024u * 1024u))
+    );
+    return buffer;
+}
+
 static void process (menu_t *menu) {
     bool has_button_support = flashcart_has_button_state();
     bool has_diagnostics_support = flashcart_has_voltage_temperature();
@@ -123,26 +139,23 @@ static void draw (menu_t *menu, surface_t *d) {
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
         "\n"
-        "\n"
-        "Type:\n"
-        "  %s\n\n"
-        "Firmware:\n"
-        "  Version: %s\n"
-        "  Menu updates are separate from firmware.\n"
-        "\n"
+        "Type:            \t%s\n"
+        "SD (free/total): \t%s\n"
+        "Firmware:        \t%s\n"
+        "Menu updates are separate from firmware.\n\n"
         "Features:\n"
-        "  Virtual 64DD:     %s.\n"
-        "  Real Time Clock:  %s.\n"
-        "  USB Debugging:    %s.\n"
-        "  Automatic CIC:    %s.\n"
-        "  Region Detection: %s.\n"
-        "  Save Writeback:   %s.\n"
-        "  Auto F/W Updates: %s.\n"
-        "  Fast ROM Reboots: %s.\n"
-        "  Button:           %s.\n"
-        "  Diagnostics:      %s.\n"
-        "\n\n",
+        "  64DD:        \t%s.\n"
+        "  RTC:         \t%s.\n"
+        "  USB Debug:   \t%s.\n"
+        "  Auto CIC:    \t%s.\n"
+        "  Region:      \t%s.\n"
+        "  Saveback:    \t%s.\n"
+        "  F/W Update:  \t%s.\n"
+        "  Fast Reboot: \t%s.\n"
+        "  Button:      \t%s.\n"
+        "  Diagnostics: \t%s.\n",
         format_cart_type(),
+        format_sd_capacity(),
         format_cart_version(),
         format_boolean_type(flashcart_has_feature(FLASHCART_FEATURE_64DD)),
         format_boolean_type(flashcart_has_feature(FLASHCART_FEATURE_RTC)),

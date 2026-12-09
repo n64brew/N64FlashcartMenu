@@ -37,7 +37,8 @@ static rom_patch_err_t validate_n64_header(
 rom_patch_err_t rom_patch_preflight_aps(
     path_t *rom_path,
     path_t *patch_path,
-    rom_patch_progress_callback_t *progress
+    rom_patch_progress_callback_t *progress,
+    uint32_t *target_size_out
 ) {
     FILE *rom = fopen(path_get(rom_path), "rb");
     if (!rom) return ROM_PATCH_ERR_NO_FILE;
@@ -154,11 +155,17 @@ rom_patch_err_t rom_patch_preflight_aps(
 
     fclose(patch);
     fclose(rom);
+    if (target_size_out) *target_size_out = target_size;
     if (progress) progress(0.25f);
     return ROM_PATCH_OK;
 }
 
-rom_patch_err_t rom_patch_apply_aps(path_t *rom_path, path_t *patch_path, rom_patch_progress_callback_t *progress) {
+rom_patch_err_t rom_patch_apply_aps(
+    path_t *rom_path,
+    path_t *patch_path,
+    rom_patch_progress_callback_t *progress,
+    uint32_t *target_size_out
+) {
     FILE *rom = fopen(path_get(rom_path), "rb");
     if (!rom) return ROM_PATCH_ERR_NO_FILE;
 
@@ -331,6 +338,7 @@ rom_patch_err_t rom_patch_apply_aps(path_t *rom_path, path_t *patch_path, rom_pa
 
     fclose(patch);
     fclose(rom);
+    if (target_size_out) *target_size_out = target_size;
     rom_patch_report_progress(progress, &last_progress, 1.0f);
     return ROM_PATCH_OK;
 }
