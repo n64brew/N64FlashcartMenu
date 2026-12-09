@@ -125,20 +125,25 @@ bool flashcart_read_rom_bytes (uint32_t rom_base, uint32_t rom_capacity, uint32_
     }
 
     uint8_t *destination = data;
-    uint32_t end = offset + data_size;
-    uint32_t word_offset = offset & ~3u;
+    while (data_size > 0) {
+        uint32_t cart_parity = (rom_base + offset) & 1u;
+        uint32_t ram_parity = (uint32_t)destination & 1u;
+        if (cart_parity == ram_parity) {
+            uint32_t chunk = data_size > KiB(4) ? KiB(4) : data_size;
+            pi_dma_read_data((void *)(rom_base + offset), destination, chunk);
+            destination += chunk;
+            offset += chunk;
+            data_size -= chunk;
+            continue;
+        }
 
-    while (word_offset < end) {
+        uint32_t word_offset = offset & ~3u;
         pi_addr_t address = PhysicalAddr((void *)(rom_base + word_offset));
         uint32_t word = io_read(address);
-        for (uint32_t lane = 0; lane < 4; lane++) {
-            uint32_t byte_offset = word_offset + lane;
-            if (byte_offset >= offset && byte_offset < end) {
-                uint32_t shift = (3 - lane) * 8;
-                destination[byte_offset - offset] = (uint8_t)(word >> shift);
-            }
-        }
-        word_offset += 4;
+        uint32_t lane = offset - word_offset;
+        *destination++ = (uint8_t)(word >> ((3 - lane) * 8));
+        offset++;
+        data_size--;
     }
 
     return true;
@@ -150,25 +155,41 @@ bool flashcart_overwrite_rom_bytes (uint32_t rom_base, uint32_t rom_capacity, ui
     }
 
     const uint8_t *source = data;
-    uint32_t end = offset + data_size;
-    uint32_t word_offset = offset & ~3u;
+    uint8_t bounce[KiB(4)] __attribute__((aligned(8)));
+    uint8_t verify[sizeof(bounce)] __attribute__((aligned(8)));
 
-    while (word_offset < end) {
+    while (data_size > 0) {
+        if ((((rom_base + offset) & 1u) == 0) && data_size > 1) {
+            uint32_t chunk = data_size > sizeof(bounce) ? sizeof(bounce) : data_size;
+            chunk &= ~1u;
+            if ((uint32_t)source & 7u) {
+                memcpy(bounce, source, chunk);
+                pi_dma_write_data(bounce, (void *)(rom_base + offset), chunk);
+            } else {
+                pi_dma_write_data((void *)source, (void *)(rom_base + offset), chunk);
+            }
+            pi_dma_read_data((void *)(rom_base + offset), verify, chunk);
+            if (memcmp(verify, source, chunk) != 0) return false;
+            source += chunk;
+            offset += chunk;
+            data_size -= chunk;
+            continue;
+        }
+
+        uint32_t word_offset = offset & ~3u;
         pi_addr_t address = PhysicalAddr((void *)(rom_base + word_offset));
         uint32_t word = io_read(address);
-        for (uint32_t lane = 0; lane < 4; lane++) {
-            uint32_t byte_offset = word_offset + lane;
-            if (byte_offset >= offset && byte_offset < end) {
-                uint32_t shift = (3 - lane) * 8;
-                word = (word & ~(0xFFu << shift)) | ((uint32_t)source[byte_offset - offset] << shift);
-            }
-        }
+        uint32_t lane = offset - word_offset;
+        uint32_t shift = (3 - lane) * 8;
+        word = (word & ~(0xFFu << shift)) | ((uint32_t)*source << shift);
         io_write(address, word);
         dma_wait();
         if (io_read(address) != word) {
             return false;
         }
-        word_offset += 4;
+        source++;
+        offset++;
+        data_size--;
     }
 
     return true;
