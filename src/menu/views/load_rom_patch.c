@@ -118,7 +118,15 @@ static component_context_menu_t set_clear_rdram_context_menu = {
         COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
-static component_context_menu_t options_context_menu = { .list = {
+static component_context_menu_t patch_options_context_menu = { .list = {
+    {.text = "Set CIC Type", .submenu = &set_cic_type_context_menu},
+    {.text = "Set Save Type", .submenu = &set_save_type_context_menu},
+    {.text = "Set TV Type", .submenu = &set_tv_type_context_menu},
+    {.text = "Clear RDRAM on boot", .submenu = &set_clear_rdram_context_menu},
+    COMPONENT_CONTEXT_MENU_LIST_END,
+}};
+
+static component_context_menu_t rom_patch_options_context_menu = { .list = {
     {.text = "Set CIC Type", .submenu = &set_cic_type_context_menu},
     {.text = "Set Save Type", .submenu = &set_save_type_context_menu},
     {.text = "Set TV Type", .submenu = &set_tv_type_context_menu},
@@ -126,6 +134,12 @@ static component_context_menu_t options_context_menu = { .list = {
     {.text = "Add to favorites", .action = add_favorite},
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
+
+static component_context_menu_t *get_options_context_menu(menu_t *menu) {
+    return menu->load.rom_patch_rom_selected
+        ? &rom_patch_options_context_menu
+        : &patch_options_context_menu;
+}
 
 static int get_cic_selection(menu_t *menu) {
     return menu->load.rom_info.boot_override.cic
@@ -217,7 +231,7 @@ static void draw_checking_patch(float progress) {
 }
 
 static void process(menu_t *menu) {
-    if (ui_components_context_menu_process(menu, &options_context_menu)) return;
+    if (ui_components_context_menu_process(menu, get_options_context_menu(menu))) return;
     if (show_expansion_pak_warning) {
         if (menu->actions.enter) {
             show_expansion_pak_warning = false;
@@ -265,7 +279,7 @@ static void process(menu_t *menu) {
             menu->next_mode = MENU_MODE_BROWSER;
         }
     } else if (menu->actions.options) {
-        ui_components_context_menu_show(&options_context_menu);
+        ui_components_context_menu_show(get_options_context_menu(menu));
         sound_play_effect(SFX_SETTING);
     }
 }
@@ -334,7 +348,7 @@ static void draw(menu_t *menu, surface_t *display) {
                 "A: Continue anyway, B: Cancel\n"
             );
         }
-        ui_components_context_menu_draw(&options_context_menu);
+        ui_components_context_menu_draw(get_options_context_menu(menu));
     }
 
     rdpq_detach_show();
@@ -536,7 +550,8 @@ void view_load_rom_patch_init(menu_t *menu) {
     ui_components_context_menu_init(&set_save_type_context_menu);
     ui_components_context_menu_init(&set_tv_type_context_menu);
     ui_components_context_menu_init(&set_clear_rdram_context_menu);
-    ui_components_context_menu_init(&options_context_menu);
+    ui_components_context_menu_init(&patch_options_context_menu);
+    ui_components_context_menu_init(&rom_patch_options_context_menu);
 }
 
 void view_load_rom_patch_display(menu_t *menu, surface_t *display) {
