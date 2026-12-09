@@ -22,6 +22,7 @@ static bgm_track_t bgm_track = BGM_TRACK_FLYING_DREAMS;
 static bool sfx_opened = false;
 static bool bgm_opened = false;
 static bool sound_suspended = false;
+static bool sound_rom_sources_valid = true;
 static const char *const bgm_track_paths[BGM_TRACK_CAPACITY] = {
     [BGM_TRACK_FLYING_DREAMS] = "rom:/menu/sounds/flying_dreams.wav64",
     [BGM_TRACK_WARM_WAVES] = "rom:/menu/sounds/warm_waves.wav64",
@@ -90,8 +91,12 @@ void sound_suspend_for_rom_load(void) {
     sound_suspended = true;
 }
 
+void sound_invalidate_rom_sources(void) {
+    sound_rom_sources_valid = false;
+}
+
 void sound_resume_after_rom_load(void) {
-    if (!sound_suspended) return;
+    if (!sound_suspended || !sound_rom_sources_valid) return;
 
     audio_init(DEFAULT_FREQUENCY, NUM_BUFFERS);
     mixer_init(NUM_CHANNELS);

@@ -248,7 +248,12 @@ rom_patch_err_t rom_patch_apply_bps(
                 0.05f,
                 0.20f,
                 progress
-            ) || actual_crc != source_crc) {
+            )) {
+            fclose(patch);
+            fclose(rom);
+            return ROM_PATCH_ERR_IO;
+        }
+        if (actual_crc != source_crc) {
             uint32_t raw_crc;
             if (byte_swap &&
                 rom_patch_calculate_crc32(rom, source_size, &raw_crc) &&

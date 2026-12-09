@@ -180,7 +180,7 @@ bool rom_patch_output_flush(rom_patch_output_t *output) {
         if (output->size < 4) return false;
         if (output->data[0] == 0x37 && output->data[1] == 0x80 &&
             output->data[2] == 0x40 && output->data[3] == 0x12) {
-            if (!output->defer_target_size_validation && (output->target_size & 1)) return false;
+            if (output->target_size & 1) return false;
             output->byte_swap = true;
         } else if (output->data[0] != 0x80 || output->data[1] != 0x37 ||
                    output->data[2] != 0x12 || output->data[3] != 0x40) {

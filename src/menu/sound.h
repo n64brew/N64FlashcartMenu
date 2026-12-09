@@ -48,6 +48,9 @@ void sound_init_audioplayer_playback(void);
 /** @brief Suspend audio DMA while the cartridge ROM window is being overwritten. */
 void sound_suspend_for_rom_load(void);
 
+/** @brief Mark cartridge-backed sound data as unavailable after a ROM write begins. */
+void sound_invalidate_rom_sources(void);
+
 /** @brief Resume audio DMA using the already-resident sample data. */
 void sound_resume_after_rom_load(void);
 

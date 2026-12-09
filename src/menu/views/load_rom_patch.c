@@ -174,6 +174,7 @@ static void load(menu_t *menu) {
         return;
     }
 
+    sound_invalidate_rom_sources();
     cart_load_err_t cart_err = cart_load_n64_rom(menu, draw_progress);
     if (cart_err != CART_LOAD_OK) {
         path_free(menu->load.rom_patch_path);

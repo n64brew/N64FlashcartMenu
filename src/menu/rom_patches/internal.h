@@ -18,7 +18,6 @@ typedef struct {
     mz_ulong crc;
     bool byte_swap;
     bool detect_target_order;
-    bool defer_target_size_validation;
     uint64_t target_size;
 } rom_patch_output_t;
 
