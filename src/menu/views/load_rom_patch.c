@@ -8,6 +8,148 @@
 static bool load_pending;
 static bool show_expansion_pak_warning;
 
+static int find_menu_item_index_by_arg(const component_context_menu_t *menu, void *target_arg) {
+    for (int i = 0; menu->list[i].text != NULL; i++) {
+        if (menu->list[i].arg == target_arg) return i;
+    }
+    return 0;
+}
+
+static int get_cic_selection(menu_t *menu);
+static int get_save_selection(menu_t *menu);
+static int get_tv_selection(menu_t *menu);
+static int get_clear_rdram_selection(menu_t *menu);
+
+static void set_cic_type(menu_t *menu, void *arg) {
+    rom_err_t err = rom_config_override_cic_type(
+        menu->load.rom_patch_path,
+        &menu->load.rom_info,
+        (rom_cic_type_t)arg
+    );
+    if (err != ROM_OK) menu_show_error(menu, "Couldn't save patch CIC override");
+}
+
+static void set_save_type(menu_t *menu, void *arg) {
+    rom_err_t err = rom_config_override_save_type(
+        menu->load.rom_patch_path,
+        &menu->load.rom_info,
+        (rom_save_type_t)arg
+    );
+    if (err != ROM_OK) menu_show_error(menu, "Couldn't save patch save-type override");
+}
+
+static void set_tv_type(menu_t *menu, void *arg) {
+    rom_err_t err = rom_config_override_tv_type(
+        menu->load.rom_patch_path,
+        &menu->load.rom_info,
+        (rom_tv_type_t)arg
+    );
+    if (err != ROM_OK) menu_show_error(menu, "Couldn't save patch TV override");
+}
+
+static void set_clear_rdram(menu_t *menu, void *arg) {
+    rom_err_t err = rom_config_setting_set_clear_rdram(
+        menu->load.rom_patch_path,
+        &menu->load.rom_info,
+        (bool)arg
+    );
+    if (err != ROM_OK) menu_show_error(menu, "Couldn't save patch RDRAM override");
+}
+
+static component_context_menu_t set_cic_type_context_menu = {
+    .get_default_selection = get_cic_selection,
+    .list = {
+        {.text = "Automatic", .action = set_cic_type, .arg = (void *)ROM_CIC_TYPE_AUTOMATIC},
+        {.text = "CIC-6101", .action = set_cic_type, .arg = (void *)ROM_CIC_TYPE_6101},
+        {.text = "CIC-7102", .action = set_cic_type, .arg = (void *)ROM_CIC_TYPE_7102},
+        {.text = "CIC-6102 / 7101", .action = set_cic_type, .arg = (void *)ROM_CIC_TYPE_x102},
+        {.text = "CIC-6103 / 7103", .action = set_cic_type, .arg = (void *)ROM_CIC_TYPE_x103},
+        {.text = "CIC-6105 / 7105", .action = set_cic_type, .arg = (void *)ROM_CIC_TYPE_x105},
+        {.text = "CIC-6106 / 7106", .action = set_cic_type, .arg = (void *)ROM_CIC_TYPE_x106},
+        {.text = "Aleck64 CIC-5101", .action = set_cic_type, .arg = (void *)ROM_CIC_TYPE_5101},
+        {.text = "64DD CIC-5167", .action = set_cic_type, .arg = (void *)ROM_CIC_TYPE_5167},
+        {.text = "NDDJ0 64DD IPL", .action = set_cic_type, .arg = (void *)ROM_CIC_TYPE_8301},
+        {.text = "NDDJ1 64DD IPL", .action = set_cic_type, .arg = (void *)ROM_CIC_TYPE_8302},
+        {.text = "NDDJ2 64DD IPL", .action = set_cic_type, .arg = (void *)ROM_CIC_TYPE_8303},
+        {.text = "NDXJ0 64DD IPL", .action = set_cic_type, .arg = (void *)ROM_CIC_TYPE_8401},
+        {.text = "NDDE0 64DD IPL", .action = set_cic_type, .arg = (void *)ROM_CIC_TYPE_8501},
+        COMPONENT_CONTEXT_MENU_LIST_END,
+}};
+
+static component_context_menu_t set_save_type_context_menu = {
+    .get_default_selection = get_save_selection,
+    .list = {
+        {.text = "Automatic", .action = set_save_type, .arg = (void *)SAVE_TYPE_AUTOMATIC},
+        {.text = "None", .action = set_save_type, .arg = (void *)SAVE_TYPE_NONE},
+        {.text = "EEPROM 4kbit", .action = set_save_type, .arg = (void *)SAVE_TYPE_EEPROM_4KBIT},
+        {.text = "EEPROM 16kbit", .action = set_save_type, .arg = (void *)SAVE_TYPE_EEPROM_16KBIT},
+        {.text = "SRAM 256kbit", .action = set_save_type, .arg = (void *)SAVE_TYPE_SRAM_256KBIT},
+        {.text = "SRAM 768kbit / 3 banks", .action = set_save_type, .arg = (void *)SAVE_TYPE_SRAM_BANKED},
+        {.text = "SRAM 1Mbit", .action = set_save_type, .arg = (void *)SAVE_TYPE_SRAM_1MBIT},
+        {.text = "FlashRAM 1Mbit", .action = set_save_type, .arg = (void *)SAVE_TYPE_FLASHRAM_1MBIT},
+        COMPONENT_CONTEXT_MENU_LIST_END,
+}};
+
+static component_context_menu_t set_tv_type_context_menu = {
+    .get_default_selection = get_tv_selection,
+    .list = {
+        {.text = "Automatic", .action = set_tv_type, .arg = (void *)ROM_TV_TYPE_AUTOMATIC},
+        {.text = "PAL", .action = set_tv_type, .arg = (void *)ROM_TV_TYPE_PAL},
+        {.text = "NTSC", .action = set_tv_type, .arg = (void *)ROM_TV_TYPE_NTSC},
+        {.text = "MPAL", .action = set_tv_type, .arg = (void *)ROM_TV_TYPE_MPAL},
+        COMPONENT_CONTEXT_MENU_LIST_END,
+}};
+
+static component_context_menu_t set_clear_rdram_context_menu = {
+    .get_default_selection = get_clear_rdram_selection,
+    .list = {
+        {.text = "Enabled", .action = set_clear_rdram, .arg = (void *)true},
+        {.text = "Disabled", .action = set_clear_rdram, .arg = (void *)false},
+        COMPONENT_CONTEXT_MENU_LIST_END,
+}};
+
+static component_context_menu_t options_context_menu = { .list = {
+    {.text = "Set CIC Type", .submenu = &set_cic_type_context_menu},
+    {.text = "Set Save Type", .submenu = &set_save_type_context_menu},
+    {.text = "Set TV Type", .submenu = &set_tv_type_context_menu},
+    {.text = "Clear RDRAM on boot", .submenu = &set_clear_rdram_context_menu},
+    COMPONENT_CONTEXT_MENU_LIST_END,
+}};
+
+static int get_cic_selection(menu_t *menu) {
+    return menu->load.rom_info.boot_override.cic
+        ? find_menu_item_index_by_arg(
+            &set_cic_type_context_menu,
+            (void *)menu->load.rom_info.boot_override.cic_type
+        )
+        : 0;
+}
+
+static int get_save_selection(menu_t *menu) {
+    return menu->load.rom_info.boot_override.save
+        ? find_menu_item_index_by_arg(
+            &set_save_type_context_menu,
+            (void *)menu->load.rom_info.boot_override.save_type
+        )
+        : 0;
+}
+
+static int get_tv_selection(menu_t *menu) {
+    return menu->load.rom_info.boot_override.tv
+        ? find_menu_item_index_by_arg(
+            &set_tv_type_context_menu,
+            (void *)menu->load.rom_info.boot_override.tv_type
+        )
+        : 0;
+}
+
+static int get_clear_rdram_selection(menu_t *menu) {
+    return find_menu_item_index_by_arg(
+        &set_clear_rdram_context_menu,
+        (void *)menu->load.rom_info.settings.clear_rdram_enabled
+    );
+}
+
 static char *convert_error_message(rom_patch_err_t err) {
     switch (err) {
         case ROM_PATCH_ERR_NO_FILE: return "Couldn't open patch file";
@@ -64,6 +206,7 @@ static void draw_checking_patch(float progress) {
 }
 
 static void process(menu_t *menu) {
+    if (ui_components_context_menu_process(menu, &options_context_menu)) return;
     if (show_expansion_pak_warning) {
         if (menu->actions.enter) {
             show_expansion_pak_warning = false;
@@ -110,6 +253,9 @@ static void process(menu_t *menu) {
             menu->load.rom_patch_selecting_rom = false;
             menu->next_mode = MENU_MODE_BROWSER;
         }
+    } else if (menu->actions.options && menu->load.rom_patch_rom_selected) {
+        ui_components_context_menu_show(&options_context_menu);
+        sound_play_effect(SFX_SETTING);
     }
 }
 
@@ -142,6 +288,12 @@ static void draw(menu_t *menu, surface_t *display) {
                 VALIGN_TOP,
                 "A: Apply and boot\nB: Choose another ROM"
             );
+            ui_components_actions_bar_text_draw(
+                STL_DEFAULT,
+                ALIGN_RIGHT,
+                VALIGN_TOP,
+                "R: Options"
+            );
         } else {
             ui_components_main_text_draw(
                 STL_DEFAULT,
@@ -165,6 +317,7 @@ static void draw(menu_t *menu, surface_t *display) {
                 "A: Continue anyway, B: Cancel\n"
             );
         }
+        ui_components_context_menu_draw(&options_context_menu);
     }
 
     rdpq_detach_show();
@@ -324,6 +477,8 @@ void view_load_rom_patch_init(menu_t *menu) {
             menu_show_error(menu, "Couldn't load selected ROM information");
             return;
         }
+        rom_config_load_patch_overrides(menu->load.rom_patch_path, &menu->load.rom_info);
+        ui_components_context_menu_init(&options_context_menu);
     }
 }
 
