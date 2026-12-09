@@ -247,7 +247,7 @@ rom_patch_err_t rom_patch_apply_aps(path_t *rom_path, path_t *patch_path, rom_pa
         }
     }
 
-    float last_progress = 0.0f;
+    float last_progress = 0.05f;
     uint8_t data[PATCH_COPY_CHUNK_SIZE];
     while (true) {
         uint8_t offset_bytes[4];

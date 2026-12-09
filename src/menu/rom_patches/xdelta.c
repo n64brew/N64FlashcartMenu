@@ -420,8 +420,9 @@ rom_patch_err_t rom_patch_apply_xdelta(
     if (progress) progress(0.05f);
     rom_patch_output_t output = {
         .crc = mz_crc32(0, NULL, 0),
+        .detect_target_order = true,
     };
-    float last_progress = 0.0f;
+    float last_progress = 0.05f;
     uint8_t scratch[PATCH_COPY_CHUNK_SIZE];
     bool decoded_window = false;
 
@@ -646,7 +647,12 @@ rom_patch_err_t rom_patch_apply_xdelta(
                 uint32_t chunk = checksum_remaining < sizeof(scratch)
                     ? (uint32_t)checksum_remaining
                     : sizeof(scratch);
-                if (flashcart_read_rom((uint32_t)checksum_offset, scratch, chunk) != FLASHCART_OK) {
+                if (!rom_patch_read_cart_order_bytes(
+                        (uint32_t)checksum_offset,
+                        scratch,
+                        chunk,
+                        output.byte_swap
+                    )) {
                     fclose(patch);
                     fclose(rom);
                     return ROM_PATCH_ERR_IO;
