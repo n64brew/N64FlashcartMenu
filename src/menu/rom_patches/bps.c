@@ -90,11 +90,15 @@ rom_patch_err_t rom_patch_preflight_bps(
         !rom_patch_read_varint(patch, &target_size) ||
         !rom_patch_read_varint(patch, &metadata_size) ||
         source_size != (uint64_t)rom_stat.st_size ||
-        target_size == 0 ||
-        target_size > rom_write_capacity) {
+        target_size == 0) {
         fclose(patch);
         fclose(rom);
         return ROM_PATCH_ERR_INVALID;
+    }
+    if (target_size > rom_write_capacity) {
+        fclose(patch);
+        fclose(rom);
+        return ROM_PATCH_ERR_TOO_LARGE;
     }
 
     long header_end = ftell(patch);
@@ -222,11 +226,15 @@ rom_patch_err_t rom_patch_apply_bps(
         !rom_patch_read_varint(patch, &target_size) ||
         !rom_patch_read_varint(patch, &metadata_size) ||
         source_size != (uint64_t)rom_stat.st_size ||
-        target_size == 0 ||
-        target_size > rom_write_capacity) {
+        target_size == 0) {
         fclose(patch);
         fclose(rom);
         return ROM_PATCH_ERR_INVALID;
+    }
+    if (target_size > rom_write_capacity) {
+        fclose(patch);
+        fclose(rom);
+        return ROM_PATCH_ERR_TOO_LARGE;
     }
 
     long header_end = ftell(patch);

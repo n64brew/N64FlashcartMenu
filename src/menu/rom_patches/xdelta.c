@@ -381,10 +381,10 @@ static rom_patch_err_t scan_vcdiff_windows(
             !rom_patch_read_be_varint(patch, &data_length) ||
             !rom_patch_read_be_varint(patch, &instruction_length) ||
             !rom_patch_read_be_varint(patch, &address_length) ||
-            target_length == 0 ||
-            target_length > capacity - *target_size) {
+            target_length == 0) {
             return ROM_PATCH_ERR_UNSUPPORTED;
         }
+        if (target_length > capacity - *target_size) return ROM_PATCH_ERR_TOO_LARGE;
         if (indicator & VCD_ADLER32) {
             uint8_t checksum[4];
             if (!rom_patch_read_exact(patch, checksum, sizeof(checksum))) {

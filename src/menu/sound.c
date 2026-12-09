@@ -59,7 +59,9 @@ static void sound_reconfigure (int frequency) {
         }
         if (bgm_enabled) {
             sound_init_bgm();
-            wav64_play(&bgm, SOUND_BGM_CHANNEL);
+            if (bgm_opened) {
+                wav64_play(&bgm, SOUND_BGM_CHANNEL);
+            }
         }
     }
 }
@@ -197,7 +199,7 @@ void sound_use_bgm(bool state) {
  * @param sfx The sound effect to play.
  */
 void sound_play_effect(sound_effect_t sfx) {
-    if(sfx_enabled && !sound_suspended) {
+    if(sfx_enabled && sfx_opened && sound_rom_sources_valid && !sound_suspended) {
         switch (sfx) {
             case SFX_CURSOR:
                 wav64_play(&sfx_cursor, SOUND_SFX_CHANNEL);

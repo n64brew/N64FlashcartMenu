@@ -12,7 +12,7 @@ Patched games use a save filename containing both the patch name and a stable RO
 
 > [!NOTE]
 > Patch support accepts uncompressed VCDIFF/xdelta streams using the standard code table. Generate compatible xdelta3 patches with `xdelta3 -e -Snone -s source.rom target.rom patch.xdelta`. Xdelta streams with custom code tables or secondary compression are rejected because supporting those decoders would exceed the Jumper Pak memory budget. GBA APS files are not supported.
-> VCDIFF/xdelta currently requires a `.z64`/`.n64`-order source ROM; byte-swapped `.v64` sources are rejected to avoid mixed byte order.
+> VCDIFF/xdelta currently requires a big-endian source ROM; byte-swapped `.v64` sources are rejected to avoid mixed byte order. The decoded target must contain either a supported big-endian or byte-swapped N64 header.
 
 > [!WARNING]
-> Applying large or checksum-validated patches can take a considerable amount of time. In testing, a 22 MiB BPS patch took roughly three minutes on SummerCart64. Duration varies with ROM and patch size, the number of patch actions, and flashcart model. The progress bar continues updating while the patch is applied; do not power off the console during this step.
+> Applying large or checksum-validated patches can take a considerable amount of time. In testing, a 22 MiB BPS patch took roughly three minutes on SummerCart64. Duration varies with ROM and patch size, the number of patch actions, and flashcart model. Progress for a single-window xdelta patch can remain at 5% until that window finishes decoding, so the bar may appear paused. Do not power off the console during this step.

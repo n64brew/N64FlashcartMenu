@@ -363,10 +363,27 @@ rom_patch_err_t rom_patch_apply_ups(
             }
             cursor += xor_count;
         }
+        if (cursor < target_size) {
+            uint8_t unchanged = 0;
+            if (cursor < source_size &&
+                !rom_patch_read_source_bytes(rom, (uint32_t)cursor, &unchanged, 1, byte_swap)) {
+                fclose(patch);
+                fclose(rom);
+                return ROM_PATCH_ERR_IO;
+            }
+            if (!rom_patch_output_write(&output, &unchanged, 1)) {
+                fclose(patch);
+                fclose(rom);
+                return ROM_PATCH_ERR_IO;
+            }
+        }
+        cursor++;
+        long position = ftell(patch);
         rom_patch_report_progress(
             progress,
             &last_progress,
-            0.25f + ((cursor < target_size ? cursor : target_size) / (float)target_size) * 0.75f
+            0.25f + (((position < patch_end ? position : patch_end) /
+                      (float)patch_end) * 0.74f)
         );
     }
 

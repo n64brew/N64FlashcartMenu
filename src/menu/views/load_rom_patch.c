@@ -6,6 +6,7 @@
 #include "views.h"
 
 static bool load_pending;
+static bool show_expansion_pak_warning;
 
 static char *convert_error_message(rom_patch_err_t err) {
     switch (err) {
@@ -63,6 +64,17 @@ static void draw_checking_patch(float progress) {
 }
 
 static void process(menu_t *menu) {
+    if (show_expansion_pak_warning) {
+        if (menu->actions.enter) {
+            show_expansion_pak_warning = false;
+            load_pending = true;
+        } else if (menu->actions.back) {
+            show_expansion_pak_warning = false;
+            sound_play_effect(SFX_EXIT);
+        }
+        return;
+    }
+
     if (menu->actions.enter) {
         if (!menu->load.rom_patch_path) {
             sound_play_effect(SFX_ERROR);
@@ -79,7 +91,13 @@ static void process(menu_t *menu) {
             menu_show_error(menu, "Choose a ROM before applying this patch");
             return;
         }
-        load_pending = true;
+        if (menu->load.rom_info.features.expansion_pak == EXPANSION_PAK_REQUIRED &&
+            !is_memory_expanded()) {
+            show_expansion_pak_warning = true;
+            sound_play_effect(SFX_ERROR);
+        } else {
+            load_pending = true;
+        }
     } else if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
         if (menu->load.rom_patch_rom_selected) {
@@ -137,6 +155,14 @@ static void draw(menu_t *menu, surface_t *display) {
                 ALIGN_LEFT,
                 VALIGN_TOP,
                 "A: Choose ROM\nB: Cancel"
+            );
+        }
+        if (show_expansion_pak_warning) {
+            ui_components_messagebox_draw(
+                "This ROM requires an Expansion Pak\n"
+                "which was not detected.\n\n"
+                "It may not run correctly without one.\n\n"
+                "A: Continue anyway, B: Cancel\n"
             );
         }
     }
