@@ -52,7 +52,12 @@ static bool validate_bps_commands(
     return output_offset == target_size && ftell(patch) == patch_end;
 }
 
-rom_patch_err_t rom_patch_preflight_bps(path_t *rom_path, path_t *patch_path, rom_patch_progress_callback_t *progress) {
+rom_patch_err_t rom_patch_preflight_bps(
+    path_t *rom_path,
+    path_t *patch_path,
+    rom_patch_progress_callback_t *progress,
+    rom_patch_bps_validation_t *validation
+) {
     FILE *rom = fopen(path_get(rom_path), "rb");
     if (!rom) return ROM_PATCH_ERR_NO_FILE;
 
@@ -148,6 +153,7 @@ rom_patch_err_t rom_patch_preflight_bps(path_t *rom_path, path_t *patch_path, ro
         return ROM_PATCH_ERR_MISMATCH;
     }
 
+    long commands_position = header_end + (long)metadata_size;
     if (fseek(patch, 0, SEEK_SET) != 0 ||
         !rom_patch_read_exact(patch, header, sizeof(header)) ||
         !rom_patch_read_varint(patch, &source_size) ||
@@ -160,6 +166,19 @@ rom_patch_err_t rom_patch_preflight_bps(path_t *rom_path, path_t *patch_path, ro
         return ROM_PATCH_ERR_INVALID;
     }
 
+    if (validation) {
+        *validation = (rom_patch_bps_validation_t) {
+            .source_size = source_size,
+            .target_size = target_size,
+            .patch_size = (uint64_t)patch_stat.st_size,
+            .metadata_size = metadata_size,
+            .commands_position = commands_position,
+            .target_crc = target_crc,
+            .patch_crc = patch_crc,
+            .byte_swap = byte_swap,
+        };
+    }
+
     fclose(patch);
     fclose(rom);
     return ROM_PATCH_OK;
@@ -169,7 +188,7 @@ rom_patch_err_t rom_patch_apply_bps(
     path_t *rom_path,
     path_t *patch_path,
     rom_patch_progress_callback_t *progress,
-    bool prevalidated
+    const rom_patch_bps_validation_t *validation
 ) {
     FILE *rom = fopen(path_get(rom_path), "rb");
     if (!rom) return ROM_PATCH_ERR_NO_FILE;
@@ -232,7 +251,20 @@ rom_patch_err_t rom_patch_apply_bps(
     }
 
     uint32_t actual_crc;
-    if (!prevalidated) {
+    if (validation) {
+        if (validation->source_size != source_size ||
+            validation->target_size != target_size ||
+            validation->patch_size != (uint64_t)patch_stat.st_size ||
+            validation->metadata_size != metadata_size ||
+            validation->commands_position != header_end + (long)metadata_size ||
+            validation->target_crc != target_crc ||
+            validation->patch_crc != patch_crc) {
+            fclose(patch);
+            fclose(rom);
+            return ROM_PATCH_ERR_INVALID;
+        }
+        byte_swap = validation->byte_swap;
+    } else {
         if (progress) progress(0.05f);
         if (!rom_patch_calculate_crc32(patch, (uint64_t)patch_stat.st_size - 4, &actual_crc) ||
             actual_crc != patch_crc) {
@@ -268,12 +300,11 @@ rom_patch_err_t rom_patch_apply_bps(
         }
     }
 
-    if (fseek(patch, 0, SEEK_SET) != 0 ||
-        !rom_patch_read_exact(patch, header, sizeof(header)) ||
-        !rom_patch_read_varint(patch, &source_size) ||
-        !rom_patch_read_varint(patch, &target_size) ||
-        !rom_patch_read_varint(patch, &metadata_size) ||
-        fseek(patch, (long)metadata_size, SEEK_CUR) != 0) {
+    if (fseek(
+            patch,
+            validation ? validation->commands_position : header_end + (long)metadata_size,
+            SEEK_SET
+        ) != 0) {
         fclose(patch);
         fclose(rom);
         return ROM_PATCH_ERR_INVALID;
