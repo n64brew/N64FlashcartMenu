@@ -17,7 +17,16 @@ typedef struct {
     uint8_t mode2;
 } vcdiff_code_t;
 
-static bool read_section_integer(FILE *file, long *position, long limit, uint64_t *value);
+typedef struct {
+    FILE *file;
+    long position;
+    long limit;
+    uint8_t buffer[PATCH_COPY_CHUNK_SIZE];
+    uint32_t buffered;
+    uint32_t cursor;
+} vcdiff_section_reader_t;
+
+static bool read_section_integer(vcdiff_section_reader_t *reader, uint64_t *value);
 static rom_patch_err_t scan_vcdiff_windows(
     FILE *patch,
     off_t patch_size,
@@ -62,10 +71,56 @@ static vcdiff_code_t default_code(uint8_t index) {
     return code;
 }
 
+static void init_section_reader(vcdiff_section_reader_t *reader, FILE *file, long position, long limit) {
+    reader->file = file;
+    reader->position = position;
+    reader->limit = limit;
+    reader->buffered = 0;
+    reader->cursor = 0;
+}
+
+static bool fill_section_reader(vcdiff_section_reader_t *reader) {
+    if (reader->cursor < reader->buffered) return true;
+    if (reader->position >= reader->limit) return false;
+
+    uint32_t remaining = (uint32_t)(reader->limit - reader->position);
+    uint32_t read_size = remaining < sizeof(reader->buffer) ? remaining : sizeof(reader->buffer);
+    if (read_size == 0 ||
+        fseek(reader->file, reader->position, SEEK_SET) != 0 ||
+        fread(reader->buffer, 1, read_size, reader->file) != read_size) {
+        return false;
+    }
+    reader->position += read_size;
+    reader->buffered = read_size;
+    reader->cursor = 0;
+    return true;
+}
+
+static bool read_section_byte(vcdiff_section_reader_t *reader, uint8_t *value) {
+    if (!fill_section_reader(reader)) return false;
+    *value = reader->buffer[reader->cursor++];
+    return true;
+}
+
+static bool read_section_data(
+    vcdiff_section_reader_t *reader,
+    uint8_t *data,
+    uint32_t size
+) {
+    while (size > 0) {
+        if (!fill_section_reader(reader)) return false;
+        uint32_t available = reader->buffered - reader->cursor;
+        uint32_t chunk = size < available ? size : available;
+        memcpy(data, reader->buffer + reader->cursor, chunk);
+        reader->cursor += chunk;
+        data += chunk;
+        size -= chunk;
+    }
+    return true;
+}
+
 static bool decode_copy_address(
-    FILE *patch,
-    long *position,
-    long limit,
+    vcdiff_section_reader_t *reader,
     uint8_t mode,
     uint64_t here,
     uint64_t near[4],
@@ -73,45 +128,28 @@ static bool decode_copy_address(
     uint64_t same[768],
     uint64_t *address
 ) {
-    if (*position >= limit || fseek(patch, *position, SEEK_SET) != 0) return false;
-
     uint64_t encoded = 0;
     if (mode == 0) {
-        if (!rom_patch_read_be_varint(patch, &encoded)) return false;
+        if (!read_section_integer(reader, &encoded)) return false;
         *address = encoded;
     } else if (mode == 1) {
-        if (!rom_patch_read_be_varint(patch, &encoded) || encoded > here) return false;
+        if (!read_section_integer(reader, &encoded) || encoded > here) return false;
         *address = here - encoded;
     } else if (mode <= 5) {
-        if (!rom_patch_read_be_varint(patch, &encoded) ||
+        if (!read_section_integer(reader, &encoded) ||
             near[mode - 2] > UINT64_MAX - encoded) return false;
         *address = near[mode - 2] + encoded;
     } else if (mode <= 8) {
-        int same_byte = fgetc(patch);
-        if (same_byte == EOF) return false;
+        uint8_t same_byte;
+        if (!read_section_byte(reader, &same_byte)) return false;
         *address = same[(mode - 6) * 256 + same_byte];
     } else {
         return false;
     }
 
-    *position = ftell(patch);
     near[*near_slot] = *address;
     *near_slot = (*near_slot + 1) & 3;
     same[*address % 768] = *address;
-    return *position <= limit;
-}
-
-static bool read_section_data(
-    FILE *patch,
-    long *position,
-    long limit,
-    uint8_t *data,
-    uint32_t size
-) {
-    if (*position < 0 || size > (uint32_t)(limit - *position) ||
-        fseek(patch, *position, SEEK_SET) != 0 ||
-        !rom_patch_read_exact(patch, data, size)) return false;
-    *position += size;
     return true;
 }
 
@@ -184,7 +222,6 @@ static bool copy_instruction(
 static bool apply_instruction(
     rom_patch_output_t *output,
     FILE *rom,
-    FILE *patch,
     bool byte_swap,
     uint8_t window_indicator,
     uint64_t source_length,
@@ -195,12 +232,9 @@ static bool apply_instruction(
     uint8_t type,
     uint8_t encoded_size,
     uint8_t mode,
-    long instruction_limit,
-    long *instruction_position,
-    long data_limit,
-    long *data_position,
-    long address_limit,
-    long *address_position,
+    vcdiff_section_reader_t *instruction_reader,
+    vcdiff_section_reader_t *data_reader,
+    vcdiff_section_reader_t *address_reader,
     uint64_t near[4],
     uint8_t *near_slot,
     uint64_t same[768],
@@ -210,7 +244,7 @@ static bool apply_instruction(
 
     uint64_t length64 = encoded_size;
     if (length64 == 0 &&
-        !read_section_integer(patch, instruction_position, instruction_limit, &length64)) {
+        !read_section_integer(instruction_reader, &length64)) {
         return false;
     }
     if (length64 == 0 || length64 > target_length - *produced || length64 > UINT32_MAX) {
@@ -222,7 +256,7 @@ static bool apply_instruction(
         uint32_t remaining = length;
         while (remaining > 0) {
             uint32_t chunk = remaining < PATCH_COPY_CHUNK_SIZE ? remaining : PATCH_COPY_CHUNK_SIZE;
-            if (!read_section_data(patch, data_position, data_limit, scratch, chunk)) return false;
+            if (!read_section_data(data_reader, scratch, chunk)) return false;
             if (byte_swap) return false;
             if (!rom_patch_output_write(output, scratch, chunk)) return false;
             remaining -= chunk;
@@ -232,7 +266,7 @@ static bool apply_instruction(
     }
 
     if (type == 2) {
-        if (!read_section_data(patch, data_position, data_limit, scratch, 1)) return false;
+        if (!read_section_data(data_reader, scratch, 1)) return false;
         uint32_t remaining = length;
         uint8_t value = scratch[0];
         while (remaining > 0) {
@@ -250,9 +284,7 @@ static bool apply_instruction(
 
     uint64_t address;
     if (!decode_copy_address(
-            patch,
-            address_position,
-            address_limit,
+            address_reader,
             mode,
             source_length + *produced,
             near,
@@ -278,12 +310,18 @@ static bool apply_instruction(
     return true;
 }
 
-static bool read_section_integer(FILE *file, long *position, long limit, uint64_t *value) {
-    if (*position < 0 || *position >= limit ||
-        fseek(file, *position, SEEK_SET) != 0 ||
-        !rom_patch_read_be_varint(file, value)) return false;
-    *position = ftell(file);
-    return *position <= limit;
+static bool read_section_integer(vcdiff_section_reader_t *reader, uint64_t *value) {
+    uint64_t result = 0;
+    for (unsigned int i = 0; i < 10; i++) {
+        uint8_t byte;
+        if (!read_section_byte(reader, &byte) || result > (UINT64_MAX >> 7)) return false;
+        result = (result << 7) | (uint64_t)(byte & 0x7F);
+        if (!(byte & 0x80)) {
+            *value = result;
+            return true;
+        }
+    }
+    return false;
 }
 
 static rom_patch_err_t scan_vcdiff_windows(
@@ -666,33 +704,34 @@ rom_patch_err_t rom_patch_apply_xdelta(
             fclose(rom);
             return ROM_PATCH_ERR_INVALID;
         }
+        vcdiff_section_reader_t instruction_reader;
+        vcdiff_section_reader_t data_reader;
+        vcdiff_section_reader_t address_reader;
+        init_section_reader(&instruction_reader, patch, instruction_position, instruction_limit);
+        init_section_reader(&data_reader, patch, data_position, data_limit);
+        init_section_reader(&address_reader, patch, address_position, address_limit);
         uint64_t near[4] = { 0 };
         uint64_t same[768] = { 0 };
         uint8_t near_slot = 0;
         uint64_t produced = 0;
         uint64_t target_window_start = output.offset + output.size;
+        output.calculate_window_adler = (indicator & VCD_ADLER32) != 0;
+        output.window_adler = mz_adler32(0, NULL, 0);
         decoded_window = target_length > 0;
 
-        while (instruction_position < instruction_limit) {
-            if (fseek(patch, instruction_position, SEEK_SET) != 0) {
-                fclose(patch);
-                fclose(rom);
-                if (!decoded_window) return ROM_PATCH_ERR_INVALID;
-                return ROM_PATCH_ERR_INVALID;
-            }
-            int index = fgetc(patch);
-            if (index == EOF) {
+        while (instruction_reader.position < instruction_limit ||
+               instruction_reader.cursor < instruction_reader.buffered) {
+            uint8_t index;
+            if (!read_section_byte(&instruction_reader, &index)) {
                 fclose(patch);
                 fclose(rom);
                 return ROM_PATCH_ERR_INVALID;
             }
-            instruction_position = ftell(patch);
-            vcdiff_code_t code = default_code((uint8_t)index);
+            vcdiff_code_t code = default_code(index);
 
             bool first_ok = apply_instruction(
                     &output,
                     rom,
-                    patch,
                     byte_swap,
                     window_indicator,
                     source_length,
@@ -703,12 +742,9 @@ rom_patch_err_t rom_patch_apply_xdelta(
                     code.type1,
                     code.size1,
                     code.mode1,
-                    instruction_limit,
-                    &instruction_position,
-                    data_limit,
-                    &data_position,
-                    address_limit,
-                    &address_position,
+                    &instruction_reader,
+                    &data_reader,
+                    &address_reader,
                     near,
                     &near_slot,
                     same,
@@ -717,7 +753,6 @@ rom_patch_err_t rom_patch_apply_xdelta(
             bool second_ok = first_ok && apply_instruction(
                     &output,
                     rom,
-                    patch,
                     byte_swap,
                     window_indicator,
                     source_length,
@@ -728,12 +763,9 @@ rom_patch_err_t rom_patch_apply_xdelta(
                     code.type2,
                     code.size2,
                     code.mode2,
-                    instruction_limit,
-                    &instruction_position,
-                    data_limit,
-                    &data_position,
-                    address_limit,
-                    &address_position,
+                    &instruction_reader,
+                    &data_reader,
+                    &address_reader,
                     near,
                     &near_slot,
                     same,
@@ -746,8 +778,13 @@ rom_patch_err_t rom_patch_apply_xdelta(
             }
         }
 
-        if (produced != target_length || instruction_position != instruction_limit ||
-            data_position != data_limit || address_position != address_limit) {
+        if (produced != target_length ||
+            instruction_reader.position != instruction_limit ||
+            instruction_reader.cursor != instruction_reader.buffered ||
+            data_reader.position != data_limit ||
+            data_reader.cursor != data_reader.buffered ||
+            address_reader.position != address_limit ||
+            address_reader.cursor != address_reader.buffered) {
             fclose(patch);
             fclose(rom);
             return ROM_PATCH_ERR_INVALID;
@@ -760,37 +797,13 @@ rom_patch_err_t rom_patch_apply_xdelta(
             return ROM_PATCH_ERR_IO;
         }
         if (indicator & VCD_ADLER32) {
-            mz_ulong adler = mz_adler32(0, NULL, 0);
-            uint64_t checksum_offset = target_window_start;
-            uint64_t checksum_remaining = target_length;
-            while (checksum_remaining > 0) {
-                uint32_t chunk = checksum_remaining < sizeof(scratch)
-                    ? (uint32_t)checksum_remaining
-                    : sizeof(scratch);
-                if (output.detect_target_order &&
-                    output.offset == 0 &&
-                    checksum_offset + chunk <= output.size) {
-                    memcpy(scratch, output.data + checksum_offset, chunk);
-                } else if (!rom_patch_read_cart_order_bytes(
-                               (uint32_t)checksum_offset,
-                               scratch,
-                               chunk,
-                               output.byte_swap
-                           )) {
-                    fclose(patch);
-                    fclose(rom);
-                    return ROM_PATCH_ERR_IO;
-                }
-                adler = mz_adler32(adler, scratch, chunk);
-                checksum_offset += chunk;
-                checksum_remaining -= chunk;
-            }
-            if ((uint32_t)adler != expected_adler) {
+            if ((uint32_t)output.window_adler != expected_adler) {
                 fclose(patch);
                 fclose(rom);
                 return ROM_PATCH_ERR_INVALID;
             }
         }
+        output.calculate_window_adler = false;
 
         if (fseek(patch, delta_end, SEEK_SET) != 0) {
             fclose(patch);

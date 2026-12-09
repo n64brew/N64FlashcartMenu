@@ -205,7 +205,12 @@ bool rom_patch_output_write(rom_patch_output_t *output, const uint8_t *data, uin
     while (data_size > 0) {
         uint32_t space = sizeof(output->data) - output->size;
         uint32_t chunk = data_size < space ? data_size : space;
-        output->crc = mz_crc32(output->crc, data, chunk);
+        if (output->calculate_crc) {
+            output->crc = mz_crc32(output->crc, data, chunk);
+        }
+        if (output->calculate_window_adler) {
+            output->window_adler = mz_adler32(output->window_adler, data, chunk);
+        }
         memmove(output->data + output->size, data, chunk);
         output->size += chunk;
         data += chunk;

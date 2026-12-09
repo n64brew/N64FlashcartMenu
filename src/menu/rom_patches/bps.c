@@ -282,6 +282,7 @@ rom_patch_err_t rom_patch_apply_bps(
     uint8_t data[PATCH_COPY_CHUNK_SIZE];
     rom_patch_output_t output = {
         .crc = mz_crc32(0, NULL, 0),
+        .calculate_crc = true,
         .detect_target_order = true,
         .target_size = target_size,
     };

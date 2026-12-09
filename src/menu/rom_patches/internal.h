@@ -16,6 +16,9 @@ typedef struct {
     uint64_t offset;
     uint32_t size;
     mz_ulong crc;
+    bool calculate_crc;
+    mz_ulong window_adler;
+    bool calculate_window_adler;
     bool byte_swap;
     bool detect_target_order;
     uint64_t target_size;

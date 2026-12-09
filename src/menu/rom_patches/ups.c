@@ -274,6 +274,7 @@ rom_patch_err_t rom_patch_apply_ups(
 
     rom_patch_output_t output = {
         .crc = mz_crc32(0, NULL, 0),
+        .calculate_crc = true,
         .detect_target_order = true,
         .target_size = target_size,
     };
