@@ -114,6 +114,7 @@ void sound_resume_after_rom_load(void) {
  * @brief Initialize the sound effects.
  */
 void sound_init_sfx (void) {
+    if (!sound_rom_sources_valid) return;
     mixer_ch_set_vol(SOUND_SFX_CHANNEL, 0.5f, 0.5f);
     wav64_open(&sfx_cursor, "rom:/menu/sounds/cursorsound.wav64");
     wav64_open(&sfx_exit, "rom:/menu/sounds/back.wav64");
@@ -128,6 +129,7 @@ void sound_init_sfx (void) {
  * @brief Initialize the background music.
  */
 void sound_init_bgm (void) {
+    if (!sound_rom_sources_valid) return;
     wav64_open(&bgm, bgm_track_paths[bgm_track]);
     wav64_set_loop(&bgm, true);
     mixer_ch_set_vol(SOUND_BGM_CHANNEL, 0.1f, 0.1f);
@@ -149,7 +151,7 @@ void sound_set_bgm_track(bgm_track_t track) {
     }
 
     bgm_track = track;
-    if (!bgm_opened) {
+    if (!bgm_opened || !sound_rom_sources_valid) {
         return;
     }
 
@@ -179,6 +181,9 @@ void sound_use_sfx(bool state) {
  */
 void sound_use_bgm(bool state) {
     bgm_enabled = state;
+    if (!sound_rom_sources_valid) {
+        return;
+    }
     if (bgm_enabled) {
         wav64_play(&bgm, SOUND_BGM_CHANNEL);
     } else {
