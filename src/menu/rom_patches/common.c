@@ -226,44 +226,8 @@ bool rom_patch_output_target_copy(
     uint32_t data_size,
     uint8_t *scratch
 ) {
-    uint64_t output_offset = output->offset + output->size;
-    uint64_t distance = output_offset - source_offset;
-    if (distance > 0 && distance <= PATCH_COPY_CHUNK_SIZE) {
-        uint32_t seed_size = (uint32_t)distance;
-        bool seed_ready =
-            source_offset >= output->offset &&
-            source_offset + seed_size <= output->offset + output->size;
-        bool seed_written =
-            source_offset + seed_size <= output->offset;
-
-        if (seed_ready) {
-            memcpy(scratch, output->data + (source_offset - output->offset), seed_size);
-        } else if (seed_written) {
-            seed_ready = rom_patch_read_cart_order_bytes(
-                       (uint32_t)source_offset,
-                       scratch,
-                       seed_size,
-                       output->byte_swap
-                   );
-        }
-
-        if (seed_ready) {
-            while (data_size > 0) {
-                uint32_t block_size = data_size < PATCH_COPY_CHUNK_SIZE
-                    ? data_size
-                    : PATCH_COPY_CHUNK_SIZE;
-                for (uint32_t i = seed_size; i < block_size; i++) {
-                    scratch[i] = scratch[i - seed_size];
-                }
-                if (!rom_patch_output_write(output, scratch, block_size)) return false;
-                data_size -= block_size;
-            }
-            return true;
-        }
-    }
-
     while (data_size > 0) {
-        output_offset = output->offset + output->size;
+        uint64_t output_offset = output->offset + output->size;
         uint64_t buffered_end = output->offset + output->size;
         uint32_t chunk;
 
