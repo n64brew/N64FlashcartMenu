@@ -327,6 +327,9 @@ void rom_info_free_meta(rom_info_t *rom_info);
  */
 rom_err_t rom_info_refresh_from_flashcart(rom_info_t *rom_info);
 
+/** @brief Apply patch-specific custom boot overrides without replacing base-ROM settings. */
+rom_err_t rom_config_load_patch_overrides(path_t *patch_path, rom_info_t *rom_info);
+
 /**
  * @brief Override the TV type for the ROM.
  * 

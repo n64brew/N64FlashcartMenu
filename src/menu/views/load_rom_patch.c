@@ -270,6 +270,17 @@ static void load(menu_t *menu) {
         menu_show_error(menu, "Couldn't load patched ROM information");
         return;
     }
+    if (rom_config_load_patch_overrides(
+            menu->load.rom_patch_path,
+            &menu->load.rom_info
+        ) != ROM_OK) {
+        path_free(menu->load.rom_patch_path);
+        menu->load.rom_patch_path = NULL;
+        menu->load.rom_patch_rom_selected = false;
+        menu->load.rom_patch_selecting_rom = false;
+        menu_show_error(menu, "Couldn't load patch ROM overrides");
+        return;
+    }
 
     cart_err = cart_load_n64_save(menu, draw_creating_save, menu->load.rom_patch_path);
     if (cart_err != CART_LOAD_OK) {

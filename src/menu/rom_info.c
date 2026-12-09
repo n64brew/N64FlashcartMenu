@@ -1722,6 +1722,7 @@ rom_err_t rom_info_refresh_from_flashcart(rom_info_t *rom_info) {
     fix_rom_header_endianness(&rom_header, &refreshed);
     match_t match = find_rom_in_database(&rom_header);
     extract_rom_info(&match, &rom_header, &refreshed);
+    bool database_match = match.type != MATCH_TYPE_END;
 
     rom_info->endianness = ENDIANNESS_BIG;
     rom_info->clock_rate = refreshed.clock_rate;
@@ -1732,11 +1733,52 @@ rom_err_t rom_info_refresh_from_flashcart(rom_info_t *rom_info) {
     memcpy(rom_info->game_code, refreshed.game_code, sizeof(rom_info->game_code));
     rom_info->version = refreshed.version;
     rom_info->cic_type = refreshed.cic_type;
-    rom_info->save_type = refreshed.save_type;
+    if (database_match) {
+        rom_info->save_type = refreshed.save_type;
+    }
     rom_info->tv_type = refreshed.tv_type;
-    rom_info->features = refreshed.features;
+    if (database_match) {
+        rom_info->features = refreshed.features;
+    }
 
     rom_info_free_meta(&refreshed);
+    return ROM_OK;
+}
+
+rom_err_t rom_config_load_patch_overrides(path_t *patch_path, rom_info_t *rom_info) {
+    path_t *config_path = path_clone(patch_path);
+    path_ext_replace(config_path, "ini");
+
+    ini_t *config = ini_load(path_get(config_path));
+    path_free(config_path);
+    if (!config) return ROM_OK;
+
+    int cic_type = ini_get_int(config, "custom_boot", "cic_type", ROM_CIC_TYPE_AUTOMATIC);
+    if (cic_type != ROM_CIC_TYPE_AUTOMATIC) {
+        rom_info->boot_override.cic = true;
+        rom_info->boot_override.cic_type = cic_type;
+    }
+
+    int save_type = ini_get_int(config, "custom_boot", "save_type", SAVE_TYPE_AUTOMATIC);
+    if (save_type != SAVE_TYPE_AUTOMATIC) {
+        rom_info->boot_override.save = true;
+        rom_info->boot_override.save_type = save_type;
+    }
+
+    int tv_type = ini_get_int(config, "custom_boot", "tv_type", ROM_TV_TYPE_AUTOMATIC);
+    if (tv_type != ROM_TV_TYPE_AUTOMATIC) {
+        rom_info->boot_override.tv = true;
+        rom_info->boot_override.tv_type = tv_type;
+    }
+
+    rom_info->settings.clear_rdram_enabled = ini_get_bool(
+        config,
+        "",
+        "clear_rdram_enabled",
+        rom_info->settings.clear_rdram_enabled
+    );
+
+    ini_free(config);
     return ROM_OK;
 }
 

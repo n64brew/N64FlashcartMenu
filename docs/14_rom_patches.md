@@ -10,6 +10,8 @@ Select an IPS, BPS, UPS, N64 APS, or xdelta/VCDIFF patch in the browser, then ch
 
 Patched games use a save filename containing both the patch name and a stable ROM+patch path hash, keeping different patch/base-ROM combinations and unpatched games separate. When the saves folder option is enabled, these files are stored in the patch file's `saves` directory.
 
+To override detected settings for a patch, place an INI file beside it with the same stem (for example, `Goldfinger64_1_0.ini`). The patch INI supports the same `[custom_boot]` keys as ROM INI files: `save_type`, `cic_type`, and `tv_type`, plus the root-level `clear_rdram_enabled` setting. Values not present in the patch INI continue to use the base-ROM/header configuration.
+
 > [!NOTE]
 > Patch support accepts uncompressed VCDIFF/xdelta streams using the standard code table. Generate compatible xdelta3 patches with `xdelta3 -e -Snone -s source.rom target.rom patch.xdelta`. Xdelta streams with custom code tables or secondary compression are rejected because supporting those decoders would exceed the Jumper Pak memory budget. GBA APS files are not supported.
 > VCDIFF/xdelta currently requires a big-endian source ROM; byte-swapped `.v64` sources are rejected to avoid mixed byte order. The decoded target must contain either a supported big-endian or byte-swapped N64 header.
