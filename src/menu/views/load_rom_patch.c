@@ -478,6 +478,10 @@ void view_load_rom_patch_init(menu_t *menu) {
             return;
         }
         rom_config_load_patch_overrides(menu->load.rom_patch_path, &menu->load.rom_info);
+        ui_components_context_menu_init(&set_cic_type_context_menu);
+        ui_components_context_menu_init(&set_save_type_context_menu);
+        ui_components_context_menu_init(&set_tv_type_context_menu);
+        ui_components_context_menu_init(&set_clear_rdram_context_menu);
         ui_components_context_menu_init(&options_context_menu);
     }
 }

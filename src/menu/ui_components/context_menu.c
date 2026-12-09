@@ -109,13 +109,14 @@ bool ui_components_context_menu_process(menu_t *menu, component_context_menu_t *
  * @param cm Pointer to the context menu component.
  */
 void ui_components_context_menu_draw(component_context_menu_t *cm) {
-    if (!cm || (cm->row_selected < 0)) {
+    if (!cm || (cm->row_selected < 0) || cm->row_count == 0) {
         return;
     }
 
     component_context_menu_t *top = cm;
 
     cm = get_current_submenu(cm);
+    if (cm->row_count == 0) return;
 
     rdpq_paragraph_builder_begin(
         &(rdpq_textparms_t) {
@@ -146,6 +147,10 @@ void ui_components_context_menu_draw(component_context_menu_t *cm) {
 
     int highlight_x0 = DISPLAY_CENTER_X - (width / 2);
     int highlight_x1 = DISPLAY_CENTER_X + (width / 2);
+    if (layout->nlines <= 0) {
+        rdpq_paragraph_free(layout);
+        return;
+    }
     int highlight_height = (layout->bbox.y1 - layout->bbox.y0) / layout->nlines;
     int highlight_y = VISIBLE_AREA_Y0 + layout->bbox.y0 + ((cm->row_selected) * highlight_height);
 
