@@ -35,7 +35,8 @@ static bool write_source_range(
 rom_patch_err_t rom_patch_preflight_ups(
     path_t *rom_path,
     path_t *patch_path,
-    rom_patch_progress_callback_t *progress
+    rom_patch_progress_callback_t *progress,
+    rom_patch_ups_validation_t *validation
 ) {
     FILE *rom = fopen(path_get(rom_path), "rb");
     if (!rom) return ROM_PATCH_ERR_NO_FILE;
@@ -105,12 +106,16 @@ rom_patch_err_t rom_patch_preflight_ups(
                              ((uint64_t)rom_stat.st_size == output_size && raw_source_crc == output_crc));
     if (raw_source_match) {
         actual_crc = raw_source_crc;
+        byte_swap = false;
     }
 
+    uint32_t expected_target_crc;
     if ((uint64_t)rom_stat.st_size == input_size && actual_crc == input_crc) {
         target_size = output_size;
+        expected_target_crc = output_crc;
     } else if ((uint64_t)rom_stat.st_size == output_size && actual_crc == output_crc) {
         target_size = input_size;
+        expected_target_crc = input_crc;
     } else {
         fclose(patch);
         fclose(rom);
@@ -122,12 +127,30 @@ rom_patch_err_t rom_patch_preflight_ups(
         return ROM_PATCH_ERR_TOO_LARGE;
     }
 
+    if (validation) {
+        *validation = (rom_patch_ups_validation_t) {
+            .source_size = (uint64_t)rom_stat.st_size,
+            .target_size = target_size,
+            .patch_size = (uint64_t)patch_stat.st_size,
+            .input_size = input_size,
+            .output_size = output_size,
+            .expected_target_crc = expected_target_crc,
+            .patch_crc = patch_crc,
+            .byte_swap = byte_swap,
+        };
+    }
+
     fclose(patch);
     fclose(rom);
     return ROM_PATCH_OK;
 }
 
-rom_patch_err_t rom_patch_apply_ups(path_t *rom_path, path_t *patch_path, rom_patch_progress_callback_t *progress) {
+rom_patch_err_t rom_patch_apply_ups(
+    path_t *rom_path,
+    path_t *patch_path,
+    rom_patch_progress_callback_t *progress,
+    const rom_patch_ups_validation_t *validation
+) {
     FILE *rom = fopen(path_get(rom_path), "rb");
     if (!rom) return ROM_PATCH_ERR_NO_FILE;
 
@@ -176,54 +199,63 @@ rom_patch_err_t rom_patch_apply_ups(path_t *rom_path, path_t *patch_path, rom_pa
 
     uint32_t source_crc;
 
-    uint32_t expected_target_crc;
+    uint32_t expected_target_crc = validation ? validation->expected_target_crc : 0;
     uint64_t source_size = (uint64_t)rom_stat.st_size;
-    uint64_t target_size;
-    if (progress) progress(0.05f);
-    if (!rom_patch_calculate_crc32(patch, (uint64_t)patch_stat.st_size - 4, &source_crc)) {
-        fclose(patch);
-        fclose(rom);
-        return ROM_PATCH_ERR_INVALID;
-    }
-    if (source_crc != patch_crc) {
-        fclose(patch);
-        fclose(rom);
-        return ROM_PATCH_ERR_INVALID;
-    }
-
-    if (!rom_patch_calculate_source_crc32(
-            rom,
-            source_size,
-            byte_swap,
-            &source_crc,
-            0.05f,
-            0.20f,
-            progress
-        )) {
-        fclose(patch);
-        fclose(rom);
-        return ROM_PATCH_ERR_INVALID;
-    }
-    uint32_t raw_source_crc = 0;
-    bool raw_source_match = byte_swap &&
-                            rom_patch_calculate_crc32(rom, source_size, &raw_source_crc) &&
-                            ((source_size == input_size && raw_source_crc == input_crc) ||
-                             (source_size == output_size && raw_source_crc == output_crc));
-    if (raw_source_match) {
-        source_crc = raw_source_crc;
-        byte_swap = false;
-    }
-
-    if (source_size == input_size && source_crc == input_crc) {
-        target_size = output_size;
-        expected_target_crc = output_crc;
-    } else if (source_size == output_size && source_crc == output_crc) {
-        target_size = input_size;
-        expected_target_crc = input_crc;
+    uint64_t target_size = validation ? validation->target_size : 0;
+    if (validation) {
+        if (validation->source_size != source_size ||
+            validation->patch_size != (uint64_t)patch_stat.st_size ||
+            validation->input_size != input_size ||
+            validation->output_size != output_size ||
+            validation->patch_crc != patch_crc ||
+            validation->target_size == 0 ||
+            validation->target_size > rom_write_capacity) {
+            fclose(patch);
+            fclose(rom);
+            return ROM_PATCH_ERR_INVALID;
+        }
+        byte_swap = validation->byte_swap;
     } else {
-        fclose(patch);
-        fclose(rom);
-        return ROM_PATCH_ERR_MISMATCH;
+        if (progress) progress(0.05f);
+        if (!rom_patch_calculate_crc32(patch, (uint64_t)patch_stat.st_size - 4, &source_crc) ||
+            source_crc != patch_crc) {
+            fclose(patch);
+            fclose(rom);
+            return ROM_PATCH_ERR_INVALID;
+        }
+        if (!rom_patch_calculate_source_crc32(
+                rom,
+                source_size,
+                byte_swap,
+                &source_crc,
+                0.05f,
+                0.20f,
+                progress
+            )) {
+            fclose(patch);
+            fclose(rom);
+            return ROM_PATCH_ERR_INVALID;
+        }
+        uint32_t raw_source_crc = 0;
+        bool raw_source_match = byte_swap &&
+                                rom_patch_calculate_crc32(rom, source_size, &raw_source_crc) &&
+                                ((source_size == input_size && raw_source_crc == input_crc) ||
+                                 (source_size == output_size && raw_source_crc == output_crc));
+        if (raw_source_match) {
+            source_crc = raw_source_crc;
+            byte_swap = false;
+        }
+        if (source_size == input_size && source_crc == input_crc) {
+            target_size = output_size;
+            expected_target_crc = output_crc;
+        } else if (source_size == output_size && source_crc == output_crc) {
+            target_size = input_size;
+            expected_target_crc = input_crc;
+        } else {
+            fclose(patch);
+            fclose(rom);
+            return ROM_PATCH_ERR_MISMATCH;
+        }
     }
 
     if (target_size == 0 || target_size > rom_write_capacity) {

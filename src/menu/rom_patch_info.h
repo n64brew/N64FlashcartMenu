@@ -17,13 +17,29 @@ typedef enum {
 
 typedef void rom_patch_progress_callback_t(float progress);
 
+typedef struct {
+    uint64_t source_size;
+    uint64_t target_size;
+    uint64_t patch_size;
+    uint64_t input_size;
+    uint64_t output_size;
+    uint32_t expected_target_crc;
+    uint32_t patch_crc;
+    bool byte_swap;
+} rom_patch_ups_validation_t;
+
 rom_patch_err_t rom_patch_apply_ips(
     path_t *rom_path,
     path_t *patch_path,
     rom_patch_progress_callback_t *progress
 );
 rom_patch_err_t rom_patch_preflight_bps(path_t *rom_path, path_t *patch_path, rom_patch_progress_callback_t *progress);
-rom_patch_err_t rom_patch_preflight_ups(path_t *rom_path, path_t *patch_path, rom_patch_progress_callback_t *progress);
+rom_patch_err_t rom_patch_preflight_ups(
+    path_t *rom_path,
+    path_t *patch_path,
+    rom_patch_progress_callback_t *progress,
+    rom_patch_ups_validation_t *validation
+);
 rom_patch_err_t rom_patch_preflight_ips(path_t *rom_path, path_t *patch_path, rom_patch_progress_callback_t *progress);
 rom_patch_err_t rom_patch_preflight_aps(path_t *rom_path, path_t *patch_path, rom_patch_progress_callback_t *progress);
 rom_patch_err_t rom_patch_preflight_xdelta(path_t *rom_path, path_t *patch_path, rom_patch_progress_callback_t *progress);
@@ -33,7 +49,12 @@ rom_patch_err_t rom_patch_apply_bps(
     rom_patch_progress_callback_t *progress,
     bool prevalidated
 );
-rom_patch_err_t rom_patch_apply_ups(path_t *rom_path, path_t *patch_path, rom_patch_progress_callback_t *progress);
+rom_patch_err_t rom_patch_apply_ups(
+    path_t *rom_path,
+    path_t *patch_path,
+    rom_patch_progress_callback_t *progress,
+    const rom_patch_ups_validation_t *validation
+);
 rom_patch_err_t rom_patch_apply_aps(path_t *rom_path, path_t *patch_path, rom_patch_progress_callback_t *progress);
 rom_patch_err_t rom_patch_apply_xdelta(
     path_t *rom_path,

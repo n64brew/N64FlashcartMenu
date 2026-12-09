@@ -147,12 +147,18 @@ static void draw(menu_t *menu, surface_t *display) {
 static void load(menu_t *menu) {
     sound_suspend_for_rom_load();
     rom_patch_err_t preflight_err = ROM_PATCH_OK;
+    rom_patch_ups_validation_t ups_validation;
     if (file_has_extensions(path_get(menu->load.rom_patch_path), (const char *[]){ "ips", NULL })) {
         preflight_err = rom_patch_preflight_ips(menu->load.rom_path, menu->load.rom_patch_path, draw_checking_patch);
     } else if (file_has_extensions(path_get(menu->load.rom_patch_path), (const char *[]){ "bps", NULL })) {
         preflight_err = rom_patch_preflight_bps(menu->load.rom_path, menu->load.rom_patch_path, draw_checking_patch);
     } else if (file_has_extensions(path_get(menu->load.rom_patch_path), (const char *[]){ "ups", NULL })) {
-        preflight_err = rom_patch_preflight_ups(menu->load.rom_path, menu->load.rom_patch_path, draw_checking_patch);
+        preflight_err = rom_patch_preflight_ups(
+            menu->load.rom_path,
+            menu->load.rom_patch_path,
+            draw_checking_patch,
+            &ups_validation
+        );
     } else if (file_has_extensions(path_get(menu->load.rom_patch_path), (const char *[]){ "aps", NULL })) {
         preflight_err = rom_patch_preflight_aps(menu->load.rom_path, menu->load.rom_patch_path, draw_checking_patch);
     } else if (file_has_extensions(path_get(menu->load.rom_patch_path), (const char *[]){ "xdelta", "vcdiff", NULL })) {
@@ -193,7 +199,12 @@ static void load(menu_t *menu) {
             true
         );
     } else if (file_has_extensions(path_get(menu->load.rom_patch_path), (const char *[]){ "ups", NULL })) {
-        patch_err = rom_patch_apply_ups(menu->load.rom_path, menu->load.rom_patch_path, draw_applying_patch);
+        patch_err = rom_patch_apply_ups(
+            menu->load.rom_path,
+            menu->load.rom_patch_path,
+            draw_applying_patch,
+            &ups_validation
+        );
     } else if (file_has_extensions(path_get(menu->load.rom_patch_path), (const char *[]){ "aps", NULL })) {
         patch_err = rom_patch_apply_aps(menu->load.rom_path, menu->load.rom_patch_path, draw_applying_patch);
     } else if (file_has_extensions(
