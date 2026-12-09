@@ -81,6 +81,9 @@ static void process(menu_t *menu) {
         if(item_list[selected_item].bookkeeping_type == BOOKKEEPING_TYPE_DISK) {
             menu->next_mode = MENU_MODE_LOAD_DISK;
             sound_play_effect(SFX_ENTER);
+        } else if(item_list[selected_item].bookkeeping_type == BOOKKEEPING_TYPE_PATCH) {
+            menu->next_mode = MENU_MODE_LOAD_ROM_PATCH;
+            sound_play_effect(SFX_ENTER);
         } else if(item_list[selected_item].bookkeeping_type == BOOKKEEPING_TYPE_ROM) {
             if (menu->load.rom_patch_selecting_rom) {
                 rom_info_free_meta(&menu->load.rom_info);

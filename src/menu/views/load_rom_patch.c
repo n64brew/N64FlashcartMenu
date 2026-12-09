@@ -56,6 +56,16 @@ static void set_clear_rdram(menu_t *menu, void *arg) {
     if (err != ROM_OK) menu_show_error(menu, "Couldn't save patch RDRAM override");
 }
 
+static void add_favorite(menu_t *menu, void *arg) {
+    (void)arg;
+    bookkeeping_favorite_add(
+        &menu->bookkeeping,
+        menu->load.rom_patch_path,
+        menu->load.rom_path,
+        BOOKKEEPING_TYPE_PATCH
+    );
+}
+
 static component_context_menu_t set_cic_type_context_menu = {
     .get_default_selection = get_cic_selection,
     .list = {
@@ -113,6 +123,7 @@ static component_context_menu_t options_context_menu = { .list = {
     {.text = "Set Save Type", .submenu = &set_save_type_context_menu},
     {.text = "Set TV Type", .submenu = &set_tv_type_context_menu},
     {.text = "Clear RDRAM on boot", .submenu = &set_clear_rdram_context_menu},
+    {.text = "Add to favorites", .action = add_favorite},
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
@@ -451,6 +462,13 @@ static void load(menu_t *menu) {
         return;
     }
 
+    bookkeeping_history_add(
+        &menu->bookkeeping,
+        menu->load.rom_patch_path,
+        menu->load.rom_path,
+        BOOKKEEPING_TYPE_PATCH
+    );
+
     menu->next_mode = MENU_MODE_BOOT;
     menu->boot_params->device_type = BOOT_DEVICE_TYPE_ROM;
     menu->boot_params->detect_cic_seed = rom_info_get_cic_seed(&menu->load.rom_info, &menu->boot_params->cic_seed);
@@ -470,6 +488,35 @@ static void load(menu_t *menu) {
 
 void view_load_rom_patch_init(menu_t *menu) {
     load_pending = false;
+
+    if (menu->load.load_history_id != -1 || menu->load.load_favorite_id != -1) {
+        bookkeeping_item_t *item = NULL;
+        int32_t selected = menu->load.load_history_id;
+        if (selected >= 0 && selected < HISTORY_COUNT) {
+            item = &menu->bookkeeping.history_items[selected];
+        } else {
+            selected = menu->load.load_favorite_id;
+            if (selected >= 0 && selected < FAVORITES_COUNT) {
+                item = &menu->bookkeeping.favorite_items[selected];
+            }
+        }
+        menu->load.load_history_id = -1;
+        menu->load.load_favorite_id = -1;
+
+        if (!item || item->bookkeeping_type != BOOKKEEPING_TYPE_PATCH ||
+            !path_has_value(item->primary_path) || !path_has_value(item->secondary_path)) {
+            menu_show_error(menu, "Invalid patched ROM history entry");
+            return;
+        }
+        path_free(menu->load.rom_patch_path);
+        menu->load.rom_patch_path = path_clone(item->primary_path);
+        rom_info_free_meta(&menu->load.rom_info);
+        path_free(menu->load.rom_path);
+        menu->load.rom_path = path_clone(item->secondary_path);
+        menu->load.rom_patch_selecting_rom = false;
+        menu->load.rom_patch_rom_selected = true;
+    }
+
     if (!menu->load.rom_patch_path) {
         menu_show_error(menu, "Select a patch from the browser first");
         return;
