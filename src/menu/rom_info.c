@@ -1782,6 +1782,46 @@ rom_err_t rom_config_load_patch_overrides(path_t *patch_path, rom_info_t *rom_in
     return ROM_OK;
 }
 
+rom_err_t rom_config_patch_setting_set_clear_rdram(path_t *path, bool enabled) {
+    path_t *config_path = path_clone(path);
+    path_ext_replace(config_path, "ini");
+    ini_t *config = ini_try_load(path_get(config_path));
+    if (!config) {
+        path_free(config_path);
+        return ROM_ERR_SAVE_IO;
+    }
+    ini_set_bool(config, "", "clear_rdram_enabled", enabled);
+    bool saved = ini_save(config, path_get(config_path));
+    ini_free(config);
+    path_free(config_path);
+    return saved ? ROM_OK : ROM_ERR_SAVE_IO;
+}
+
+rom_err_t rom_config_save_effective_patch_overrides(path_t *rom_path, rom_info_t *rom_info) {
+    path_t *config_path = path_clone(rom_path);
+    path_ext_replace(config_path, "ini");
+    ini_t *config = ini_try_load(path_get(config_path));
+    if (!config) {
+        path_free(config_path);
+        return ROM_ERR_SAVE_IO;
+    }
+    ini_set_int(config, "custom_boot", "cic_type", rom_info_get_cic_type(rom_info));
+    ini_set_int(config, "custom_boot", "save_type", rom_info_get_save_type(rom_info));
+    ini_set_int(config, "custom_boot", "tv_type", rom_info_get_tv_type(rom_info));
+    ini_set_bool(config, "", "clear_rdram_enabled", rom_info->settings.clear_rdram_enabled);
+    bool saved = ini_save(config, path_get(config_path));
+    ini_free(config);
+    path_free(config_path);
+    return saved ? ROM_OK : ROM_ERR_SAVE_IO;
+}
+
+bool rom_info_needs_exported_config(const rom_info_t *rom_info) {
+    return rom_info_get_cic_type((rom_info_t *)rom_info) != rom_info->cic_type ||
+           rom_info_get_save_type((rom_info_t *)rom_info) != rom_info->save_type ||
+           rom_info_get_tv_type((rom_info_t *)rom_info) != rom_info->tv_type ||
+           rom_info->settings.clear_rdram_enabled;
+}
+
 rom_err_t rom_config_load (path_t *path, rom_info_t *rom_info) {
     FILE *f;
     rom_header_t rom_header;

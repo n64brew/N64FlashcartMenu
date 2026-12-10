@@ -80,6 +80,12 @@ rom_patch_err_t rom_patch_preflight_ups(
         fclose(rom);
         return ROM_PATCH_ERR_INVALID;
     }
+    if ((uint64_t)rom_stat.st_size != input_size &&
+        (uint64_t)rom_stat.st_size != output_size) {
+        fclose(patch);
+        fclose(rom);
+        return ROM_PATCH_ERR_MISMATCH;
+    }
 
     if (progress) progress(0.05f);
     uint32_t actual_crc;
@@ -198,6 +204,19 @@ rom_patch_err_t rom_patch_apply_ups(
         fclose(patch);
         fclose(rom);
         return ROM_PATCH_ERR_INVALID;
+    }
+    if (validation &&
+        validation->source_size != (uint64_t)rom_stat.st_size) {
+        fclose(patch);
+        fclose(rom);
+        return ROM_PATCH_ERR_MISMATCH;
+    }
+    if (!validation &&
+        (uint64_t)rom_stat.st_size != input_size &&
+        (uint64_t)rom_stat.st_size != output_size) {
+        fclose(patch);
+        fclose(rom);
+        return ROM_PATCH_ERR_MISMATCH;
     }
 
     uint32_t source_crc;

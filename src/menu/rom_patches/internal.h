@@ -21,6 +21,7 @@ typedef struct {
     bool calculate_window_adler;
     bool byte_swap;
     bool detect_target_order;
+    bool io_error;
     uint64_t target_size;
 } rom_patch_output_t;
 

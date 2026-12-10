@@ -11,7 +11,15 @@ static bool show_expansion_pak_warning;
 static uint32_t patched_rom_size;
 static bool save_after_patch;
 static path_t *patched_rom_output_path;
+static path_t *patched_rom_final_path;
+static path_t *patched_rom_backup_path;
 static char patched_rom_export_error[160];
+static bool inherited_cic_override;
+static rom_cic_type_t inherited_cic_type;
+static bool inherited_save_override;
+static rom_save_type_t inherited_save_type;
+static bool inherited_tv_override;
+static rom_tv_type_t inherited_tv_type;
 
 static void draw_saving_patched_rom(float progress);
 static void finish_boot(menu_t *menu);
@@ -47,6 +55,10 @@ static void set_cic_type(menu_t *menu, void *arg) {
         &menu->load.rom_info,
         (rom_cic_type_t)arg
     );
+    if ((rom_cic_type_t)arg == ROM_CIC_TYPE_AUTOMATIC && err == ROM_OK) {
+        menu->load.rom_info.boot_override.cic = inherited_cic_override;
+        menu->load.rom_info.boot_override.cic_type = inherited_cic_type;
+    }
     if (err != ROM_OK) menu_show_error(menu, "Couldn't save patch CIC override");
 }
 
@@ -56,6 +68,10 @@ static void set_save_type(menu_t *menu, void *arg) {
         &menu->load.rom_info,
         (rom_save_type_t)arg
     );
+    if ((rom_save_type_t)arg == SAVE_TYPE_AUTOMATIC && err == ROM_OK) {
+        menu->load.rom_info.boot_override.save = inherited_save_override;
+        menu->load.rom_info.boot_override.save_type = inherited_save_type;
+    }
     if (err != ROM_OK) menu_show_error(menu, "Couldn't save patch save-type override");
 }
 
@@ -65,15 +81,19 @@ static void set_tv_type(menu_t *menu, void *arg) {
         &menu->load.rom_info,
         (rom_tv_type_t)arg
     );
+    if ((rom_tv_type_t)arg == ROM_TV_TYPE_AUTOMATIC && err == ROM_OK) {
+        menu->load.rom_info.boot_override.tv = inherited_tv_override;
+        menu->load.rom_info.boot_override.tv_type = inherited_tv_type;
+    }
     if (err != ROM_OK) menu_show_error(menu, "Couldn't save patch TV override");
 }
 
 static void set_clear_rdram(menu_t *menu, void *arg) {
-    rom_err_t err = rom_config_setting_set_clear_rdram(
+    rom_err_t err = rom_config_patch_setting_set_clear_rdram(
         menu->load.rom_patch_path,
-        &menu->load.rom_info,
         (bool)arg
     );
+    if (err == ROM_OK) menu->load.rom_info.settings.clear_rdram_enabled = (bool)arg;
     if (err != ROM_OK) menu_show_error(menu, "Couldn't save patch RDRAM override");
 }
 
@@ -240,12 +260,30 @@ static bool create_patched_rom_output(menu_t *menu, uint32_t target_size) {
     );
     path_pop(output_path);
     path_push(output_path, output_filename);
+    path_t *temporary_path = path_clone(output_path);
+    char temporary_filename[32];
+    snprintf(temporary_filename, sizeof(temporary_filename), "._patch-%08lX.tmp", (unsigned long)identity);
+    path_pop(temporary_path);
+    path_push(temporary_path, temporary_filename);
+    path_t *backup_path = path_clone(temporary_path);
+    path_ext_replace(backup_path, "bak");
+    remove(path_get(temporary_path));
 
     uint64_t total_bytes = 0;
     uint64_t available_bytes = 0;
     FRESULT result = FR_OK;
-    if (!filesystem_capacity(&total_bytes, &available_bytes) ||
-        available_bytes < target_size) {
+    if (!filesystem_capacity(&total_bytes, &available_bytes)) {
+        snprintf(
+            patched_rom_export_error,
+            sizeof(patched_rom_export_error),
+            "Couldn't read SD free space"
+        );
+        path_free(backup_path);
+        path_free(temporary_path);
+        path_free(output_path);
+        return false;
+    }
+    if (available_bytes < target_size) {
         snprintf(
             patched_rom_export_error,
             sizeof(patched_rom_export_error),
@@ -254,6 +292,8 @@ static bool create_patched_rom_output(menu_t *menu, uint32_t target_size) {
             (unsigned long long)(available_bytes / (1024u * 1024u))
         );
         (void)total_bytes;
+        path_free(backup_path);
+        path_free(temporary_path);
         path_free(output_path);
         return false;
     }
@@ -261,12 +301,13 @@ static bool create_patched_rom_output(menu_t *menu, uint32_t target_size) {
     FIL output;
     result = f_open(
         &output,
-        strip_fs_prefix(path_get(output_path)),
+        strip_fs_prefix(path_get(temporary_path)),
         FA_WRITE | FA_CREATE_ALWAYS
     );
     uint8_t zero[4 * 1024] = { 0 };
     uint32_t allocated = 0;
-    bool allocation_ok = result == FR_OK;
+    bool output_opened = result == FR_OK;
+    bool allocation_ok = output_opened;
     while (allocation_ok && allocated < target_size) {
         uint32_t chunk = target_size - allocated < sizeof(zero)
             ? target_size - allocated
@@ -277,7 +318,12 @@ static bool create_patched_rom_output(menu_t *menu, uint32_t target_size) {
         allocated += chunk;
         draw_preparing_patched_rom(allocated / (float)target_size);
     }
-    if (result == FR_OK && f_close(&output) != FR_OK) allocation_ok = false;
+    if (allocation_ok) {
+        result = f_close(&output);
+        if (result != FR_OK) allocation_ok = false;
+    } else if (output_opened) {
+        (void)f_close(&output);
+    }
     if (!allocation_ok) {
         snprintf(
             patched_rom_export_error,
@@ -286,15 +332,29 @@ static bool create_patched_rom_output(menu_t *menu, uint32_t target_size) {
             (unsigned long)allocated,
             result
         );
-        remove(path_get(output_path));
+        remove(path_get(temporary_path));
+        path_free(backup_path);
+        path_free(temporary_path);
         path_free(output_path);
         return false;
     }
-    patched_rom_output_path = output_path;
+    patched_rom_output_path = temporary_path;
+    patched_rom_final_path = output_path;
+    patched_rom_backup_path = backup_path;
     return true;
 }
 
-static bool save_patched_rom(void) {
+static void discard_patched_rom_output(void) {
+    if (patched_rom_output_path) remove(path_get(patched_rom_output_path));
+    path_free(patched_rom_output_path);
+    patched_rom_output_path = NULL;
+    path_free(patched_rom_backup_path);
+    patched_rom_backup_path = NULL;
+    path_free(patched_rom_final_path);
+    patched_rom_final_path = NULL;
+}
+
+static bool save_patched_rom(menu_t *menu) {
     FIL output;
     FRESULT result = f_open(&output, strip_fs_prefix(path_get(patched_rom_output_path)), FA_WRITE);
     if (result != FR_OK) {
@@ -304,6 +364,7 @@ static bool save_patched_rom(void) {
             "Couldn't reopen patched ROM on SD (FatFs %d)",
             result
         );
+        discard_patched_rom_output();
         return false;
     }
 
@@ -354,9 +415,134 @@ static bool save_patched_rom(void) {
         );
         ok = false;
     }
-    if (!ok) remove(path_get(patched_rom_output_path));
+    if (!ok) {
+        discard_patched_rom_output();
+        return false;
+    }
+
+    bool export_config = rom_info_needs_exported_config(&menu->load.rom_info);
+    path_t *temporary_config_path = path_clone(patched_rom_output_path);
+    path_t *final_config_path = path_clone(patched_rom_final_path);
+    path_t *backup_config_path = path_clone(patched_rom_backup_path);
+    path_ext_replace(temporary_config_path, "ini");
+    path_ext_replace(final_config_path, "ini");
+    path_ext_replace(backup_config_path, "ini");
+    if (export_config &&
+        rom_config_save_effective_patch_overrides(
+            patched_rom_output_path,
+            &menu->load.rom_info
+        ) != ROM_OK) {
+        snprintf(
+            patched_rom_export_error,
+            sizeof(patched_rom_export_error),
+            "Couldn't save patched ROM configuration"
+        );
+        remove(path_get(temporary_config_path));
+        path_free(temporary_config_path);
+        path_free(final_config_path);
+        path_free(backup_config_path);
+        discard_patched_rom_output();
+        return false;
+    }
+
+    bool had_previous = file_exists(path_get(patched_rom_final_path));
+    bool had_previous_config = file_exists(path_get(final_config_path));
+    if (had_previous &&
+        f_rename(
+            strip_fs_prefix(path_get(patched_rom_final_path)),
+            strip_fs_prefix(path_get(patched_rom_backup_path))
+        ) != FR_OK) {
+        snprintf(patched_rom_export_error, sizeof(patched_rom_export_error), "Couldn't replace previous patched ROM");
+        discard_patched_rom_output();
+        remove(path_get(temporary_config_path));
+        path_free(temporary_config_path);
+        path_free(final_config_path);
+        path_free(backup_config_path);
+        return false;
+    }
+    if (had_previous_config &&
+        f_rename(
+            strip_fs_prefix(path_get(final_config_path)),
+            strip_fs_prefix(path_get(backup_config_path))
+        ) != FR_OK) {
+        if (had_previous) {
+            (void)f_rename(
+                strip_fs_prefix(path_get(patched_rom_backup_path)),
+                strip_fs_prefix(path_get(patched_rom_final_path))
+            );
+        }
+        snprintf(patched_rom_export_error, sizeof(patched_rom_export_error), "Couldn't replace previous ROM configuration");
+        remove(path_get(temporary_config_path));
+        path_free(temporary_config_path);
+        path_free(final_config_path);
+        path_free(backup_config_path);
+        discard_patched_rom_output();
+        return false;
+    }
+    if (f_rename(
+            strip_fs_prefix(path_get(patched_rom_output_path)),
+            strip_fs_prefix(path_get(patched_rom_final_path))
+        ) != FR_OK) {
+        if (had_previous) {
+            (void)f_rename(
+                strip_fs_prefix(path_get(patched_rom_backup_path)),
+                strip_fs_prefix(path_get(patched_rom_final_path))
+            );
+        }
+        if (had_previous_config) {
+            (void)f_rename(
+                strip_fs_prefix(path_get(backup_config_path)),
+                strip_fs_prefix(path_get(final_config_path))
+            );
+        }
+        remove(path_get(temporary_config_path));
+        path_free(temporary_config_path);
+        path_free(final_config_path);
+        path_free(backup_config_path);
+        snprintf(patched_rom_export_error, sizeof(patched_rom_export_error), "Couldn't finalize patched ROM copy");
+        discard_patched_rom_output();
+        return false;
+    }
+    if (export_config && f_rename(
+            strip_fs_prefix(path_get(temporary_config_path)),
+            strip_fs_prefix(path_get(final_config_path))
+        ) != FR_OK) {
+        snprintf(
+            patched_rom_export_error,
+            sizeof(patched_rom_export_error),
+            "Couldn't finalize patched ROM configuration"
+        );
+        remove(path_get(patched_rom_final_path));
+        if (had_previous) {
+            (void)f_rename(
+                strip_fs_prefix(path_get(patched_rom_backup_path)),
+                strip_fs_prefix(path_get(patched_rom_final_path))
+            );
+        }
+        if (had_previous_config) {
+            (void)f_rename(
+                strip_fs_prefix(path_get(backup_config_path)),
+                strip_fs_prefix(path_get(final_config_path))
+            );
+        }
+        remove(path_get(temporary_config_path));
+        path_free(temporary_config_path);
+        path_free(final_config_path);
+        path_free(backup_config_path);
+        discard_patched_rom_output();
+        return false;
+    }
+    if (had_previous) remove(path_get(patched_rom_backup_path));
+    if (had_previous_config && backup_config_path) remove(path_get(backup_config_path));
+    path_free(temporary_config_path);
+    path_free(final_config_path);
+    path_free(backup_config_path);
     path_free(patched_rom_output_path);
     patched_rom_output_path = NULL;
+    path_free(patched_rom_final_path);
+    patched_rom_final_path = NULL;
+    path_free(patched_rom_backup_path);
+    patched_rom_backup_path = NULL;
     return ok;
 }
 
@@ -612,6 +798,7 @@ static void load(menu_t *menu) {
     sound_invalidate_rom_sources();
     cart_load_err_t cart_err = cart_load_n64_rom(menu, draw_progress);
     if (cart_err != CART_LOAD_OK) {
+        discard_patched_rom_output();
         path_free(menu->load.rom_patch_path);
         menu->load.rom_patch_path = NULL;
         menu->load.rom_patch_rom_selected = false;
@@ -667,6 +854,7 @@ static void load(menu_t *menu) {
     }
 
     if (patch_err != ROM_PATCH_OK) {
+        discard_patched_rom_output();
         path_free(menu->load.rom_patch_path);
         menu->load.rom_patch_path = NULL;
         menu->load.rom_patch_rom_selected = false;
@@ -676,6 +864,7 @@ static void load(menu_t *menu) {
     }
 
     if (rom_info_refresh_from_flashcart(&menu->load.rom_info) != ROM_OK) {
+        discard_patched_rom_output();
         path_free(menu->load.rom_patch_path);
         menu->load.rom_patch_path = NULL;
         menu->load.rom_patch_rom_selected = false;
@@ -687,6 +876,7 @@ static void load(menu_t *menu) {
             menu->load.rom_patch_path,
             &menu->load.rom_info
         ) != ROM_OK) {
+        discard_patched_rom_output();
         path_free(menu->load.rom_patch_path);
         menu->load.rom_patch_path = NULL;
         menu->load.rom_patch_rom_selected = false;
@@ -697,6 +887,7 @@ static void load(menu_t *menu) {
 
     cart_err = cart_load_n64_save(menu, draw_creating_save, menu->load.rom_patch_path);
     if (cart_err != CART_LOAD_OK) {
+        discard_patched_rom_output();
         path_free(menu->load.rom_patch_path);
         menu->load.rom_patch_path = NULL;
         menu->load.rom_patch_rom_selected = false;
@@ -713,7 +904,7 @@ static void load(menu_t *menu) {
     );
 
     patched_rom_size = target_size;
-    if (save_after_patch && !save_patched_rom()) {
+    if (save_after_patch && !save_patched_rom(menu)) {
         menu_show_error(menu, patched_rom_export_error);
         return;
     }
@@ -783,6 +974,12 @@ void view_load_rom_patch_init(menu_t *menu) {
             menu_show_error(menu, "Couldn't load selected ROM information");
             return;
         }
+        inherited_cic_override = menu->load.rom_info.boot_override.cic;
+        inherited_cic_type = menu->load.rom_info.boot_override.cic_type;
+        inherited_save_override = menu->load.rom_info.boot_override.save;
+        inherited_save_type = menu->load.rom_info.boot_override.save_type;
+        inherited_tv_override = menu->load.rom_info.boot_override.tv;
+        inherited_tv_type = menu->load.rom_info.boot_override.tv_type;
     }
     rom_config_load_patch_overrides(menu->load.rom_patch_path, &menu->load.rom_info);
     ui_components_context_menu_init(&set_cic_type_context_menu);

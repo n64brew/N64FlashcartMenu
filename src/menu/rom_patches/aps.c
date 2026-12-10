@@ -97,7 +97,7 @@ rom_patch_err_t rom_patch_preflight_aps(
     }
 
     uint32_t capacity = flashcart_get_rom_write_capacity();
-    if (target_size == 0 ||
+    if (target_size < 64 ||
         (patch_byte_swap && (target_size & 1))) {
         fclose(patch);
         fclose(rom);
@@ -140,10 +140,15 @@ rom_patch_err_t rom_patch_preflight_aps(
                 return ROM_PATCH_ERR_INVALID;
             }
             length = rle[1];
-        } else if (fseek(patch, length, SEEK_CUR) != 0) {
-            fclose(patch);
-            fclose(rom);
-            return ROM_PATCH_ERR_INVALID;
+        } else {
+            long position = ftell(patch);
+            if (position < 0 ||
+                length > (uint64_t)(patch_stat.st_size - position) ||
+                fseek(patch, length, SEEK_CUR) != 0) {
+                fclose(patch);
+                fclose(rom);
+                return ROM_PATCH_ERR_INVALID;
+            }
         }
         if ((uint64_t)offset + length > target_size ||
             (uint64_t)offset + length > capacity) {
@@ -228,7 +233,7 @@ rom_patch_err_t rom_patch_apply_aps(
         return ROM_PATCH_ERR_UNSUPPORTED;
     }
 
-    if (target_size == 0) {
+    if (target_size < 64) {
         fclose(patch);
         fclose(rom);
         return ROM_PATCH_ERR_INVALID;

@@ -329,6 +329,9 @@ rom_err_t rom_info_refresh_from_flashcart(rom_info_t *rom_info);
 
 /** @brief Apply patch-specific custom boot overrides without replacing base-ROM settings. */
 rom_err_t rom_config_load_patch_overrides(path_t *patch_path, rom_info_t *rom_info);
+rom_err_t rom_config_patch_setting_set_clear_rdram(path_t *path, bool enabled);
+rom_err_t rom_config_save_effective_patch_overrides(path_t *rom_path, rom_info_t *rom_info);
+bool rom_info_needs_exported_config(const rom_info_t *rom_info);
 
 /**
  * @brief Override the TV type for the ROM.

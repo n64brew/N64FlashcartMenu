@@ -194,6 +194,7 @@ bool rom_patch_output_flush(rom_patch_output_t *output) {
             output->size,
             output->byte_swap
         )) {
+            output->io_error = true;
         return false;
     }
     output->offset += output->size;

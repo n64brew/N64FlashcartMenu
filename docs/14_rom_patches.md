@@ -6,7 +6,7 @@
 > [!WARNING]
 > ROM patch support is experimental. Large patches or unusual format variants may fail or take a considerable amount of time to apply.
 
-Select an IPS, BPS, UPS, N64 APS, or xdelta/VCDIFF patch in the browser, then choose the base N64 ROM. Review the patch and ROM names, then choose `A: Apply and boot`. The patch is applied to the ROM in flashcart memory; the original ROM file is not modified and no patched-ROM file is created unless requested. Patch compatibility and the completed ROM are validated before boot.
+Select an IPS, BPS, UPS, N64 APS, or xdelta/VCDIFF patch in the browser, then choose the base N64 ROM. Review the patch and ROM names, then choose `A: Apply and boot`. The patch is applied to the ROM in flashcart memory; the original ROM file is not modified and no patched-ROM file is created unless requested. Each format checks the patch structures and checksums or source identity that it supports before boot, but those checks cannot prove that every structurally valid patch was made for the selected ROM revision and region.
 
 > [!WARNING]
 > Some patch formats do not identify the exact source ROM strongly enough to prove that it is the intended game version or region. An IPS patch with a structurally valid but wrong base ROM, for example, can still produce a damaged image that boots with no video. If a patched game remains on a blank screen, verify the patch author's required ROM revision, region, filename, and byte order, then retry with the correct base ROM.

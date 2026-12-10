@@ -90,11 +90,15 @@ rom_patch_err_t rom_patch_preflight_bps(
         !rom_patch_read_varint(patch, &source_size) ||
         !rom_patch_read_varint(patch, &target_size) ||
         !rom_patch_read_varint(patch, &metadata_size) ||
-        source_size != (uint64_t)rom_stat.st_size ||
         target_size == 0) {
         fclose(patch);
         fclose(rom);
         return ROM_PATCH_ERR_INVALID;
+    }
+    if (source_size != (uint64_t)rom_stat.st_size) {
+        fclose(patch);
+        fclose(rom);
+        return ROM_PATCH_ERR_MISMATCH;
     }
     if (target_size > rom_write_capacity) {
         fclose(patch);
@@ -228,11 +232,15 @@ rom_patch_err_t rom_patch_apply_bps(
         !rom_patch_read_varint(patch, &source_size) ||
         !rom_patch_read_varint(patch, &target_size) ||
         !rom_patch_read_varint(patch, &metadata_size) ||
-        source_size != (uint64_t)rom_stat.st_size ||
         target_size == 0) {
         fclose(patch);
         fclose(rom);
         return ROM_PATCH_ERR_INVALID;
+    }
+    if (source_size != (uint64_t)rom_stat.st_size) {
+        fclose(patch);
+        fclose(rom);
+        return ROM_PATCH_ERR_MISMATCH;
     }
     if (target_size > rom_write_capacity) {
         fclose(patch);
@@ -429,8 +437,12 @@ rom_patch_err_t rom_patch_apply_bps(
         );
     }
 
-    if (!rom_patch_output_flush(&output) ||
-        ftell(patch) != patch_stat.st_size - 12 ||
+    if (!rom_patch_output_flush(&output)) {
+        fclose(patch);
+        fclose(rom);
+        return output.io_error ? ROM_PATCH_ERR_IO : ROM_PATCH_ERR_INVALID;
+    }
+    if (ftell(patch) != patch_stat.st_size - 12 ||
         (uint32_t)output.crc != target_crc) {
         fclose(patch);
         fclose(rom);
