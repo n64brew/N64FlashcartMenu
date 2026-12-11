@@ -178,12 +178,12 @@ $(FILESYSTEM_DIR)/menu/64ddipl/%: $(ASSETS_DIR)/64ddipl/%
 	@mkdir -p $(dir $@)
 	@cp "$<" "$@"
 
-all-with-bundled-emulators:
+all-bundled:
 	@$(MAKE) \
 		EMBEDDED_EMULATOR_ASSETS="$(notdir $(wildcard $(ASSETS_DIR)/emulators/*))" \
 		EMBEDDED_64DD_IPL_ASSETS="$(notdir $(wildcard $(ASSETS_DIR)/64ddipl/*))" \
 		all
-.PHONY: all-with-bundled-emulators
+.PHONY: all-bundled
 
 $(BUILD_DIR)/$(PROJECT_NAME).dfs: $(FILESYSTEM)
 

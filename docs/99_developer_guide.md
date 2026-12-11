@@ -186,11 +186,16 @@ The output will then be shown within the terminal.
 Standard builds do not include third-party emulator binaries or 64DD IPL files.
 Use `update-emulators.ps1` to populate the ignored `assets/emulators/` directory
 and `update-64ddipl.ps1` to populate the ignored `assets/64ddipl/` directory.
-Then run `make all-with-bundled-emulators` to copy available files into the
+Then run `make all-bundled` to copy available files into the
 generated ROM filesystem.
 
 Run `make clean` when switching between standard and bundled builds so staged
 copies do not remain under `filesystem/menu/`.
+The bundled target is opt-in: `make` and `make all` never download or stage
+optional assets. Release builders can prepare the ignored asset directories and
+invoke the bundled target explicitly. The current GitHub release workflow stays
+on the standard non-bundled build until every third-party download can be
+automated reliably.
 
 ### Using feature flags
 To enable features that are not build by default, you can input flags as part of the build.

@@ -6,6 +6,6 @@ Most files here are generated from `assets/` by the Makefile. The standard build
 * sprite
 
 Optional emulator and 64DD IPL binaries are staged under `filesystem/menu/`
-only when `make all-with-bundled-emulators` is used. They are copied from the
+only when `make all-bundled` is used. They are copied from the
 ignored `assets/emulators/` and `assets/64ddipl/` directories and removed by
 `make clean`.
