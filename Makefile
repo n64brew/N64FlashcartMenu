@@ -63,6 +63,12 @@ SRCS = \
 	menu/path.c \
 	menu/png_decoder.c \
 	menu/rom_info.c \
+	menu/rom_patches/common.c \
+	menu/rom_patches/ips.c \
+	menu/rom_patches/bps.c \
+	menu/rom_patches/ups.c \
+	menu/rom_patches/aps.c \
+	menu/rom_patches/xdelta.c \
 	menu/settings.c \
 	menu/sound.c \
 	menu/zip_entry_count.c \
@@ -87,6 +93,7 @@ SRCS = \
 	menu/views/load_disk.c \
 	menu/views/load_emulator.c \
 	menu/views/load_rom.c \
+	menu/views/load_rom_patch.c \
 	menu/views/music_player.c \
 	menu/views/startup.c \
 	menu/views/system_info.c \
@@ -157,7 +164,7 @@ $(FILESYSTEM_DIR)/menu/sprites/%.sprite: $(ASSETS_DIR)/images/%.png
 $(BUILD_DIR)/$(PROJECT_NAME).dfs: $(FILESYSTEM)
 
 $(BUILD_DIR)/menu/views/credits.o: .FORCE
-$(BUILD_DIR)/menu/views/credits.o: FLAGS+=-DMENU_VERSION=\"$(MENU_VERSION)\" -DBUILD_TIMESTAMP=\"$(BUILD_TIMESTAMP)\"
+$(BUILD_DIR)/menu/views/credits.o: N64_CFLAGS+=-DMENU_VERSION=\"$(MENU_VERSION)\" -DBUILD_TIMESTAMP=\"$(BUILD_TIMESTAMP)\"
 
 $(BUILD_DIR)/$(PROJECT_NAME).elf: $(OBJS)
 

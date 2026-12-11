@@ -21,6 +21,8 @@ static bool bgm_enabled = false;
 static bgm_track_t bgm_track = BGM_TRACK_FLYING_DREAMS;
 static bool sfx_opened = false;
 static bool bgm_opened = false;
+static bool sound_suspended = false;
+static bool sound_rom_sources_valid = true;
 static const char *const bgm_track_paths[BGM_TRACK_CAPACITY] = {
     [BGM_TRACK_FLYING_DREAMS] = "rom:/menu/sounds/flying_dreams.wav64",
     [BGM_TRACK_WARM_WAVES] = "rom:/menu/sounds/warm_waves.wav64",
@@ -57,7 +59,9 @@ static void sound_reconfigure (int frequency) {
         }
         if (bgm_enabled) {
             sound_init_bgm();
-            wav64_play(&bgm, SOUND_BGM_CHANNEL);
+            if (bgm_opened) {
+                wav64_play(&bgm, SOUND_BGM_CHANNEL);
+            }
         }
     }
 }
@@ -82,10 +86,37 @@ void sound_init_audioplayer_playback (void) {
     bgm_enabled = bgm_was_enabled;
 }
 
+void sound_suspend_for_rom_load(void) {
+    if (!sound_initialized || sound_suspended) return;
+    mixer_close();
+    audio_close();
+    sound_suspended = true;
+}
+
+void sound_invalidate_rom_sources(void) {
+    sound_rom_sources_valid = false;
+}
+
+void sound_resume_after_rom_load(void) {
+    if (!sound_suspended || !sound_rom_sources_valid) return;
+
+    audio_init(DEFAULT_FREQUENCY, NUM_BUFFERS);
+    mixer_init(NUM_CHANNELS);
+    wav64_init_compression(1);
+    mixer_ch_set_limits(SOUND_SFX_CHANNEL, 16, DEFAULT_FREQUENCY, 0);
+    audioplayer_mixer_init();
+    sound_suspended = false;
+
+    if (sfx_opened) mixer_ch_set_vol(SOUND_SFX_CHANNEL, 0.5f, 0.5f);
+    if (bgm_opened) mixer_ch_set_vol(SOUND_BGM_CHANNEL, 0.1f, 0.1f);
+    if (bgm_enabled && bgm_opened) wav64_play(&bgm, SOUND_BGM_CHANNEL);
+}
+
 /**
  * @brief Initialize the sound effects.
  */
 void sound_init_sfx (void) {
+    if (!sound_rom_sources_valid) return;
     mixer_ch_set_vol(SOUND_SFX_CHANNEL, 0.5f, 0.5f);
     wav64_open(&sfx_cursor, "rom:/menu/sounds/cursorsound.wav64");
     wav64_open(&sfx_exit, "rom:/menu/sounds/back.wav64");
@@ -100,6 +131,7 @@ void sound_init_sfx (void) {
  * @brief Initialize the background music.
  */
 void sound_init_bgm (void) {
+    if (!sound_rom_sources_valid) return;
     wav64_open(&bgm, bgm_track_paths[bgm_track]);
     wav64_set_loop(&bgm, true);
     mixer_ch_set_vol(SOUND_BGM_CHANNEL, 0.1f, 0.1f);
@@ -121,7 +153,7 @@ void sound_set_bgm_track(bgm_track_t track) {
     }
 
     bgm_track = track;
-    if (!bgm_opened) {
+    if (!bgm_opened || !sound_rom_sources_valid) {
         return;
     }
 
@@ -151,6 +183,9 @@ void sound_use_sfx(bool state) {
  */
 void sound_use_bgm(bool state) {
     bgm_enabled = state;
+    if (!sound_rom_sources_valid) {
+        return;
+    }
     if (bgm_enabled) {
         wav64_play(&bgm, SOUND_BGM_CHANNEL);
     } else {
@@ -164,7 +199,7 @@ void sound_use_bgm(bool state) {
  * @param sfx The sound effect to play.
  */
 void sound_play_effect(sound_effect_t sfx) {
-    if(sfx_enabled) {
+    if(sfx_enabled && sfx_opened && sound_rom_sources_valid && !sound_suspended) {
         switch (sfx) {
             case SFX_CURSOR:
                 wav64_play(&sfx_cursor, SOUND_SFX_CHANNEL);
@@ -204,8 +239,11 @@ void sound_deinit (void) {
             wav64_close(&bgm);
             bgm_opened = false;
         }
-        mixer_close();
-        audio_close();
+        if (!sound_suspended) {
+            mixer_close();
+            audio_close();
+        }
+        sound_suspended = false;
         sound_initialized = false;
     }
 }
@@ -214,7 +252,7 @@ void sound_deinit (void) {
  * @brief Poll the sound system to process audio playback.
  */
 void sound_poll (void) {
-    if (sound_initialized) {
+    if (sound_initialized && !sound_suspended) {
         
         // Check whether one audio buffer is ready, otherwise wait for next
         // frame to perform mixing.

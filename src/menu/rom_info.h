@@ -170,6 +170,7 @@ typedef struct {
     rom_cic_type_t cic_type;        /**< The CIC type required by the ROM */
     rom_save_type_t save_type;      /**< The save type required by the ROM */
     rom_tv_type_t tv_type;          /**< The TV type required by the ROM */
+    bool database_match;            /**< Header matched the built-in ROM database */
 
     struct {
         bool cic;                   /**< Override CIC type */
@@ -194,7 +195,6 @@ typedef struct {
 
     struct {
         bool cheats_enabled;        /**< Cheats enabled */
-        bool patches_enabled;       /**< Patches enabled */
         bool clear_rdram_enabled;   /**< Zero RDRAM before boot (workaround for ROMs with incomplete BSS init) */
     } settings;                     /**< The ROM settings */
 
@@ -321,6 +321,20 @@ rom_tv_type_t rom_info_get_tv_type(rom_info_t *rom_info);
 void rom_info_free_meta(rom_info_t *rom_info);
 
 /**
+ * @brief Refresh automatically detected ROM header fields from flashcart memory.
+ *
+ * @param rom_info Existing ROM information; configuration overrides are preserved.
+ * @return rom_err_t Error code.
+ */
+rom_err_t rom_info_refresh_from_flashcart(rom_info_t *rom_info);
+
+/** @brief Apply patch-specific custom boot overrides without replacing base-ROM settings. */
+rom_err_t rom_config_load_patch_overrides(path_t *patch_path, rom_info_t *rom_info);
+rom_err_t rom_config_patch_setting_set_clear_rdram(path_t *path, bool enabled);
+rom_err_t rom_config_save_effective_patch_overrides(path_t *rom_path, rom_info_t *rom_info);
+bool rom_info_needs_exported_config(const rom_info_t *rom_info);
+
+/**
  * @brief Override the TV type for the ROM.
  * 
  * @param path Pointer to the path structure
@@ -349,17 +363,5 @@ rom_err_t rom_config_setting_set_cheats (path_t *path, rom_info_t *rom_info, boo
  * @return rom_err_t Error code
  */
 rom_err_t rom_config_setting_set_clear_rdram (path_t *path, rom_info_t *rom_info, bool enabled);
-
-#ifdef FEATURE_PATCHER_GUI_ENABLED
-/**
- * @brief Set the patcher setting for the ROM.
- * 
- * @param path Pointer to the path structure
- * @param rom_info Pointer to the ROM information structure
- * @param enabled True to enable cheats, false to disable
- * @return rom_err_t Error code
- */
-rom_err_t rom_config_setting_set_patches (path_t *path, rom_info_t *rom_info, bool enabled);
-#endif // FEATURE_PATCHER_GUI_ENABLED
 
 #endif // ROM_INFO_H__
