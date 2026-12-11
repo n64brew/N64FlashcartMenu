@@ -181,6 +181,17 @@ Within the code, use the `debugf` command, and then deploy using a debug build e
 ```
 The output will then be shown within the terminal.
 
+### Building with bundled emulator and 64DD IPL assets
+
+Standard builds do not include third-party emulator binaries or 64DD IPL files.
+Use `update-emulators.ps1` to populate the ignored `assets/emulators/` directory
+and `update-64ddipl.ps1` to populate the ignored `assets/64ddipl/` directory.
+Then run `make all-with-bundled-emulators` to copy available files into the
+generated ROM filesystem.
+
+Run `make clean` when switching between standard and bundled builds so staged
+copies do not remain under `filesystem/menu/`.
+
 ### Using feature flags
 To enable features that are not build by default, you can input flags as part of the build.
 i.e. the current notible flags are:
