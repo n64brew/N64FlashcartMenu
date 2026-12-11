@@ -13,6 +13,7 @@ OUTPUT_DIR = output
 
 MENU_VERSION ?= "Preview release"
 BUILD_TIMESTAMP = "$(shell TZ='UTC' date "+%Y-%m-%d %H:%M:%S %:z")"
+LOW_SD_SPACE_THRESHOLD_BYTES ?= 104857600
 
 include $(N64_INST)/include/n64.mk
 
@@ -22,7 +23,8 @@ N64_ROM_REGIONFREE = 1
 N64_ROM_REGION = E
 N64_ROM_EXPANSIONPAK = recommended
 
-N64_CFLAGS += -iquote $(SOURCE_DIR) -iquote $(ASSETS_DIR) -I $(SOURCE_DIR)/libs -isystem $(SOURCE_DIR)/libs/miniz -flto=auto $(FLAGS)
+N64_CFLAGS += -iquote $(SOURCE_DIR) -iquote $(ASSETS_DIR) -I $(SOURCE_DIR)/libs -isystem $(SOURCE_DIR)/libs/miniz \
+	-DLOW_SD_SPACE_THRESHOLD_BYTES=$(LOW_SD_SPACE_THRESHOLD_BYTES) -flto=auto $(FLAGS)
 
 SRCS = \
 	main.c \
