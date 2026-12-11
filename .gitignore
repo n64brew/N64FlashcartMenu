@@ -27,6 +27,8 @@
 # Ignore macOS filesystem cruft
 .DS_Store
 
-# Dont ignore the default emulator or 64ddipl files
-!/filesystem/menu/emulators/*
-!/filesystem/menu/64ddipl/*
+# Optional bundled emulator and 64DD IPL downloads are not committed.
+/assets/emulators/
+/assets/64ddipl/
+/filesystem/menu/emulators/
+/filesystem/menu/64ddipl/

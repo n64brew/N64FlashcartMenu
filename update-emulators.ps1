@@ -1,6 +1,6 @@
 $ErrorActionPreference = "Stop"
 
-$emulatorDir = "filesystem/menu/emulators"
+$emulatorDir = "assets/emulators"
 New-Item -ItemType Directory -Path $emulatorDir -Force | Out-Null
 
 # URLs for the emulators using the latest versions as of the time of writing.

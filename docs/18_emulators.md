@@ -17,7 +17,9 @@ Emulators should be added to the `sd:/menu/emulators/` directory on the SD card.
 | **ZX Spectrum** | *TBD* | `.rzx` | `zx-spectrum.z64` |
 | **Microsoft MSX** | *TBD* | `.mx1` `.mx2` | `msx.z64` |
 | **Developer** | *Developer* | `.emu` | `dev_emu.z64` |
-Override files may be added to `sd:/menu/emulators/`. When an override is absent, the menu uses the built-in emulator from `rom:/menu/emulators/`.
+Override files may be added to `sd:/menu/emulators/`. A standard build does not include emulators in the menu ROM. Builds made with `make all-with-bundled-emulators` include locally downloaded files from `assets/emulators/` and use them from `rom:/menu/emulators/` when no SD override exists.
+
+Use `update-emulators.ps1` to populate `assets/emulators/`; these downloaded binaries are intentionally ignored by Git. Run `make clean` when switching between standard and bundled builds so previously copied files do not remain in `filesystem/menu/`.
 
 > [!WARNING]
 > **NES**: [Neon64 v1.2/v0.3c](https://hcs64.com/neon64.html) in-game autosaves may fail (work around using save states).
