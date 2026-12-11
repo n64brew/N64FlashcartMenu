@@ -15,6 +15,7 @@
 #include "ini_parser.h"
 
 #include "boot/cic.h"
+#include "flashcart/flashcart.h"
 #include "rom_info.h"
 #include "utils/fs.h"
 
@@ -788,7 +789,6 @@ static void extract_rom_info (match_t *match, rom_header_t *rom_header, rom_info
     rom_info->meta.size_limit_exceeded = false;
 
     rom_info->settings.cheats_enabled = false;
-    rom_info->settings.patches_enabled = false;
     rom_info->settings.clear_rdram_enabled = false;
 }
 
@@ -1566,7 +1566,6 @@ static void load_rom_config_from_file (path_t *path, rom_info_t *rom_info) {
     if (rom_config_ini) {
         // general
         rom_info->settings.cheats_enabled = ini_get_bool(rom_config_ini, "", "cheats_enabled", false);
-        rom_info->settings.patches_enabled = ini_get_bool(rom_config_ini, "", "patches_enabled", false);
         rom_info->settings.clear_rdram_enabled = ini_get_bool(rom_config_ini, "", "clear_rdram_enabled", false);
         
         // overrides
@@ -1713,12 +1712,134 @@ rom_err_t rom_config_setting_set_clear_rdram (path_t *path, rom_info_t *rom_info
     return save_rom_config_setting_to_file(path, "", "clear_rdram_enabled", enabled, false);
 }
 
-#ifdef FEATURE_PATCHER_GUI_ENABLED
-rom_err_t rom_config_setting_set_patches (path_t *path, rom_info_t *rom_info, bool enabled) {
-    rom_info->settings.patches_enabled = enabled;
-    return save_rom_config_setting_to_file(path, "", "patches_enabled", enabled, false);
+rom_err_t rom_info_refresh_from_flashcart(rom_info_t *rom_info) {
+    rom_header_t rom_header;
+    if (flashcart_read_rom(0, &rom_header, sizeof(rom_header)) != FLASHCART_OK) {
+        return ROM_ERR_LOAD_IO;
+    }
+
+    rom_info_t refreshed = { 0 };
+    fix_rom_header_endianness(&rom_header, &refreshed);
+    match_t match = find_rom_in_database(&rom_header);
+    extract_rom_info(&match, &rom_header, &refreshed);
+    bool database_match = match.type != MATCH_TYPE_END;
+    rom_info->database_match = database_match;
+
+    rom_info->endianness = ENDIANNESS_BIG;
+    rom_info->clock_rate = refreshed.clock_rate;
+    rom_info->boot_address = refreshed.boot_address;
+    rom_info->libultra = refreshed.libultra;
+    rom_info->check_code = refreshed.check_code;
+    memcpy(rom_info->title, refreshed.title, sizeof(rom_info->title));
+    memcpy(rom_info->game_code, refreshed.game_code, sizeof(rom_info->game_code));
+    rom_info->version = refreshed.version;
+    rom_info->cic_type = refreshed.cic_type;
+    if (database_match) {
+        rom_info->save_type = refreshed.save_type;
+    }
+    rom_info->tv_type = refreshed.tv_type;
+    if (database_match) {
+        rom_info->features = refreshed.features;
+    }
+
+    rom_info_free_meta(&refreshed);
+    return ROM_OK;
 }
-#endif
+
+rom_err_t rom_config_load_patch_overrides(path_t *patch_path, rom_info_t *rom_info) {
+    path_t *config_path = path_clone(patch_path);
+    path_ext_replace(config_path, "ini");
+
+    ini_t *config = ini_load(path_get(config_path));
+    path_free(config_path);
+    if (!config) return ROM_OK;
+
+    int cic_type = ini_get_int(config, "custom_boot", "cic_type", ROM_CIC_TYPE_AUTOMATIC);
+    if (cic_type != ROM_CIC_TYPE_AUTOMATIC) {
+        rom_info->boot_override.cic = true;
+        rom_info->boot_override.cic_type = cic_type;
+    }
+
+    int save_type = ini_get_int(config, "custom_boot", "save_type", SAVE_TYPE_AUTOMATIC);
+    if (save_type != SAVE_TYPE_AUTOMATIC) {
+        rom_info->boot_override.save = true;
+        rom_info->boot_override.save_type = save_type;
+    }
+
+    int tv_type = ini_get_int(config, "custom_boot", "tv_type", ROM_TV_TYPE_AUTOMATIC);
+    if (tv_type != ROM_TV_TYPE_AUTOMATIC) {
+        rom_info->boot_override.tv = true;
+        rom_info->boot_override.tv_type = tv_type;
+    }
+
+    rom_info->settings.clear_rdram_enabled = ini_get_bool(
+        config,
+        "",
+        "clear_rdram_enabled",
+        rom_info->settings.clear_rdram_enabled
+    );
+
+    ini_free(config);
+    return ROM_OK;
+}
+
+rom_err_t rom_config_patch_setting_set_clear_rdram(path_t *path, bool enabled) {
+    path_t *config_path = path_clone(path);
+    path_ext_replace(config_path, "ini");
+    ini_t *config = ini_try_load(path_get(config_path));
+    if (!config) {
+        path_free(config_path);
+        return ROM_ERR_SAVE_IO;
+    }
+    ini_set_bool(config, "", "clear_rdram_enabled", enabled);
+    if (strcmp(ini_get_string(config, "", "clear_rdram_enabled", ""), enabled ? "true" : "false") != 0) {
+        ini_free(config);
+        path_free(config_path);
+        return ROM_ERR_SAVE_IO;
+    }
+    bool saved = ini_save(config, path_get(config_path));
+    ini_free(config);
+    path_free(config_path);
+    return saved ? ROM_OK : ROM_ERR_SAVE_IO;
+}
+
+rom_err_t rom_config_save_effective_patch_overrides(path_t *rom_path, rom_info_t *rom_info) {
+    path_t *config_path = path_clone(rom_path);
+    path_ext_replace(config_path, "ini");
+    remove(path_get(config_path));
+    ini_t *config = ini_create();
+    if (!config) {
+        path_free(config_path);
+        return ROM_ERR_SAVE_IO;
+    }
+    if (rom_info_get_cic_type(rom_info) != rom_info->cic_type) {
+        ini_set_int(config, "custom_boot", "cic_type", rom_info_get_cic_type(rom_info));
+    }
+    if ((!rom_info->database_match &&
+         rom_info_get_save_type(rom_info) != SAVE_TYPE_NONE) ||
+        rom_info_get_save_type(rom_info) != rom_info->save_type) {
+        ini_set_int(config, "custom_boot", "save_type", rom_info_get_save_type(rom_info));
+    }
+    if (rom_info_get_tv_type(rom_info) != rom_info->tv_type) {
+        ini_set_int(config, "custom_boot", "tv_type", rom_info_get_tv_type(rom_info));
+    }
+    if (rom_info->settings.clear_rdram_enabled) {
+        ini_set_bool(config, "", "clear_rdram_enabled", true);
+    }
+    bool saved = ini_save(config, path_get(config_path));
+    ini_free(config);
+    path_free(config_path);
+    return saved ? ROM_OK : ROM_ERR_SAVE_IO;
+}
+
+bool rom_info_needs_exported_config(const rom_info_t *rom_info) {
+    return rom_info_get_cic_type((rom_info_t *)rom_info) != rom_info->cic_type ||
+           ((!rom_info->database_match &&
+             rom_info_get_save_type((rom_info_t *)rom_info) != SAVE_TYPE_NONE) ||
+            rom_info_get_save_type((rom_info_t *)rom_info) != rom_info->save_type) ||
+           rom_info_get_tv_type((rom_info_t *)rom_info) != rom_info->tv_type ||
+           rom_info->settings.clear_rdram_enabled;
+}
 
 rom_err_t rom_config_load (path_t *path, rom_info_t *rom_info) {
     FILE *f;
@@ -1741,6 +1862,7 @@ rom_err_t rom_config_load (path_t *path, rom_info_t *rom_info) {
     fix_rom_header_endianness(&rom_header, rom_info);
 
     match_t match = find_rom_in_database(&rom_header);
+    rom_info->database_match = match.type != MATCH_TYPE_END;
 
     extract_rom_info(&match, &rom_header, rom_info);
     debugf("[META] rom_config_load: game_code='%c%c%c%c', CIC type=%d\\n", 

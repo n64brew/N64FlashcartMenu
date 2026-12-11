@@ -28,6 +28,8 @@
 static d64_device_variant_t device_variant = DEVICE_VARIANT_UNKNOWN;
 static d64_save_type_t current_save_type = SAVE_TYPE_NONE;
 
+static flashcart_t flashcart_d64;
+
 /**
  * @brief Initialize the 64drive.
  * 
@@ -44,6 +46,9 @@ static flashcart_err_t d64_init (void) {
     if (d64_ll_get_version(&device_variant, &fpga_revision, &bootloader_version)) {
         return FLASHCART_ERR_INT;
     }
+    flashcart_d64.rom_write_capacity = device_variant == DEVICE_VARIANT_A
+        ? SAVE_ADDRESS_DEV_A - ROM_ADDRESS
+        : MiB(64);
 
     if (fpga_revision < SUPPORTED_FPGA_REVISION) {
         return FLASHCART_ERR_OUTDATED;
@@ -184,6 +189,16 @@ static flashcart_err_t d64_load_rom (char *rom_path, flashcart_progress_callback
  * @param file_offset File offset.
  * @return flashcart_err_t Error code.
  */
+static flashcart_err_t d64_read_rom (uint32_t rom_offset, void *data, uint32_t data_size) {
+    return flashcart_read_rom_bytes(ROM_ADDRESS, MiB(64), rom_offset, data, data_size)
+        ? FLASHCART_OK : FLASHCART_ERR_ARGS;
+}
+
+static flashcart_err_t d64_overwrite_rom (uint32_t rom_offset, const void *data, uint32_t data_size) {
+    return flashcart_overwrite_rom_bytes(ROM_ADDRESS, MiB(64), rom_offset, data, data_size)
+        ? FLASHCART_OK : FLASHCART_ERR_ARGS;
+}
+
 static flashcart_err_t d64_load_file (char *file_path, uint32_t rom_offset, uint32_t file_offset) {
     FIL fil;
     UINT br;
@@ -366,7 +381,10 @@ static flashcart_t flashcart_d64 = {
     .deinit = d64_deinit,
     .has_feature = d64_has_feature,
     .get_firmware_version = d64_get_firmware_version,
+    .rom_write_capacity = MiB(64),
     .load_rom = d64_load_rom,
+    .read_rom = d64_read_rom,
+    .overwrite_rom = d64_overwrite_rom,
     .load_file = d64_load_file,
     .load_save = d64_load_save,
     .load_64dd_ipl = NULL,

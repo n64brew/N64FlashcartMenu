@@ -6,6 +6,7 @@
 
 #include <string.h>
 #include <libdragon.h>
+#include <miniz.h>
 #include "cart_load.h"
 #include "ini_parser.h"
 #include "path.h"
@@ -67,6 +68,36 @@ static flashcart_save_type_t convert_save_type (rom_save_type_t save_type) {
     }
 }
 
+static path_t *create_patch_save_path(path_t *patch_path, path_t *rom_path) {
+    mz_ulong identity = mz_crc32(0, NULL, 0);
+    identity = mz_crc32(identity, (const uint8_t *)path_get(rom_path), strlen(path_get(rom_path)));
+    identity = mz_crc32(identity, (const uint8_t *)path_get(patch_path), strlen(path_get(patch_path)));
+
+    const char *patch_filename = path_last_get(patch_path);
+    const char *extension = strrchr(patch_filename, '.');
+    size_t stem_length = extension ? (size_t)(extension - patch_filename) : strlen(patch_filename);
+    size_t max_stem_length = 255 - 1 - 8 - 5;
+    if (stem_length > max_stem_length) stem_length = max_stem_length;
+    while (stem_length > 0 && (patch_filename[stem_length] & 0xC0) == 0x80) {
+        stem_length--;
+    }
+
+    char save_filename[256];
+    snprintf(
+        save_filename,
+        sizeof(save_filename),
+        "%.*s-%08lX.sav",
+        (int)stem_length,
+        patch_filename,
+        (unsigned long)identity
+    );
+
+    path_t *save_path = path_clone(patch_path);
+    path_pop(save_path);
+    path_push(save_path, save_filename);
+    return save_path;
+}
+
 /**
  * @brief Convert the cart load error code to a human-readable message.
  * 
@@ -100,19 +131,28 @@ char *cart_load_convert_error_message (cart_load_err_t err) {
  * @param progress Progress callback function.
  * @return cart_load_err_t Error code.
  */
-cart_load_err_t cart_load_n64_rom_and_save (menu_t *menu, flashcart_progress_callback_t progress, flashcart_progress_callback_t save_progress) {
-    path_t *path = path_clone(menu->load.rom_path);
-
+cart_load_err_t cart_load_n64_rom(menu_t *menu, flashcart_progress_callback_t progress) {
     bool byte_swap = (menu->load.rom_info.endianness == ENDIANNESS_BYTE_SWAP);
-    flashcart_save_type_t save_type = convert_save_type(rom_info_get_save_type(&menu->load.rom_info));
-
-    menu->flashcart_err = flashcart_load_rom(path_get(path), byte_swap, progress);
+    menu->flashcart_err = flashcart_load_rom(path_get(menu->load.rom_path), byte_swap, progress);
     if (menu->flashcart_err != FLASHCART_OK) {
-        path_free(path);
         return CART_LOAD_ERR_ROM_LOAD_FAIL;
     }
+    return CART_LOAD_OK;
+}
 
-    path_ext_replace(path, "sav");
+cart_load_err_t cart_load_n64_save(
+    menu_t *menu,
+    flashcart_progress_callback_t save_progress,
+    path_t *save_identity_path
+) {
+    path_t *path = path_clone(menu->load.rom_path);
+    flashcart_save_type_t save_type = convert_save_type(rom_info_get_save_type(&menu->load.rom_info));
+    if (save_identity_path) {
+        path_free(path);
+        path = create_patch_save_path(save_identity_path, menu->load.rom_path);
+    } else {
+        path_ext_replace(path, "sav");
+    }
     if (menu->settings.use_saves_folder) {
         if ((save_type != FLASHCART_SAVE_TYPE_NONE) && create_saves_subdirectory(path)) {
             path_free(path);
@@ -147,6 +187,17 @@ cart_load_err_t cart_load_n64_rom_and_save (menu_t *menu, flashcart_progress_cal
     path_free(path);
 
     return CART_LOAD_OK;
+}
+
+cart_load_err_t cart_load_n64_rom_and_save (
+    menu_t *menu,
+    flashcart_progress_callback_t progress,
+    flashcart_progress_callback_t save_progress,
+    path_t *save_identity_path
+) {
+    cart_load_err_t err = cart_load_n64_rom(menu, progress);
+    if (err != CART_LOAD_OK) return err;
+    return cart_load_n64_save(menu, save_progress, save_identity_path);
 }
 
 /**
