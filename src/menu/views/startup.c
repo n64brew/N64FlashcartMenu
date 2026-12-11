@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define LOW_SD_SPACE_THRESHOLD_BYTES ((uint64_t)100 * 1024 * 1024)
+
 
 static void draw (menu_t *menu, surface_t *d) {
     rdpq_attach_clear(d, NULL);
