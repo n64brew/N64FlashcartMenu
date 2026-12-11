@@ -18,6 +18,7 @@ Emulators should be added to the `sd:/menu/emulators/` directory on the SD card.
 | **ZX Spectrum** | *TBD* | `.rzx` | `zx-spectrum.z64` |
 | **Microsoft MSX** | *TBD* | `.mx1` `.mx2` | `msx.z64` |
 | **Developer** | *Developer* | `.emu` | `dev_emu.z64` |
+
 Override files may be added to `sd:/menu/emulators/`. When the installed menu includes bundled emulator copies, files on the SD card take precedence.
 
 > [!WARNING]
