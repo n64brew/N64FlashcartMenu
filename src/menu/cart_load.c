@@ -336,7 +336,7 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
             break;
         case CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT:
             emu_section = "sega8bit";
-            default_rom_filename = "smsPlus64.z64";
+            default_rom_filename = "smsplus64.z64";
             save_type = FLASHCART_SAVE_TYPE_NONE;
             break;
         case CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF:
@@ -393,16 +393,19 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
         }
     }
 
-    if (!file_exists(path_get(path))) {
+    bool emulator_on_dfs = strncmp(path_get(path), "rom:/", 5) == 0;
+    if (!emulator_on_dfs && !file_exists(path_get(path))) {
         char emulator_filename[256];
         strncpy(emulator_filename, path_last_get(path), sizeof(emulator_filename) - 1);
         emulator_filename[sizeof(emulator_filename) - 1] = '\0';
         path_free(path);
         path = path_init("rom:/", EMU_LOCATION);
         path_push(path, emulator_filename);
+        emulator_on_dfs = true;
     }
 
-    if (!file_exists(path_get(path))) {
+    if ((!emulator_on_dfs && !file_exists(path_get(path))) ||
+        (emulator_on_dfs && dfs_rom_addr(path_get(path)) == 0)) {
         path_free(path);
         return CART_LOAD_ERR_EMU_NOT_FOUND;
     }
