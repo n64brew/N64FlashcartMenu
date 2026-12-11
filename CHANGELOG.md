@@ -12,7 +12,7 @@ Files are made available:
 	- None.
 
 - **Bug Fixes**
-	- None.
+	- Fixed a crash when opening the Flashcart Info tab when no supported flashcart is detected (for example in an emulator).
 
 - **Documentation**
 	- None.
@@ -40,7 +40,38 @@ Files are made available:
 ## Release Notes 202x-vNext
 
 - **New Features**
+	- USB commands to manage the files on the SD card while the menu is in operation (see the developer guide).
+
+- **Bug Fixes**
+	- Avoid Flashcart Info crash without a flashcart.
+
+- **Documentation**
 	- None.
+
+- **Refactor**
+	- Simplify Datel cheats UX and allow opening cheat files from the browser.
+
+- **Other**
+	- None.
+
+### Breaking changes
+- None.
+
+### Notes
+- dragonminded/libdragon was archived. As a stepping stone, the links were changed to n64brew/libdragon.
+
+### Current known Issues
+- SC64: Fast Rebooting a 64DD disk once will result in a blank screen. Twice will return to menu.
+- PixelFX HDMI mods may need to be updated to latest FW to support display.
+
+### Deprecation notices
+- None.
+
+
+## Release Notes 2026-11-27 - Tagged 0.3.10
+
+- **New Features**
+	- Enable ROM info to show full ROM descriptions (rather than just short descriptions) when available.
 
 - **Bug Fixes**
 	- None.
@@ -49,7 +80,8 @@ Files are made available:
 	- None.
 
 - **Refactor**
-	- None.
+	- Advanced ROM description info to show libdragon based ROMs correctly.
+	- Improved action bar scroll characters to align all menus.
 
 - **Other**
 	- None.

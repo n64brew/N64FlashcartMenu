@@ -81,8 +81,22 @@ static void process(menu_t *menu) {
         if(item_list[selected_item].bookkeeping_type == BOOKKEEPING_TYPE_DISK) {
             menu->next_mode = MENU_MODE_LOAD_DISK;
             sound_play_effect(SFX_ENTER);
+        } else if(item_list[selected_item].bookkeeping_type == BOOKKEEPING_TYPE_PATCH) {
+            menu->next_mode = MENU_MODE_LOAD_ROM_PATCH;
+            sound_play_effect(SFX_ENTER);
         } else if(item_list[selected_item].bookkeeping_type == BOOKKEEPING_TYPE_ROM) {
-            menu->next_mode = MENU_MODE_LOAD_ROM;
+            if (menu->load.rom_patch_selecting_rom) {
+                rom_info_free_meta(&menu->load.rom_info);
+                path_free(menu->load.rom_path);
+                menu->load.rom_path = path_clone(item_list[selected_item].primary_path);
+                menu->load.load_history_id = -1;
+                menu->load.load_favorite_id = -1;
+                menu->load.rom_patch_selecting_rom = false;
+                menu->load.rom_patch_rom_selected = true;
+                menu->next_mode = MENU_MODE_LOAD_ROM_PATCH;
+            } else {
+                menu->next_mode = MENU_MODE_LOAD_ROM;
+            }
             sound_play_effect(SFX_ENTER);
         }
     } else if (menu->actions.go_left) {
@@ -190,7 +204,7 @@ static void draw(menu_t *menu, surface_t *display) {
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
-        "▼▲ Scroll | ◀ Tabs ▶\n"
+        "▼/▲ Scroll | ◀ Tabs ▶\n"
         "%s",
         ctime(&menu->current_time)
     );    

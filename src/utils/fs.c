@@ -10,6 +10,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <fatfs/ff.h>
 
 #include "fs.h"
 #include "utils.h"
@@ -29,6 +30,19 @@ char *strip_fs_prefix(char *path) {
         return (found + strlen(prefix) - 1);
     }
     return path;
+}
+
+bool filesystem_capacity(uint64_t *total_bytes, uint64_t *free_bytes) {
+    if (!total_bytes || !free_bytes) return false;
+
+    DWORD free_clusters = 0;
+    FATFS *filesystem = NULL;
+    if (f_getfree("", &free_clusters, &filesystem) != FR_OK || !filesystem) return false;
+
+    uint64_t cluster_size = (uint64_t)filesystem->csize * FF_MAX_SS;
+    *total_bytes = ((uint64_t)filesystem->n_fatent - 2) * cluster_size;
+    *free_bytes = (uint64_t)free_clusters * cluster_size;
+    return true;
 }
 
 /**

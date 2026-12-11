@@ -5,11 +5,13 @@
 #include <string.h>
 
 
+
 static void draw (menu_t *menu, surface_t *d) {
     rdpq_attach_clear(d, NULL);
     rdpq_detach_show();
 }
 
+static char low_space_warning[256];
 
 void view_startup_init (menu_t *menu) {
     if (flashcart_has_voltage_temperature()) {
@@ -26,6 +28,25 @@ void view_startup_init (menu_t *menu) {
                                   );
             return;
         }
+    }
+
+    uint64_t total_bytes;
+    uint64_t free_bytes;
+    if (filesystem_capacity(&total_bytes, &free_bytes) &&
+        free_bytes < LOW_SD_SPACE_THRESHOLD_BYTES) {
+        snprintf(
+            low_space_warning,
+            sizeof(low_space_warning),
+            "WARNING: Low SD card space\n\n"
+            "Free space: %lu MiB\n"
+            "Total size: %lu MiB\n\n"
+            "Save writeback and file creation may fail.\n"
+            "Remove unused files and restart the menu.",
+            (unsigned long)(free_bytes / (1024u * 1024u)),
+            (unsigned long)(total_bytes / (1024u * 1024u))
+        );
+        menu_show_error(menu, low_space_warning);
+        return;
     }
 
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED

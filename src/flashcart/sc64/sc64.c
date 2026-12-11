@@ -442,6 +442,16 @@ static flashcart_err_t sc64_load_rom (char *rom_path, flashcart_progress_callbac
  * @param file_offset File offset.
  * @return flashcart_err_t Error code.
  */
+static flashcart_err_t sc64_read_rom (uint32_t rom_offset, void *data, uint32_t data_size) {
+    return flashcart_read_rom_bytes(ROM_ADDRESS, MiB(78), rom_offset, data, data_size)
+        ? FLASHCART_OK : FLASHCART_ERR_ARGS;
+}
+
+static flashcart_err_t sc64_overwrite_rom (uint32_t rom_offset, const void *data, uint32_t data_size) {
+    return flashcart_overwrite_rom_bytes(ROM_ADDRESS, MiB(78), rom_offset, data, data_size)
+        ? FLASHCART_OK : FLASHCART_ERR_ARGS;
+}
+
 static flashcart_err_t sc64_load_file (char *file_path, uint32_t rom_offset, uint32_t file_offset) {
     FIL fil;
     UINT br;
@@ -774,7 +784,10 @@ static flashcart_t flashcart_sc64 = {
     .deinit = sc64_deinit,
     .has_feature = sc64_has_feature,
     .get_firmware_version = sc64_get_firmware_version,
+    .rom_write_capacity = MiB(64) - KiB(128),
     .load_rom = sc64_load_rom,
+    .read_rom = sc64_read_rom,
+    .overwrite_rom = sc64_overwrite_rom,
     .load_file = sc64_load_file,
     .load_save = sc64_load_save,
     .load_64dd_ipl = sc64_load_64dd_ipl,

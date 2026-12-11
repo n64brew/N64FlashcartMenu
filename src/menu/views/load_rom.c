@@ -12,6 +12,7 @@
 static bool show_extra_info_message = false;
 static bool show_advanced_info_message = false;
 static bool show_expansion_pak_warning = false;
+static bool boot_without_cheats = false;
 static component_boxart_t *boxart;
 static component_boxart_t *pending_boxart;
 static bool boxart_sd_fallback_attempted = false;
@@ -35,6 +36,12 @@ static bool metadata_image_embedded[METADATA_IMAGE_CACHE_MAX];
 static bool metadata_image_available[METADATA_IMAGE_CACHE_MAX];
 static uint16_t metadata_image_count;
 static bool metadata_images_scanned = false;
+
+static char *full_description_cache = NULL;
+static bool full_description_cache_loaded = false;
+
+static bool advanced_homebrew_info_computed = false;
+static rom_libdragon_version_t advanced_homebrew_libdragon_version;
 
 static void scan_metadata_images(menu_t *menu) {
     if (metadata_images_scanned) {
@@ -83,31 +90,8 @@ static void scan_metadata_images(menu_t *menu) {
         }
     }
 
-    path_t *path = path_init(menu->storage_prefix, "menu/metadata"); // should be METADATA_BASE_DIRECTORY
-    char game_code_path[50];
-
-    if (menu->load.rom_info.game_code[1] == 'E' && menu->load.rom_info.game_code[2] == 'D') {
-        // This is using a homebrew ROM ID, use the title for the file name instead.
-        // Create a null-terminated copy of the title for safe string operations
-        char safe_title[21];  // 20 chars + null terminator
-        memcpy(safe_title, menu->load.rom_info.title, 20);
-        safe_title[20] = '\0';
-        
-        snprintf(game_code_path, sizeof(game_code_path), "homebrew/%s", safe_title); // should be HOMEBREW_ID_SUBDIRECTORY
-        path_push(path, game_code_path);
-    }
-    else {
-        snprintf(game_code_path, sizeof(game_code_path), "%c/%c/%c/%c",
-            menu->load.rom_info.game_code[0],
-            menu->load.rom_info.game_code[1],
-            menu->load.rom_info.game_code[2],
-            menu->load.rom_info.game_code[3]);
-        path_push(path, game_code_path);
-
-        if (!directory_exists(path_get(path))) { // Allow boxart to not specify the region code.
-            path_pop(path);
-        }
-    }
+    path_t *path = rom_info_resolve_metadata_directory(
+        menu->storage_prefix, METADATA_BASE_DIRECTORY, menu->load.rom_info.game_code, menu->load.rom_info.title, NULL);
 
     bool dir_exists = directory_exists(path_get(path));
 
@@ -142,20 +126,157 @@ static void scan_metadata_images(menu_t *menu) {
         }
     }
 
-    debugf("Metadata: Scanned metadata for ROM ID %s. \n", game_code_path);
+    debugf("Metadata: Scanned metadata for ROM at %s. \n", path_get(path));
 
     path_free(path);
     metadata_images_scanned = true;
 }
 
-static const char *format_rom_description(menu_t *menu) {
-    const char *rom_description = NULL;
-
-    if (menu->load.rom_info.meta.short_description != NULL && strlen(menu->load.rom_info.meta.short_description) > 0) {
-        rom_description = menu->load.rom_info.meta.short_description;
+static const char *load_full_description(menu_t *menu) {
+    if (full_description_cache_loaded) {
+        return full_description_cache;
     }
 
-    return rom_description ? rom_description : "No description available.";
+    full_description_cache_loaded = true;
+
+    if (!menu->load.rom_info.meta.long_description_fn ||
+        menu->load.rom_info.meta.long_description_fn[0] == '\0') {
+        return NULL;
+    }
+
+    debugf("[DESC] loading '%s' (zip='%s')\n",
+        menu->load.rom_info.meta.long_description_fn,
+        menu->load.rom_info.meta.metadata_zip_path ? menu->load.rom_info.meta.metadata_zip_path : "(none)");
+
+    // Metadata sourced from a ZIP (a .meta file, or a ZIP embedded in the ROM itself)
+    // stores the long description as a file entry within that same ZIP archive,
+    // just like boxart/screenshot images.
+    if (menu->load.rom_info.meta.metadata_zip_path) {
+        uint8_t *data = NULL;
+        size_t size = 0;
+
+        if (rom_info_extract_metadata_image(&menu->load.rom_info, menu->load.rom_info.meta.long_description_fn,
+                                            &data, &size) && data && size > 0) {
+            full_description_cache = malloc(size + 1);
+            if (full_description_cache) {
+                memcpy(full_description_cache, data, size);
+                full_description_cache[size] = '\0';
+            }
+        }
+        free(data);
+        return full_description_cache;
+    }
+
+    // Otherwise, metadata was sourced from a flat metadata.ini, which rom_info.c itself
+    // tries to load first from right next to the ROM, only falling back to the shared
+    // metadata database if that file doesn't exist. Mirror the same order here, since
+    // the long description is a sibling text file wherever that metadata.ini was found.
+    path_t *desc_path = path_clone(menu->load.rom_path);
+    path_pop(desc_path); // directory containing the ROM
+    path_push(desc_path, menu->load.rom_info.meta.long_description_fn);
+
+    if (!file_exists(path_get(desc_path))) {
+        path_free(desc_path);
+
+        bool used_region_code = false;
+        path_t *desc_dir = rom_info_resolve_metadata_directory(
+            menu->storage_prefix, METADATA_BASE_DIRECTORY, menu->load.rom_info.game_code, menu->load.rom_info.title,
+            &used_region_code);
+
+        desc_path = path_clone_push(desc_dir, menu->load.rom_info.meta.long_description_fn);
+
+        // The description file is frequently shared across regions and may live in the
+        // parent (region-less) directory even when metadata.ini itself is region-specific.
+        // Pop the region component from the directory alone (not desc_path, which may
+        // have a long_description_fn containing its own subdirectory components, e.g.
+        // "text/description.txt") before re-appending the filename.
+        if (used_region_code && !file_exists(path_get(desc_path))) {
+            path_free(desc_path);
+            path_pop(desc_dir); // remove region letter
+            desc_path = path_clone_push(desc_dir, menu->load.rom_info.meta.long_description_fn);
+        }
+
+        path_free(desc_dir);
+    }
+
+    char *desc_file_path = (char *)path_get(desc_path);
+
+    if (file_exists(desc_file_path)) {
+        FILE *f = fopen(desc_file_path, "r");
+        if (f) {
+            fseek(f, 0, SEEK_END);
+            long size = ftell(f);
+            fseek(f, 0, SEEK_SET);
+
+            if (size > 0 && size <= 64 * 1024) {
+                full_description_cache = malloc(size + 1);
+                if (full_description_cache) {
+                    if (fread(full_description_cache, 1, size, f) == (size_t)size) {
+                        full_description_cache[size] = '\0';
+                        fclose(f);
+                        debugf("[DESC] loaded %ld bytes from '%s'\n", size, desc_file_path);
+                        path_free(desc_path);
+                        return full_description_cache;
+                    }
+                    free(full_description_cache);
+                    full_description_cache = NULL;
+                }
+            }
+            fclose(f);
+        }
+    }
+
+    debugf("[DESC] '%s' not found\n", desc_file_path);
+    path_free(desc_path);
+    return NULL;
+}
+
+#define ROM_DESCRIPTION_INLINE_BODY_MAX 110
+
+static const char *format_rom_description(menu_t *menu) {
+    static char description_display_buffer[ROM_DESCRIPTION_INLINE_BODY_MAX + 16];
+
+    const char *short_description =
+        (menu->load.rom_info.meta.short_description != NULL && strlen(menu->load.rom_info.meta.short_description) > 0)
+        ? menu->load.rom_info.meta.short_description
+        : "No description available.";
+
+    // Only check for a full/long description when the setting is enabled; its presence
+    // just adds an indicator here, the short description is still what's shown inline.
+    bool has_full_description = false;
+    if (menu->settings.show_full_rom_descriptions) {
+        const char *full_desc = load_full_description(menu);
+        has_full_description = (full_desc != NULL && full_desc[0] != '\0');
+    }
+
+    size_t len = strlen(short_description);
+    bool truncated = len > ROM_DESCRIPTION_INLINE_BODY_MAX;
+    size_t copy_len = truncated ? ROM_DESCRIPTION_INLINE_BODY_MAX : len;
+
+    if (truncated) {
+        // Avoid splitting a multi-byte UTF-8 sequence: back up over any continuation
+        // bytes (10xxxxxx) so the cut lands on a complete code-point boundary.
+        while (copy_len > 0 && (short_description[copy_len] & 0xC0) == 0x80) {
+            copy_len--;
+        }
+    }
+
+    if (!truncated && !has_full_description) {
+        return short_description;
+    }
+
+    char body[ROM_DESCRIPTION_INLINE_BODY_MAX + 1];
+    memcpy(body, short_description, copy_len);
+    body[copy_len] = '\0';
+
+    if (has_full_description) {
+        // A full/long description is available; the ellipsis and down arrow hint that
+        // pressing Down opens the complete, scrollable text.
+        snprintf(description_display_buffer, sizeof(description_display_buffer), "%s... ▼", body);
+    } else {
+        snprintf(description_display_buffer, sizeof(description_display_buffer), "%s...", body);
+    }
+    return description_display_buffer;
 }
 
 static char *convert_error_message (rom_err_t err) {
@@ -308,9 +429,6 @@ static int get_rom_cic_override_current_selection (menu_t *menu);
 static int get_rom_save_override_current_selection (menu_t *menu);
 static int get_rom_tv_override_current_selection (menu_t *menu);
 static int get_rom_cheat_override_current_selection (menu_t *menu);
-#ifdef FEATURE_PATCHER_GUI_ENABLED
-static int get_rom_patch_override_current_selection (menu_t *menu);
-#endif
 
 static void set_cic_type (menu_t *menu, void *arg) {
     rom_cic_type_t cic_type = (rom_cic_type_t) (arg);
@@ -369,6 +487,13 @@ static void set_cheat_option(menu_t *menu, void *arg) {
     else {
         bool enabled = (bool)arg;
         rom_config_setting_set_cheats(menu->load.rom_path, &menu->load.rom_info, enabled);
+        if (enabled && !cheats_loaded_for_rom_path(menu->load.rom_path)) {
+            // Load the cheat list right away so it's ready to apply without requiring a
+            // separate Datel Code Editor visit first. Skipped if the user already applied
+            // (possibly unsaved) changes via the editor for this exact ROM, so enabling
+            // the setting afterwards doesn't discard them.
+            load_cheats_for_rom_path(menu->load.rom_path);
+        }
         menu->browser.reload = true;
     }
 }
@@ -385,14 +510,6 @@ static void open_datel_code_editor (menu_t *menu, void *arg) {
 
     menu->next_mode = MENU_MODE_DATEL_CODE_EDITOR;
 }
-
-#ifdef FEATURE_PATCHER_GUI_ENABLED
-static void set_patcher_option(menu_t *menu, void *arg) {
-    bool enabled = (bool)arg;
-    rom_config_setting_set_patches(menu->load.rom_path, &menu->load.rom_info, enabled);
-    menu->browser.reload = true;
-}
-#endif
 
 static void set_clear_rdram_option(menu_t *menu, void *arg) {
     bool enabled = (bool)arg;
@@ -594,16 +711,6 @@ static component_context_menu_t set_cheat_options_menu = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
-#ifdef FEATURE_PATCHER_GUI_ENABLED
-static component_context_menu_t set_patcher_options_menu = {
-    .get_default_selection = get_rom_patch_override_current_selection,
-    .list = {
-    { .text = "Enabled", .action = set_patcher_option, .arg = (void *) (true)},
-    { .text = "Disabled", .action = set_patcher_option, .arg = (void *) (false)},
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
-#endif
-
 static int get_rom_clear_rdram_current_selection (menu_t *menu);
 
 static component_context_menu_t set_clear_rdram_options_menu = {
@@ -623,9 +730,6 @@ static component_context_menu_t options_context_menu = { .list = {
 #endif
     { .text = "Use Cheats", .submenu = &set_cheat_options_menu },
     { .text = "Datel Code Editor", .action = open_datel_code_editor },
-#ifdef FEATURE_PATCHER_GUI_ENABLED
-    { .text = "Use Patches", .submenu = &set_patcher_options_menu },
-#endif
     { .text = "Clear RDRAM on boot", .submenu = &set_clear_rdram_options_menu },
     { .text = "Add to favorites", .action = add_favorite },
     COMPONENT_CONTEXT_MENU_LIST_END,
@@ -676,14 +780,6 @@ static int get_rom_cheat_override_current_selection (menu_t *menu) {
         (void *) (menu->load.rom_info.settings.cheats_enabled ? true : false));
 }
 
-#ifdef FEATURE_PATCHER_GUI_ENABLED
-static int get_rom_patch_override_current_selection (menu_t *menu) {
-    return find_menu_item_index_by_arg(
-        &set_patcher_options_menu,
-        (void *) (menu->load.rom_info.settings.patches_enabled ? true : false));
-}
-#endif
-
 static int get_rom_clear_rdram_current_selection (menu_t *menu) {
     return find_menu_item_index_by_arg(
         &set_clear_rdram_options_menu,
@@ -694,8 +790,65 @@ static bool rom_requires_missing_expansion_pak (menu_t *menu) {
     return (menu->load.rom_info.features.expansion_pak == EXPANSION_PAK_REQUIRED) && !is_memory_expanded();
 }
 
+/** @brief Check whether this ROM has cheats enabled and at least one enabled cheat code loaded. */
+static bool rom_has_enabled_cheats_available (menu_t *menu) {
+    if (!is_memory_expanded() || !menu->load.rom_info.settings.cheats_enabled ||
+        !cheats_loaded_for_rom_path(menu->load.rom_path)) {
+        return false;
+    }
+    uint32_t tmp_cheats[MAX_CHEAT_CODE_ARRAYLIST_SIZE];
+    size_t cheat_item_count = generate_enabled_cheats_array(get_cheat_codes(), tmp_cheats);
+    return cheat_item_count > 2; // account for at least one valid cheat code, excluding the trailing zeros
+}
+
+/**
+ * @brief Check whether this ROM uses the Advanced Homebrew ROM Header ID convention
+ *        (game code xEDx).
+ *
+ * This is only a candidate signal, not proof the ROM was built with libdragon: ROM hacks
+ * of commercial titles also commonly adopt this game code while still being built on the
+ * original, unmodified libUltra ROM, where the standard SDK version/clock rate/check code
+ * fields remain valid. Callers must additionally confirm an embedded libdragon version
+ * entry (see rom_info_read_libdragon_version()) before treating those fields as invalid.
+ */
+static bool rom_is_homebrew_id (menu_t *menu) {
+    return (menu->load.rom_info.game_code[1] == 'E' && menu->load.rom_info.game_code[2] == 'D');
+}
+
+/** @brief Lazily compute the libdragon SDK version info shown for homebrew ROMs. */
+static void compute_advanced_homebrew_info (menu_t *menu) {
+    if (advanced_homebrew_info_computed) {
+        return;
+    }
+    advanced_homebrew_info_computed = true;
+
+    rom_info_read_libdragon_version(menu->load.rom_path, &advanced_homebrew_libdragon_version);
+}
+
+static void confirm_launch_with_cheats (menu_t *menu, void *arg) {
+    (void)arg;
+    boot_without_cheats = false;
+    menu->load_pending.rom_file = true;
+}
+
+static void confirm_launch_without_cheats (menu_t *menu, void *arg) {
+    (void)arg;
+    boot_without_cheats = true;
+    menu->load_pending.rom_file = true;
+}
+
+static component_context_menu_t cheats_load_confirm_menu = { .list = {
+    { .text = "Launch with Cheats", .action = confirm_launch_with_cheats },
+    { .text = "Launch without Cheats", .action = confirm_launch_without_cheats },
+    COMPONENT_CONTEXT_MENU_LIST_END,
+}};
+
 static void process (menu_t *menu) {
     if (ui_components_context_menu_process(menu, &options_context_menu)) {
+        return;
+    }
+
+    if (ui_components_context_menu_process(menu, &cheats_load_confirm_menu)) {
         return;
     }
 
@@ -714,6 +867,9 @@ static void process (menu_t *menu) {
         if (rom_requires_missing_expansion_pak(menu)) {
             show_expansion_pak_warning = true;
             sound_play_effect(SFX_ERROR);
+        } else if (rom_has_enabled_cheats_available(menu)) {
+            ui_components_context_menu_show(&cheats_load_confirm_menu);
+            sound_play_effect(SFX_SETTING);
         } else {
             menu->load_pending.rom_file = true;
         }
@@ -737,6 +893,17 @@ static void process (menu_t *menu) {
             show_advanced_info_message = true;
         }
         sound_play_effect(SFX_SETTING);
+    } else if (menu->actions.go_down) {
+        if (full_description_cache && full_description_cache[0] != '\0') {
+            // Hand ownership of the cached description off to the text viewer; it will
+            // free it when closed. Clear our own references so deinit()/a later reload
+            // don't touch the now-transferred buffer.
+            menu->text_viewer.content = full_description_cache;
+            menu->text_viewer.return_mode = MENU_MODE_LOAD_ROM;
+            full_description_cache = NULL;
+            menu->next_mode = MENU_MODE_TEXT_VIEWER;
+            sound_play_effect(SFX_SETTING);
+        }
     } else if (menu->actions.go_right) {
         iterate_metadata_image(menu, 1);
         sound_play_effect(SFX_CURSOR);
@@ -769,7 +936,7 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "\n\n\n\t%.120s\n",
+            "\n\n\n\t%s\n",
             format_rom_description(menu)
             
         );
@@ -786,7 +953,6 @@ static void draw (menu_t *menu, surface_t *d) {
             "Transfer PAK:\t\t%s\n"
             "\n"
             "Datel Cheats:\t\t%s\n"
-            "Patches:\t\t\t%s\n"
             "Clear RDRAM:\t\t%s\n"
             ,
             
@@ -796,7 +962,6 @@ static void draw (menu_t *menu, surface_t *d) {
             format_rom_pak_feature_info(menu->load.rom_info.features.rumble_pak),
             format_rom_pak_feature_info(menu->load.rom_info.features.transfer_pak),
             format_boolean_type(menu->load.rom_info.settings.cheats_enabled),
-            format_boolean_type(menu->load.rom_info.settings.patches_enabled),
             format_boolean_type(menu->load.rom_info.settings.clear_rdram_enabled)
         );
 
@@ -858,21 +1023,58 @@ static void draw (menu_t *menu, surface_t *d) {
         }
 
         if (show_advanced_info_message) {
-            ui_components_messagebox_draw(
-                "ADVANCED ROM INFO\n"
-                "\n"
-                "Boot address: 0x%08lX\n"
-                "SDK version: %.1f%c\n"
-                "Clock Rate: %.2fMHz\n"
-                "Check code: 0x%016llX\n"
-                "Endianness: %s\n\n\n"
-                "Press START to return.\n",
-                menu->load.rom_info.boot_address,
-                (menu->load.rom_info.libultra.version / 10.0f), menu->load.rom_info.libultra.revision,
-                menu->load.rom_info.clock_rate,
-                menu->load.rom_info.check_code,
-                format_rom_endianness(menu->load.rom_info.endianness)
-            );
+            bool show_libdragon_info = false;
+            if (rom_is_homebrew_id(menu)) {
+                // Only trust the libdragon-specific display once we've actually found its
+                // embedded version info. ROM hacks also commonly adopt the "xEDx" game code
+                // convention while still being built on the original, unmodified libUltra
+                // ROM, in which case the standard fields below remain valid.
+                compute_advanced_homebrew_info(menu);
+                show_libdragon_info = advanced_homebrew_libdragon_version.found;
+            }
+
+            if (show_libdragon_info) {
+                // Fields that are only meaningfully populated by official SDK/devkit
+                // tooling (SDK version, clock rate, check code) aren't valid for homebrew
+                // ROMs built with libdragon; show its own embedded version info instead,
+                // and omit the rest rather than display misleading values.
+                char advanced_info_buffer[512];
+                int offset = snprintf(advanced_info_buffer, sizeof(advanced_info_buffer),
+                    "ADVANCED ROM INFO\n"
+                    "\n"
+                    "Boot address: 0x%08lX\n"
+                    "SDK version: libdragon %s%s (%s, %.7s)\n",
+                    menu->load.rom_info.boot_address,
+                    advanced_homebrew_libdragon_version.branch,
+                    advanced_homebrew_libdragon_version.dirty ? "*" : "",
+                    advanced_homebrew_libdragon_version.commit_date,
+                    advanced_homebrew_libdragon_version.hash
+                );
+
+                snprintf(advanced_info_buffer + offset, sizeof(advanced_info_buffer) - offset,
+                    "Endianness: %s\n\n\n"
+                    "Press START to return.\n",
+                    format_rom_endianness(menu->load.rom_info.endianness)
+                );
+
+                ui_components_messagebox_draw("%s", advanced_info_buffer);
+            } else {
+                ui_components_messagebox_draw(
+                    "ADVANCED ROM INFO\n"
+                    "\n"
+                    "Boot address: 0x%08lX\n"
+                    "SDK version: %.1f%c\n"
+                    "Clock Rate: %.2fMHz\n"
+                    "Check code: 0x%016llX\n"
+                    "Endianness: %s\n\n\n"
+                    "Press START to return.\n",
+                    menu->load.rom_info.boot_address,
+                    (menu->load.rom_info.libultra.version / 10.0f), menu->load.rom_info.libultra.revision,
+                    menu->load.rom_info.clock_rate,
+                    menu->load.rom_info.check_code,
+                    format_rom_endianness(menu->load.rom_info.endianness)
+                );
+            }
         }
 
         if (show_expansion_pak_warning) {
@@ -885,6 +1087,7 @@ static void draw (menu_t *menu, surface_t *d) {
         }
 
         ui_components_context_menu_draw(&options_context_menu);
+        ui_components_context_menu_draw(&cheats_load_confirm_menu);
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     }
 #endif
@@ -925,12 +1128,12 @@ static void load (menu_t *menu) {
     cart_load_err_t err;
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     if (!menu->settings.loading_progress_bar_enabled) {
-        err = cart_load_n64_rom_and_save(menu, NULL, NULL);
+        err = cart_load_n64_rom_and_save(menu, NULL, NULL, NULL);
     } else  {
-        err = cart_load_n64_rom_and_save(menu, draw_progress, draw_creating_save);
+        err = cart_load_n64_rom_and_save(menu, draw_progress, draw_creating_save, NULL);
     }
 #else
-    err = cart_load_n64_rom_and_save(menu, draw_progress, draw_creating_save);
+    err = cart_load_n64_rom_and_save(menu, draw_progress, draw_creating_save, NULL);
 #endif
 
     if (err != CART_LOAD_OK) {
@@ -951,8 +1154,11 @@ static void load (menu_t *menu) {
         default: menu->boot_params->tv_type = BOOT_TV_TYPE_PASSTHROUGH; break;
     }
 
-    // Handle cheat codes only if Expansion Pak is present and cheats are enabled
-    if (is_memory_expanded() && menu->load.rom_info.settings.cheats_enabled) {
+    // Handle cheat codes only if Expansion Pak is present, cheats are enabled, and the
+    // user didn't choose to launch without them for this one boot (see
+    // confirm_launch_without_cheats()).
+    if (is_memory_expanded() && menu->load.rom_info.settings.cheats_enabled &&
+        !boot_without_cheats && cheats_loaded_for_rom_path(menu->load.rom_path)) {
         uint32_t tmp_cheats[MAX_CHEAT_CODE_ARRAYLIST_SIZE];
         size_t cheat_item_count = generate_enabled_cheats_array(get_cheat_codes(), tmp_cheats);
 
@@ -975,7 +1181,7 @@ static void load (menu_t *menu) {
             menu->boot_params->cheat_list = NULL;
         }
     } else {
-        debugf("Cheats disabled or Expansion Pak not present\n");
+        debugf("Cheats disabled, Expansion Pak not present, or launching without cheats\n");
         menu->boot_params->cheat_list = NULL;
     }
 
@@ -995,6 +1201,14 @@ static void reset_metadata_image_cache (void) {
     metadata_images_scanned = false;
     metadata_image_count = 0;
     boxart_sd_fallback_attempted = false;
+    advanced_homebrew_info_computed = false;
+    memset(&advanced_homebrew_libdragon_version, 0, sizeof(advanced_homebrew_libdragon_version));
+
+    if (full_description_cache) {
+        free(full_description_cache);
+        full_description_cache = NULL;
+    }
+    full_description_cache_loaded = false;
 
     for (uint16_t i = 0; i < METADATA_IMAGE_CACHE_MAX; i++) {
         metadata_image_available[i] = false;
@@ -1050,6 +1264,7 @@ void view_load_rom_init (menu_t *menu) {
         show_advanced_info_message = false;
     }
     show_expansion_pak_warning = false;
+    boot_without_cheats = false;
 
     debugf("Load ROM: loading ROM info from %s\n", path_get(menu->load.rom_path));
     rom_err_t err = rom_config_load(menu->load.rom_path, &menu->load.rom_info);
@@ -1068,6 +1283,16 @@ void view_load_rom_init (menu_t *menu) {
 
     if (!is_memory_expanded()) {
         menu->load.rom_info.settings.cheats_enabled = false;
+    }
+
+    // Keep the in-memory cheat list in sync with the currently displayed ROM: cheats are
+    // applied straight from here (see load()) without requiring a Datel Code Editor visit.
+    // Skipped if already in sync for this exact ROM (e.g. returning from the Datel Code
+    // Editor, or from the full description view, or after re-enabling the setting), since
+    // the editor's "Apply to ROM" is intentionally volatile and must not be clobbered by
+    // reloading from the saved file.
+    if (menu->load.rom_info.settings.cheats_enabled && !cheats_loaded_for_rom_path(menu->load.rom_path)) {
+        load_cheats_for_rom_path(menu->load.rom_path);
     }
 
     if (menu->load.rom_info.meta.size_limit_exceeded) {
@@ -1123,6 +1348,7 @@ void view_load_rom_init (menu_t *menu) {
             );
         }
         ui_components_context_menu_init(&options_context_menu);
+        ui_components_context_menu_init(&cheats_load_confirm_menu);
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     }
 #endif
@@ -1171,8 +1397,13 @@ void view_load_rom_display (menu_t *menu, surface_t *display) {
     }
 
     if (menu->next_mode != MENU_MODE_LOAD_ROM && menu->next_mode != MENU_MODE_DATEL_CODE_EDITOR) {
-        menu->load.load_history_id = -1;
-        menu->load.load_favorite_id = -1;
+        // Preserve history/favorite context across a round-trip to the full description
+        // view, so view_load_rom_init() reloads the same ROM entry when we return,
+        // rather than falling back to whatever is currently selected in the browser.
+        if (menu->next_mode != MENU_MODE_TEXT_VIEWER) {
+            menu->load.load_history_id = -1;
+            menu->load.load_favorite_id = -1;
+        }
         deinit();
     }
 }

@@ -15,13 +15,13 @@
 #include "../sound.h"
 
 static const char *archive_extensions[] = { "zip", NULL };
-static const char *cheat_extensions[] = {"cht", "cheats", "datel", "gameshark", NULL};
+static const char *cheat_extensions[] = {"cht", "datel", NULL};
 static const char *disk_extensions[] = { "ndd", NULL };
 static const char *emulator_extensions[] = { "nes", "sfc", "smc", "gb", "gbc", "sms", "gg", "sg", "chf", "rzx", "mx1", "mx2", "emu", NULL };
 static const char *image_extensions[] = { "png", "jpg", "jpeg", NULL };
 static const char *music_extensions[] = { "mp3", NULL };
 static const char *n64_rom_extensions[] = { "z64", "n64", "v64", "rom", NULL };
-static const char *patch_extensions[] = { "bps", "ips", "aps", "ups", "xdelta", NULL };
+static const char *patch_extensions[] = { "bps", "ips", "aps", "ups", "xdelta", "vcdiff", NULL };
 static const char *save_extensions[] = { "sav", "eep", "sra", "srm", "fla", NULL };
 static const char *text_extensions[] = { "txt", "ini", "yml", "yaml", NULL };
 static const char *rom_meta_extensions[] = { "meta", "metadata", NULL };
@@ -417,6 +417,9 @@ static bool reload_directory (menu_t *menu) {
     if (menu->browser.selected >= menu->browser.entries) {
         menu->browser.selected = menu->browser.entries - 1;
     }
+    if ((menu->browser.selected < 0) && (menu->browser.entries > 0)) {
+        menu->browser.selected = 0;
+    }
     menu->browser.entry = menu->browser.selected >= 0 ? &menu->browser.list[menu->browser.selected] : NULL;
 
     return false;
@@ -598,6 +601,13 @@ static void process (menu_t *menu) {
     }
 
     if (menu->actions.enter && menu->browser.entry) {
+        if (menu->load.rom_patch_selecting_rom &&
+            menu->browser.entry->type != ENTRY_TYPE_DIR &&
+            menu->browser.entry->type != ENTRY_TYPE_ROM) {
+            sound_play_effect(SFX_ERROR);
+            menu_show_error(menu, "Choose an N64 ROM to patch");
+            return;
+        }
         sound_play_effect(SFX_ENTER);
         switch (menu->browser.entry->type) {
             case ENTRY_TYPE_ARCHIVE:
@@ -640,15 +650,36 @@ static void process (menu_t *menu) {
                 menu->next_mode = MENU_MODE_MUSIC_PLAYER;
                 break;
             case ENTRY_TYPE_ROM:
-                menu->next_mode = MENU_MODE_LOAD_ROM;
+                if (menu->load.rom_patch_selecting_rom) {
+                    rom_info_free_meta(&menu->load.rom_info);
+                    path_free(menu->load.rom_path);
+                    menu->load.rom_path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
+                    menu->load.load_history_id = -1;
+                    menu->load.load_favorite_id = -1;
+                    menu->load.rom_patch_selecting_rom = false;
+                    menu->load.rom_patch_rom_selected = true;
+                    menu->next_mode = MENU_MODE_LOAD_ROM_PATCH;
+                } else {
+                    menu->next_mode = MENU_MODE_LOAD_ROM;
+                }
                 break;
             case ENTRY_TYPE_ROM_CHEAT:
-                menu->next_mode = MENU_MODE_FILE_INFO; // FIXME: Implement MENU_MODE_LOAD_ROM_CHEAT.
+                // Try the Datel Code Editor first; it falls back to the text viewer
+                // itself if the file can't actually be read as a cheat file.
+                menu->datel_editor.standalone_path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
+                menu->datel_editor.return_mode = MENU_MODE_BROWSER;
+                menu->next_mode = MENU_MODE_DATEL_CODE_EDITOR;
                 break;
             case ENTRY_TYPE_ROM_PATCH:
-                menu->next_mode = MENU_MODE_FILE_INFO; // FIXME: Implement MENU_MODE_LOAD_ROM_PATCH.
+                path_free(menu->load.rom_patch_path);
+                menu->load.rom_patch_path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
+                menu->load.rom_patch_selecting_rom = true;
+                menu->load.rom_patch_rom_selected = false;
+                menu->next_mode = MENU_MODE_LOAD_ROM_PATCH;
                 break;
             case ENTRY_TYPE_TEXT:
+                menu->text_viewer.return_mode = MENU_MODE_BROWSER;
+                menu->text_viewer.content = NULL;
                 menu->next_mode = MENU_MODE_TEXT_VIEWER;
                 break;
             case ENTRY_TYPE_ROM_META:
@@ -659,6 +690,14 @@ static void process (menu_t *menu) {
                 menu->next_mode = MENU_MODE_FILE_INFO;
                 break;
         }
+    } else if ((menu->actions.lz_context && menu->load.rom_patch_selecting_rom) ||
+               (menu->actions.back && menu->load.rom_patch_selecting_rom &&
+                path_is_root(menu->browser.directory))) {
+        path_free(menu->load.rom_patch_path);
+        menu->load.rom_patch_path = NULL;
+        menu->load.rom_patch_selecting_rom = false;
+        menu->load.rom_patch_rom_selected = false;
+        sound_play_effect(SFX_EXIT);
     } else if (menu->actions.back && !path_is_root(menu->browser.directory)) {
         if (pop_directory(menu)) {
             menu->browser.valid = false;
@@ -698,13 +737,20 @@ static void draw (menu_t *menu, surface_t *d) {
 
     const char *action = NULL;
 
-    if (menu->browser.entry) {
+    if (menu->load.rom_patch_selecting_rom && menu->browser.entry) {
+        switch (menu->browser.entry->type) {
+            case ENTRY_TYPE_DIR: action = "A: Open folder"; break;
+            case ENTRY_TYPE_ROM: action = "A: Select ROM"; break;
+            default: action = "A: Choose a ROM"; break;
+        }
+    } else if (menu->browser.entry) {
         switch (menu->browser.entry->type) {
             case ENTRY_TYPE_DIR: action = "A: Enter"; break;
             case ENTRY_TYPE_ROM: action = "A: Load"; break;
             case ENTRY_TYPE_DISK: action = "A: Load"; break;
             case ENTRY_TYPE_IMAGE: action = "A: Show"; break;
             case ENTRY_TYPE_TEXT: action = "A: View"; break;
+            case ENTRY_TYPE_ROM_CHEAT: action = "A: Edit"; break;
             case ENTRY_TYPE_MUSIC: action = "A: Play"; break;
             case ENTRY_TYPE_ARCHIVE: action = "A: Open"; break;
             default: action = "A: Info"; break;
@@ -715,9 +761,13 @@ static void draw (menu_t *menu, surface_t *d) {
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
         "%s\n"
+        "%s\n"
         "^%02XB: Back^00",
         menu->browser.entries == 0 ? "" : action,
-        path_is_root(menu->browser.directory) ? STL_GRAY : STL_DEFAULT
+        menu->load.rom_patch_selecting_rom ? "^00L|Z: Cancel patch^00" : "",
+        path_is_root(menu->browser.directory) && !menu->load.rom_patch_selecting_rom
+            ? STL_GRAY
+            : STL_DEFAULT
     );
 
     ui_components_actions_bar_text_draw(
@@ -725,6 +775,7 @@ static void draw (menu_t *menu, surface_t *d) {
         ALIGN_RIGHT, VALIGN_TOP,
         "^%02XStart: Settings^00\n"
         "^%02XR:  Options^00",
+        menu->browser.entries == 0 ? STL_GRAY : STL_DEFAULT,
         menu->browser.entries == 0 ? STL_GRAY : STL_DEFAULT
     );
 
@@ -732,7 +783,7 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_CENTER, VALIGN_TOP,
-            "C-▼▲ Fast Scroll | ◀ Tabs ▶ \n"
+            "C-▼/▲ Fast Scroll | ◀ Tabs ▶ \n"
             "%s",
             ctime(&menu->current_time)
         );
@@ -740,7 +791,7 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_CENTER, VALIGN_TOP,
-            "C-▼▲ Fast Scroll | ◀ Tabs ▶ \n"
+            "C-▼/▲ Fast Scroll | ◀ Tabs ▶ \n"
             "\n"
         );
     }
@@ -752,6 +803,29 @@ static void draw (menu_t *menu, surface_t *d) {
     rdpq_detach_show();
 }
 
+
+static void reload_if_requested (menu_t *menu) {
+    // An open archive keeps the request until the browser goes out of the archive
+    if (!menu->browser.reload || menu->browser.archive) {
+        return;
+    }
+
+    // An open context menu keeps the request, because its actions use the selected entry
+    if ((entry_context_menu.row_selected >= 0) || (archive_context_menu.row_selected >= 0)) {
+        return;
+    }
+
+    menu->browser.reload = false;
+    if (reload_directory(menu)) {
+        menu_show_error(
+            menu,
+            directory_entry_limit_exceeded
+                ? "Current directory is too large for Jumper Pak\nUse an Expansion Pak"
+                : "Error while reloading current directory"
+        );
+        menu->browser.valid = false;
+    }
+}
 
 void view_browser_init (menu_t *menu) {
     if (!menu->browser.valid) {
@@ -786,21 +860,15 @@ void view_browser_init (menu_t *menu) {
         menu->browser.select_file = NULL;
     }
 
-    if (menu->browser.reload) {
-        menu->browser.reload = false;
-        if (reload_directory(menu)) {
-            menu_show_error(
-                menu,
-                directory_entry_limit_exceeded
-                    ? "Current directory is too large for Jumper Pak\nUse an Expansion Pak"
-                    : "Error while reloading current directory"
-            );
-            menu->browser.valid = false;
-        }
-    }
+    reload_if_requested(menu);
 }
 
 void view_browser_display (menu_t *menu, surface_t *display) {
+    // Files can change while the browser is on screen (see usb_comm.c)
+    if (menu->browser.valid) {
+        reload_if_requested(menu);
+    }
+
     process(menu);
 
     draw(menu, display);

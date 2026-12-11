@@ -39,6 +39,7 @@ typedef enum {
     MENU_MODE_CONTROLLER_PAK_DUMP_NOTE_INFO,
     MENU_MODE_FLASHCART,
     MENU_MODE_LOAD_ROM,
+    MENU_MODE_LOAD_ROM_PATCH,
     MENU_MODE_LOAD_DISK,
     MENU_MODE_LOAD_EMULATOR,
     MENU_MODE_ERROR,
@@ -137,6 +138,9 @@ typedef struct {
         int32_t load_history_id;
         int32_t load_favorite_id;
         bool combined_disk_rom;
+        path_t *rom_patch_path;
+        bool rom_patch_selecting_rom;
+        bool rom_patch_rom_selected;
     } load;
 
     struct {
@@ -145,6 +149,28 @@ typedef struct {
         bool emulator_file;
         bool extract_file;
     } load_pending;
+
+    struct {
+        /** @brief Mode to switch to when the text viewer is closed (Back). */
+        menu_mode_t return_mode;
+        /** @brief Optional pre-loaded content to display instead of reading a file from
+         * the browser. When set, ownership transfers to the text viewer, which frees it
+         * once the viewer closes. Left NULL to display the currently selected browser
+         * file as before. */
+        char *content;
+    } text_viewer;
+
+    struct {
+        /** @brief Mode to switch to when the editor is closed (Back), used only when
+         * standalone_path is set. The normal ROM-info-screen flow always returns to
+         * MENU_MODE_LOAD_ROM instead, regardless of this field. */
+        menu_mode_t return_mode;
+        /** @brief Path to a specific cheat file to load/save directly, bypassing the
+         * normal ROM association (load.rom_path). Set when opened directly from the
+         * browser for a standalone cheat file; NULL for the normal ROM-info-screen flow.
+         * Ownership transfers to the editor, which frees it once it closes. */
+        path_t *standalone_path;
+    } datel_editor;
 } menu_t;
 
 
