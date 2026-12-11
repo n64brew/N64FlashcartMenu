@@ -60,6 +60,8 @@ bool flashcart_load_dfs_file (
     uint32_t remaining = (uint32_t)file_size;
     pi_addr_t physical_source = PhysicalAddr((void *)source);
     pi_addr_t physical_destination = PhysicalAddr((void *)destination);
+    // The DFS source can live in the same cart ROM window. Copy away from the
+    // overlap so unread bytes are not destroyed by earlier writes.
     bool copy_backwards = physical_destination > physical_source;
     while (remaining > 0) {
         uint32_t chunk = remaining < sizeof(scratch) ? remaining : sizeof(scratch);

@@ -299,10 +299,6 @@ cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_c
 cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type, flashcart_progress_callback_t progress) {
     path_t *path = path_init(menu->storage_prefix, EMU_LOCATION);
 
-    // TODO: think about using dir_glob to find the emulator files
-    //dir_glob("**/*.sprite", "rom:/", mycb, NULL);
-    //dir_glob("**/*.neon64bu.rom", menu->storage_prefix, mycb, NULL);
-
     flashcart_save_type_t save_type = FLASHCART_SAVE_TYPE_NONE;
     uint32_t emulated_rom_offset = 0x200000;
     uint32_t emulated_file_offset = 0;
@@ -393,6 +389,7 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
         }
     }
 
+    // Prefer an SD override, then use the bundled emulator from DFS.
     bool emulator_on_dfs = strncmp(path_get(path), "rom:/", 5) == 0;
     if (!emulator_on_dfs && !file_exists(path_get(path))) {
         char emulator_filename[256];
