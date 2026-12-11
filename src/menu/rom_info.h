@@ -170,6 +170,7 @@ typedef struct {
     rom_cic_type_t cic_type;        /**< The CIC type required by the ROM */
     rom_save_type_t save_type;      /**< The save type required by the ROM */
     rom_tv_type_t tv_type;          /**< The TV type required by the ROM */
+    bool database_match;            /**< Header matched the built-in ROM database */
 
     struct {
         bool cic;                   /**< Override CIC type */
