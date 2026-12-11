@@ -403,6 +403,18 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
 
     if ((!emulator_on_dfs && !file_exists(path_get(path))) ||
         (emulator_on_dfs && dfs_rom_addr(strip_fs_prefix(path_get(path))) == 0)) {
+        if (emu_type == CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT &&
+            emulator_on_dfs &&
+            strcmp(path_last_get(path), "smsPlus64.z64") == 0) {
+            path_free(path);
+            path = path_init("rom:/", EMU_LOCATION);
+            path_push(path, "smsplus64.z64");
+        } else {
+            path_free(path);
+            return CART_LOAD_ERR_EMU_NOT_FOUND;
+        }
+    }
+    if (emulator_on_dfs && dfs_rom_addr(strip_fs_prefix(path_get(path))) == 0) {
         path_free(path);
         return CART_LOAD_ERR_EMU_NOT_FOUND;
     }

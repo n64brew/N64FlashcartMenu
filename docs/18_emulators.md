@@ -1,5 +1,6 @@
 ## Emulators
-N64FlashcartMenu includes default in-built emulator versions and supports SD-card overrides.
+Standard builds require emulator binaries on the SD card. Builds that opt into
+bundled emulator assets also include default copies while preserving SD-card overrides.
 
 > [!TIP]
 > All emulators supported DO NOT require additional ROM processing or adjustment steps as may be suggested in their readme and original ROMs can be used out of the box.
