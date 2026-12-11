@@ -405,7 +405,7 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
     }
 
     if ((!emulator_on_dfs && !file_exists(path_get(path))) ||
-        (emulator_on_dfs && dfs_rom_addr(path_get(path)) == 0)) {
+        (emulator_on_dfs && dfs_rom_addr(strip_fs_prefix(path_get(path))) == 0)) {
         path_free(path);
         return CART_LOAD_ERR_EMU_NOT_FOUND;
     }
