@@ -127,6 +127,11 @@ SOUNDS_XM ?=
 
 EMBEDDED_EMULATOR_ASSETS ?=
 EMBEDDED_64DD_IPL_ASSETS ?=
+EMBEDDED_ASSET_SOURCES = \
+	$(addprefix $(ASSETS_DIR)/emulators/, $(EMBEDDED_EMULATOR_ASSETS)) \
+	$(addprefix $(ASSETS_DIR)/64ddipl/, $(EMBEDDED_64DD_IPL_ASSETS))
+
+$(EMBEDDED_ASSET_SOURCES): ;
 
 OBJS = $(addprefix $(BUILD_DIR)/, $(addsuffix .o,$(basename $(SRCS))))
 MINIZ_OBJS = $(filter $(BUILD_DIR)/libs/miniz/%.o,$(OBJS))
@@ -180,8 +185,8 @@ $(FILESYSTEM_DIR)/menu/64ddipl/%: $(ASSETS_DIR)/64ddipl/%
 
 all-bundled:
 	@$(MAKE) \
-		EMBEDDED_EMULATOR_ASSETS="$(notdir $(wildcard $(ASSETS_DIR)/emulators/*))" \
-		EMBEDDED_64DD_IPL_ASSETS="$(notdir $(wildcard $(ASSETS_DIR)/64ddipl/*))" \
+		EMBEDDED_EMULATOR_ASSETS="$(notdir $(filter %.z64 %.rom %.v64,$(wildcard $(ASSETS_DIR)/emulators/*)))" \
+		EMBEDDED_64DD_IPL_ASSETS="$(notdir $(filter %.n64 %.v64 %.z64,$(wildcard $(ASSETS_DIR)/64ddipl/*)))" \
 		all
 .PHONY: all-bundled
 
