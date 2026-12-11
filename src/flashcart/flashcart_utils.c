@@ -19,7 +19,7 @@
  */
 void pi_dma_read_data (void *src, void *dst, size_t length) {
     data_cache_hit_writeback_invalidate(dst, length);
-    dma_read_async(dst, (uint32_t) (src), length);
+    dma_read_async(dst, PhysicalAddr(src), length);
     dma_wait();
 }
 
@@ -36,7 +36,7 @@ void pi_dma_write_data (void *src, void *dst, size_t length) {
     assert((length & 1) == 0);
 
     data_cache_hit_writeback(src, length);
-    dma_write_raw_async(src, (uint32_t) (dst), length);
+    dma_write_raw_async(src, PhysicalAddr(dst), length);
     dma_wait();
 }
 

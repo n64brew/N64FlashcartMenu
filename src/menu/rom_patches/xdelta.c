@@ -485,6 +485,11 @@ rom_patch_err_t rom_patch_preflight_xdelta(
         fclose(rom);
         return err;
     }
+    if (target_size == 0) {
+        fclose(patch);
+        fclose(rom);
+        return ROM_PATCH_ERR_INVALID;
+    }
     if (progress) progress(0.25f);
     if (target_size_out) *target_size_out = (uint32_t)target_size;
     fclose(patch);

@@ -97,7 +97,7 @@ rom_patch_err_t rom_patch_preflight_aps(
     }
 
     uint32_t capacity = flashcart_get_rom_write_capacity();
-    if (target_size < 64 ||
+    if (target_size < 4096 ||
         (patch_byte_swap && (target_size & 1))) {
         fclose(patch);
         fclose(rom);
@@ -233,7 +233,7 @@ rom_patch_err_t rom_patch_apply_aps(
         return ROM_PATCH_ERR_UNSUPPORTED;
     }
 
-    if (target_size < 64) {
+    if (target_size < 4096) {
         fclose(patch);
         fclose(rom);
         return ROM_PATCH_ERR_INVALID;

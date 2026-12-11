@@ -426,7 +426,8 @@ static bool save_patched_rom(menu_t *menu) {
     path_t *backup_config_path = path_clone(patched_rom_backup_path);
     path_ext_replace(temporary_config_path, "ini");
     path_ext_replace(final_config_path, "ini");
-    path_ext_replace(backup_config_path, "ini");
+    path_ext_replace(backup_config_path, "bak.ini");
+    remove(path_get(temporary_config_path));
     if (export_config &&
         rom_config_save_effective_patch_overrides(
             patched_rom_output_path,

@@ -1792,6 +1792,11 @@ rom_err_t rom_config_patch_setting_set_clear_rdram(path_t *path, bool enabled) {
         return ROM_ERR_SAVE_IO;
     }
     ini_set_bool(config, "", "clear_rdram_enabled", enabled);
+    if (strcmp(ini_get_string(config, "", "clear_rdram_enabled", ""), enabled ? "true" : "false") != 0) {
+        ini_free(config);
+        path_free(config_path);
+        return ROM_ERR_SAVE_IO;
+    }
     bool saved = ini_save(config, path_get(config_path));
     ini_free(config);
     path_free(config_path);
@@ -1801,7 +1806,8 @@ rom_err_t rom_config_patch_setting_set_clear_rdram(path_t *path, bool enabled) {
 rom_err_t rom_config_save_effective_patch_overrides(path_t *rom_path, rom_info_t *rom_info) {
     path_t *config_path = path_clone(rom_path);
     path_ext_replace(config_path, "ini");
-    ini_t *config = ini_try_load(path_get(config_path));
+    remove(path_get(config_path));
+    ini_t *config = ini_create();
     if (!config) {
         path_free(config_path);
         return ROM_ERR_SAVE_IO;
