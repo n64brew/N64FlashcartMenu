@@ -6,6 +6,9 @@
 > [!WARNING]
 > ROM patch support is experimental. Large patches or unusual format variants may fail or take a considerable amount of time to apply.
 
+> [!NOTE]
+> Many ROM hacks require an Expansion Pak even when the base ROM's detected metadata does not indicate one. Always check the patch author's hardware requirements. The menu warning is based on ROM metadata and may not reflect requirements introduced by the patch.
+
 Select an IPS, BPS, UPS, N64 APS, or xdelta/VCDIFF patch in the browser, then choose the base N64 ROM. Review the patch and ROM names, then choose `A: Apply and boot`. The patch is applied to the ROM in flashcart memory; the original ROM file is not modified and no patched-ROM file is created unless requested. Each format checks the patch structures and checksums or source identity that it supports before boot, but those checks cannot prove that every structurally valid patch was made for the selected ROM revision and region.
 
 > [!WARNING]
