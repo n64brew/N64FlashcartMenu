@@ -231,12 +231,27 @@ cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_c
     switch (menu->load.disk_slots.primary.disk_info.region) {
         case DISK_REGION_DEVELOPMENT:
             path_push(path, "NDXJ0.n64");
+            if (!file_exists(path_get(path))) {
+                path_free(path);
+                path = path_init("rom:/", DDIPL_LOCATION);
+                path_push(path, "NDXJ0.n64");
+            }
             break;
         case DISK_REGION_JAPANESE:
             path_push(path, "NDDJ2.n64");
+            if (!file_exists(path_get(path))) {
+                path_free(path);
+                path = path_init("rom:/", DDIPL_LOCATION);
+                path_push(path, "NDDJ2.n64");
+            }
             break;
         case DISK_REGION_USA:
             path_push(path, "NDDE0.n64");
+            if (!file_exists(path_get(path))) {
+                path_free(path);
+                path = path_init("rom:/", DDIPL_LOCATION);
+                path_push(path, "NDDE0.n64");
+            }
             break;
     }
 
@@ -274,14 +289,89 @@ cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_c
 }
 
 /**
+ * @brief Determine where the configured emulator ROM will be loaded from.
+ *
+ * @param menu Pointer to the menu structure.
+ * @param emu_type The type of emulator to inspect.
+ * @return cart_load_emu_source_t The emulator source, or unknown if unavailable.
+ */
+cart_load_emu_source_t cart_load_get_emulator_source (
+    menu_t *menu,
+    cart_load_emu_type_t emu_type,
+    bool *embedded_available
+) {
+    static const char *const sections[] = {
+        "nes", "snes", "gb", "gbc", "sega8bit",
+        "channelf", "zxspectrum", "msx", "dev",
+    };
+    static const char *const filenames[] = {
+        "neon64bu.rom", "sodium64.z64", "gb.v64", "gbc.v64", "smsPlus64.z64",
+        "Press-F.z64", "zx-spectrum.z64", "msx.z64", "dev_emu.z64",
+    };
+    size_t emulator_count = sizeof(sections) / sizeof(sections[0]);
+    if (embedded_available) {
+        *embedded_available = false;
+    }
+    if ((size_t) emu_type >= emulator_count) {
+        return CART_LOAD_EMU_SOURCE_UNKNOWN;
+    }
+
+    char filename[256];
+    strncpy(filename, filenames[emu_type], sizeof(filename) - 1);
+    filename[sizeof(filename) - 1] = '\0';
+    path_t *path = path_init(menu->storage_prefix, EMU_LOCATION);
+    path_t *cfg_path = path_init(menu->storage_prefix, EMU_CONFIG);
+    ini_t *cfg = ini_load(path_get(cfg_path));
+    path_free(cfg_path);
+    if (cfg) {
+        const char *rom_override = ini_get_string(cfg, sections[emu_type], "rom", filename);
+        strncpy(filename, rom_override, sizeof(filename) - 1);
+        filename[sizeof(filename) - 1] = '\0';
+    }
+
+    path_push(path, filename);
+    bool emulator_on_sd = file_exists(path_get(path));
+    path_free(path);
+
+    path = path_init("rom:/", EMU_LOCATION);
+    path_push(path, filename);
+    bool emulator_embedded = dfs_rom_addr(strip_fs_prefix(path_get(path))) != 0;
+
+    if (!emulator_embedded &&
+        emu_type == CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT &&
+        strcmp(filename, "smsPlus64.z64") == 0) {
+        path_free(path);
+        path = path_init("rom:/", EMU_LOCATION);
+        path_push(path, "smsplus64.z64");
+        emulator_embedded = dfs_rom_addr(strip_fs_prefix(path_get(path))) != 0;
+    }
+
+    path_free(path);
+    if (cfg) ini_free(cfg);
+    if (embedded_available) {
+        *embedded_available = emulator_embedded;
+    }
+    if (emulator_on_sd) {
+        return CART_LOAD_EMU_SOURCE_SD;
+    }
+    return emulator_embedded ? CART_LOAD_EMU_SOURCE_EMBEDDED : CART_LOAD_EMU_SOURCE_UNKNOWN;
+}
+
+/**
  * @brief Load an emulator and its ROM.
  * 
  * @param menu Pointer to the menu structure.
  * @param emu_type The type of emulator to load.
  * @param progress Progress callback function.
+ * @param source Required source, or unknown to apply the normal SD-first fallback.
  * @return cart_load_err_t Error code.
  */
-cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type, flashcart_progress_callback_t progress) {
+cart_load_err_t cart_load_emulator (
+    menu_t *menu,
+    cart_load_emu_type_t emu_type,
+    flashcart_progress_callback_t progress,
+    cart_load_emu_source_t source
+) {
     path_t *path = path_init(menu->storage_prefix, EMU_LOCATION);
 
     flashcart_save_type_t save_type = FLASHCART_SAVE_TYPE_NONE;
@@ -317,7 +407,7 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
             break;
         case CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT:
             emu_section = "sega8bit";
-            default_rom_filename = "smsPlus64.z64";
+            default_rom_filename = "smsplus64.z64";
             save_type = FLASHCART_SAVE_TYPE_NONE;
             break;
         case CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF:
@@ -374,7 +464,39 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
         }
     }
 
-    if (!file_exists(path_get(path))) {
+    // Prefer an SD override, then use the bundled emulator from DFS.
+    bool emulator_on_dfs = source == CART_LOAD_EMU_SOURCE_EMBEDDED;
+    if (emulator_on_dfs) {
+        char emulator_filename[256];
+        strncpy(emulator_filename, path_last_get(path), sizeof(emulator_filename) - 1);
+        emulator_filename[sizeof(emulator_filename) - 1] = '\0';
+        path_free(path);
+        path = path_init("rom:/", EMU_LOCATION);
+        path_push(path, emulator_filename);
+    } else if (source == CART_LOAD_EMU_SOURCE_UNKNOWN && !file_exists(path_get(path))) {
+        char emulator_filename[256];
+        strncpy(emulator_filename, path_last_get(path), sizeof(emulator_filename) - 1);
+        emulator_filename[sizeof(emulator_filename) - 1] = '\0';
+        path_free(path);
+        path = path_init("rom:/", EMU_LOCATION);
+        path_push(path, emulator_filename);
+        emulator_on_dfs = true;
+    }
+
+    if ((!emulator_on_dfs && !file_exists(path_get(path))) ||
+        (emulator_on_dfs && dfs_rom_addr(strip_fs_prefix(path_get(path))) == 0)) {
+        if (emu_type == CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT &&
+            emulator_on_dfs &&
+            strcmp(path_last_get(path), "smsPlus64.z64") == 0) {
+            path_free(path);
+            path = path_init("rom:/", EMU_LOCATION);
+            path_push(path, "smsplus64.z64");
+        } else {
+            path_free(path);
+            return CART_LOAD_ERR_EMU_NOT_FOUND;
+        }
+    }
+    if (emulator_on_dfs && dfs_rom_addr(strip_fs_prefix(path_get(path))) == 0) {
         path_free(path);
         return CART_LOAD_ERR_EMU_NOT_FOUND;
     }

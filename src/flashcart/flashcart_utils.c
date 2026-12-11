@@ -40,6 +40,45 @@ void pi_dma_write_data (void *src, void *dst, size_t length) {
     dma_wait();
 }
 
+bool flashcart_load_dfs_file (
+    char *path,
+    uint32_t destination,
+    uint32_t capacity,
+    flashcart_progress_callback_t *progress
+) {
+    if (!path || strncmp(path, "rom:/", 5) != 0) return false;
+
+    char *dfs_path = strip_fs_prefix(path);
+    int file_size = dfs_rom_size(dfs_path);
+    pi_addr_t source = dfs_rom_addr(dfs_path);
+    if (file_size <= 0 || source == 0 || (uint64_t)file_size > capacity ||
+        (source & 1) || (file_size & 1)) {
+        return false;
+    }
+
+    uint8_t scratch[KiB(4)] __attribute__((aligned(8)));
+    uint32_t remaining = (uint32_t)file_size;
+    pi_addr_t physical_source = PhysicalAddr((void *)source);
+    pi_addr_t physical_destination = PhysicalAddr((void *)destination);
+    // The DFS source can live in the same cart ROM window. Copy away from the
+    // overlap so unread bytes are not destroyed by earlier writes.
+    bool copy_backwards = physical_destination > physical_source;
+    while (remaining > 0) {
+        uint32_t chunk = remaining < sizeof(scratch) ? remaining : sizeof(scratch);
+        chunk &= ~1u;
+        if (chunk == 0) return false;
+        uint32_t offset = copy_backwards
+            ? remaining - chunk
+            : (uint32_t)file_size - remaining;
+
+        pi_dma_read_data((void *)(physical_source + offset), scratch, chunk);
+        pi_dma_write_data(scratch, (void *)(physical_destination + offset), chunk);
+        remaining -= chunk;
+        if (progress) progress(((uint32_t)file_size - remaining) / (float)file_size);
+    }
+    return true;
+}
+
 /**
  * @brief Align the file size to the SD sector size to prevent partial sector load.
  * 

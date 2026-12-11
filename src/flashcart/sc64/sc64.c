@@ -7,6 +7,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include <fatfs/ff.h>
 #include <libdragon.h>
@@ -354,6 +355,21 @@ static bool sc64_has_feature (flashcart_features_t feature) {
  * @return flashcart_err_t Error code.
  */
 static flashcart_err_t sc64_load_rom (char *rom_path, flashcart_progress_callback_t *progress) {
+    if (strncmp(rom_path, "rom:/", 5) == 0) {
+        if (sc64_ll_set_config(CFG_ID_ROM_SHADOW_ENABLE, false) != SC64_OK ||
+            sc64_ll_set_config(CFG_ID_ROM_EXTENDED_ENABLE, false) != SC64_OK) {
+            return FLASHCART_ERR_INT;
+        }
+        return flashcart_load_dfs_file(
+                rom_path,
+                ROM_ADDRESS,
+                MiB(64) - KiB(128),
+                progress
+            )
+            ? FLASHCART_OK
+            : FLASHCART_ERR_LOAD;
+    }
+
     FIL fil;
     UINT br;
 
@@ -542,6 +558,12 @@ static flashcart_err_t sc64_load_save (char *save_path) {
 }
 
 static flashcart_err_t sc64_load_64dd_ipl (char *ipl_path, flashcart_progress_callback_t *progress) {
+    if (strncmp(ipl_path, "rom:/", 5) == 0) {
+        return flashcart_load_dfs_file(ipl_path, IPL_ADDRESS, MiB(4), progress)
+            ? FLASHCART_OK
+            : FLASHCART_ERR_LOAD;
+    }
+
     FIL fil;
     UINT br;
 

@@ -125,6 +125,14 @@ SOUNDS_WAV = \
 
 SOUNDS_XM ?=
 
+EMBEDDED_EMULATOR_ASSETS ?=
+EMBEDDED_64DD_IPL_ASSETS ?=
+EMBEDDED_ASSET_SOURCES = \
+	$(addprefix $(ASSETS_DIR)/emulators/, $(EMBEDDED_EMULATOR_ASSETS)) \
+	$(addprefix $(ASSETS_DIR)/64ddipl/, $(EMBEDDED_64DD_IPL_ASSETS))
+
+$(EMBEDDED_ASSET_SOURCES): ;
+
 OBJS = $(addprefix $(BUILD_DIR)/, $(addsuffix .o,$(basename $(SRCS))))
 MINIZ_OBJS = $(filter $(BUILD_DIR)/libs/miniz/%.o,$(OBJS))
 SPNG_OBJS = $(filter $(BUILD_DIR)/libs/libspng/%.o,$(OBJS))
@@ -134,7 +142,9 @@ FILESYSTEM = \
 	$(addprefix $(FILESYSTEM_DIR)/menu/fonts/, $(notdir $(FONTS:%.ttf=%.font64))) \
 	$(addprefix $(FILESYSTEM_DIR)/menu/sounds/, $(notdir $(SOUNDS_WAV:%.wav=%.wav64))) \
 	$(addprefix $(FILESYSTEM_DIR)/menu/sounds/, $(notdir $(SOUNDS_XM:%.xm=%.xm64))) \
-	$(addprefix $(FILESYSTEM_DIR)/menu/sprites/, $(notdir $(IMAGES:%.png=%.sprite)))
+	$(addprefix $(FILESYSTEM_DIR)/menu/sprites/, $(notdir $(IMAGES:%.png=%.sprite))) \
+	$(addprefix $(FILESYSTEM_DIR)/menu/emulators/, $(notdir $(EMBEDDED_EMULATOR_ASSETS))) \
+	$(addprefix $(FILESYSTEM_DIR)/menu/64ddipl/, $(notdir $(EMBEDDED_64DD_IPL_ASSETS)))
 
 $(MINIZ_OBJS): N64_CFLAGS+=-Wno-unused-function -fcompare-debug-second
 $(SPNG_OBJS): N64_CFLAGS+=-DSPNG_USE_MINIZ -fcompare-debug-second
@@ -162,6 +172,23 @@ $(FILESYSTEM_DIR)/menu/sprites/%.sprite: $(ASSETS_DIR)/images/%.png
 	@echo " [SPRITE] $@"
 	@mkdir -p $(dir $@)
 	@$(N64_MKSPRITE) $(MKSPRITE_FLAGS) -o $(dir $@) "$<"
+
+$(FILESYSTEM_DIR)/menu/emulators/%: $(ASSETS_DIR)/emulators/%
+	@echo " [EMULATOR] $@"
+	@mkdir -p $(dir $@)
+	@cp "$<" "$@"
+
+$(FILESYSTEM_DIR)/menu/64ddipl/%: $(ASSETS_DIR)/64ddipl/%
+	@echo " [64DD IPL] $@"
+	@mkdir -p $(dir $@)
+	@cp "$<" "$@"
+
+all-bundled:
+	@$(MAKE) \
+		EMBEDDED_EMULATOR_ASSETS="$(notdir $(filter %.z64 %.rom %.v64,$(wildcard $(ASSETS_DIR)/emulators/*)))" \
+		EMBEDDED_64DD_IPL_ASSETS="$(notdir $(filter %.n64 %.v64 %.z64,$(wildcard $(ASSETS_DIR)/64ddipl/*)))" \
+		all
+.PHONY: all-bundled
 
 $(BUILD_DIR)/$(PROJECT_NAME).dfs: $(FILESYSTEM)
 
@@ -203,8 +230,7 @@ all: $(OUTPUT_DIR)/$(PROJECT_NAME).n64 64drive ed64 ed64-clone sc64
 .PHONY: all
 
 clean:
-	@rm -f ./$(FILESYSTEM)
-	@if [ -d "./$(FILESYSTEM_DIR)/menu" ]; then find "./$(FILESYSTEM_DIR)/menu" -type d -empty -delete; fi
+	@rm -rf ./$(FILESYSTEM_DIR)/menu
 	@rm -rf ./$(BUILD_DIR) ./$(OUTPUT_DIR)
 .PHONY: clean
 

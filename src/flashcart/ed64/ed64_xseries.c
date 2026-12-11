@@ -1,6 +1,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include <fatfs/ff.h>
 #include <libdragon.h>
@@ -64,6 +65,12 @@ static bool ed64_xseries_has_feature (flashcart_features_t feature) {
 }
 
 static flashcart_err_t ed64_xseries_load_rom (char *rom_path, flashcart_progress_callback_t *progress) {
+    if (strncmp(rom_path, "rom:/", 5) == 0) {
+        return flashcart_load_dfs_file(rom_path, ROM_ADDRESS, MiB(64), progress)
+            ? FLASHCART_OK
+            : FLASHCART_ERR_LOAD;
+    }
+
     FIL fil;
     UINT br;
 

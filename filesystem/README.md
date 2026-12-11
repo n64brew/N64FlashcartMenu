@@ -1,6 +1,11 @@
-All expected files (including any in sub directories) contained within this folder will be copied and consumed as if they are within this root `filesystem` folder.
+All expected files (including any in subdirectories) contained within this folder will be copied and consumed as if they are within this root `filesystem` folder.
 
-The current expected files used by `makefile` have the extensions:
+Most files here are generated from `assets/` by the Makefile. The standard build generates:
 * wav64
 * font64
 * sprite
+
+Optional emulator and 64DD IPL binaries are staged under `filesystem/menu/`
+only when `make all-bundled` is used. They are copied from the
+ignored `assets/emulators/` and `assets/64ddipl/` directories and removed by
+`make clean`.
