@@ -49,6 +49,44 @@ typedef void png_callback_t (png_err_t err, surface_t *decoded_image, void *call
 png_err_t png_decoder_start (char *path, int max_width, int max_height, png_callback_t *callback, void *callback_data);
 
 /**
+ * @brief Start decoding a PNG into a caller-owned output surface buffer.
+ *
+ * The output buffer must be RGBA16 and large enough for the requested
+ * dimensions. The decoded surface is a non-owning view of it, so the caller
+ * must keep the buffer alive until it frees the returned decoded surface.
+ */
+png_err_t png_decoder_start_into (char *path, int max_width, int max_height, surface_t *output_buffer, png_callback_t *callback, void *callback_data);
+
+/**
+ * @brief Start decoding a PNG from an in-memory buffer.
+ *
+ * Same as png_decoder_start but reads from a heap buffer instead of a file.
+ * Ownership of @p buf transfers to the decoder for every result except
+ * PNG_ERR_BUSY: on PNG_OK the buffer is freed once decoding finishes, and on
+ * any other error (including PNG_ERR_OUT_OF_MEM) the decoder frees it before
+ * returning. The caller must not free @p buf after such a result. Only on
+ * PNG_ERR_BUSY (a decode is already in progress) does the caller retain
+ * ownership and need to free the buffer itself.
+ *
+ * @param buf            Heap-allocated PNG data; ownership transferred except on PNG_ERR_BUSY.
+ * @param buf_size       Size of the buffer in bytes.
+ * @param max_width      Maximum width of the decoded image.
+ * @param max_height     Maximum height of the decoded image.
+ * @param callback       Callback invoked when decoding completes or fails.
+ * @param callback_data  User-defined data passed to the callback.
+ * @return PNG_OK on success (buf ownership transferred), PNG_ERR_BUSY if a
+ *         decode is already in progress (caller must free buf), or another
+ *         png_err_t on failure such as PNG_ERR_OUT_OF_MEM or PNG_ERR_BAD_FILE
+ *         (decoder already freed buf; caller must not free it again).
+ */
+png_err_t png_decoder_start_mem (void *buf, size_t buf_size, int max_width, int max_height, png_callback_t *callback, void *callback_data);
+
+/** Decode a PNG from memory into a caller-owned RGBA16 output surface. */
+png_err_t png_decoder_start_mem_into (void *buf, size_t buf_size, int max_width, int max_height,
+                                      surface_t *output_buffer, png_callback_t *callback,
+                                      void *callback_data);
+
+/**
  * @brief Abort the PNG decoding process.
  * 
  * This function aborts the ongoing PNG decoding process.

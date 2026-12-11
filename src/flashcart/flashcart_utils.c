@@ -19,7 +19,7 @@
  */
 void pi_dma_read_data (void *src, void *dst, size_t length) {
     data_cache_hit_writeback_invalidate(dst, length);
-    dma_read_async(dst, (uint32_t) (src), length);
+    dma_read_async(dst, PhysicalAddr(src), length);
     dma_wait();
 }
 
@@ -36,8 +36,45 @@ void pi_dma_write_data (void *src, void *dst, size_t length) {
     assert((length & 1) == 0);
 
     data_cache_hit_writeback(src, length);
-    dma_write_raw_async(src, (uint32_t) (dst), length);
+    dma_write_raw_async(src, PhysicalAddr(dst), length);
     dma_wait();
+}
+
+bool flashcart_load_dfs_file (
+    char *path,
+    uint32_t destination,
+    uint32_t capacity,
+    flashcart_progress_callback_t *progress
+) {
+    if (!path || strncmp(path, "rom:/", 5) != 0) return false;
+
+    char *dfs_path = strip_fs_prefix(path);
+    int file_size = dfs_rom_size(dfs_path);
+    pi_addr_t source = dfs_rom_addr(dfs_path);
+    if (file_size <= 0 || source == 0 || (uint64_t)file_size > capacity ||
+        (source & 1) || (file_size & 1)) {
+        return false;
+    }
+
+    uint8_t scratch[KiB(4)] __attribute__((aligned(8)));
+    uint32_t remaining = (uint32_t)file_size;
+    pi_addr_t physical_source = PhysicalAddr((void *)source);
+    pi_addr_t physical_destination = PhysicalAddr((void *)destination);
+    bool copy_backwards = physical_destination < physical_source;
+    while (remaining > 0) {
+        uint32_t chunk = remaining < sizeof(scratch) ? remaining : sizeof(scratch);
+        chunk &= ~1u;
+        if (chunk == 0) return false;
+        uint32_t offset = copy_backwards
+            ? remaining - chunk
+            : (uint32_t)file_size - remaining;
+
+        pi_dma_read_data((void *)(physical_source + offset), scratch, chunk);
+        pi_dma_write_data(scratch, (void *)(physical_destination + offset), chunk);
+        remaining -= chunk;
+        if (progress) progress(((uint32_t)file_size - remaining) / (float)file_size);
+    }
+    return true;
 }
 
 /**
@@ -117,4 +154,80 @@ bool fatfs_get_file_sectors (char *path, uint32_t *address, address_type_t type,
     }
 
     return error;
+}
+
+bool flashcart_read_rom_bytes (uint32_t rom_base, uint32_t rom_capacity, uint32_t offset, void *data, uint32_t data_size) {
+    if (!data || data_size == 0 || offset > rom_capacity || data_size > rom_capacity - offset) {
+        return false;
+    }
+
+    uint8_t *destination = data;
+    while (data_size > 0) {
+        uint32_t cart_parity = (rom_base + offset) & 1u;
+        uint32_t ram_parity = (uint32_t)destination & 1u;
+        if (cart_parity == ram_parity) {
+            uint32_t chunk = data_size > KiB(4) ? KiB(4) : data_size;
+            pi_dma_read_data((void *)(rom_base + offset), destination, chunk);
+            destination += chunk;
+            offset += chunk;
+            data_size -= chunk;
+            continue;
+        }
+
+        uint32_t word_offset = offset & ~3u;
+        pi_addr_t address = PhysicalAddr((void *)(rom_base + word_offset));
+        uint32_t word = io_read(address);
+        uint32_t lane = offset - word_offset;
+        *destination++ = (uint8_t)(word >> ((3 - lane) * 8));
+        offset++;
+        data_size--;
+    }
+
+    return true;
+}
+
+bool flashcart_overwrite_rom_bytes (uint32_t rom_base, uint32_t rom_capacity, uint32_t offset, const void *data, uint32_t data_size) {
+    if (!data || data_size == 0 || offset > rom_capacity || data_size > rom_capacity - offset) {
+        return false;
+    }
+
+    const uint8_t *source = data;
+    uint8_t bounce[KiB(4)] __attribute__((aligned(8)));
+    uint8_t verify[sizeof(bounce)] __attribute__((aligned(8)));
+
+    while (data_size > 0) {
+        if ((((rom_base + offset) & 1u) == 0) && data_size > 1) {
+            uint32_t chunk = data_size > sizeof(bounce) ? sizeof(bounce) : data_size;
+            chunk &= ~1u;
+            if ((uint32_t)source & 7u) {
+                memcpy(bounce, source, chunk);
+                pi_dma_write_data(bounce, (void *)(rom_base + offset), chunk);
+            } else {
+                pi_dma_write_data((void *)source, (void *)(rom_base + offset), chunk);
+            }
+            pi_dma_read_data((void *)(rom_base + offset), verify, chunk);
+            if (memcmp(verify, source, chunk) != 0) return false;
+            source += chunk;
+            offset += chunk;
+            data_size -= chunk;
+            continue;
+        }
+
+        uint32_t word_offset = offset & ~3u;
+        pi_addr_t address = PhysicalAddr((void *)(rom_base + word_offset));
+        uint32_t word = io_read(address);
+        uint32_t lane = offset - word_offset;
+        uint32_t shift = (3 - lane) * 8;
+        word = (word & ~(0xFFu << shift)) | ((uint32_t)*source << shift);
+        io_write(address, word);
+        dma_wait();
+        if (io_read(address) != word) {
+            return false;
+        }
+        source++;
+        offset++;
+        data_size--;
+    }
+
+    return true;
 }

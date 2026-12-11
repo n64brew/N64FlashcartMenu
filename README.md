@@ -1,33 +1,36 @@
-![Build](https://github.com/polprzewodnikowy/N64FlashcartMenu/actions/workflows/build.yml/badge.svg)
-![GitHub Org's stars](https://img.shields.io/github/stars/Polprzewodnikowy/N64FlashcartMenu)
-[![Average time to resolve an issue](http://isitmaintained.com/badge/resolution/Polprzewodnikowy/N64FlashcartMenu.svg)](http://isitmaintained.com/project/Polprzewodnikowy/N64FlashcartMenu "Average time to resolve an issue")
-[![Percentage of issues still open](http://isitmaintained.com/badge/open/Polprzewodnikowy/N64FlashcartMenu.svg)](http://isitmaintained.com/project/Polprzewodnikowy/N64FlashcartMenu "Percentage of issues still open")
-[![#yourfirstpr](https://img.shields.io/badge/first--timers--only-friendly-blue.svg)](https://github.com/Polprzewodnikowy/N64FlashcartMenu/blob/main/CONTRIBUTING.md)
+![Build](https://github.com/n64brew/N64FlashcartMenu/actions/workflows/build.yml/badge.svg)
+![GitHub Org's stars](https://img.shields.io/github/stars/n64brew/N64FlashcartMenu)
+[![Average time to resolve an issue](http://isitmaintained.com/badge/resolution/n64brewy/N64FlashcartMenu.svg)](http://isitmaintained.com/project/n64brew/N64FlashcartMenu "Average time to resolve an issue")
+[![Percentage of issues still open](http://isitmaintained.com/badge/open/n64brew/N64FlashcartMenu.svg)](http://isitmaintained.com/project/n64brew/N64FlashcartMenu "Percentage of issues still open")
+[![#yourfirstpr](https://img.shields.io/badge/first--timers--only-friendly-blue.svg)](https://github.com/n64brew/N64FlashcartMenu/blob/main/CONTRIBUTING.md)
 
-# N64 Flashcart Menu
-An open source menu for N64 flashcarts that aims to support as many as possible. This menu is not affiliated with any particular flashcart and does not necessarily expose all possible firmware features.
+# N64FlashcartMenu
+An open source menu for N64 flashcarts that aims to support as many as possible.  
+This menu is not affiliated with any particular flashcart and does not necessarily expose all possible firmware features.
+
+> [!TIP]
+> Help sponsor development [NetworkFusion on Ko-Fi](https://ko-fi.com/networkfusion). Or submit your Pull Request.
 
 > [!TIP]
 > New users are invited to read the latest [Documentation / User Guide](./docs/00_index.md).
 
-> [!WARNING]
-> **This project considers flashcart sellers that ship this menu together with copyrighted ROMs as part of their product offering to be licence offenders which may result in future action.**  
-
 ## Flashcart Support
-This menu aims to support as many N64 flashcarts as possible. The current state of support is:
+This menu aims to support as many N64 flashcarts as possible.  
+The current state of support is:
 
 ### Supported
 * SummerCart64
 * 64Drive
 
-### Work in Progress
+### Help wanted (Work in Progress)
 * EverDrive-64 (X and V series)
+* DaisyDrive
+* EverDrive-64 Pro series
 * ED64P (clones)
 
 ### Not yet planned
 * Doctor V64
 * PicoCart
-* DaisyDrive
 
 
 ## Current (notable) menu features
@@ -36,15 +39,18 @@ This menu aims to support as many N64 flashcarts as possible. The current state 
 * Fully emulates the 64DD and loads 64DD disks (SummerCart64 only).
 * Emulator support (NES, SNES, GB, GBC, SMS, GG, CHF) ROMs.
 * N64 ROM box art image support.
-* Background image (PNG) support.
+* Background image (PNG & JPEG) support.
 * Comprehensive ROM save database (including homebrew headers).
 * Comprehensive ROM information display.
 * Real Time Clock support.
-* Music playback (MP3).
-* Menu sound effects.
+* Music player for MP3 & FLAC, with id metadata support.
+* Menu background music & sound effects.
 * N64 ROM fast reboot option (on reset).
-* ROM information descriptions.
-* ROM history and favorites.
+* ROM history and favorites.  
+* ROM Datel code editor.
+* Zip archive browsing and file extraction.
+* Controller Pak backup and restore (including individual notes).
+* Game art image switching.
 
 
 ## Aims
@@ -58,51 +64,36 @@ This menu aims to support as many N64 flashcarts as possible. The current state 
 ## Flashcart specific information
 
 ### SummerCart64
-* Ensure the cart has the latest [firmware](https://github.com/Polprzewodnikowy/SummerCart64/releases/latest) installed.
-* Download the latest `sc64menu.n64` file from the [releases](https://github.com/Polprzewodnikowy/N64FlashcartMenu/releases/) page, then put it in the root directory of your SD card.
-
-![SC64 flashcart information](./docs/images/sc64-flashcart-information.png "example SC64 flashcart information")
+Download the latest `sc64menu.n64` file from the [releases](https://github.com/n64brew/N64FlashcartMenu/releases/) page, then put it in the root directory of your SD card.  
+  
+> [!TIP]
+> A quick video tutorial can be found here:
+>
+> [![Video tutorial](https://img.youtube.com/vi/IGX0XXf0wgo/default.jpg)](https://www.youtube.com/shorts/IGX0XXf0wgo)
 
 
 ### 64drive
 * Ensure the cart has the latest [firmware](https://64drive.retroactive.be/support.php) installed.
-* Download the latest `menu.bin` file from the [releases](https://github.com/Polprzewodnikowy/N64FlashcartMenu/releases/) page, then put it in the root directory of your SD card.
+* Download the latest `menu.bin` file from the [releases](https://github.com/n64brew/N64FlashcartMenu/releases/) page, then put it in the root directory of your SD card.
 
 
-### EverDrive-64 - WIP - UNTESTED AND UNSUPPORTED - USE AT OWN RISK
-Currently not supported, but work is in progress (See [PRs](https://github.com/Polprzewodnikowy/N64FlashcartMenu/pulls)).
-> [!CAUTION]
-> The menu may be able to load ROMs but cannot guarantee save functionality. Existing saves may be corrupted.
-
-#### EverDrive-64 (V series)
-The aim is to reach feature parity with [ED64-UnofficialOS](https://github.com/n64-tools/ED64-UnofficialOS-binaries) / [ED64-OfficialOS](https://krikzz.com/pub/support/everdrive-64/v2x-v3x/os-bin/).
-
-* Download the `OS64.v64` ROM from the latest [action run - assets] and place it in the `/ED64` folder.
-
-#### EverDrive-64 (X series)
-The aim is to reach feature parity with [OS](https://krikzz.com/pub/support/everdrive-64/x-series/OS/) for now.
-
-* Download the `OS64.v64` ROM from the latest [PR action run - assets] and place it in the `/ED64` folder.
-
-#### ED64P (clones)
-The aim is to reach feature parity with [Altra64](https://github.com/networkfusion/altra64)
-
-* Download the `OS64P.v64` ROM from the latest [PR action run - assets] and place it in the `/ED64P` folder.
-
+# Contributors
+The features in this project were made possible by the [contributors](https://github.com/n64brew/N64FlashcartMenu/graphs/contributors).
 
 # License
 This project is released under the [GNU AFFERO GENERAL PUBLIC LICENSE](LICENSE.md) as compatible with all other dependent project licenses.  
-Other license options may be available upon request with permissions of the original `N64FlashcartMenu` project authors / maintainers.  
-* Mateusz Faderewski / Polprzewodnikowy
-* Robin Jones / NetworkFusion
+Other compatible or commercial license options may be available upon request with permissions of the original `N64FlashcartMenu` project authors / maintainers.  
+* [Mateusz Faderewski / Polprzewodnikowy](https://github.com/Polprzewodnikowy)
+* [Robin Jones / NetworkFusion](https://github.com/networkfusion)
 
 # Open source software and licenses used
 ## Libraries
-* [libdragon](https://github.com/DragonMinded/libdragon/tree/preview) (UNLICENSE License)
-* [libspng](https://github.com/randy408/libspng) (BSD 2-Clause License)
-* [mini.c](https://github.com/univrsal/mini.c) (BSD 2-Clause License)
-* [minimp3](https://github.com/lieff/minimp3) (CC0 1.0 Universal)
-* [miniz](https://github.com/richgel999/miniz) (MIT License)
+* [libdragon](https://github.com/n64brew/libdragon/tree/preview) - [UNLICENSE License](https://github.com/n64brew/libdragon/blob/preview/LICENSE.md)
+* [libspng](https://github.com/randy408/libspng) - [BSD 2-Clause License](https://github.com/randy408/libspng/blob/master/LICENSE)
+* [TJpgDec](https://elm-chan.org/fsw/tjpgd/) - [ChaN permissive license](https://elm-chan.org/fsw/tjpgd/en/appnote.html)
+* [minimp3](https://github.com/lieff/minimp3) - [CC0 1.0 Universal](https://github.com/lieff/minimp3/blob/master/LICENSE)
+* [miniz](https://github.com/richgel999/miniz) - [MIT License](https://github.com/richgel999/miniz/blob/master/LICENSE)
+* [dr_flac](https://github.com/mackron/dr_libs) - [MIT License](https://github.com/mackron/dr_libs/blob/master/LICENSE)
 
 ## Sounds
 See [License](https://pixabay.com/en/service/license-summary/) for the following sounds:
@@ -110,9 +101,18 @@ See [License](https://pixabay.com/en/service/license-summary/) for the following
 * [Actions (Enter, Back) sound](https://pixabay.com/en/sound-effects/menu-button-user-interface-pack-190041/) by Liecio (Free to use)
 * [Error sound](https://pixabay.com/en/sound-effects/error-call-to-attention-129258/) by Universfield (Free to use)
 
+See [License](https://creativecommons.org/licenses/by/4.0/) for the following sounds:
+* [Flying Dreams](https://www.playonloop.com/2017-music-loops/flying-dreams/) POL-flying-dreams-short
+* [Warm Waves](https://www.playonloop.com/2011-music-loops/warm-waves/) POL-warm-waves-short
+* [Blue Horizon](https://www.playonloop.com/2010-music-loops/blue-horizon/) by PlayOnLoop.com - POL-blue-horizon-short
+* [White Stones](https://www.playonloop.com/2010-music-loops/white-stones/) by PlayOnLoop.com - POL-white-stones-short
+
 ## Emulators
-* [neon64v2](https://github.com/hcs64/neon64v2) by *hcs64* - (ISC License)
-* [sodium64](https://github.com/Hydr8gon/sodium64) by *Hydr8gon* - (GPL-3.0 License)
-* [gb64](https://github.com/lambertjamesd/gb64) by *lambertjamesd* - (MIT License)
-* [smsPlus64](https://github.com/fhoedemakers/smsplus64) by *fhoedmakers* - (GPL-3.0 License)
-* [Press-F-Ultra](https://github.com/celerizer/Press-F-Ultra) by *celerizer* - (MIT License)
+* [neon64v2](https://github.com/hcs64/neon64v2) by *hcs64* - [ISC License](https://github.com/hcs64/neon64v2/blob/master/LICENSE.txt)
+* [sodium64](https://github.com/Hydr8gon/sodium64) by *Hydr8gon* - [GPL-3.0 License](https://github.com/Hydr8gon/sodium64/blob/master/LICENSE)
+* [gb64](https://github.com/lambertjamesd/gb64) by *lambertjamesd* - [MIT License](https://github.com/lambertjamesd/gb64/blob/master/LICENSE)
+* [smsPlus64](https://github.com/fhoedemakers/smsplus64) by *fhoedmakers* - [GPL-3.0 License](https://github.com/fhoedemakers/smsplus64/blob/main/LICENSE)
+* [Press-F-Ultra](https://github.com/celerizer/Press-F-Ultra) by *celerizer* - [MIT License](https://github.com/celerizer/Press-F-Ultra/blob/master/LICENSE)
+
+## Fonts
+* [Firple](https://github.com/negset/Firple) by *negset* - (SIL Open Font License 1.1)

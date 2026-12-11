@@ -1,7 +1,9 @@
 #include <time.h>
 
+#include "../cart_load.h"
 #include "../sound.h"
 #include "views.h"
+#include "info_tabs.h"
 
 
 static int joypad[4];
@@ -20,6 +22,14 @@ static const char *format_accessory (int joypad) {
     }
 }
 
+static const char *format_console_region (void) {
+    switch (get_tv_type()) {
+        case TV_NTSC: return "NTSC";
+        case TV_PAL: return "PAL";
+        case TV_MPAL: return "MPAL";
+        default: return "Unknown";
+    }
+}
 
 static void process (menu_t *menu) {
     JOYPAD_PORT_FOREACH (port) {
@@ -27,7 +37,13 @@ static void process (menu_t *menu) {
         accessory[port] = joypad_get_accessory_type(port);
     }
 
-    if (menu->actions.back) {
+    if (menu->actions.go_left) {
+        sound_play_effect(SFX_SETTING);
+        menu->next_mode = MENU_MODE_FLASHCART;
+    } else if (menu->actions.go_right) {
+        sound_play_effect(SFX_SETTING);
+        menu->next_mode = MENU_MODE_CREDITS;
+    } else if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
         menu->next_mode = MENU_MODE_BROWSER;
     }
@@ -37,14 +53,8 @@ static void draw (menu_t *menu, surface_t *d) {
     rdpq_attach(d, NULL);
 
     ui_components_background_draw();
-
-    ui_components_layout_draw();
-
-    ui_components_main_text_draw(
-        STL_DEFAULT,
-        ALIGN_CENTER, VALIGN_TOP,
-        "N64 SYSTEM INFORMATION"
-    );
+    ui_components_tabs_draw(info_tabs, 3, 2, 162.0f);
+    ui_components_layout_draw_tabbed();
 
     ui_components_main_text_draw(
         STL_DEFAULT,
@@ -52,6 +62,8 @@ static void draw (menu_t *menu, surface_t *d) {
         "\n"
         "\n"
         "Expansion PAK is %sinserted\n"
+        "\n"
+        "Console region: %s\n"
         "\n"
         "Joypad 1 is %sconnected %s\n"
         "Joypad 2 is %sconnected %s\n"
@@ -61,11 +73,12 @@ static void draw (menu_t *menu, surface_t *d) {
         "\n"
         "Physical Disk Drive attached: %s\n",
         is_memory_expanded() ? "" : "not ",
+        format_console_region(),
         (joypad[0]) ? "" : "not ", format_accessory(0),
         (joypad[1]) ? "" : "not ", format_accessory(1),
         (joypad[2]) ? "" : "not ", format_accessory(2),
         (joypad[3]) ? "" : "not ", format_accessory(3),
-        "Unknown" // Fixme: Implement disk drive detection
+        is_64dd_connected() ? "Yes" : "No"
     );
 
     ui_components_actions_bar_text_draw(
@@ -73,6 +86,13 @@ static void draw (menu_t *menu, surface_t *d) {
         ALIGN_LEFT, VALIGN_TOP,
         "\n"
         "B: Exit"
+    );
+
+    ui_components_actions_bar_text_draw(
+        STL_DEFAULT,
+        ALIGN_CENTER, VALIGN_TOP,
+        "\n"
+        "◀ Tabs ▶"
     );
 
     rdpq_detach_show();

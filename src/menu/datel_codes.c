@@ -4,6 +4,7 @@
 #include <libdragon.h> // only included for debugf
 #include <sys/stat.h>
 #include "utils/utils.h"
+#include "utils/fs.h"
 
 
 #define MAX_FILE_SIZE KiB(128)
@@ -18,6 +19,10 @@ typedef struct {
 static cheat_file_t *cheat_file_text;
 
 cheat_file_code_t cheat_codes[MAX_CHEAT_CODES]; // Global array to hold cheat codes
+
+// Path of the ROM the in-memory cheat_codes array is currently considered current for
+// (loaded from its cheat file, or applied/edited via the Datel Code Editor); NULL if none.
+static path_t *cheats_synced_rom_path = NULL;
 
 /**
  * @brief Generate a cheats array containing enabled cheats as address/value pairs.
@@ -84,6 +89,14 @@ void parse_cheat_code_string(cheat_file_code_t *code, const char *code_str) {
         unsigned int addr = 0, val = 0;
         char description[32] = {0};
         int parsed = sscanf(code_str, " %x %x %31[^\n]", &addr, &val, description);
+        if ((parsed == 2 || parsed == 3) && val > UINT16_MAX) {
+            debugf("Failed to parse cheat code value above FFFF: %s\n", code_str);
+            code->address = 0;
+            code->value = 0;
+            code->enabled = false;
+            code->description[0] = '\0';
+            return;
+        }
         if (parsed == 3) {
             code->address = (uint32_t)addr;
             code->value   = (uint32_t)val;
@@ -211,11 +224,13 @@ void cheat_file_open_res_debug(cheat_file_load_err_t res) {
     }
 }
 
-void load_cheats_from_file(char *path) {
+bool load_cheats_from_file(char *path) {
 
     debugf("Cheat Editor: Loading cheats from path %s.\n", path);
 
-    set_cheat_codes(NULL);
+    cheat_file_code_t previous_cheats[MAX_CHEAT_CODES];
+    memcpy(previous_cheats, cheat_codes, sizeof(previous_cheats));
+
     cheat_file_load_err_t res_file_open = open_cheat_file(path);
 
     if (res_file_open == CHEAT_FILE_LOAD_OK) {
@@ -223,11 +238,12 @@ void load_cheats_from_file(char *path) {
 
         // Parse each line in the file as a cheat code string
         int code_count = 0;
+        bool unsupported_line = false;
         char *line = cheat_file_text->contents;
         char *saveptr = NULL;
         char *token = strtok_r(line, "\n", &saveptr);
 
-        while (token && code_count < MAX_CHEAT_CODES) {
+        while (token) {
             // Trim leading whitespace
             char *p = token;
             while (*p && isspace((unsigned char)*p)) p++;
@@ -240,13 +256,19 @@ void load_cheats_from_file(char *path) {
             }
             // Skip empty or comment-only lines (#, ;, or //)
             if (*p && !(p[0] == '#' || p[0] == ';' || (p[0] == '/' && p[1] == '/'))) {
-                parse_cheat_code_string(&cheat_codes[code_count], p);
-                bool parsed_ok = (cheat_codes[code_count].address != 0)
-                              || (cheat_codes[code_count].value   != 0);
-                if (parsed_ok) {
-                    if (disabled) 
-                        cheat_codes[code_count].enabled = false;
-                    code_count++;
+                if (code_count >= MAX_CHEAT_CODES) {
+                    unsupported_line = true;
+                } else {
+                    parse_cheat_code_string(&cheat_codes[code_count], p);
+                    bool parsed_ok = (cheat_codes[code_count].address != 0)
+                                  || (cheat_codes[code_count].value   != 0);
+                    if (parsed_ok) {
+                        if (disabled)
+                            cheat_codes[code_count].enabled = false;
+                        code_count++;
+                    } else {
+                        unsupported_line = true;
+                    }
                 }
             }
             token = strtok_r(NULL, "\n", &saveptr);
@@ -257,32 +279,85 @@ void load_cheats_from_file(char *path) {
             memset(&cheat_codes[i], 0, sizeof(cheat_file_code_t));
         }
 
+        if (unsupported_line) {
+            set_cheat_codes(previous_cheats);
+            deinit_cheat_file();
+            debugf("Cheat Editor: Cheat file contains unsupported syntax.\n");
+            return false;
+        }
+
         set_cheat_codes(cheat_codes);
 
         deinit_cheat_file();
 
+        #if DEBUG
         // --DEBUG CODE
         uint32_t cheats[MAX_CHEAT_CODE_ARRAYLIST_SIZE];
         size_t cheat_item_count = generate_enabled_cheats_array(get_cheat_codes(), cheats);
         debugf("Cheat Editor: Parsed and generated %u cheat items from file.\n", cheat_item_count);
         // --END DEBUG CODE
+        #endif
 
+        return true;
+    }
+    else if (res_file_open == CHEAT_FILE_LOAD_ERR_FILE_EMPTY) {
+        set_cheat_codes(NULL);
+        deinit_cheat_file();
+        debugf("Cheat Editor: Cheat file is empty; loaded as an empty list.\n");
+        return true;
     }
     else {
         cheat_file_open_res_debug(res_file_open);
-        set_cheat_codes(NULL);
+        set_cheat_codes(previous_cheats);
         deinit_cheat_file();
+        return false;
     }
 }
 
-void save_cheats_to_file(char *path) {
+bool load_cheats_for_rom_path(path_t *rom_path) {
+    path_t *rom_datel_filepath = path_clone(rom_path);
+    path_ext_replace(rom_datel_filepath, "datel");
+
+    bool loaded = true;
+    if (file_exists(path_get(rom_datel_filepath))) {
+        debugf("Cheats: Loading cheats from %s.\n", path_get(rom_datel_filepath));
+        loaded = load_cheats_from_file(path_get(rom_datel_filepath));
+    } else {
+        debugf("Cheats: No cheat file found, clearing cheat list.\n");
+        set_cheat_codes(NULL);
+    }
+
+    path_free(rom_datel_filepath);
+
+    // Only record this ROM as synced on a successful load or confirmed file absence; an
+    // I/O error reading an existing cheat file should remain retryable (e.g. the next time
+    // the Datel Code Editor is opened), rather than being stuck with an empty cheat list.
+    if (loaded) {
+        path_free(cheats_synced_rom_path);
+        cheats_synced_rom_path = path_clone(rom_path);
+    }
+
+    return loaded;
+}
+
+bool cheats_loaded_for_rom_path(path_t *rom_path) {
+    return cheats_synced_rom_path != NULL && path_are_match(cheats_synced_rom_path, rom_path);
+}
+
+void invalidate_cheats_sync(void) {
+    path_free(cheats_synced_rom_path);
+    cheats_synced_rom_path = NULL;
+}
+
+bool save_cheats_to_file(char *path) {
 
     FILE *f = fopen(path, "w");
     if (!f) {
         debugf("Cheat Editor: Failed to open file for writing: %s\n", path);
-        return;
+        return false;
     }
 
+    bool write_failed = false;
     for (int i = 0; i < MAX_CHEAT_CODES; ++i) {
         cheat_file_code_t *code = &cheat_codes[i];
         if (code->address != 0) { //code->enabled &&
@@ -290,14 +365,27 @@ void save_cheats_to_file(char *path) {
                 fprintf(f, ": ");
             } 
             if (code->description[0] != '\0') {
-                fprintf(f, "%08lX %04X %s\n", code->address, code->value, code->description);
+                if (fprintf(f, "%08lX %04X %s\n", code->address, code->value, code->description) < 0) {
+                    write_failed = true;
+                }
             } else {
-                fprintf(f, "%08lX %04X\n", code->address, code->value);
+                if (fprintf(f, "%08lX %04X\n", code->address, code->value) < 0) {
+                    write_failed = true;
+                }
             }
         }
     }
+    
 
-    fclose(f);
+    if (fclose(f) != 0) {
+        debugf("Cheat Editor: Failed to close file: %s\n", path);
+        return false;
+    }
+    if (write_failed) {
+        debugf("Cheat Editor: Failed to write file: %s\n", path);
+        return false;
+    }
     debugf("Cheat Editor: Cheats saved to %s.\n", path);
+    return true;
 
 }

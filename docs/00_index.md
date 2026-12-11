@@ -1,5 +1,4 @@
-[Return to README](README.md)
-## N64FlashcartMenu User Guide
+## N64FlashcartMenu - User Guide
 
 ### General
 - [Initial Setup of an SD Card](./10_getting_started_sd.md)
@@ -11,7 +10,7 @@
 - [Background Images](./16_background_images.md)
 - [64DD](./17_64dd.md)
 - [Emulators](./18_emulators.md)
-- [Game Art Images](./19_gamepak_boxart.md)
+- [Game Art and Metadata](./19_gamepak_boxart.md)
 - [Autoloading N64 ROMs](./22_autoload_roms.md)
 - [Sounds](./40_sound.md)
 
@@ -20,18 +19,17 @@
 - [Menu Settings](./32_menu_settings.md)
 - [Date-Time (RTC) Settings](./33_rtc_settings.md)
 - [Menu Information](./35_menu_information.md)
-- [Flashcart Information](./36_flashcart_information.md)
-- [N64 Information](./37_n64_information.md)
 
 ### Other
-- [MP3 Player](./41_mp3_player.md)
+- [Music Player](./41_mp3_player.md)
 - [Advanced Customization](./61_advanced_customization.md)
 - [N64 Hardware Modifications Compatibility](./62_hardware_mods.md)
+- [Update the menu](./80_update_the_menu.md)
 - [FAQ](./81_faq.md)
 
 #### Experimental Features (Subject to change)
 - [Experimental Features](./65_experimental.md)
 
 ### Developers
-- [Developer Guide](./99_developer_guide.md)
-- [Contributing](https://github.com/Polprzewodnikowy/N64FlashcartMenu/blob/main/CONTRIBUTING.md)
+- [Menu Developer Guide](./99_developer_guide.md)
+- [Contributing](../CONTRIBUTING.md)

@@ -1,6 +1,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include <fatfs/ff.h>
 #include <libdragon.h>
@@ -20,7 +21,7 @@ typedef enum {
 } ed64_vseries_device_variant_t;
 
 /* ED64 save location base address  */
-#define SRAM_ADDRESS (0xA8000000)
+//#define SRAM_ADDRESS (0xA8000000)
 /* ED64 ROM location base address  */
 #define ROM_ADDRESS  (0xB0000000)
 
@@ -60,6 +61,12 @@ static bool ed64_vseries_has_feature (flashcart_features_t feature) {
 }
 
 static flashcart_err_t ed64_vseries_load_rom (char *rom_path, flashcart_progress_callback_t *progress) {
+    if (strncmp(rom_path, "rom:/", 5) == 0) {
+        return flashcart_load_dfs_file(rom_path, ROM_ADDRESS, MiB(64), progress)
+            ? FLASHCART_OK
+            : FLASHCART_ERR_LOAD;
+    }
+
     FIL fil;
     UINT br;
 
@@ -76,10 +83,10 @@ static flashcart_err_t ed64_vseries_load_rom (char *rom_path, flashcart_progress
         return FLASHCART_ERR_LOAD;
     }
 
-    size_t sdram_size = MiB(64);
+    size_t sdram_size = rom_size; // (MiB(64) - KiB(128));
 
     size_t chunk_size = KiB(128);
-    for (int offset = 0; offset < sdram_size; offset += chunk_size) {
+    for (unsigned int offset = 0; offset < sdram_size; offset += chunk_size) {
         size_t block_size = MIN(sdram_size - offset, chunk_size);
         if (f_read(&fil, (void *) (ROM_ADDRESS + offset), block_size, &br) != FR_OK) {
             f_close(&fil);
@@ -89,7 +96,7 @@ static flashcart_err_t ed64_vseries_load_rom (char *rom_path, flashcart_progress
             progress(f_tell(&fil) / (float) (f_size(&fil)));
         }
     }
-    if (f_tell(&fil) != rom_size) {
+    if (f_tell(&fil) != sdram_size) {
         f_close(&fil);
         return FLASHCART_ERR_LOAD;
     }
@@ -99,6 +106,16 @@ static flashcart_err_t ed64_vseries_load_rom (char *rom_path, flashcart_progress
     }
 
     return FLASHCART_OK;
+}
+
+static flashcart_err_t ed64_vseries_read_rom (uint32_t rom_offset, void *data, uint32_t data_size) {
+    return flashcart_read_rom_bytes(ROM_ADDRESS, MiB(64), rom_offset, data, data_size)
+        ? FLASHCART_OK : FLASHCART_ERR_ARGS;
+}
+
+static flashcart_err_t ed64_vseries_overwrite_rom (uint32_t rom_offset, const void *data, uint32_t data_size) {
+    return flashcart_overwrite_rom_bytes(ROM_ADDRESS, MiB(64), rom_offset, data, data_size)
+        ? FLASHCART_OK : FLASHCART_ERR_ARGS;
 }
 
 static flashcart_err_t ed64_vseries_load_file (char *file_path, uint32_t rom_offset, uint32_t file_offset) {
@@ -154,11 +171,17 @@ static flashcart_t flashcart_ed64_vseries = {
     .deinit = ed64_vseries_deinit,
     .has_feature = ed64_vseries_has_feature,
     .get_firmware_version = ed64_vseries_get_firmware_version,
+    .rom_write_capacity = MiB(64),
     .load_rom = ed64_vseries_load_rom,
+    .read_rom = ed64_vseries_read_rom,
+    .overwrite_rom = ed64_vseries_overwrite_rom,
     .load_file = ed64_vseries_load_file,
     .load_save = ed64_vseries_load_save,
     .load_64dd_ipl = NULL,
     .load_64dd_disk = NULL,
+    .load_64dd_disks = NULL,
+    .get_button_state = NULL,
+    .get_voltage_temperature = NULL,
     .set_save_type = ed64_vseries_set_save_type,
     .set_save_writeback = NULL,
     .set_next_boot_mode = NULL,

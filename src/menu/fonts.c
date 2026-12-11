@@ -5,10 +5,13 @@
 
 
 static void load_default_font (char *custom_font_path) {
-    char *font_path = "rom:/FiraMonoBold.font64";
+    char *font_path = "rom:/menu/fonts/Firple-Bold.font64";
 
-    if (custom_font_path && file_exists(custom_font_path)) {
-        font_path = custom_font_path;
+    if (custom_font_path != NULL && strlen(custom_font_path) > 0) {
+        // Only check file_exists if custom_font_path is a valid filesystem path (not rom:/)
+        if (strncmp(custom_font_path, "rom:/", 5) != 0 && file_exists(custom_font_path)) {
+            font_path = custom_font_path;
+        }
     }
 
     rdpq_font_t *default_font = rdpq_font_load(font_path);

@@ -53,6 +53,15 @@ static bool dummy_has_feature (flashcart_features_t feature) {
 }
 
 /**
+ * @brief Dummy function to get the flashcart firmware version.
+ *
+ * @return flashcart_firmware_version_t A zeroed firmware version.
+ */
+static flashcart_firmware_version_t dummy_get_firmware_version (void) {
+    return (flashcart_firmware_version_t) { 0 };
+}
+
+/**
  * @brief Dummy function to load a ROM into the flashcart.
  * 
  * @param rom_path Path to the ROM file.
@@ -61,6 +70,14 @@ static bool dummy_has_feature (flashcart_features_t feature) {
  */
 static flashcart_err_t dummy_load_rom (char *rom_path, flashcart_progress_callback_t *progress) {
     return FLASHCART_OK;
+}
+
+static flashcart_err_t dummy_read_rom (uint32_t rom_offset, void *data, uint32_t data_size) {
+    return FLASHCART_ERR_FUNCTION_NOT_SUPPORTED;
+}
+
+static flashcart_err_t dummy_overwrite_rom (uint32_t rom_offset, const void *data, uint32_t data_size) {
+    return FLASHCART_ERR_FUNCTION_NOT_SUPPORTED;
 }
 
 /**
@@ -100,11 +117,18 @@ static flashcart_t *flashcart = &((flashcart_t) {
     .init = dummy_init,
     .deinit = NULL,
     .has_feature = dummy_has_feature,
+    .get_firmware_version = dummy_get_firmware_version,
+    .rom_write_capacity = 0,
     .load_rom = dummy_load_rom,
+    .read_rom = dummy_read_rom,
+    .overwrite_rom = dummy_overwrite_rom,
     .load_file = dummy_load_file,
     .load_save = dummy_load_save,
     .load_64dd_ipl = NULL,
     .load_64dd_disk = NULL,
+    .load_64dd_disks = NULL,
+    .get_button_state = NULL,
+    .get_voltage_temperature = NULL,
     .set_save_type = dummy_set_save_type,
     .set_save_writeback = NULL,
     .set_next_boot_mode = NULL,
@@ -221,11 +245,24 @@ bool flashcart_has_feature (flashcart_features_t feature) {
 }
 
 /**
+ * @brief Check whether the flashcart driver reports a firmware version.
+ *
+ * @return bool True if supported.
+ */
+bool flashcart_has_firmware_version (void) {
+    return (flashcart->get_firmware_version != NULL);
+}
+
+/**
  * @brief Get the firmware version of the flashcart.
  * 
  * @return flashcart_firmware_version_t The firmware version.
  */
 flashcart_firmware_version_t flashcart_get_firmware_version (void) {
+    if (!flashcart->get_firmware_version) {
+        return (flashcart_firmware_version_t) { 0 };
+    }
+
     return flashcart->get_firmware_version();
 }
 
@@ -249,6 +286,24 @@ flashcart_err_t flashcart_load_rom (char *rom_path, bool byte_swap, flashcart_pr
     cart_card_byteswap = false;
 
     return err;
+}
+
+uint32_t flashcart_get_rom_write_capacity (void) {
+    return (uint32_t)flashcart->rom_write_capacity;
+}
+
+flashcart_err_t flashcart_overwrite_rom (uint32_t rom_offset, const void *data, uint32_t data_size) {
+    if (!flashcart || !flashcart->overwrite_rom || !data || data_size == 0) {
+        return FLASHCART_ERR_ARGS;
+    }
+    return flashcart->overwrite_rom(rom_offset, data, data_size);
+}
+
+flashcart_err_t flashcart_read_rom (uint32_t rom_offset, void *data, uint32_t data_size) {
+    if (!flashcart || !flashcart->read_rom || !data || data_size == 0) {
+        return FLASHCART_ERR_ARGS;
+    }
+    return flashcart->read_rom(rom_offset, data, data_size);
 }
 
 /**
@@ -351,6 +406,89 @@ flashcart_err_t flashcart_load_64dd_disk (char *disk_path, flashcart_disk_parame
     return flashcart->load_64dd_disk(disk_path, disk_parameters);
 }
 
+/**
+ * @brief Load 64DD disks into the flashcart.
+ *
+ * @param disk_path Path to the primary disk file.
+ * @param disk_parameters Pointer to the disk parameters.
+ * @param swap_disk_paths Array of paths to swap disk files.
+ * @param swap_disk_count Number of swap disks.
+ * @return flashcart_err_t Error code.
+ */
+flashcart_err_t flashcart_load_64dd_disks (char *disk_path, flashcart_disk_parameters_t *disk_parameters, char **swap_disk_paths, int swap_disk_count) {
+    if (!flashcart->load_64dd_disks) {
+        return FLASHCART_ERR_FUNCTION_NOT_SUPPORTED;
+    }
+
+    if ((disk_path == NULL) || (disk_parameters == NULL) || (swap_disk_count > 0 && swap_disk_paths == NULL)) {
+        return FLASHCART_ERR_ARGS;
+    }
+
+    return flashcart->load_64dd_disks(disk_path, disk_parameters, swap_disk_paths, swap_disk_count);
+
+}
+
+/**
+ * @brief Check whether hardware button state query is supported.
+ *
+ * @return bool True if supported.
+ */
+bool flashcart_has_button_state (void) {
+    return (flashcart->get_button_state != NULL);
+}
+
+/**
+ * @brief Get realtime hardware button state.
+ *
+ * @param pressed Output pointer for button state.
+ * @return flashcart_err_t Result code.
+ */
+flashcart_err_t flashcart_get_button_state (bool *pressed) {
+    if (pressed == NULL) {
+        return FLASHCART_ERR_ARGS;
+    }
+
+    if (!flashcart->get_button_state) {
+        return FLASHCART_ERR_FUNCTION_NOT_SUPPORTED;
+    }
+
+    return flashcart->get_button_state(pressed);
+}
+
+/**
+ * @brief Check whether voltage/temperature diagnostics are supported.
+ *
+ * @return bool True if supported.
+ */
+bool flashcart_has_voltage_temperature (void) {
+    return (flashcart->get_voltage_temperature != NULL);
+}
+
+/**
+ * @brief Get realtime voltage and temperature diagnostics.
+ *
+ * @param voltage_mv Output voltage in millivolts.
+ * @param temperature_deci_c Output temperature in deci-degrees Celsius.
+ * @return flashcart_err_t Result code.
+ */
+flashcart_err_t flashcart_get_voltage_temperature (uint16_t *voltage_mv, int16_t *temperature_deci_c) {
+    if ((voltage_mv == NULL) || (temperature_deci_c == NULL)) {
+        return FLASHCART_ERR_ARGS;
+    }
+
+    if (!flashcart->get_voltage_temperature) {
+        return FLASHCART_ERR_FUNCTION_NOT_SUPPORTED;
+    }
+
+    return flashcart->get_voltage_temperature(voltage_mv, temperature_deci_c);
+}
+
+/**
+ * @brief Set the next boot mode for the flashcart.
+ * 
+ * @param boot_mode The boot mode to set.
+ * @return flashcart_err_t Error code.
+ */
 flashcart_err_t flashcart_set_next_boot_mode (flashcart_reboot_mode_t boot_mode) {
     if (!flashcart->set_next_boot_mode) {
         return FLASHCART_ERR_FUNCTION_NOT_SUPPORTED;

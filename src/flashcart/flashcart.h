@@ -84,8 +84,14 @@ typedef struct {
     bool (*has_feature) (flashcart_features_t feature);
     /** @brief The flashcart firmware version function */
     flashcart_firmware_version_t (*get_firmware_version) (void);
+    /** @brief Maximum ROM bytes writable by the patcher */
+    size_t rom_write_capacity;
     /** @brief The flashcart ROM load function */
     flashcart_err_t (*load_rom) (char *rom_path, flashcart_progress_callback_t *progress);
+    /** @brief Read bytes from the currently loaded ROM image */
+    flashcart_err_t (*read_rom) (uint32_t rom_offset, void *data, uint32_t data_size);
+    /** @brief Overwrite bytes in the currently loaded ROM image */
+    flashcart_err_t (*overwrite_rom) (uint32_t rom_offset, const void *data, uint32_t data_size);
     /** @brief The flashcart file load function */
     flashcart_err_t (*load_file) (char *file_path, uint32_t rom_offset, uint32_t file_offset);
     /** @brief The flashcart save file load function */
@@ -94,6 +100,12 @@ typedef struct {
     flashcart_err_t (*load_64dd_ipl) (char *ipl_path, flashcart_progress_callback_t *progress);
     /** @brief The flashcart disk load function */
     flashcart_err_t (*load_64dd_disk) (char *disk_path, flashcart_disk_parameters_t *disk_parameters);
+    /** @brief The flashcart disks load function */
+    flashcart_err_t (*load_64dd_disks) (char *disk_path, flashcart_disk_parameters_t *disk_parameters, char **swap_disk_paths, int swap_disk_count);
+    /** @brief Query hardware button state if supported by flashcart. */
+    flashcart_err_t (*get_button_state) (bool *pressed);
+    /** @brief Query realtime voltage/temperature diagnostic data if supported. */
+    flashcart_err_t (*get_voltage_temperature) (uint16_t *voltage_mv, int16_t *temperature_deci_c);
     /** @brief The flashcart set save type function */
     flashcart_err_t (*set_save_type) (flashcart_save_type_t save_type);
     /** @brief The flashcart set save writeback function */
@@ -134,6 +146,13 @@ flashcart_err_t flashcart_deinit (void);
 bool flashcart_has_feature (flashcart_features_t feature);
 
 /**
+ * @brief Check whether the flashcart driver reports a firmware version.
+ *
+ * @return bool True if supported.
+ */
+bool flashcart_has_firmware_version (void);
+
+/**
  * @brief Get the flashcart firmware version.
  * 
  * @return flashcart_firmware_version_t The firmware version.
@@ -149,6 +168,21 @@ flashcart_firmware_version_t flashcart_get_firmware_version (void);
  * @return flashcart_err_t Error code.
  */
 flashcart_err_t flashcart_load_rom (char *rom_path, bool byte_swap, flashcart_progress_callback_t *progress);
+
+/**
+ * @brief Get the maximum ROM size writable by the active flashcart patcher.
+ */
+uint32_t flashcart_get_rom_write_capacity (void);
+
+/**
+ * @brief Read bytes from the currently loaded ROM image.
+ */
+flashcart_err_t flashcart_read_rom (uint32_t rom_offset, void *data, uint32_t data_size);
+
+/**
+ * @brief Overwrite bytes in the currently loaded ROM image.
+ */
+flashcart_err_t flashcart_overwrite_rom (uint32_t rom_offset, const void *data, uint32_t data_size);
 
 /**
  * @brief Load a file onto the flashcart.
@@ -186,6 +220,55 @@ flashcart_err_t flashcart_load_64dd_ipl (char *ipl_path, flashcart_progress_call
  * @return flashcart_err_t Error code.
  */
 flashcart_err_t flashcart_load_64dd_disk (char *disk_path, flashcart_disk_parameters_t *disk_parameters);
+
+/**
+ * @brief Load 64DD disks into the flashcart.
+ *
+ * @param disk_path Path to the primary disk file.
+ * @param disk_parameters Pointer to the disk parameters.
+ * @param swap_disk_paths Array of paths to swap disk files.
+ * @param swap_disk_count Number of swap disks.
+ * @return flashcart_err_t Error code.
+ */
+flashcart_err_t flashcart_load_64dd_disks (char *disk_path, flashcart_disk_parameters_t *disk_parameters, char **swap_disk_paths, int swap_disk_count);
+
+/**
+ * @brief Check whether hardware button state can be queried on active flashcart.
+ *
+ * @return bool True if button-state query is supported.
+ */
+bool flashcart_has_button_state (void);
+
+/**
+ * @brief Get realtime hardware button state from active flashcart.
+ *
+ * @param pressed Output pointer receiving true when button is currently pressed.
+ * @return flashcart_err_t Result code.
+ */
+flashcart_err_t flashcart_get_button_state (bool *pressed);
+
+/**
+ * @brief Check whether realtime voltage/temperature diagnostics are supported.
+ *
+ * @return bool True when voltage/temperature query is supported.
+ */
+bool flashcart_has_voltage_temperature (void);
+
+/**
+ * @brief Get realtime voltage and temperature diagnostics.
+ *
+ * @param voltage_mv Output voltage in millivolts.
+ * @param temperature_deci_c Output temperature in deci-degrees Celsius.
+ * @return flashcart_err_t Result code.
+ */
+flashcart_err_t flashcart_get_voltage_temperature (uint16_t *voltage_mv, int16_t *temperature_deci_c);
+
+/**
+* @brief Set the next boot mode for the flashcart.
+* 
+* @param boot_mode The boot mode to set.
+* @return flashcart_err_t Error code.
+*/
 flashcart_err_t flashcart_set_next_boot_mode (flashcart_reboot_mode_t boot_mode);
 
 #endif /* FLASHCART_H__ */

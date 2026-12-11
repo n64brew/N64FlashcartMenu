@@ -81,8 +81,22 @@ static void process(menu_t *menu) {
         if(item_list[selected_item].bookkeeping_type == BOOKKEEPING_TYPE_DISK) {
             menu->next_mode = MENU_MODE_LOAD_DISK;
             sound_play_effect(SFX_ENTER);
+        } else if(item_list[selected_item].bookkeeping_type == BOOKKEEPING_TYPE_PATCH) {
+            menu->next_mode = MENU_MODE_LOAD_ROM_PATCH;
+            sound_play_effect(SFX_ENTER);
         } else if(item_list[selected_item].bookkeeping_type == BOOKKEEPING_TYPE_ROM) {
-            menu->next_mode = MENU_MODE_LOAD_ROM;
+            if (menu->load.rom_patch_selecting_rom) {
+                rom_info_free_meta(&menu->load.rom_info);
+                path_free(menu->load.rom_path);
+                menu->load.rom_path = path_clone(item_list[selected_item].primary_path);
+                menu->load.load_history_id = -1;
+                menu->load.load_favorite_id = -1;
+                menu->load.rom_patch_selecting_rom = false;
+                menu->load.rom_patch_rom_selected = true;
+                menu->next_mode = MENU_MODE_LOAD_ROM_PATCH;
+            } else {
+                menu->next_mode = MENU_MODE_LOAD_ROM;
+            }
             sound_play_effect(SFX_ENTER);
         }
     } else if (menu->actions.go_left) {
@@ -106,15 +120,15 @@ static void process(menu_t *menu) {
     }
 }
 
-static void draw_list(menu_t *menu, surface_t *display) {    
-    if(selected_item != -1) {    
-        float highlight_y = VISIBLE_AREA_Y0 + TEXT_MARGIN_VERTICAL + TAB_HEIGHT +  TEXT_OFFSET_VERTICAL + (selected_item * 20 * 2);
+static void draw_list(menu_t *menu, surface_t *display) {
+    if(selected_item != -1) {
+        float highlight_y = VISIBLE_AREA_Y0 + TEXT_MARGIN_VERTICAL + TAB_HEIGHT +  TEXT_OFFSET_VERTICAL + (selected_item * 19 * 2);
 
         ui_components_box_draw(
             VISIBLE_AREA_X0,
             highlight_y,
             VISIBLE_AREA_X0 + FILE_LIST_HIGHLIGHT_WIDTH + LIST_SCROLLBAR_WIDTH,
-            highlight_y + 40,
+            highlight_y + 39,
             FILE_LIST_HIGHLIGHT_COLOR
         );
     }
@@ -124,15 +138,15 @@ static void draw_list(menu_t *menu, surface_t *display) {
 
     for(uint16_t i=0; i < item_max; i++) {   
         if(path_has_value(item_list[i].primary_path)) {
-            sprintf(buffer, "%s%d  : %s\n",buffer ,(i+1), path_last_get(item_list[i].primary_path));
+            snprintf(buffer + strlen(buffer), sizeof(buffer) - strlen(buffer), "%d  : %s\n", (i+1), path_last_get(item_list[i].primary_path));
         } else {
-            sprintf(buffer, "%s%d  : \n",buffer ,(i+1));
+            snprintf(buffer + strlen(buffer), sizeof(buffer) - strlen(buffer), "%d  : \n", (i+1));
         }
 
         if(path_has_value(item_list[i].secondary_path)) {
-            sprintf(buffer, "%s     %s\n", buffer, path_last_get(item_list[i].secondary_path));
+            snprintf(buffer + strlen(buffer), sizeof(buffer) - strlen(buffer), "     %s\n", path_last_get(item_list[i].secondary_path));
         } else {
-            sprintf(buffer, "%s\n", buffer);
+            snprintf(buffer + strlen(buffer), sizeof(buffer) - strlen(buffer), "\n");
         }
     }
 
@@ -190,8 +204,9 @@ static void draw(menu_t *menu, surface_t *display) {
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
-        "< Change Tab >\n"
-        "\n"
+        "▼/▲ Scroll | ◀ Tabs ▶\n"
+        "%s",
+        ctime(&menu->current_time)
     );    
 
     rdpq_detach_show();   
