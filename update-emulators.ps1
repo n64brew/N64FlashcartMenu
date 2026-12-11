@@ -1,9 +1,7 @@
 $ErrorActionPreference = "Stop"
 
 $emulatorDir = "assets/emulators"
-$iplDir = "assets/64ddipl"
 New-Item -ItemType Directory -Path $emulatorDir -Force | Out-Null
-New-Item -ItemType Directory -Path $iplDir -Force | Out-Null
 
 # URLs for the emulators using the latest versions as of the time of writing.
 # If the URLs change or versions need updating, you will need to update them accordingly.
@@ -12,7 +10,6 @@ $sodium64Url = "https://github.com/Hydr8gon/sodium64/releases/download/release/s
 $smsplus64Url = "https://github.com/fhoedemakers/smsplus64/releases/download/v0.7/smsPlus64.z64"
 $pressfUrl = "https://github.com/celerizer/Press-F-Ultra/releases/download/r4/Press-F.z64"
 $gb64Url = "https://github.com/lambertjamesd/gb64/blob/master/romwrapper/gb.n64"
-$ddiplUrl = "https://64dd.org/download/sc64_64ddipl.zip"
 
 # Get neon64
 # Note: powershell cannot yet extract RAR files, so commented out for now.
@@ -43,14 +40,7 @@ Invoke-WebRequest -Uri $pressfUrl -OutFile "$emulatorDir/Press-F.z64"
 Invoke-WebRequest -Uri $gb64Url -OutFile "$emulatorDir/gb.v64"
 Invoke-WebRequest -Uri $gb64Url -OutFile "$emulatorDir/gbc.v64"
 
-# Get 64DD IPLs
-$ddiplZip = "$env:TEMP/sc64_64ddipl.zip"
-$ddiplExtract = "$env:TEMP/sc64_64ddipl"
-Invoke-WebRequest -Uri $ddiplUrl -OutFile $ddiplZip
-Expand-Archive -Path $ddiplZip -DestinationPath $ddiplExtract -Force
-Get-ChildItem -Path $ddiplExtract -Recurse -Filter "*.n64" | Copy-Item -Destination $iplDir -Force
-
-Write-Host "All emulators downloaded to $emulatorDir and 64DD IPLs to $iplDir."
+Write-Host "All emulators downloaded and placed in $emulatorDir."
 
 # # Delete .gitkeep file if it exists as the directory is now populated
 # $gitkeep = Join-Path $emulatorDir ".gitkeep"
