@@ -19,7 +19,7 @@ Emulators should be added to the `sd:/menu/emulators/` directory on the SD card.
 | **Microsoft MSX** | *TBD* | `.mx1` `.mx2` | `msx.z64` |
 | **Developer** | *Developer* | `.emu` | `dev_emu.z64` |
 
-Override files may be added to `sd:/menu/emulators/`. When the installed menu includes bundled emulator copies, files on the SD card take precedence.
+Override files may be added to `sd:/menu/emulators/`. In a standard non-bundled build, the SD copy is required. When the installed menu also includes a bundled copy, pressing `A` on the emulated ROM information page asks you to choose `Default (embedded)` or `From SD card` for that load. Use an SD copy to test or select a custom emulator version, remembering to keep it updated manually; the SD file's timestamp or name is not treated as a reliable emulator version.
 
 > [!WARNING]
 > **NES**: [Neon64 v1.2/v0.3c](https://hcs64.com/neon64.html) in-game autosaves may fail (work around using save states).
