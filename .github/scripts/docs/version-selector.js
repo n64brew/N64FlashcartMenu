@@ -29,7 +29,9 @@
             select.appendChild(option);
         });
 
+        var requestGeneration = 0;
         select.addEventListener("change", function () {
+            var currentGeneration = ++requestGeneration;
             var siteRoot = new URL(".", script.src);
             var versionRoot = new URL(script.dataset.versionRoot, window.location.href);
             var relativePage = window.location.pathname.slice(versionRoot.pathname.length);
@@ -40,6 +42,9 @@
             var destination = new URL(select.value + relativePage, siteRoot);
             fetch(destination.href, { method: "HEAD" })
                 .then(function (response) {
+                    if (currentGeneration !== requestGeneration) {
+                        return;
+                    }
                     if (response.ok) {
                         window.location.assign(destination.href);
                     } else {
@@ -47,6 +52,9 @@
                     }
                 })
                 .catch(function () {
+                    if (currentGeneration !== requestGeneration) {
+                        return;
+                    }
                     window.location.assign(new URL(select.value, siteRoot).href);
                 });
         });

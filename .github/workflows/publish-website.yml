@@ -39,6 +39,8 @@ jobs:
       with:
         configFile: .devcontainer/doc-builder/devcontainer.json
         push: 'never'
+        env: |
+          DOCS_RELEASE_ARGS
         runCmd: |
           python3 .github/scripts/docs/build-versioned-docs.py $DOCS_RELEASE_ARGS
       env:
