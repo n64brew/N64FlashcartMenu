@@ -125,6 +125,22 @@ SOUNDS_WAV = \
 
 SOUNDS_XM ?=
 
+EMBEDDED_EMULATOR_ASSETS ?=
+EMBEDDED_64DD_IPL_ASSETS ?=
+BUNDLED_REQUIRED_EMULATOR_ASSETS = \
+	gb.v64 \
+	gbc.v64 \
+	neon64bu.rom \
+	Press-F.z64 \
+	smsplus64.z64 \
+	sodium64.z64
+BUNDLED_REQUIRED_64DD_IPL_ASSETS = NDDE0.n64 NDDJ2.n64 NDXJ0.n64
+EMBEDDED_ASSET_SOURCES = \
+	$(addprefix $(ASSETS_DIR)/emulators/, $(EMBEDDED_EMULATOR_ASSETS)) \
+	$(addprefix $(ASSETS_DIR)/64ddipl/, $(EMBEDDED_64DD_IPL_ASSETS))
+
+$(EMBEDDED_ASSET_SOURCES): ;
+
 OBJS = $(addprefix $(BUILD_DIR)/, $(addsuffix .o,$(basename $(SRCS))))
 MINIZ_OBJS = $(filter $(BUILD_DIR)/libs/miniz/%.o,$(OBJS))
 SPNG_OBJS = $(filter $(BUILD_DIR)/libs/libspng/%.o,$(OBJS))
@@ -134,7 +150,9 @@ FILESYSTEM = \
 	$(addprefix $(FILESYSTEM_DIR)/menu/fonts/, $(notdir $(FONTS:%.ttf=%.font64))) \
 	$(addprefix $(FILESYSTEM_DIR)/menu/sounds/, $(notdir $(SOUNDS_WAV:%.wav=%.wav64))) \
 	$(addprefix $(FILESYSTEM_DIR)/menu/sounds/, $(notdir $(SOUNDS_XM:%.xm=%.xm64))) \
-	$(addprefix $(FILESYSTEM_DIR)/menu/sprites/, $(notdir $(IMAGES:%.png=%.sprite)))
+	$(addprefix $(FILESYSTEM_DIR)/menu/sprites/, $(notdir $(IMAGES:%.png=%.sprite))) \
+	$(addprefix $(FILESYSTEM_DIR)/menu/emulators/, $(notdir $(EMBEDDED_EMULATOR_ASSETS))) \
+	$(addprefix $(FILESYSTEM_DIR)/menu/64ddipl/, $(notdir $(EMBEDDED_64DD_IPL_ASSETS)))
 
 $(MINIZ_OBJS): N64_CFLAGS+=-Wno-unused-function -fcompare-debug-second
 $(SPNG_OBJS): N64_CFLAGS+=-DSPNG_USE_MINIZ -fcompare-debug-second
@@ -163,7 +181,72 @@ $(FILESYSTEM_DIR)/menu/sprites/%.sprite: $(ASSETS_DIR)/images/%.png
 	@mkdir -p $(dir $@)
 	@$(N64_MKSPRITE) $(MKSPRITE_FLAGS) -o $(dir $@) "$<"
 
-$(BUILD_DIR)/$(PROJECT_NAME).dfs: $(FILESYSTEM)
+$(FILESYSTEM_DIR)/menu/emulators/%: $(ASSETS_DIR)/emulators/%
+	@echo " [EMULATOR] $@"
+	@mkdir -p $(dir $@)
+	@cp "$<" "$@"
+
+$(FILESYSTEM_DIR)/menu/64ddipl/%: $(ASSETS_DIR)/64ddipl/%
+	@echo " [64DD IPL] $@"
+	@mkdir -p $(dir $@)
+	@cp "$<" "$@"
+
+all-bundled:
+	@missing=; \
+	for asset in $(BUNDLED_REQUIRED_EMULATOR_ASSETS); do \
+		[ -f "$(ASSETS_DIR)/emulators/$$asset" ] || missing=1; \
+	done; \
+	for asset in $(BUNDLED_REQUIRED_64DD_IPL_ASSETS); do \
+		[ -f "$(ASSETS_DIR)/64ddipl/$$asset" ] || missing=1; \
+	done; \
+	if [ -n "$$missing" ]; then \
+		command -v pwsh >/dev/null 2>&1 || { \
+			echo "Error: PowerShell (pwsh) is required to download bundled assets."; \
+			echo "Rebuild the flashcart devcontainer or run both update-*.ps1 scripts on the host."; \
+			exit 1; \
+		}; \
+	fi
+	@missing=; \
+	for asset in $(BUNDLED_REQUIRED_EMULATOR_ASSETS); do \
+		[ -f "$(ASSETS_DIR)/emulators/$$asset" ] || missing=1; \
+	done; \
+	if [ -n "$$missing" ]; then \
+		pwsh -NoProfile -File ./update-emulators.ps1; \
+	fi
+	@missing=; \
+	for asset in $(BUNDLED_REQUIRED_64DD_IPL_ASSETS); do \
+		[ -f "$(ASSETS_DIR)/64ddipl/$$asset" ] || missing=1; \
+	done; \
+	if [ -n "$$missing" ]; then \
+		pwsh -NoProfile -File ./update-64ddipl.ps1; \
+	fi
+	@emulators="$$(find "$(ASSETS_DIR)/emulators" -maxdepth 1 -type f \
+		\( -name '*.z64' -o -name '*.rom' -o -name '*.v64' \) -printf '%f ' 2>/dev/null)"; \
+	ipl_files="$$(find "$(ASSETS_DIR)/64ddipl" -maxdepth 1 -type f \
+		\( -name '*.n64' -o -name '*.v64' -o -name '*.z64' \) -printf '%f ' 2>/dev/null)"; \
+	for asset in $(BUNDLED_REQUIRED_EMULATOR_ASSETS); do \
+		[ -f "$(ASSETS_DIR)/emulators/$$asset" ] || exit 1; \
+	done; \
+	for asset in $(BUNDLED_REQUIRED_64DD_IPL_ASSETS); do \
+		[ -f "$(ASSETS_DIR)/64ddipl/$$asset" ] || exit 1; \
+	done; \
+	$(MAKE) \
+		EMBEDDED_EMULATOR_ASSETS="$$emulators" \
+		EMBEDDED_64DD_IPL_ASSETS="$$ipl_files" \
+		all
+	@echo "Bundled build created with downloaded emulators and 64DD IPL assets."
+.PHONY: all-bundled
+
+prepare-embedded-filesystem:
+	@if [ -z "$(strip $(EMBEDDED_EMULATOR_ASSETS))" ]; then \
+		rm -rf ./$(FILESYSTEM_DIR)/menu/emulators; \
+	fi
+	@if [ -z "$(strip $(EMBEDDED_64DD_IPL_ASSETS))" ]; then \
+		rm -rf ./$(FILESYSTEM_DIR)/menu/64ddipl; \
+	fi
+.PHONY: prepare-embedded-filesystem
+
+$(BUILD_DIR)/$(PROJECT_NAME).dfs: prepare-embedded-filesystem $(FILESYSTEM)
 
 $(BUILD_DIR)/menu/views/credits.o: .FORCE
 $(BUILD_DIR)/menu/views/credits.o: N64_CFLAGS+=-DMENU_VERSION=\"$(MENU_VERSION)\" -DBUILD_TIMESTAMP=\"$(BUILD_TIMESTAMP)\"
@@ -200,11 +283,18 @@ sc64: $(OUTPUT_DIR)/$(PROJECT_NAME).n64
 .PHONY: sc64
 
 all: $(OUTPUT_DIR)/$(PROJECT_NAME).n64 64drive ed64 ed64-clone sc64
+	@if [ -z "$(strip $(EMBEDDED_EMULATOR_ASSETS))" ] && \
+		[ -n "$(filter %.z64 %.rom %.v64,$(wildcard $(ASSETS_DIR)/emulators/*))" ]; then \
+		echo "Warning: downloaded emulator assets exist but are not embedded; use make all-bundled."; \
+	fi
+	@if [ -z "$(strip $(EMBEDDED_64DD_IPL_ASSETS))" ] && \
+		[ -n "$(filter %.n64 %.v64 %.z64,$(wildcard $(ASSETS_DIR)/64ddipl/*))" ]; then \
+		echo "Warning: downloaded 64DD IPL assets exist but are not embedded; use make all-bundled."; \
+	fi
 .PHONY: all
 
 clean:
-	@rm -f ./$(FILESYSTEM)
-	@if [ -d "./$(FILESYSTEM_DIR)/menu" ]; then find "./$(FILESYSTEM_DIR)/menu" -type d -empty -delete; fi
+	@rm -rf ./$(FILESYSTEM_DIR)/menu
 	@rm -rf ./$(BUILD_DIR) ./$(OUTPUT_DIR)
 .PHONY: clean
 

@@ -17,6 +17,36 @@ static const char *emu_dev_rom_extensions[] = { "emu", NULL};
 
 
 static cart_load_emu_type_t emu_type;
+static cart_load_emu_source_t emulator_source;
+static bool embedded_emulator_available;
+static bool sd_emulator_available;
+
+static void select_emulator_source (menu_t *menu, void *arg) {
+    emulator_source = (cart_load_emu_source_t)(uintptr_t) arg;
+    menu->load_pending.emulator_file = true;
+}
+
+static int get_emulator_source_selection (menu_t *menu) {
+    (void) menu;
+    return emulator_source == CART_LOAD_EMU_SOURCE_EMBEDDED ? 0 : 1;
+}
+
+static component_context_menu_t emulator_source_menu = {
+    .get_default_selection = get_emulator_source_selection,
+    .list = {
+        {
+            .text = "Default (embedded)",
+            .action = select_emulator_source,
+            .arg = (void *)(uintptr_t) CART_LOAD_EMU_SOURCE_EMBEDDED,
+        },
+        {
+            .text = "From SD card",
+            .action = select_emulator_source,
+            .arg = (void *)(uintptr_t) CART_LOAD_EMU_SOURCE_SD,
+        },
+        COMPONENT_CONTEXT_MENU_LIST_END,
+    },
+};
 
 static char *format_emulator_name (cart_load_emu_type_t emulator_info) {
     switch (emulator_info) {
@@ -45,8 +75,17 @@ static char *format_emulator_name (cart_load_emu_type_t emulator_info) {
 
 
 static void process (menu_t *menu) {
+    if (ui_components_context_menu_process(menu, &emulator_source_menu)) {
+        return;
+    }
+
     if (menu->actions.enter) {
-        menu->load_pending.emulator_file = true;
+        if (embedded_emulator_available && sd_emulator_available) {
+            ui_components_context_menu_show(&emulator_source_menu);
+            sound_play_effect(SFX_SETTING);
+        } else {
+            menu->load_pending.emulator_file = true;
+        }
     } else if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
         menu->next_mode = MENU_MODE_BROWSER;
@@ -83,9 +122,14 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "A: Load and run Emulated ROM\n"
-            "B: Exit"
+            "A: %s\n"
+            "B: Exit",
+            embedded_emulator_available && sd_emulator_available
+                ? "Choose emulator"
+                : "Load and run Emulated ROM"
         );
+
+        ui_components_context_menu_draw(&emulator_source_menu);
     }
 
     rdpq_detach_show();
@@ -106,7 +150,7 @@ static void draw_progress (float progress) {
 }
 
 static void load (menu_t *menu) {
-    cart_load_err_t err = cart_load_emulator(menu, emu_type, draw_progress);
+    cart_load_err_t err = cart_load_emulator(menu, emu_type, draw_progress, emulator_source);
 
     if (err != CART_LOAD_OK) {
         menu_show_error(menu, cart_load_convert_error_message(err));
@@ -148,6 +192,10 @@ void view_load_emulator_init (menu_t *menu) {
     } else {
         menu_show_error(menu, "Unsupported ROM");
     }
+
+    emulator_source = cart_load_get_emulator_source(menu, emu_type, &embedded_emulator_available);
+    sd_emulator_available = emulator_source == CART_LOAD_EMU_SOURCE_SD;
+    ui_components_context_menu_init(&emulator_source_menu);
 
     path_free(path);
 }

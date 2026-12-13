@@ -70,6 +70,13 @@ typedef enum {
     CART_LOAD_EMU_TYPE_DEV,
 } cart_load_emu_type_t;
 
+/** @brief Source of the emulator ROM selected during loading. */
+typedef enum {
+    CART_LOAD_EMU_SOURCE_UNKNOWN,
+    CART_LOAD_EMU_SOURCE_SD,
+    CART_LOAD_EMU_SOURCE_EMBEDDED,
+} cart_load_emu_source_t;
+
 /**
  * @brief Check if the 64DD is connected.
  * 
@@ -122,8 +129,28 @@ cart_load_err_t cart_load_64dd_ipl_and_disks(menu_t *menu, flashcart_progress_ca
  * @param menu Pointer to the menu structure.
  * @param emu_type The type of emulator to load.
  * @param progress Callback function for progress updates.
+ * @param source Required source, or unknown to apply the normal SD-first fallback.
  * @return cart_load_err_t Error code.
  */
-cart_load_err_t cart_load_emulator(menu_t *menu, cart_load_emu_type_t emu_type, flashcart_progress_callback_t progress);
+cart_load_err_t cart_load_emulator(
+    menu_t *menu,
+    cart_load_emu_type_t emu_type,
+    flashcart_progress_callback_t progress,
+    cart_load_emu_source_t source
+);
+
+/**
+ * @brief Determine where the configured emulator ROM will be loaded from.
+ *
+ * @param menu Pointer to the menu structure.
+ * @param emu_type The type of emulator to inspect.
+ * @param embedded_available Output indicating whether the configured emulator exists in DFS, or NULL.
+ * @return cart_load_emu_source_t The emulator source, or unknown if unavailable.
+ */
+cart_load_emu_source_t cart_load_get_emulator_source(
+    menu_t *menu,
+    cart_load_emu_type_t emu_type,
+    bool *embedded_available
+);
 
 #endif /* CART_LOAD_H__ */
