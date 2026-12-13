@@ -51,6 +51,7 @@ The current state of support is:
 * Zip archive browsing and file extraction.
 * Controller Pak backup and restore (including individual notes).
 * Game art image switching.
+* N64 ROM patch (APS, IPS, BPS, xdelta) support.
 
 
 ## Aims
