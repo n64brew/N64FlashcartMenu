@@ -1,6 +1,9 @@
 # Ignore editor specific config folders/files
 /.vscode
 
+# Ignore devcontainer lock files
+*devcontainer-lock.json
+
 # Ignore compilation result directories
 /build
 /output
