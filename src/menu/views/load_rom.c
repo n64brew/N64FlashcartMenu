@@ -231,6 +231,11 @@ static const char *load_full_description(menu_t *menu) {
     return NULL;
 }
 
+static bool has_full_description(menu_t *menu) {
+    return menu->load.rom_info.meta.long_description_fn &&
+        menu->load.rom_info.meta.long_description_fn[0] != '\0';
+}
+
 #define ROM_DESCRIPTION_INLINE_BODY_MAX 110
 
 static const char *format_rom_description(menu_t *menu) {
@@ -241,12 +246,9 @@ static const char *format_rom_description(menu_t *menu) {
         ? menu->load.rom_info.meta.short_description
         : "No description available.";
 
-    // Only check for a full/long description when the setting is enabled; its presence
-    // just adds an indicator here, the short description is still what's shown inline.
-    bool has_full_description = false;
+    bool description_available = false;
     if (menu->settings.show_full_rom_descriptions) {
-        const char *full_desc = load_full_description(menu);
-        has_full_description = (full_desc != NULL && full_desc[0] != '\0');
+        description_available = has_full_description(menu);
     }
 
     size_t len = strlen(short_description);
@@ -261,7 +263,7 @@ static const char *format_rom_description(menu_t *menu) {
         }
     }
 
-    if (!truncated && !has_full_description) {
+    if (!truncated && !description_available) {
         return short_description;
     }
 
@@ -269,7 +271,7 @@ static const char *format_rom_description(menu_t *menu) {
     memcpy(body, short_description, copy_len);
     body[copy_len] = '\0';
 
-    if (has_full_description) {
+    if (description_available) {
         // A full/long description is available; the ellipsis and down arrow hint that
         // pressing Down opens the complete, scrollable text.
         snprintf(description_display_buffer, sizeof(description_display_buffer), "%s... ▼", body);
@@ -894,7 +896,11 @@ static void process (menu_t *menu) {
         }
         sound_play_effect(SFX_SETTING);
     } else if (menu->actions.go_down) {
-        if (full_description_cache && full_description_cache[0] != '\0') {
+        const char *full_description = NULL;
+        if (menu->settings.show_full_rom_descriptions && has_full_description(menu)) {
+            full_description = load_full_description(menu);
+        }
+        if (full_description && full_description[0] != '\0') {
             // Hand ownership of the cached description off to the text viewer; it will
             // free it when closed. Clear our own references so deinit()/a later reload
             // don't touch the now-transferred buffer.

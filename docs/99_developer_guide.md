@@ -223,21 +223,21 @@ Or rebuild the dev container.
 
 ### Generate documentation
 Select the `N64FlashcartMenu-docbuilder` dev container.
-Run `doxygen` from the dev container terminal to generate the source documentation:
+Build the current documentation with:
 
 ```bash
-doxygen
+python3 .github/scripts/docs/build-versioned-docs.py
 ```
 
-Generated source documentation is located in the `docs/api/docs`.
+This runs Doxygen and DocFX and generates the latest website in `_site/`. A latest-only build omits the version selector.
 
-Run `docfx` from the dev container terminal to generate the full website:
+For the same versioned site produced during a main-branch deployment, include release snapshots:
 
 ```bash
-docfx docfx.json
+python3 .github/scripts/docs/build-versioned-docs.py --with-releases
 ```
 
-The full website will be generated in the `_site/` folder.
+The build automatically discovers release tags containing `docfx.json`; the version list is not maintained manually. Release snapshots are generated in `versions/<tag>/`, while the root site remains the latest `main` documentation. Each snapshot runs that tag's Doxygen configuration before DocFX, so its API reference is versioned with the manual. Main-branch and release deployments run this full build automatically; pull requests validate the latest site only.
 
 Documentation is auto-published to the `gh-pages` branch when merged with `main`. Make sure you fix the warnings before creating a PR!
 
@@ -259,5 +259,5 @@ cd docs/api/docs && jekyll serve
 
 #### Test generated website in the dev-container
 ```bash
-docfx docfx.json --serve
+python3 -m http.server 8000 --directory _site
 ```
