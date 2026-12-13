@@ -184,10 +184,22 @@ The output will then be shown within the terminal.
 ### Building with bundled emulator and 64DD IPL assets
 
 Standard builds do not include third-party emulator binaries or 64DD IPL files.
-Use `update-emulators.ps1` to populate the ignored `assets/emulators/` directory
-and `update-64ddipl.ps1` to populate the ignored `assets/64ddipl/` directory.
-Then run `make all-bundled` to copy available files into the
-generated ROM filesystem.
+The flashcart devcontainer includes PowerShell. Run `make all-bundled` to
+download missing files with `update-emulators.ps1` and `update-64ddipl.ps1`, then
+copy them into the generated ROM filesystem. On Windows, the scripts can also
+be run directly on the host before invoking the build.
+
+These directories are ignored by Git, so recreating the devcontainer does not
+populate them during `postCreateCommand`. The optional downloads occur only
+when `make all-bundled` is requested, keeping normal container creation and
+standard builds network-independent.
+
+`make all-bundled` checks every required emulator and 64DD IPL filename, then
+reruns the corresponding updater if any file is missing. This prevents a fresh
+checkout or an interrupted prior download from silently producing an
+incomplete bundled ROM.
+If downloaded assets are present but `make all` is used, the build prints a
+warning that the assets were not embedded.
 
 Run `make clean` when switching between standard and bundled builds so staged
 copies do not remain under `filesystem/menu/`.

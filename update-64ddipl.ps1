@@ -1,9 +1,10 @@
 $ErrorActionPreference = "Stop"
 
 $iplDir = "assets/64ddipl"
+$tempDir = [System.IO.Path]::GetTempPath()
 $ddiplUrl = "https://64dd.org/download/sc64_64ddipl.zip"
-$ddiplZip = "$env:TEMP/sc64_64ddipl.zip"
-$ddiplExtract = "$env:TEMP/sc64_64ddipl"
+$ddiplZip = Join-Path $tempDir "sc64_64ddipl.zip"
+$ddiplExtract = Join-Path $tempDir "sc64_64ddipl"
 
 New-Item -ItemType Directory -Path $iplDir -Force | Out-Null
 Invoke-WebRequest -Uri $ddiplUrl -OutFile $ddiplZip
