@@ -9,6 +9,7 @@ $neon64Url = "https://github.com/hcs64/neon64v2/releases/download/v2.0-beta.4/ne
 $sodium64Url = "https://github.com/Hydr8gon/sodium64/releases/download/release/sodium64.zip"
 $smsplus64Url = "https://github.com/fhoedemakers/smsplus64/releases/download/v0.14/smsPlus64.z64"
 $pressfUrl = "https://github.com/celerizer/Press-F-Ultra/releases/download/r5/Press-F.z64"
+$gb64Url = "https://github.com/forkymcforkface/gb64/releases/download/v3.3/gb64-v3.3.z64"
 
 # Get neon64
 $neon64Zip = "$env:TEMP/neon64v2b4.zip"
@@ -29,12 +30,11 @@ Invoke-WebRequest -Uri $smsplus64Url -OutFile "$emulatorDir/smsplus64.z64"
 Invoke-WebRequest -Uri $pressfUrl -OutFile "$emulatorDir/Press-F.z64"
 
 # Get gb64
-# Note: The gb64 emulator requires manual download and extraction of gb.v64 and gbc.v64 files.
-# The following source provides the ability to download the emulator and ROM files:
-# https://github.com/lambertjamesd/gb64/blob/gh-pages/romwrapper/romwrapper.html
-# we now need to work out how to download the files automatically using the `downloadEV()` event.
-# Currently we need to manually open https://lambertjamesd.github.io/gb64/romwrapper/romwrapper.html
-# and click the "Download Emulator" button to get the gb.v64 and gbc.v64 files.
+# The v3.3 release is published as a raw ROM image, not a zip archive.
+$gb64Download = "$env:TEMP/gb64-v3.3.z64"
+Invoke-WebRequest -Uri $gb64Url -OutFile $gb64Download
+Copy-Item -Path $gb64Download -Destination "$emulatorDir/gb.v64" -Force
+Copy-Item -Path $gb64Download -Destination "$emulatorDir/gbc.v64" -Force
 
 Write-Host "All emulators downloaded and placed in $emulatorDir."
 

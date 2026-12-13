@@ -11,8 +11,8 @@ Emulators should be added to the `sd:/menu/emulators/` directory on the SD card.
 |--------|----------|----------------|-------------------|
 | **NES** | [Neon64 v1.2/v0.3c/v2](https://github.com/hcs64/neon64v2/releases) by *visor / hcs64* | `.nes` | `neon64bu.rom` |
 | **SNES** | [sodium64](https://github.com/Hydr8gon/sodium64/releases) by *Hydr8gon* | `.sfc` `.smc` | `sodium64.z64` |
-| **Game Boy** | [gb64](https://lambertjamesd.github.io/gb64/romwrapper/romwrapper.html) by *lambertjamesd* ("Download Emulator" button) | `.gb` | `gb.v64` |
-| **Game Boy Color** | [gb64](https://lambertjamesd.github.io/gb64/romwrapper/romwrapper.html) by *lambertjamesd* ("Download Emulator" button) | `.gbc` | `gbc.v64` |
+| **Game Boy** | [gb64 v3.3](https://github.com/forkymcforkface/gb64/releases/tag/v3.3) by *forkymcforkface* | `.gb` | `gb.v64` |
+| **Game Boy Color** | [gb64 v3.3](https://github.com/forkymcforkface/gb64/releases/tag/v3.3) by *forkymcforkface* | `.gbc` | `gbc.v64` |
 | **SMS / Game Gear / SG-1000** | [smsPlus64](https://github.com/fhoedemakers/smsplus64/releases) by *fhoedemakers* | `.sms` `.gg` `.sg` | `smsPlus64.z64` |
 | **Fairchild Channel F** | [Press-F-Ultra](https://github.com/celerizer/Press-F-Ultra/releases) by *celerizer* | `.chf` | `Press-F.z64` |
 | **ZX Spectrum** | *TBD* | `.rzx` | `zx-spectrum.z64` |
