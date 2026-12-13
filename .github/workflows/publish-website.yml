@@ -6,6 +6,9 @@ on:
       - main
       - develop
       - develop-docs
+  release:
+    types:
+      - published
   workflow_dispatch:
 
 # Minimal top-level permissions for non-deploy runs
@@ -27,16 +30,21 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v7
       with:
+        fetch-depth: 0
         persist-credentials: false
+        ref: ${{ github.event_name == 'release' && 'main' || github.ref }}
 
     - name: Build documentation site
       uses: devcontainers/ci@v0.3
       with:
         configFile: .devcontainer/doc-builder/devcontainer.json
         push: 'never'
+        env: |
+          DOCS_RELEASE_ARGS
         runCmd: |
-          doxygen
-          docfx docfx.json
+          python3 .github/scripts/docs/build-versioned-docs.py $DOCS_RELEASE_ARGS
+      env:
+        DOCS_RELEASE_ARGS: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop-docs' || github.event_name == 'release') && '--with-releases' || '' }}
 
     - name: Upload artifact
       uses: actions/upload-pages-artifact@v5
@@ -45,7 +53,7 @@ jobs:
 
   deploy-pages:
     needs: docs-build
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop-docs'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop-docs' || github.event_name == 'release'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
