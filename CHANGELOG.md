@@ -41,6 +41,8 @@ Files are made available:
 
 - **New Features**
 	- USB commands to manage the files on the SD card while the menu is in operation (see the developer guide).
+	- Add ROM Patch support (xDelta, BPS, IPS and others).
+	- Add startup warning when SD card storage is very low (less than 100 MiB)
 
 - **Bug Fixes**
 	- Avoid Flashcart Info crash without a flashcart.
@@ -50,6 +52,7 @@ Files are made available:
 
 - **Refactor**
 	- Simplify Datel cheats UX and allow opening cheat files from the browser.
+	- Improve speed of loading regional ROM's that contain full descriptions.
 
 - **Other**
 	- None.
