@@ -9,6 +9,16 @@
 #ifndef SETTINGS_H__
 #define SETTINGS_H__
 
+/* Reserve space for up to four built-in tracks. */
+#define BGM_TRACK_CAPACITY 4
+
+typedef enum {
+    BGM_TRACK_FLYING_DREAMS,
+    BGM_TRACK_WARM_WAVES,
+    BGM_TRACK_BLUE_HORIZON,
+    BGM_TRACK_WHITE_STONES,
+    BGM_TRACK_AVAILABLE_COUNT,
+} bgm_track_t;
 
 /** @brief 设置结构体定义 */
 typedef struct {
@@ -54,8 +64,14 @@ typedef struct {
     /** @brief 在文件浏览器中显示 ROM 标签（如 [!]、(U)、(E) 等） */
     bool show_browser_rom_tags;
 
+    /** @brief Wrap file list scrolling (infinite/circular navigation) */
+    bool wrap_file_list_scrolling;
+
     /** @brief 是否启用背景音乐 */
     bool bgm_enabled;
+
+    /** @brief Selected built-in background music track */
+    bgm_track_t bgm_track;
 
     /** @brief 是否启用菜单音效 */
     bool soundfx_enabled;
@@ -68,6 +84,8 @@ typedef struct {
 
     /** @brief 使用的字库 */
     char *font_file;
+    /** @brief Enable viewing the full ROM description (when available) via a dedicated scrollable screen */
+    bool show_full_rom_descriptions;
 
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     /** @brief 是否允许跳过菜单，在开机或按下 RESET 时直接加载 ROM */

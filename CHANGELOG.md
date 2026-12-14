@@ -1,13 +1,313 @@
+# This project is developed and maintained in free time. Please consider sponsoring it.
+
 # Release Notes
+Files are made available:
+- **For the SummerCart64**, download and use the `sc64menu.n64` file in the root of your SD card.
+- **For the 64Drive**, download and use the `menu.bin` file in the root of your SD card.
+- **For compatible Emulators**, download and use the `N64FlashcartMenu.n64` file.
 
-- For the SummerCart64, use the `sc64menu.n64` file in the root of your SD card.
-- For the 64Drive, use the `menu.bin` file in the root of your SD card.
-- For the ares emulator, use the `N64FlashcartMenu.n64` file.
+## Release Notes 202x-vFuture
 
-## Release Notes 2026-Vnext
+- **New Features**
+	- None.
+
+- **Bug Fixes**
+	- None.
+
+- **Documentation**
+	- None.
+
+- **Refactor**
+	- None.
+
+- **Other**
+	- None.
+
+### Breaking changes
+- None.
+
+### Notes
+- dragonminded/libdragon was archived. As a stepping stone, the links were changed to n64brew/libdragon.
+
+### Current known Issues
+- SC64: Fast Rebooting a 64DD disk once will result in a blank screen. Twice will return to menu.
+- PixelFX HDMI mods may need to be updated to latest FW to support display.
+
+### Deprecation notices
+- None.
+
+
+## Release Notes 202x-vNext
+
+- **New Features**
+	- None.
+
+- **Bug Fixes**
+	- None.
+
+- **Documentation**
+	- None.
+
+- **Refactor**
+	- None.
+
+- **Other**
+	- None.
+
+### Breaking changes
+- None.
+
+### Notes
+- dragonminded/libdragon was archived. As a stepping stone, the links were changed to n64brew/libdragon.
+
+### Current known Issues
+- SC64: Fast Rebooting a 64DD disk once will result in a blank screen. Twice will return to menu.
+- PixelFX HDMI mods may need to be updated to latest FW to support display.
+
+### Deprecation notices
+- None.
+
+
+## Release Notes 2026-11-27 - Tagged 0.3.10
+
+- **New Features**
+	- Enable ROM info to show full ROM descriptions (rather than just short descriptions) when available.
+
+- **Bug Fixes**
+	- None.
+
+- **Documentation**
+	- None.
+
+- **Refactor**
+	- Advanced ROM description info to show libdragon based ROMs correctly.
+	- Improved action bar scroll characters to align all menus.
+
+- **Other**
+	- None.
+
+### Breaking changes
+- None.
+
+### Notes
+- dragonminded/libdragon was archived. As a stepping stone, the links were changed to n64brew/libdragon.
+
+### Current known Issues
+- SC64: Fast Rebooting a 64DD disk once will result in a blank screen. Twice will return to menu.
+- PixelFX HDMI mods may need to be updated to latest FW to support display.
+
+### Deprecation notices
+- None.
+
+
+## Release Notes 2026-11-20 - Tagged 0.3.9
+
+- **New Features**
+	- Added four selectable built-in background music tracks.
+
+- **Bug Fixes**
+	- Fix: Long nested folder names cause the menu path buffer to grow, pointing to freed memory.
+	- Fix: Memory allocation issues with background images on consoles using a Jumper Pak.
+
+- **Documentation**
+	- None.
+
+- **Refactor**
+	- Menu Credits, Flashcart Information and N64 Information are now shown as tabs within the Device Information screen. 
+	- Controller Pak Manager has been improved to align with the rest of the menu.
+	- Improve Settings Editor, splitting options list into into tabs and making it directly editable.
+	- Improve UI responsiveness when loading or unloading ROM's with embedded metadata.
+
+- **Other**
+	- None.
+
+### Breaking changes
+- None.
+
+### Notes
+- dragonminded/libdragon was archived. As a stepping stone, the links were changed to n64brew/libdragon.
+
+### Current known Issues
+- SC64: Fast Rebooting a 64DD disk once will result in a blank screen. Twice will return to menu.
+- PixelFX HDMI mods may need to be updated to preview FW to support display.
+
+### Deprecation notices
+- None.
+
+## Release Notes 2026-11-15 - Tagged 0.3.8
+
+- **New Features**
+	- Browser items that are too long now ticker.
+	- audio player tracks that are too long now ticker.
+
+- **Bug Fixes**
+	- Preserve alpha transparency in decoded boxart.
+	- Fix music player track queue UI overflow.
+	- Close the current track's SD file handle before reconfiguring audio
+
+- **Documentation**
+	- Menu credits were updated to n64brew.
+	- Manual was improved for boxart
+
+- **Refactor**
+	- Menu action bar items for tabs.
+
+- **Other**
+	- None.
+
+### Breaking changes
+- Minimum SC64 Firmware is now 2.18.0.
+
+### Notes
+- dragonminded/libdragon was archived. As a stepping stone, the links were changed to n64brew/libdragon.
+
+### Current known Issues
+- Fast Rebooting a 64DD disk once will result in a blank screen. Twice will return to menu.
+- PixelFX HDMI mods may need to be updated to latest FW to support display.
+- Setting Background Images (for consoles with a Jumper Pak) is more restrictive due to other features taking priority.
+- SC64 firmware 2.18.0 and below may experience issues.
+
+### Deprecation notices
+- None.
+
+
+## Release Notes 2026-11-01 - Tagged 0.3.7
+
+- **New Features**
+	- Improve homebrew ROM detection text for "region free", and "Expansion Pak".
+	- Add JPEG decoding support.
+
+- **Bug Fixes**
+	- None
+
+- **Documentation**
+	- Updated for JPEG support.
+
+- **Refactor**
+	- None.
+
+- **Other**
+	- None.
+
+### Breaking changes
+- None.
+
+### Notes
+- dragonminded/libdragon was archived. As a stepping stone, the links were changed to n64brew/libdragon.
+
+### Current known Issues
+- Fast Rebooting a 64DD disk once will result in a blank screen. Twice will return to menu.
+- PixelFX HDMI mods may need to be updated to latest FW to support display.
+- Setting Background Images (for consoles with a Jumper Pak) is more restrictive due to other features taking priority.
+
+### Deprecation notices
+- None.
+
+
+## Release Notes 2026-10-30 - Tagged 0.3.6
 
 - **New Features**
 	- ~~Browser now allows hiding files and folders with hidden attributes set (thanks [Xeroxxx](https://github.com/Xeroxxx)).~~ Awaiting performance enhancement.
+	- Add low voltage warning on startup for flashcarts that support it.
+	- Add metadata for the menu ROM.
+	- Add embedded homebrew ROM metadata support.
+
+- **Bug Fixes**
+	- Fix Datel Code Types:
+		- `DE` cheat codes no longer consume the next cheat line like other conditional opcodes (`D0`, `D1`, `D2`, `D3`).
+  		- `DE` opcodes are still ignored by the cheat engine, but they don't prevent the next line from executing anymore.
+  		- E.g., `DE000400 0000` followed by `EE000000 0000` (for 1080° Snowboarding) would previously skip the `EE` line, causing the game to freeze at startup.
+	- Fix (opt-in flag) autoload feature failing to load paths correctly.
+	
+
+- **Documentation**
+	- None.
+
+- **Refactor**
+	- DFS: Each asset type is now contained within a subdirectory rather than a flat file system.
+	- Improve Expansion pak use wording to align with n64brew header support.
+
+- **Other**
+	- Removed deprecated boxart compatibility (it has been an opt-in build flag since V0.3.0)
+	- Update libdragon submodule to latest version.
+	- Update dr_libs submodule to latest version.
+	- Update libspng submodule to latest version.
+	- Update miniz submodule to latest version.
+
+### Breaking changes
+- None.
+
+### Notes
+- dragonminded/libdragon was archived. As a stepping stone, the links were changed to n64brew/libdragon.
+
+### Current known Issues
+- Fast Rebooting a 64DD disk once will result in a blank screen. Twice will return to menu.
+- PixelFX HDMI mods may need to be updated to latest FW to support display.
+
+### Deprecation notices
+- None.
+
+## Release Notes 2026-10-17 - Tagged 0.3.5
+
+- **New Features**
+	- None.
+
+- **Bug Fixes**
+	- Fix: Certain libdragon ROMs between August 2023 and April 2025 stopped working. Added VI->CR reset to boot.c
+	- Fix: Certain Aleck64 conversions not working. Added checksum match to boot.c
+
+- **Documentation**
+
+- **Refactor**
+
+- **Other**
+	- Updated the docbuilder Dockerfile.
+	- Updated license options wording for clarity.
+	- Updated PR template checklist items - Add a checkbox for AI helped. 
+
+### Breaking changes
+- None.
+
+### Notes
+- None.
+
+### Current known Issues
+- Fast Rebooting a 64DD disk once will result in a blank screen. Twice will return to menu.
+- PixelFX HDMI mods may need to be updated to latest FW to support display.
+
+### Deprecation notices
+- None.
+
+## Release Notes 2026-09-12 - Tagged 0.3.4
+
+- **New Features**
+	- None.
+
+- **Bug Fixes**
+	- Fix potential crashes in Zelda OOT, The boot function now resets the VI (mainly H-Sync) registers to fix the issue.
+
+- **Documentation**
+
+- **Refactor**
+
+- **Other**
+
+### Breaking changes
+- None.
+
+### Notes
+- None.
+
+### Current known Issues
+- Fast Rebooting a 64DD disk once will result in a blank screen. Twice will return to menu. This is expected until disk swapping is fully implemented.
+- PixelFX HDMI mods may need to be updated to latest FW to support display.
+
+### Deprecation notices
+- None.
+
+## Release Notes 2026-08-26 - Tagged 0.3.3
+
+- **New Features**
 	- Adds Background music.
 	- Adds ability to use infinite scroll within the file browser.
 	- ROM override submenu now remembers current custom settings.
@@ -19,11 +319,13 @@
 	- Add progress of save file creation on ROM load.
 	- Add ability to override emulator configurations through INI file.
 	- Add option to clear RDRAM on a per ROM basis (required for RTYI demo).
+	- Add ROM additional metadata (Maximum number of simultaneous players that the game supports).
+	- Add warning before loading a ROM requiring an Expansion Pak that isn't present for supported ROMs.
 	
-
 - **Bug Fixes**
 	- CPak manager: Large Controller Paks with more than 123 pages are now shown properly.
 	- CPak notes backup and restore now works with invalid FAT characters.
+	- Move CA and KR ROM tv types to NTSC.
 
 - **Documentation**
 	- Improved DD section with latest information.
@@ -40,19 +342,20 @@
 	
 
 ### Breaking changes
+- None.
 
 ### Notes
 - Progress has been made towards disk swapping, but it is still WiP.
+- RTYI Demo requires the new "Clear RDRAM on boot" ROM override to work.
 
 ### Current known Issues
-- Menu sound FX may not work properly when a 64 Disk Drive is also attached (work around: turn sound FX off).
 - Fast Rebooting a 64DD disk once will result in a blank screen. Twice will return to menu. This is expected until disk swapping is fully implemented.
 - Some users have reported crashes in Zelda OOT (anti-piracy checks). Menu V0.2.0 works as expected.
 - PixelFX HDMI mods may need to be updated to latest FW to support display.
 
-
 ### Deprecation notices
 - None.
+
 
 ## Release Notes 2026-05-23 - Tagged 0.3.2
 

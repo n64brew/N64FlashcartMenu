@@ -220,7 +220,9 @@ void ui_components_background_draw(void);
 surface_t *ui_components_background_get_image(void);
 
 /**
- * @brief Reload the background image from cache (call after temporarily freeing).
+ * @brief Restore the background image from cache after temporarily freeing it.
+ *
+ * Cache data is loaded incrementally while drawing the background.
  */
 void ui_components_background_reload(void);
 
@@ -230,6 +232,11 @@ void ui_components_background_reload(void);
 void ui_components_background_image_free_only(void);
 
 /**
+ * @brief Return the reserved background decode surface, or NULL if unavailable.
+ */
+surface_t *ui_components_background_get_decode_buffer(void);
+
+/**
  * @brief Draw the file list component.
  * 
  * @param list List of entries.
@@ -237,6 +244,11 @@ void ui_components_background_image_free_only(void);
  * @param selected Index of the selected entry.
  */
 void ui_components_file_list_draw(entry_t *list, int entries, int selected);
+
+/**
+ * @brief Free file list component cached resources.
+ */
+void ui_components_file_list_free(void);
 
 /**
  * @brief Free file list component cached resources.
@@ -347,6 +359,13 @@ struct component_boxart_t {
  * @return Pointer to the initialized box art component.
  */
 component_boxart_t *ui_components_boxart_init(const char *storage_prefix, const char *game_code, const char *rom_title, file_image_type_t current_image_view);
+
+/** Initialize boxart from an image buffer owned by the decoder. */
+component_boxart_t *ui_components_boxart_init_mem(const char *filename, void *data, size_t size,
+                                                  int max_width, int max_height);
+component_boxart_t *ui_components_boxart_init_mem_into(const char *filename, void *data, size_t size,
+                                                       int max_width, int max_height,
+                                                       surface_t *output_buffer);
 
 /**
  * @brief Free the box art component resources.

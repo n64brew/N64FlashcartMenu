@@ -12,6 +12,18 @@
 #define FS_SECTOR_SIZE (512)
 
 /**
+ * @def FS_MAX_PATH_SCAN_LENGTH
+ * @brief Maximum path length scanned for defensive string validation.
+ */
+#define FS_MAX_PATH_SCAN_LENGTH (1024)
+
+/**
+ * @def FS_MAX_EXTENSION_LENGTH
+ * @brief Maximum extension length scanned for defensive string validation.
+ */
+#define FS_MAX_EXTENSION_LENGTH (16)
+
+/**
  * @file fs.h
  * @brief 文件系统工具函数：文件与目录操作
  * @ingroup utils

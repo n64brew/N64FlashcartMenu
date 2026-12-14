@@ -69,8 +69,36 @@ A short description with a length of 120 characters.
 short-desc=Shoot your way to the heaven, fighting against birds and aliens
 ```
 
+#### Embedded box/cart art and screenshots
+If the `.meta` file (or the metadata appended to a homebrew ROM) is itself a `ZIP` archive containing a `metadata.ini` plus image files, the menu can show box art, cart art, and screenshots straight from that archive instead of requiring separate files under `sd:/menu/metadata/` (see [Game Art and Metadata](./19_gamepak_boxart.md)).
+
+> [!WARNING]
+> Only `PNG` and `JPEG` images are supported. Embedded image formats are detected from their content, not their filename extension.
+
+```ini
+[boxart]
+; Filenames (within the same ZIP) for the spec-defined boxart faces.
+front=boxart_front.png
+back=boxart_back.png
+top=boxart_top.png
+bottom=boxart_bottom.png
+left=boxart_left.png
+right=boxart_right.png
+
+[cartart]
+; Filenames (within the same ZIP) for the spec-defined cart art faces.
+front=cartart_front.png
+back=cartart_back.png
+
+[meta]
+; Comma-separated list of screenshot filenames (within the same ZIP).
+screenshots=screenshot1.png,screenshot2.png
+```
+
+On the ROM load screen, these embedded images take priority over any files found under `sd:/menu/metadata/` and can be cycled through the same way, using the **D-pad left**/**C-pad left** and **D-pad right**/**C-pad right** buttons.
+
 ### Customizing the font
 The N64FlashcartMenu allows the ability to test new fonts or adding regional characters without recompiling the menu. However the font is explicitly linked to the currently used version of the libdragon SDK.  
 Add a `font64` file to the `sd:/menu/` directory called `custom.font64`.
 
-You can build a font64 file with `Mkfont`, one of `libdragon`'s tools. At the time of writing, you will need to obtain `libdragon`'s [preview branch artifacts](https://github.com/DragonMinded/libdragon/actions/workflows/build-tool-windows.yml) to find out a copy of the prebuilt Windows executable. [Read its related Wiki page](https://github.com/DragonMinded/libdragon/wiki/Mkfont) for usage information.
+You can build a font64 file with `Mkfont`, one of `libdragon`'s tools. At the time of writing, you will need to obtain `libdragon`'s [preview branch artifacts](https://github.com/n64brew/libdragon/actions/workflows/build-tool-windows.yml) to find out a copy of the prebuilt Windows executable. [Read its related Wiki page](https://github.com/n64brew/libdragon/wiki/Mkfont) for usage information.

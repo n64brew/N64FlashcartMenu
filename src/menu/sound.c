@@ -18,6 +18,15 @@ static wav64_t sfx_cursor, sfx_error, sfx_enter, sfx_exit, sfx_setting, bgm;
 static bool sound_initialized = false;
 static bool sfx_enabled = false;
 static bool bgm_enabled = false;
+static bgm_track_t bgm_track = BGM_TRACK_FLYING_DREAMS;
+static bool sfx_opened = false;
+static bool bgm_opened = false;
+static const char *const bgm_track_paths[BGM_TRACK_CAPACITY] = {
+    [BGM_TRACK_FLYING_DREAMS] = "rom:/menu/sounds/flying_dreams.wav64",
+    [BGM_TRACK_WARM_WAVES] = "rom:/menu/sounds/warm_waves.wav64",
+    [BGM_TRACK_BLUE_HORIZON] = "rom:/menu/sounds/blue_horizon.wav64",
+    [BGM_TRACK_WHITE_STONES] = "rom:/menu/sounds/white_stones.wav64",
+};
 
 /**
  * @brief Reconfigure the sound system with the specified frequency.
@@ -78,21 +87,52 @@ void sound_init_audioplayer_playback (void) {
  */
 void sound_init_sfx (void) {
     mixer_ch_set_vol(SOUND_SFX_CHANNEL, 0.5f, 0.5f);
-    wav64_open(&sfx_cursor, "rom:/cursorsound.wav64");
-    wav64_open(&sfx_exit, "rom:/back.wav64");
-    wav64_open(&sfx_setting, "rom:/settings.wav64");
-    wav64_open(&sfx_enter, "rom:/enter.wav64");
-    wav64_open(&sfx_error, "rom:/error.wav64");
+    wav64_open(&sfx_cursor, "rom:/menu/sounds/cursorsound.wav64");
+    wav64_open(&sfx_exit, "rom:/menu/sounds/back.wav64");
+    wav64_open(&sfx_setting, "rom:/menu/sounds/settings.wav64");
+    wav64_open(&sfx_enter, "rom:/menu/sounds/enter.wav64");
+    wav64_open(&sfx_error, "rom:/menu/sounds/error.wav64");
     sfx_enabled = true;
+    sfx_opened = true;
 }
 
 /**
  * @brief Initialize the background music.
  */
 void sound_init_bgm (void) {
-    wav64_open(&bgm, "rom:/bgm.wav64");
+    wav64_open(&bgm, bgm_track_paths[bgm_track]);
     wav64_set_loop(&bgm, true);
     mixer_ch_set_vol(SOUND_BGM_CHANNEL, 0.1f, 0.1f);
+    bgm_opened = true;
+}
+
+/**
+ * @brief Select the background music track.
+ *
+ * Reopens the current track so the selection takes effect immediately.
+ */
+void sound_set_bgm_track(bgm_track_t track) {
+    if ((unsigned int)track >= BGM_TRACK_AVAILABLE_COUNT) {
+        debugf("[SOUND] Invalid background music track: %d\n", track);
+        return;
+    }
+    if (bgm_track == track) {
+        return;
+    }
+
+    bgm_track = track;
+    if (!bgm_opened) {
+        return;
+    }
+
+    mixer_ch_stop(SOUND_BGM_CHANNEL);
+    wav64_close(&bgm);
+    bgm_opened = false;
+    sound_init_bgm();
+
+    if (bgm_enabled) {
+        wav64_play(&bgm, SOUND_BGM_CHANNEL);
+    }
 }
 
 /**
@@ -152,15 +192,17 @@ void sound_play_effect(sound_effect_t sfx) {
  */
 void sound_deinit (void) {
     if (sound_initialized) {
-        if (sfx_enabled) {
+        if (sfx_opened) {
             wav64_close(&sfx_cursor);
             wav64_close(&sfx_exit);
             wav64_close(&sfx_setting);
             wav64_close(&sfx_enter);
             wav64_close(&sfx_error);
+            sfx_opened = false;
         }
-        if (bgm_enabled) {
+        if (bgm_opened) {
             wav64_close(&bgm);
+            bgm_opened = false;
         }
         mixer_close();
         audio_close();

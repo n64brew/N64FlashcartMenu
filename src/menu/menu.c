@@ -19,6 +19,7 @@
 #include "menu_state.h"
 #include "menu.h"
 #include "audio_player.h"
+#include "jpeg_decoder.h"
 #include "png_decoder.h"
 #include "settings.h"
 #include "sound.h"
@@ -129,10 +130,22 @@ static void menu_init (boot_params_t *boot_params) {
 
     path_push(path, BACKGROUND_CACHE_FILE);
     ui_components_background_init(path_get(path));
+    path_pop(path);
+    path_pop(path);
+
+    path_push(path, MENU_CUSTOM_FONT_FILE);
+    fonts_init(path_get(path));
+    path_pop(path);
+
+    // path_push(path, MENU_CUSTOM_BGM_FILE);
+    // bgm_init(path_get(path));
+    // path_pop(path);
 
     path_free(path);
 
     sound_use_sfx(menu->settings.soundfx_enabled);
+    sound_set_bgm_track(menu->settings.bgm_track);
+    sound_init_bgm();
     sound_use_bgm(menu->settings.bgm_enabled);
 
     menu->browser.directory = path_init(menu->storage_prefix, menu->settings.default_directory);
@@ -272,6 +285,7 @@ void menu_run (boot_params_t *boot_params) {
         sound_poll();
 
         png_decoder_poll();
+        jpeg_decoder_poll();
 
         usb_comm_poll(menu);
     }

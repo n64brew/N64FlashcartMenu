@@ -8,6 +8,9 @@ FILESYSTEM_DIR = filesystem
 BUILD_DIR = build
 OUTPUT_DIR = output
 
+# uncomment the following line to support preview API's in libDragon.
+# LIBDRAGON_PREVIEW = 2
+
 MENU_VERSION ?= "Preview release"
 BUILD_TIMESTAMP = "$(shell TZ='UTC' date "+%Y-%m-%d %H:%M:%S %:z")"
 
@@ -17,6 +20,7 @@ N64_ROM_SAVETYPE = none
 N64_ROM_RTC = 1
 N64_ROM_REGIONFREE = 1
 N64_ROM_REGION = E
+N64_ROM_EXPANSIONPAK = recommended
 
 N64_CFLAGS += -iquote $(SOURCE_DIR) -iquote $(ASSETS_DIR) -I $(SOURCE_DIR)/libs -isystem $(SOURCE_DIR)/libs/miniz -flto=auto $(FLAGS)
 
@@ -43,6 +47,7 @@ SRCS = \
 	libs/miniz/miniz_tinfl.c \
 	libs/miniz/miniz_zip.c \
 	libs/miniz/miniz.c \
+	libs/tjpgd/tjpgd.c \
 	menu/ini_parser.c \
 	menu/actions.c \
 	menu/audio_player.c \
@@ -104,10 +109,15 @@ FONTS = \
 SOUNDS_WAV = \
 	cursorsound.wav \
 	back.wav \
-	bgm.wav \
+	blue_horizon.wav \
 	enter.wav \
 	error.wav \
-	settings.wav
+	flying_dreams.wav \
+	settings.wav \
+	warm_waves.wav \
+	white_stones.wav
+
+SOUNDS_XM ?=
 
 SOUNDS_XM ?=
 
@@ -117,38 +127,37 @@ SPNG_OBJS = $(filter $(BUILD_DIR)/libs/libspng/%.o,$(OBJS))
 DEPS = $(OBJS:.o=.d)
 
 FILESYSTEM = \
-	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(FONTS:%.ttf=%.font64))) \
-	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(SOUNDS_WAV:%.wav=%.wav64))) \
-	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(SOUNDS_XM:%.xm=%.xm64))) \
-	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(IMAGES:%.png=%.sprite)))
+	$(addprefix $(FILESYSTEM_DIR)/menu/fonts/, $(notdir $(FONTS:%.ttf=%.font64))) \
+	$(addprefix $(FILESYSTEM_DIR)/menu/sounds/, $(notdir $(SOUNDS_WAV:%.wav=%.wav64))) \
+	$(addprefix $(FILESYSTEM_DIR)/menu/sounds/, $(notdir $(SOUNDS_XM:%.xm=%.xm64))) \
+	$(addprefix $(FILESYSTEM_DIR)/menu/sprites/, $(notdir $(IMAGES:%.png=%.sprite)))
 
 $(MINIZ_OBJS): N64_CFLAGS+=-Wno-unused-function -fcompare-debug-second
 $(SPNG_OBJS): N64_CFLAGS+=-DSPNG_USE_MINIZ -fcompare-debug-second
-#$(FILESYSTEM_DIR)/default_8M.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 13 --charset $(ASSETS_DIR)/fonts/cn_8M.txt --ellipsis 2026,1
-$(FILESYSTEM_DIR)/default_4M.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 13 --charset $(ASSETS_DIR)/fonts/cn_4M.txt --ellipsis 2026,1
-#$(FILESYSTEM_DIR)/SourceHanSansHWHC-VF.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 13 --charset $(ASSETS_DIR)/fonts/cn.txt --ellipsis 2026,1
-#$(FILESYSTEM_DIR)/WenQuanYi_12px.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 13 --charset $(ASSETS_DIR)/fonts/cn.txt --ellipsis 2026,1
-#$(FILESYSTEM_DIR)/WenQuanYi_15px.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 13 --charset $(ASSETS_DIR)/fonts/cn.txt --ellipsis 2026,1
-#$(FILESYSTEM_DIR)/hanyixiaosong.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 13 --charset $(ASSETS_DIR)/fonts/cn.txt --ellipsis 2026,1
-#$(FILESYSTEM_DIR)/SourceHanSansHWHC-VF.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 12 --range 0020-007E --range 0080-00FF --range 2000-206F --range 4E00-5FFF --range 3000-303F --range FF00-FFEF --range 2200-22FF --range 25A0-25FF --ellipsis 2026,1
-$(FILESYSTEM_DIR)/%.wav64: AUDIOCONV_FLAGS=--wav-compress 1
+$(FILESYSTEM_DIR)/menu/fonts/Firple-Bold.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 15 --charset $(ASSETS_DIR)/fonts/charset.txt --ellipsis 2026,1
+$(FILESYSTEM_DIR)/menu/fonts/default_4M.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 13 --charset $(ASSETS_DIR)/fonts/cn_4M.txt --ellipsis 2026,1
+$(FILESYSTEM_DIR)/menu/sounds/%.wav64: AUDIOCONV_FLAGS=--wav-compress 1
 
 $(@info $(shell mkdir -p ./$(FILESYSTEM_DIR) &> /dev/null))
 
-$(FILESYSTEM_DIR)/%.font64: $(ASSETS_DIR)/fonts/%.ttf
-	@echo "    [FONT] $@"
-	@$(N64_MKFONT) $(MKFONT_FLAGS) -o $(FILESYSTEM_DIR) "$<"
+$(FILESYSTEM_DIR)/menu/fonts/%.font64: $(ASSETS_DIR)/fonts/%.ttf
+	@echo " [FONT] $@"
+	@mkdir -p $(dir $@)
+	@$(N64_MKFONT) $(MKFONT_FLAGS) -o $(dir $@) "$<"
 
-$(FILESYSTEM_DIR)/%.wav64: $(ASSETS_DIR)/sounds/%.wav
-	@echo "    [AUDIO WAV] $@"
-	@$(N64_AUDIOCONV) $(AUDIOCONV_FLAGS) -o $(FILESYSTEM_DIR) "$<"
+$(FILESYSTEM_DIR)/menu/sounds/%.wav64: $(ASSETS_DIR)/sounds/%.wav
+	@echo " [AUDIO WAV] $@"
+	@mkdir -p $(dir $@)
+	@$(N64_AUDIOCONV) $(AUDIOCONV_FLAGS) -o $(dir $@) "$<"
 
-$(FILESYSTEM_DIR)/%.xm64: $(ASSETS_DIR)/sounds/%.xm
-	@echo "    [AUDIO XM] $@"
-	@$(N64_AUDIOCONV) $(AUDIOCONV_FLAGS) -o $(FILESYSTEM_DIR) "$<"
+$(FILESYSTEM_DIR)/menu/sounds/%.xm64: $(ASSETS_DIR)/sounds/%.xm
+	@echo " [AUDIO XM] $@"
+	@mkdir -p $(dir $@)
+	@$(N64_AUDIOCONV) $(AUDIOCONV_FLAGS) -o $(dir $@) "$<"
 
-$(FILESYSTEM_DIR)/%.sprite: $(ASSETS_DIR)/images/%.png
-	@echo "    [SPRITE] $@"
+$(FILESYSTEM_DIR)/menu/sprites/%.sprite: $(ASSETS_DIR)/images/%.png
+	@echo " [SPRITE] $@"
+	@mkdir -p $(dir $@)
 	@$(N64_MKSPRITE) $(MKSPRITE_FLAGS) -o $(dir $@) "$<"
 
 $(BUILD_DIR)/$(PROJECT_NAME).dfs: $(FILESYSTEM)
@@ -163,6 +172,7 @@ disassembly: $(BUILD_DIR)/$(PROJECT_NAME).elf
 .PHONY: disassembly
 
 $(PROJECT_NAME).z64: N64_ROM_TITLE=$(PROJECT_NAME)
+$(PROJECT_NAME).z64: N64_ROM_METADATA=metadata/metadata.ini
 $(PROJECT_NAME).z64: $(BUILD_DIR)/$(PROJECT_NAME).dfs
 
 $(@info $(shell mkdir -p ./$(OUTPUT_DIR) &> /dev/null))
@@ -191,7 +201,7 @@ all: $(OUTPUT_DIR)/$(PROJECT_NAME).n64 64drive ed64 ed64-clone sc64
 
 clean:
 	@rm -f ./$(FILESYSTEM)
-	@find ./$(FILESYSTEM_DIR) -type d -empty -delete
+	@if [ -d "./$(FILESYSTEM_DIR)/menu" ]; then find "./$(FILESYSTEM_DIR)/menu" -type d -empty -delete; fi
 	@rm -rf ./$(BUILD_DIR) ./$(OUTPUT_DIR)
 .PHONY: clean
 

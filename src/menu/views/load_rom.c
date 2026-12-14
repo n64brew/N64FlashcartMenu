@@ -212,7 +212,6 @@ static const char *format_rom_expansion_pak_info(rom_expansion_pak_t e) {
     switch (e) {
         case EXPANSION_PAK_REQUIRED: return _T(STR_ROM_EXPANSION_REQUIRED);
         case EXPANSION_PAK_RECOMMENDED: return _T(STR_ROM_EXPANSION_RECOMMENDED);
-        case EXPANSION_PAK_SUGGESTED: return _T(STR_ROM_EXPANSION_SUGGESTED);
         case EXPANSION_PAK_FAULTY: return _T(STR_ROM_EXPANSION_FAULTY);
         default: return _T(STR_ROM_EXPANSION_NONE);
     }

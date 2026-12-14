@@ -25,6 +25,7 @@ static settings_t init = {
     .show_rom_configuration_files = false, // 是否显示 ROM 配置文件
     .soundfx_enabled = true,               // 是否启用菜单音效
     .bgm_enabled = false,                  // 是否启用背景音乐
+    .bgm_track = BGM_TRACK_FLYING_DREAMS,  // 内置背景音乐曲目
     .preview_enabled = false,              // 是否启用自定义预览图
 
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
@@ -40,6 +41,8 @@ static settings_t init = {
     .show_browser_file_extensions = true,  // 是否显示文件扩展名
     .show_browser_rom_tags = true,          // 是否显示 ROM 标签
     .rumble_enabled = false,               // 是否启用震动反馈
+    .wrap_file_list_scrolling = false,
+    .show_full_rom_descriptions = false,
 };
 
 /** @brief 初始化设置系统并指定配置文件路径 */
@@ -93,6 +96,11 @@ void settings_load (settings_t *settings) {
         ini_get_bool(ini, "menu", "soundfx_enabled", init.soundfx_enabled);
     settings->bgm_enabled =
         ini_get_bool(ini, "menu", "bgm_enabled", init.bgm_enabled);
+    int bgm_track = ini_get_int(ini, "menu", "bgm_track", init.bgm_track);
+    if (bgm_track < BGM_TRACK_FLYING_DREAMS || bgm_track >= BGM_TRACK_AVAILABLE_COUNT) {
+        bgm_track = BGM_TRACK_FLYING_DREAMS;
+    }
+    settings->bgm_track = (bgm_track_t)bgm_track;
 
     settings->preview_enabled =
         ini_get_bool(ini, "menu", "preview_enabled", init.preview_enabled);
@@ -126,6 +134,10 @@ void settings_load (settings_t *settings) {
         ini_get_bool(ini, "menu", "show_browser_rom_tags", init.show_browser_rom_tags);
     settings->rumble_enabled =
         ini_get_bool(ini, "menu_beta_flag", "rumble_enabled", init.rumble_enabled);
+    settings->wrap_file_list_scrolling =
+        ini_get_bool(ini, "menu", "wrap_file_list_scrolling", init.wrap_file_list_scrolling);
+    settings->show_full_rom_descriptions =
+        ini_get_bool(ini, "menu", "show_full_rom_descriptions", init.show_full_rom_descriptions);
 
     ini_free(ini);
 
@@ -153,6 +165,7 @@ void settings_save (settings_t *settings) {
 
     ini_set_bool(ini, "menu", "soundfx_enabled", settings->soundfx_enabled);
     ini_set_bool(ini, "menu", "bgm_enabled", settings->bgm_enabled);
+    ini_set_int(ini, "menu", "bgm_track", settings->bgm_track);
     ini_set_bool(ini, "menu", "preview_enabled", settings->preview_enabled);
     ini_set_string(ini, "menu", "font_file", settings->font_file);
 
@@ -168,6 +181,8 @@ void settings_save (settings_t *settings) {
     /* ===== Beta 功能（正式发布前不应保存）===== */
     // ini_set_bool(ini, "menu", "show_browser_file_extensions", settings->show_browser_file_extensions);
     // ini_set_bool(ini, "menu", "show_browser_rom_tags", settings->show_browser_rom_tags);
+    ini_set_bool(ini, "menu", "wrap_file_list_scrolling", settings->wrap_file_list_scrolling);
+    ini_set_bool(ini, "menu", "show_full_rom_descriptions", settings->show_full_rom_descriptions);
     // ini_set_bool(ini, "menu_beta_flag", "rumble_enabled", settings->rumble_enabled);
 
     if (!ini_save(ini, settings_path)) {

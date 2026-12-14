@@ -70,6 +70,7 @@ static bool restore_controller_pak_note(int controller) {
     char decoded_title[256];
     cpakfs_decode_fat_filename(decoded_title, title, sizeof(decoded_title));
 
+
     unmount_all_cpakfs();
 
     /* 挂载目标手柄记忆卡 */
