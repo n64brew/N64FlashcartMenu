@@ -127,6 +127,37 @@ static void osd_callback(void *ctx, int frame_idx, float time_sec, fmv_control_t
 /* =========================
    初始化
 ========================= */
+#define VIDEO_MAX_WIDTH         320
+#define VIDEO_MAX_HEIGHT        240
+#define VIDEO_HEADER_SEARCH     65536
+
+/* 从 MPEG-1 序列头读取宽高（不分配解码缓冲，避免大视频在 4MB 主机上 OOM） */
+static bool read_mpeg1_size(const char *fn, int *w, int *h) {
+    FILE *f = fopen(fn, "rb");
+    if (!f) return false;
+
+    uint8_t *buf = malloc(VIDEO_HEADER_SEARCH);
+    size_t n = buf ? fread(buf, 1, VIDEO_HEADER_SEARCH, f) : 0;
+    fclose(f);
+
+    bool found = false;
+    for (size_t i = 0; buf && !found && i + 7 <= n; i++) {
+        if (buf[i] == 0x00 && buf[i+1] == 0x00 && buf[i+2] == 0x01 && buf[i+3] == 0xB3) {
+            *w = (buf[i+4] << 4) | (buf[i+5] >> 4);
+            *h = ((buf[i+5] & 0x0F) << 8) | buf[i+6];
+            found = true;
+        }
+    }
+    free(buf);
+    return found;
+}
+
+static bool video_size_supported(int w, int h) {
+    return w > 0 && h > 0
+        && w <= VIDEO_MAX_WIDTH && h <= VIDEO_MAX_HEIGHT
+        && (w % 32) == 0 && (h % 16) == 0;
+}
+
 void view_video_player_init(menu_t *menu) {
     if (!menu->browser.entry) {
         menu->next_mode = MENU_MODE_BROWSER;
@@ -138,6 +169,13 @@ void view_video_player_init(menu_t *menu) {
     path_t *path = path_clone_push(
         menu->browser.directory,
         menu->browser.entry->name);
+
+    int w = 0, h = 0;
+    if (!read_mpeg1_size(path_get(path), &w, &h) || !video_size_supported(w, h)) {
+        path_free(path);
+        menu_show_error(menu, (char*)_T(STR_VIDEO_ERR_RESOLUTION));
+        return;
+    }
 
     // 播放视频（阻塞）
     fmv_play(path_get(path), &(fmv_parms_t){

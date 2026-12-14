@@ -525,6 +525,7 @@ const char* table_en_us[] = {
     [STR_VIDEO_INFO_RESOLUTION]= "%dx%d",
     [STR_VIDEO_INFO_FRAMERATE] = "%.1f FPS",
     [STR_VIDEO_INFO_COLORSPACE]= "%s",
+    [STR_VIDEO_ERR_RESOLUTION] = "Unsupported video: max 320x240, width a multiple of 32, height a multiple of 16",
 
     /* File Info Component */
     [STR_FILE_TYPE_DIR]          = " Type: Directory\n",
@@ -1106,6 +1107,7 @@ const char* table_ja_jp[] = {
     [STR_VIDEO_INFO_RESOLUTION]= "%dx%d",
     [STR_VIDEO_INFO_FRAMERATE] = "%.1f FPS",
     [STR_VIDEO_INFO_COLORSPACE]= "%s",
+    [STR_VIDEO_ERR_RESOLUTION] = "動画の規格に非対応：320x240 以下、幅は32の倍数、高さは16の倍数",
 
     /* ファイル情報コンポーネント */
     [STR_FILE_TYPE_DIR]          = " 種類：ディレクトリ\n",
@@ -1687,6 +1689,7 @@ const char* table_de_de[] = {
     [STR_VIDEO_INFO_RESOLUTION]= "%dx%d",
     [STR_VIDEO_INFO_FRAMERATE] = "%.1f FPS",
     [STR_VIDEO_INFO_COLORSPACE]= "%s",
+    [STR_VIDEO_ERR_RESOLUTION] = "Video nicht unterstuetzt: max. 320x240, Breite Vielfaches von 32, Hoehe Vielfaches von 16",
 
     /* Dateiinfo-Komponente */
     [STR_FILE_TYPE_DIR]          = " Typ: Verzeichnis\n",
@@ -2268,6 +2271,7 @@ const char* table_fr_fr[] = {
     [STR_VIDEO_INFO_RESOLUTION]= "%dx%d",
     [STR_VIDEO_INFO_FRAMERATE] = "%.1f ips",
     [STR_VIDEO_INFO_COLORSPACE]= "%s",
+    [STR_VIDEO_ERR_RESOLUTION] = "Video non pris en charge : max 320x240, largeur multiple de 32, hauteur multiple de 16",
 
     /* Composant d'informations de fichier */
     [STR_FILE_TYPE_DIR]          = " Type : Répertoire\n",

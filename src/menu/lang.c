@@ -528,6 +528,7 @@ const char* table_zh_cn[] = {
     [STR_VIDEO_INFO_RESOLUTION]= "%dx%d",
     [STR_VIDEO_INFO_FRAMERATE] = "%.1f FPS",
     [STR_VIDEO_INFO_COLORSPACE]= "%s",
+    [STR_VIDEO_ERR_RESOLUTION] = "视频规格不支持：需 320x240 以内，宽为 32 的倍数，高为 16 的倍数",
 
     /* 文件信息组件 */
     [STR_FILE_TYPE_DIR]          = " 类型：目录\n",
