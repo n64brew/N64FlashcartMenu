@@ -794,18 +794,21 @@ static void process(menu_t *menu) {
 
     if (menu->actions.go_up) {
         menu->browser.selected -= sp;
-        if (menu->browser.selected < 0 && total > 1)
+        if (menu->browser.selected < 0 && total > 0)
             menu->browser.selected = total - 1;
         sound_play_effect(SFX_CURSOR);
     }
     if (menu->actions.go_down) {
         menu->browser.selected += sp;
-        if (menu->browser.selected >= total && total > 1)
+        if (menu->browser.selected >= total && total > 0)
             menu->browser.selected = 0;
         sound_play_effect(SFX_CURSOR);
     }
+    if (total == 0) {
+        menu->browser.selected = -1;
+    }
     if (old != menu->browser.selected) {
-        menu->browser.entry = &menu->browser.list[menu->browser.selected];
+        menu->browser.entry = menu->browser.selected >= 0 ? &menu->browser.list[menu->browser.selected] : NULL;
         browser_mark_preview_pending(menu, menu->browser.entry);
     }
 

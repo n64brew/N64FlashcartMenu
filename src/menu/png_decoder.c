@@ -39,7 +39,7 @@ static void png_decoder_deinit(bool free_image) {
     decoder = NULL;   // 🔑 先置空
     if (!d) return;
 
-    fclose(d->f);
+    if (d->f) fclose(d->f);
     if (d->ctx != NULL) {
         spng_ctx_free(d->ctx);
     }

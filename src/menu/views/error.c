@@ -30,7 +30,7 @@ static void draw(menu_t *menu, surface_t *d) {
 
     /* 显示错误信息 */
     if (menu->error_message) {
-        ui_components_messagebox_draw(menu->error_message);
+        ui_components_messagebox_draw("%s", menu->error_message);
     } else {
         ui_components_messagebox_draw(
             "%s",

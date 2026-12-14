@@ -139,6 +139,9 @@ static void command_receive_file (menu_t *menu) {
     int remaining = atoi(length);
 
     if (remaining > MAX_FILE_SIZE) {
+        fclose(f);
+        remove(path_get(path));
+        path_free(path);
         return usb_comm_send_error("File size too big\n");
     }
 

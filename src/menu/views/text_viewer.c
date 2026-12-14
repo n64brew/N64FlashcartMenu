@@ -207,7 +207,9 @@ void view_text_viewer_init(menu_t *menu) {
 
     text->contents[text->length] = '\0';
 
-    if (fclose(text->f)) {
+    int close_err = fclose(text->f);
+    text->f = NULL;
+    if (close_err) {
         deinit();
         return menu_show_error(menu, _T(STR_TEXT_ERR_CLOSE));
     }

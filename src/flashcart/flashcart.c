@@ -229,6 +229,10 @@ bool flashcart_has_feature (flashcart_features_t feature) {
  * @return flashcart_firmware_version_t The firmware version.
  */
 flashcart_firmware_version_t flashcart_get_firmware_version (void) {
+    if (flashcart->get_firmware_version == NULL) {
+        flashcart_firmware_version_t none = {0};
+        return none;
+    }
     return flashcart->get_firmware_version();
 }
 
@@ -263,7 +267,7 @@ flashcart_err_t flashcart_load_rom (char *rom_path, bool byte_swap, flashcart_pr
  * @return flashcart_err_t Error code.
  */
 flashcart_err_t flashcart_load_file (char *file_path, uint32_t rom_offset, uint32_t file_offset) {
-    if ((file_path == NULL) || ((file_offset % FS_SECTOR_SIZE) != 0)) {
+    if ((file_path == NULL) || ((file_offset % FS_SECTOR_SIZE) != 0) || (rom_offset >= 0x04000000)) {
         return FLASHCART_ERR_ARGS;
     }
 

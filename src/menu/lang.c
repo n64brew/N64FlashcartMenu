@@ -609,6 +609,10 @@ void lang_set(lang_id_t lang) {
 char* format_datetime(const time_t *timestamp) {
     static char buf[128];
     struct tm *tm = localtime(timestamp);
+    if (tm == NULL) {
+        buf[0] = '\0';
+        return buf;
+    }
 
     static const char *zh_week[] =
         {"星期日","星期一","星期二","星期三","星期四","星期五","星期六"};
@@ -677,5 +681,6 @@ const char* const * const lang_tables[LANG_COUNT] = {
    ========================= */
 const char* lang_get_string(str_id_t id) {
     if (id >= STR_COUNT) return "";
-    return lang_tables[g_current_lang][id];
+    const char *s = lang_tables[g_current_lang][id];
+    return s ? s : "";
 }

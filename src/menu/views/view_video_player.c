@@ -114,7 +114,6 @@ static void osd_callback(void *ctx, int frame_idx, float time_sec, fmv_control_t
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "%s",
             _T(STR_VIDEO_INFO_TIME),
             time_str,
             video_info.width, video_info.height,

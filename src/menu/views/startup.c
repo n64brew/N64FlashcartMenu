@@ -45,7 +45,9 @@ void view_startup_init (menu_t *menu) {
         }
     }
     if (menu->settings.rom_autoload_enabled) {
+        path_free(menu->browser.directory);
         menu->browser.directory = path_init(menu->storage_prefix, menu->settings.rom_autoload_path);
+        path_free(menu->load.rom_path);
         menu->load.rom_path = path_clone_push(menu->browser.directory, menu->settings.rom_autoload_filename);
         menu->load_pending.rom_file = true;
         menu->next_mode = MENU_MODE_LOAD_ROM;

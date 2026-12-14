@@ -280,6 +280,9 @@ bool directory_create(char *path) {
     }
 
     char *directory = strdup(path);
+    if (directory == NULL) {
+        return true;
+    }
     char *separator = strip_fs_prefix(directory);
 
     if (separator != directory) {

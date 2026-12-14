@@ -178,7 +178,8 @@ void path_pop (path_t *path) {
  * @param string String to push to the path.
  */
 void path_push (path_t *path, char *string) {
-    if (path->buffer[strlen(path->buffer) - 1] != '/') {
+    size_t len = strlen(path->buffer);
+    if (len == 0 || path->buffer[len - 1] != '/') {
         path_append(path, "/");
     }
     if (string[0] == '/') {

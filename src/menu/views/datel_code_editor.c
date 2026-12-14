@@ -623,7 +623,6 @@ void view_datel_code_editor_text_init(void) {
 void view_datel_code_editor_init(menu_t *menu) {
     if (!is_memory_expanded()) {
         menu_show_error(menu, "Datel Cheats require an Expansion Pak");
-        menu->next_mode = MENU_MODE_LOAD_ROM;
         return;
     }
     is_editing_mode_address = false;

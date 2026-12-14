@@ -23,6 +23,9 @@ typedef struct {
 #define SC64_SR_CMD_ERROR       (1 << 30)
 #define SC64_SR_CPU_BUSY        (1 << 31)
 
+/** @brief Upper bound on busy polls before a command is reported as timed out. */
+#define SC64_BUSY_POLL_LIMIT    (0x1000000UL)
+
 #define SC64_KEY_LOCK           (0xFFFFFFFFUL)
 
 /** @brief SummerCart64 Command IDs. */
@@ -58,8 +61,12 @@ static sc64_error_t sc64_ll_execute_cmd (sc64_cmd_t *cmd) {
     io_write((uint32_t) (&SC64_REGS->SR_CMD), (cmd->id & 0xFF));
 
     uint32_t sr;
+    uint32_t busy_polls = 0;
     do {
         sr = io_read((uint32_t) (&SC64_REGS->SR_CMD));
+        if (++busy_polls > SC64_BUSY_POLL_LIMIT) {
+            return SC64_ERROR_TIMEOUT;
+        }
     } while (sr & SC64_SR_CPU_BUSY);
 
     if (sr & SC64_SR_CMD_ERROR) {

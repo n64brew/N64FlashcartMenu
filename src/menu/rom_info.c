@@ -895,6 +895,7 @@ static void extract_rom_info(match_t *match, rom_header_t *rom_header, rom_info_
     rom_info->version = rom_header->version;
 
     rom_info->save_type = match->data.save;
+    rom_info->destination_code = (rom_destination_type_t)(uint8_t)rom_header->destination_code;
     rom_info->tv_type = determine_tv_type(rom_info->destination_code);
 
     rom_info->features.controller_pak = (match->data.feat & FEAT_CPAK);

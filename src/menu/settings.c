@@ -105,6 +105,7 @@ void settings_load (settings_t *settings) {
     settings->preview_enabled =
         ini_get_bool(ini, "menu", "preview_enabled", init.preview_enabled);
 
+    free(settings->font_file);
     settings->font_file =
         strdup(ini_get_string(ini, "menu", "font_file", init.font_file));
 
@@ -158,7 +159,7 @@ void settings_save (settings_t *settings) {
     ini_set_string(ini, "menu", "default_directory", settings->default_directory);
 
     ini_set_bool(ini, "menu", "use_saves_folder", settings->use_saves_folder);
-    ini_set_bool(ini, "menu", "show_saves_folder", settings->show_protected_entries);
+    ini_set_bool(ini, "menu", "show_saves_folder", settings->show_saves_folder);
     ini_set_bool(ini, "menu", "show_save_files", settings->show_save_files);
     ini_set_bool(ini, "menu", "show_cheat_files", settings->show_cheat_files);
     ini_set_bool(ini, "menu", "show_rom_configuration_files", settings->show_rom_configuration_files);
@@ -194,5 +195,5 @@ void settings_save (settings_t *settings) {
 
 /** @brief 重置所有设置为默认值（删除配置文件） */
 void settings_reset_to_defaults() {
-    remove(settings_path);
+    if (settings_path) remove(settings_path);
 }

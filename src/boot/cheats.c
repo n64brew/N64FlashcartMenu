@@ -87,7 +87,7 @@ static inline uint32_t cheats_calc_x106_xor(uint8_t seed, uint8_t offset) {
  * 
  * @param cic_type The CIC type.
  * @param target The target address.
- * @return true if successful, false otherwise.
+ * @return true if the patch could not be applied (unsupported IPL3), false on success.
  */
 static bool cheats_patch_ipl3 (cic_type_t cic_type, io32_t *target) {
     uint32_t patch_offset = 0;
@@ -116,7 +116,7 @@ static bool cheats_patch_ipl3 (cic_type_t cic_type, io32_t *target) {
     }
 
     if (test_instruction != I_JR(REG_T1)) {
-        return false;
+        return true;
     }
 
     switch (cic_type) {
