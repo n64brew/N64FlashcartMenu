@@ -3,8 +3,8 @@ This feature still relies on a controller PAK being "plugged in" to a physical c
 ## Shadow Controller Paks
 
 The menu can keep one shadow Controller Pak image per game ID on the SD card.
-Enable **Shadow Controller Pak** in Settings and choose which physical
-controller port is used to expose it. The selected physical Controller Pak is
+Enable **Shadow Controller Pak** in Settings. The Controller Pak in physical
+Controller 1 is used for the workflow and is
 backed up before launch, replaced by the game's shadow image, and restored
 when the menu starts again.
 
