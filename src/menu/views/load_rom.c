@@ -284,12 +284,15 @@ static void set_tv_type(menu_t *menu, void *arg) {
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
 static void set_autoload_type(menu_t *menu, void *arg) {
     (void)arg;
-    free(menu->settings.rom_autoload_path);
-    menu->settings.rom_autoload_path =
-        strdup(strip_fs_prefix(path_get(menu->browser.directory)));
     free(menu->settings.rom_autoload_filename);
-    menu->settings.rom_autoload_filename =
-        strdup(menu->browser.entry->name);
+    // Save the ROM this screen shows, not the browser's selection. Rebuild the path from the
+    // storage prefix first so path_pop() on a ROM in the SD card's root folder does not leave "sd:".
+    path_t *rom = path_init(menu->storage_prefix, strip_fs_prefix(path_get(menu->load.rom_path)));
+    menu->settings.rom_autoload_filename = strdup(path_last_get(rom));
+    path_pop(rom);
+    free(menu->settings.rom_autoload_path);
+    menu->settings.rom_autoload_path = strdup(strip_fs_prefix(path_get(rom)));
+    path_free(rom);
     menu->settings.rom_autoload_enabled = true;
     settings_save(&menu->settings);
     menu->browser.reload = true;
