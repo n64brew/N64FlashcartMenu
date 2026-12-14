@@ -145,6 +145,7 @@ void view_video_player_init(menu_t *menu) {
         .osd_callback = osd_callback,
         .audio_mixer_channel = SOUND_MP3_PLAYER_CHANNEL,
         .crt_margin = false,
+        .disable_display_init = true,
     });
 
     path_free(path);

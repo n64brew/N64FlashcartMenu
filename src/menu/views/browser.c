@@ -69,7 +69,7 @@ static const char *n64_rom_extensions[] = { "z64","n64","v64","rom", NULL };
 
 /** @brief 视频文件扩展名 */
 static const char *video_extensions[] = {
-    "m1v","mpg","mpeg","dat","dv64","h264","264","avc", NULL
+    "m1v","h264", NULL
 };
 
 /** @brief 补丁文件扩展名 */
