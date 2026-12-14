@@ -405,6 +405,8 @@ static int compare_entry (const void *pa, const void *pb) {
 }
 
 static void browser_list_free (menu_t *menu) {
+    preview_cleanup();
+
     if (menu->browser.archive) {
         mz_zip_reader_end(&menu->browser.zip);
     }

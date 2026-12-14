@@ -126,6 +126,7 @@ void ui_components_file_list_draw(entry_t *list, int entries, int selected) {
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
+            "%s",
             _T(STR_FILE_LIST_EMPTY),
             STL_GRAY
         );

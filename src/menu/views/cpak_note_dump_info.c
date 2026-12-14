@@ -164,7 +164,7 @@ static bool restore_controller_pak_note(int controller) {
     }
 
     /* 显示恢复进度 */
-    surface_t *d = display_try_get();
+    surface_t *d = display_get();
     rdpq_attach(d, NULL);
     ui_components_layout_draw();
     ui_components_loader_draw(

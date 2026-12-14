@@ -278,8 +278,12 @@ static flashcart_err_t sc64_init (void) {
     }
 
     bool writeback_pending;
+    uint32_t writeback_polls = 0;
     do {
         if (sc64_ll_writeback_pending(&writeback_pending) != SC64_OK) {
+            return FLASHCART_ERR_INT;
+        }
+        if (++writeback_polls > 0x1000000UL) {
             return FLASHCART_ERR_INT;
         }
     } while (writeback_pending);

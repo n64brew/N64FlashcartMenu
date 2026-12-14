@@ -217,6 +217,8 @@ static void check_accessories(int controller) {
    ========================= */
 
 static void format_controller_pak(void) {
+    reset_vars();
+
     snprintf(failure_message_note,
              sizeof(failure_message_note), " ");
 
@@ -229,7 +231,6 @@ static void format_controller_pak(void) {
         error_message_displayed = true;
     }
 
-    reset_vars();
     cpakfs_unmount(controller_selected);
     mounted[controller_selected] = false;
     has_pak[controller_selected] = false;

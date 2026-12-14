@@ -206,8 +206,8 @@ static void mp3_fill_buffer (audio_track_t *t) {
 
     if ((t->buffer_ptr != t->buffer) && (t->buffer_left > 0)) {
         memmove(t->buffer, t->buffer_ptr, t->buffer_left);
-        t->buffer_ptr = t->buffer;
     }
+    t->buffer_ptr = t->buffer;
 
     t->buffer_left += fread(t->buffer + t->buffer_left, 1, sizeof(t->buffer) - t->buffer_left, t->f);
 }

@@ -177,6 +177,10 @@ void view_video_player_init(menu_t *menu) {
     }
 
     // 播放视频（阻塞）
+    video_ctrl = NULL;
+    show_info = false;
+    current_time = 0.0f;
+
     fmv_play(path_get(path), &(fmv_parms_t){
         .loop = false,
         .osd_callback = osd_callback,
@@ -186,6 +190,8 @@ void view_video_player_init(menu_t *menu) {
     });
 
     path_free(path);
+
+    video_ctrl = NULL;
 
     // 播放结束后自动返回
     menu->next_mode = MENU_MODE_BROWSER;
