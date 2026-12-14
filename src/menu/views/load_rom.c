@@ -12,6 +12,7 @@
 #include "boot/boot.h"
 #include "utils/fs.h"
 #include "views.h"
+#include "../../libdragon/src/joybus/joybus_rtc.h"
 #include <string.h>
 #include <stdlib.h>
 
@@ -727,6 +728,11 @@ static void load(menu_t *menu) {
     bookkeeping_history_add(&menu->bookkeeping,
         menu->load.rom_path, NULL, BOOKKEEPING_TYPE_ROM);
     menu->next_mode = MENU_MODE_BOOT;
+
+    /* 神游版《动物森林》（BAFC）：模拟 FLASHRAM + 内部 RTC，RTC 运行时启动游戏会卡死，启动前停止 Joybus RTC */
+    if (memcmp(menu->load.rom_info.game_code, "BAFC", 4) == 0 && rtc_get_source() == RTC_SOURCE_JOYBUS) {
+        joybus_rtc_set_stopped(true);
+    }
 
     menu->boot_params->device_type = BOOT_DEVICE_TYPE_ROM;
     menu->boot_params->detect_cic_seed =

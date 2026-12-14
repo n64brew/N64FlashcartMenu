@@ -6,7 +6,6 @@
 
 #include <stdbool.h>
 #include <stdlib.h>
-#include <string.h>
 #include <time.h>
 
 #include <libdragon.h>
@@ -21,7 +20,6 @@
 #include "menu.h"
 #include "audio_player.h"
 #include "jpeg_decoder.h"
-#include "../../libdragon/src/joybus/joybus_rtc.h"
 #include "png_decoder.h"
 #include "settings.h"
 #include "sound.h"
@@ -164,24 +162,6 @@ static void menu_init (boot_params_t *boot_params) {
  * 
  * @param menu Pointer to the menu structure.
  */
-#define BOOT_ROM_PI_ADDRESS         (0x10000000)
-#define RTC_UNSAFE_GAME_CODE        "BAFC" /* 神游版《动物森林》：模拟 FLASHRAM + 内部 RTC，启动后 RTC 运行会卡死 */
-
-/* 读取即将启动的 ROM 头（游戏码位于 0x3B..0x3E），判断是否需要在启动前停止 Joybus RTC */
-static bool boot_game_disables_rtc (boot_params_t *boot_params) {
-    uint8_t rom_header[0x40] __attribute__((aligned(8)));
-
-    if (boot_params->device_type != BOOT_DEVICE_TYPE_ROM) {
-        return false;
-    }
-
-    data_cache_hit_writeback_invalidate(rom_header, sizeof(rom_header));
-    dma_read_async(rom_header, BOOT_ROM_PI_ADDRESS, sizeof(rom_header));
-    dma_wait();
-
-    return memcmp(rom_header + 0x3B, RTC_UNSAFE_GAME_CODE, 4) == 0;
-}
-
 static void menu_deinit (menu_t *menu) {
 
     sound_deinit();
@@ -191,10 +171,6 @@ static void menu_deinit (menu_t *menu) {
     rspq_wait();  // Execute deferred callbacks (e.g., display list freeing) before closing RSPQ
 
     hdmi_send_game_id(menu->boot_params);
-
-    if (boot_game_disables_rtc(menu->boot_params) && rtc_get_source() == RTC_SOURCE_JOYBUS) {
-        joybus_rtc_set_stopped(true);
-    }
 
     path_free(menu->load.disk_slots.primary.disk_path);
     path_free(menu->load.rom_path);
