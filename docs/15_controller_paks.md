@@ -1,5 +1,29 @@
 ## Controller Paks
 This feature still relies on a controller PAK being "plugged in" to a physical controller (port). The N64 hardware **CANNOT** emulate it from a flashcart.
+## Shadow Controller Paks
+
+The menu can keep one shadow Controller Pak image per game ID on the SD card.
+Enable **Shadow Controller Pak** in Settings and choose which physical
+controller port is used to expose it. The selected physical Controller Pak is
+backed up before launch, replaced by the game's shadow image, and restored
+when the menu starts again.
+
+Shadow images are stored under `sd:/cpak_saves/shadow/`. A full image is used
+instead of matching individual notes because Controller Pak note IDs do not
+always correspond to the ROM's four-character game ID.
+
+If the menu detects an interrupted session, it retains the recovery state and
+does not clear it until the physical Controller Pak has been backed up and
+restored successfully.
+
+Startup may take longer when a Shadow Controller Pak transaction needs to be
+recovered. The delay increases if the physical Controller Pak is slow to
+respond, for example because of corroded, dirty, or poor controller contacts.
+
+This is currently a Shadow Controller Pak backup/restore workflow for a physical
+Controller Pak; it does not emulate a fifth joybus accessory. A true virtual
+accessory would require hardware or firmware support and must be designed
+separately without deriving note association from ROM game codes.
 
 The N64FlashcartMenu has a Controller Pak Manager accessed from the `Start` button within the main file browser.
 

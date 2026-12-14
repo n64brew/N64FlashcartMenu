@@ -1,5 +1,6 @@
 #include "utils/fs.h"
 #include "../../flashcart/flashcart.h"
+#include "../shadow_cpak.h"
 #include "views.h"
 #include <stdlib.h>
 #include <string.h>
@@ -12,8 +13,36 @@ static void draw (menu_t *menu, surface_t *d) {
 }
 
 static char low_space_warning[256];
+#define SHADOW_CPAK_RECOVERY_MAX_ATTEMPTS 30
+
+static void draw_shadow_cpak_progress(float progress, const char *operation) {
+    surface_t *display = progress >= 1.0f ? display_get() : display_try_get();
+    if (display) {
+        rdpq_attach(display, NULL);
+        ui_components_background_draw();
+        ui_components_loader_draw(progress, operation);
+        rdpq_detach_show();
+    }
+}
 
 void view_startup_init (menu_t *menu) {
+    if (menu->settings.shadow_cpak_enabled ||
+        shadow_cpak_recovery_pending(menu->storage_prefix)) {
+        shadow_cpak_err_t shadow_err = SHADOW_CPAK_OK;
+        for (int attempt = 0; attempt < SHADOW_CPAK_RECOVERY_MAX_ATTEMPTS; attempt++) {
+            joypad_poll();
+            shadow_err = shadow_cpak_finish(menu->storage_prefix, draw_shadow_cpak_progress);
+            if (shadow_err != SHADOW_CPAK_ERR_NO_PAK) {
+                break;
+            }
+            wait_ms(16);
+        }
+        if (shadow_err != SHADOW_CPAK_OK) {
+            menu_show_error(menu, shadow_cpak_error_message(shadow_err));
+            return;
+        }
+    }
+
     if (flashcart_has_voltage_temperature()) {
         uint16_t voltage_mv;
         int16_t temperature_deci_c;
