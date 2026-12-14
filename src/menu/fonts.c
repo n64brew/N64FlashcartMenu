@@ -10,7 +10,7 @@
 static void load_default_font(char *custom_font_path)
 {
     // 默认使用系统自带字体（rom 分区内）
-    char *font_path = "rom:/default_4M.font64";
+    char *font_path = "rom:/menu/fonts/default_4M.font64";
     //if (is_memory_expanded()) 
     {
         //font_path = "rom:/default_8M.font64";//大字库
