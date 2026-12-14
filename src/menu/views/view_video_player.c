@@ -181,6 +181,10 @@ void view_video_player_init(menu_t *menu) {
     show_info = false;
     current_time = 0.0f;
 
+    mixer_ch_stop(SOUND_MP3_PLAYER_CHANNEL);
+    mixer_ch_stop(SOUND_BGM_CHANNEL);
+    mixer_ch_set_vol(SOUND_MP3_PLAYER_CHANNEL, 1.0f, 1.0f);
+
     fmv_play(path_get(path), &(fmv_parms_t){
         .loop = false,
         .osd_callback = osd_callback,
