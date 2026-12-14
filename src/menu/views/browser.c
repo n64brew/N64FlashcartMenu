@@ -596,6 +596,7 @@ static bool load_directory (menu_t *menu) {
                 else if (file_has_extensions_ex(ext, image_extensions)) entry->type = ENTRY_TYPE_IMAGE;
                 else if (file_has_extensions_ex(ext, text_extensions)) entry->type = ENTRY_TYPE_TEXT;
                 else if (file_has_extensions_ex(ext, music_extensions)) entry->type = ENTRY_TYPE_MUSIC;
+        else if (file_has_extensions_ex(ext, video_extensions)) entry->type = ENTRY_TYPE_VIDEO;
                 else if (file_has_extensions_ex(ext, archive_extensions)) entry->type = ENTRY_TYPE_ARCHIVE;
                 else if (file_has_extensions_ex(ext, rom_meta_extensions)) entry->type = ENTRY_TYPE_ROM_META;
                 else entry->type = ENTRY_TYPE_OTHER;
@@ -838,6 +839,9 @@ static void process(menu_t *menu) {
             case ENTRY_TYPE_MUSIC:
                 menu->next_mode = MENU_MODE_MUSIC_PLAYER;
                 break;
+            case ENTRY_TYPE_VIDEO:
+                menu->next_mode = MENU_MODE_VIDEO_PLAYER;
+                break;
             case ENTRY_TYPE_ROM:
                 menu->next_mode = MENU_MODE_LOAD_ROM;
                 break;
@@ -891,7 +895,7 @@ static const char* get_act_text(entry_type_t type) {
         case ENTRY_TYPE_TEXT:   return _T(STR_ACT_BROWSE);
         case ENTRY_TYPE_MUSIC:  return _T(STR_ACT_PLAY);
         case ENTRY_TYPE_ARCHIVE:return _T(STR_ACT_OPEN);
-        //case ENTRY_TYPE_VIDEO:  return _T(STR_ACT_PLAY_VIDEO);
+        case ENTRY_TYPE_VIDEO:  return _T(STR_ACT_PLAY_VIDEO);
         default:                return _T(STR_ACT_INFO);
     }
 }

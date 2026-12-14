@@ -143,7 +143,7 @@ void view_video_player_init(menu_t *menu) {
     fmv_play(path_get(path), &(fmv_parms_t){
         .loop = false,
         .osd_callback = osd_callback,
-        .audio_mixer_channel = 0,
+        .audio_mixer_channel = SOUND_MP3_PLAYER_CHANNEL,
         .crt_margin = false,
     });
 
