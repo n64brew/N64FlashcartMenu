@@ -1,7 +1,9 @@
 #include "shadow_cpak.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include <libdragon.h>
 
@@ -19,6 +21,7 @@
 #define SHADOW_CPAK_IO_CHUNK 1024
 #define SHADOW_CPAK_BANK_SIZE 32768
 #define SHADOW_CPAK_STATE_MAGIC 0x5343504B
+#define SHADOW_CPAK_SERIAL_SIZE CPAKFS_SERIAL_SIZE
 
 typedef struct {
     uint32_t magic;
@@ -27,6 +30,8 @@ typedef struct {
     uint8_t initializing;
     uint8_t reserved;
     char game_code[4];
+    uint8_t original_serial[SHADOW_CPAK_SERIAL_SIZE];
+    uint8_t shadow_serial[SHADOW_CPAK_SERIAL_SIZE];
 } shadow_cpak_state_t;
 
 static path_t *get_state_path(const char *storage_prefix, const char *filename) {
@@ -204,8 +209,47 @@ static bool restore_different_chunks(
     return ok;
 }
 
-static bool save_state_file(path_t *path, int phase, unsigned int controller_port,
-                            const char game_code[4], bool initializing) {
+static bool serial_matches(
+    const uint8_t serial[SHADOW_CPAK_SERIAL_SIZE],
+    const uint8_t original_serial[SHADOW_CPAK_SERIAL_SIZE],
+    const uint8_t shadow_serial[SHADOW_CPAK_SERIAL_SIZE],
+    bool allow_original,
+    bool allow_shadow
+) {
+    return (allow_original &&
+            memcmp(serial, original_serial, SHADOW_CPAK_SERIAL_SIZE) == 0) ||
+        (allow_shadow &&
+            memcmp(serial, shadow_serial, SHADOW_CPAK_SERIAL_SIZE) == 0);
+}
+
+static bool current_pak_matches(
+    unsigned int controller_port,
+    int phase,
+    const uint8_t original_serial[SHADOW_CPAK_SERIAL_SIZE],
+    const uint8_t shadow_serial[SHADOW_CPAK_SERIAL_SIZE]
+) {
+    uint8_t serial[SHADOW_CPAK_SERIAL_SIZE];
+    if (cpakfs_get_serial((joypad_port_t)controller_port, serial) != 0) {
+        return false;
+    }
+    return serial_matches(
+        serial,
+        original_serial,
+        shadow_serial,
+        phase != SHADOW_CPAK_PHASE_ACTIVE,
+        true
+    );
+}
+
+static bool save_state_file(
+    path_t *path,
+    int phase,
+    unsigned int controller_port,
+    const char game_code[4],
+    bool initializing,
+    const uint8_t original_serial[SHADOW_CPAK_SERIAL_SIZE],
+    const uint8_t shadow_serial[SHADOW_CPAK_SERIAL_SIZE]
+) {
     shadow_cpak_state_t state = {
         .magic = SHADOW_CPAK_STATE_MAGIC,
         .phase = (uint8_t)phase,
@@ -213,10 +257,12 @@ static bool save_state_file(path_t *path, int phase, unsigned int controller_por
         .initializing = initializing ? 1 : 0,
     };
     memcpy(state.game_code, game_code, 4);
+    memcpy(state.original_serial, original_serial, sizeof(state.original_serial));
+    memcpy(state.shadow_serial, shadow_serial, sizeof(state.shadow_serial));
 
     FILE *file = fopen(path_get(path), "wb");
     bool ok = file && fwrite(&state, 1, sizeof(state), file) == sizeof(state);
-    if (file) fclose(file);
+    if (file && fclose(file) != 0) ok = false;
     return ok;
 }
 
@@ -225,11 +271,21 @@ static bool save_state(
     int phase,
     unsigned int controller_port,
     const char game_code[4],
-    bool initializing
+    bool initializing,
+    const uint8_t original_serial[SHADOW_CPAK_SERIAL_SIZE],
+    const uint8_t shadow_serial[SHADOW_CPAK_SERIAL_SIZE]
 ) {
     path_t *temporary_path = get_state_path(storage_prefix, "shadow_cpak.tmp");
     path_t *state_path = get_state_path(storage_prefix, SHADOW_CPAK_STATE_FILENAME);
-    bool ok = save_state_file(temporary_path, phase, controller_port, game_code, initializing) &&
+    bool ok = save_state_file(
+        temporary_path,
+        phase,
+        controller_port,
+        game_code,
+        initializing,
+        original_serial,
+        shadow_serial
+    ) &&
         copy_file_replace(path_get(temporary_path), path_get(state_path), NULL, NULL);
     path_free(temporary_path);
     path_free(state_path);
@@ -237,11 +293,13 @@ static bool save_state(
 }
 
 static bool load_state_file(path_t *path, int *phase, unsigned int *controller_port,
-                            char game_code[5], bool *initializing) {
+                            char game_code[5], bool *initializing,
+                            uint8_t original_serial[SHADOW_CPAK_SERIAL_SIZE],
+                            uint8_t shadow_serial[SHADOW_CPAK_SERIAL_SIZE]) {
     shadow_cpak_state_t state;
     FILE *file = fopen(path_get(path), "rb");
     bool ok = file && fread(&state, 1, sizeof(state), file) == sizeof(state);
-    if (file) fclose(file);
+    if (file && fclose(file) != 0) ok = false;
     ok = ok &&
         state.magic == SHADOW_CPAK_STATE_MAGIC &&
         (state.phase == SHADOW_CPAK_PHASE_PREPARING ||
@@ -255,6 +313,8 @@ static bool load_state_file(path_t *path, int *phase, unsigned int *controller_p
         memcpy(game_code, state.game_code, 4);
         game_code[4] = '\0';
         *initializing = state.initializing != 0;
+        memcpy(original_serial, state.original_serial, SHADOW_CPAK_SERIAL_SIZE);
+        memcpy(shadow_serial, state.shadow_serial, SHADOW_CPAK_SERIAL_SIZE);
     }
     return ok;
 }
@@ -264,37 +324,64 @@ static bool load_state(
     int *phase,
     unsigned int *controller_port,
     char game_code[5],
-    bool *initializing
+    bool *initializing,
+    uint8_t original_serial[SHADOW_CPAK_SERIAL_SIZE],
+    uint8_t shadow_serial[SHADOW_CPAK_SERIAL_SIZE]
 ) {
-    path_t *state_path = get_state_path(storage_prefix, SHADOW_CPAK_STATE_FILENAME);
-    if (load_state_file(state_path, phase, controller_port, game_code, initializing)) {
-        path_free(state_path);
+    path_t *temporary_path = get_state_path(storage_prefix, "shadow_cpak.tmp");
+    if (load_state_file(
+        temporary_path,
+        phase,
+        controller_port,
+        game_code,
+        initializing,
+        original_serial,
+        shadow_serial
+    )) {
+        path_free(temporary_path);
         return true;
     }
-    path_free(state_path);
-
-    path_t *temporary_path = get_state_path(storage_prefix, "shadow_cpak.tmp");
-    bool ok = load_state_file(temporary_path, phase, controller_port, game_code, initializing);
     path_free(temporary_path);
+
+    path_t *state_path = get_state_path(storage_prefix, SHADOW_CPAK_STATE_FILENAME);
+    bool ok = load_state_file(
+        state_path,
+        phase,
+        controller_port,
+        game_code,
+        initializing,
+        original_serial,
+        shadow_serial
+    );
+    path_free(state_path);
     return ok;
 }
 
 bool shadow_cpak_recovery_pending(const char *storage_prefix) {
     path_t *state_path = get_state_path(storage_prefix, SHADOW_CPAK_STATE_FILENAME);
     path_t *temporary_path = get_state_path(storage_prefix, "shadow_cpak.tmp");
-    bool exists = file_exists(path_get(state_path)) || file_exists(path_get(temporary_path));
+    struct stat state_stat;
+    struct stat temporary_stat;
+    bool state_missing = stat(path_get(state_path), &state_stat) != 0 && errno == ENOENT;
+    bool temporary_missing = stat(path_get(temporary_path), &temporary_stat) != 0 &&
+        errno == ENOENT;
+    bool exists = !state_missing || !temporary_missing;
     path_free(state_path);
     path_free(temporary_path);
     return exists;
 }
 
-static void clear_state(const char *storage_prefix) {
+static bool clear_state(const char *storage_prefix) {
+    struct stat stat_result;
     path_t *path = get_state_path(storage_prefix, SHADOW_CPAK_STATE_FILENAME);
     remove(path_get(path));
+    bool cleared = stat(path_get(path), &stat_result) != 0 && errno == ENOENT;
     path_free(path);
     path = get_state_path(storage_prefix, "shadow_cpak.tmp");
     remove(path_get(path));
+    cleared = stat(path_get(path), &stat_result) != 0 && errno == ENOENT && cleared;
     path_free(path);
+    return cleared;
 }
 
 shadow_cpak_err_t shadow_cpak_prepare(
@@ -327,7 +414,22 @@ shadow_cpak_err_t shadow_cpak_prepare(
     path_t *pending_path = get_state_path(storage_prefix, SHADOW_CPAK_PENDING_FILENAME);
     get_game_pak_path(storage_prefix, game_code, &shadow_path);
     bool initializing = !file_exists(path_get(shadow_path));
+    uint8_t original_serial[SHADOW_CPAK_SERIAL_SIZE];
+    uint8_t shadow_serial[SHADOW_CPAK_SERIAL_SIZE];
+    uint8_t backup_serial[SHADOW_CPAK_SERIAL_SIZE];
 
+    if (cpakfs_get_serial((joypad_port_t)controller_port, original_serial) != 0) {
+        path_free(shadow_path);
+        path_free(backup_path);
+        path_free(pending_path);
+        return SHADOW_CPAK_ERR_IO;
+    }
+    if (!cpakfs_ensure_unique_serial(controller_port, original_serial)) {
+        path_free(shadow_path);
+        path_free(backup_path);
+        path_free(pending_path);
+        return SHADOW_CPAK_ERR_IO;
+    }
     if (!backup_physical(
         path_get(backup_path),
         controller_port,
@@ -339,7 +441,39 @@ shadow_cpak_err_t shadow_cpak_prepare(
         path_free(pending_path);
         return SHADOW_CPAK_ERR_IO;
     }
-    if (!save_state(storage_prefix, SHADOW_CPAK_PHASE_PREPARING, controller_port, game_code, initializing)) {
+    if (cpakfs_get_serial((joypad_port_t)controller_port, backup_serial) != 0 ||
+        memcmp(original_serial, backup_serial, SHADOW_CPAK_SERIAL_SIZE) != 0) {
+        path_free(shadow_path);
+        path_free(backup_path);
+        path_free(pending_path);
+        return SHADOW_CPAK_ERR_PAK_MISMATCH;
+    }
+    if (initializing) {
+        memcpy(shadow_serial, original_serial, SHADOW_CPAK_SERIAL_SIZE);
+    } else if (!cpakfs_read_image_serial(path_get(shadow_path), shadow_serial)) {
+        path_free(shadow_path);
+        path_free(backup_path);
+        path_free(pending_path);
+        return SHADOW_CPAK_ERR_IO;
+    } else if (cpakfs_serial_is_generic(shadow_serial)) {
+        if (!cpakfs_rewrite_image_serial(path_get(shadow_path), original_serial) ||
+            !cpakfs_read_image_serial(path_get(shadow_path), shadow_serial) ||
+            memcmp(shadow_serial, original_serial, SHADOW_CPAK_SERIAL_SIZE) != 0) {
+            path_free(shadow_path);
+            path_free(backup_path);
+            path_free(pending_path);
+            return SHADOW_CPAK_ERR_IO;
+        }
+    }
+    if (!save_state(
+        storage_prefix,
+        SHADOW_CPAK_PHASE_PREPARING,
+        controller_port,
+        game_code,
+        initializing,
+        original_serial,
+        shadow_serial
+    )) {
         path_free(shadow_path);
         path_free(backup_path);
         path_free(pending_path);
@@ -363,19 +497,52 @@ shadow_cpak_err_t shadow_cpak_prepare(
             "Creating Shadow Controller Pak"
         );
     }
+    if (swapped && !current_pak_matches(
+        controller_port,
+        SHADOW_CPAK_PHASE_PREPARING,
+        original_serial,
+        shadow_serial
+    )) {
+        path_free(shadow_path);
+        path_free(backup_path);
+        path_free(pending_path);
+        return SHADOW_CPAK_ERR_PAK_MISMATCH;
+    }
     if (!swapped ||
-        !save_state(storage_prefix, SHADOW_CPAK_PHASE_ACTIVE, controller_port, game_code, false)) {
-        if (backup_physical(path_get(pending_path), controller_port, progress, "Reading physical Controller Pak") &&
+        !save_state(
+            storage_prefix,
+            SHADOW_CPAK_PHASE_ACTIVE,
+            controller_port,
+            game_code,
+            false,
+            original_serial,
+            shadow_serial
+        )) {
+        bool restored = save_state(
+            storage_prefix,
+            SHADOW_CPAK_PHASE_RESTORING,
+            controller_port,
+            game_code,
+            initializing,
+            original_serial,
+            shadow_serial
+        ) &&
+            current_pak_matches(
+                controller_port,
+                SHADOW_CPAK_PHASE_PREPARING,
+                original_serial,
+                shadow_serial
+            ) &&
+            backup_physical(path_get(pending_path), controller_port, progress, "Reading physical Controller Pak") &&
             restore_different_chunks(
                 path_get(pending_path),
                 path_get(backup_path),
                 controller_port,
                 progress,
                 "Restoring physical Controller Pak"
-            )) {
-            clear_state(storage_prefix);
-        }
-        if (initializing) {
+            );
+        bool cleaned = restored && clear_state(storage_prefix);
+        if (initializing && cleaned) {
             remove(path_get(shadow_path));
         }
         path_free(shadow_path);
@@ -398,7 +565,17 @@ shadow_cpak_err_t shadow_cpak_finish(
     unsigned int controller_port = 0;
     char game_code[5] = {0};
     bool initializing = false;
-    if (!load_state(storage_prefix, &phase, &controller_port, game_code, &initializing)) {
+    uint8_t original_serial[SHADOW_CPAK_SERIAL_SIZE];
+    uint8_t shadow_serial[SHADOW_CPAK_SERIAL_SIZE];
+    if (!load_state(
+        storage_prefix,
+        &phase,
+        &controller_port,
+        game_code,
+        &initializing,
+        original_serial,
+        shadow_serial
+    )) {
         if (shadow_cpak_recovery_pending(storage_prefix)) {
             return SHADOW_CPAK_ERR_STATE;
         }
@@ -415,12 +592,14 @@ shadow_cpak_err_t shadow_cpak_finish(
     if (!has_cpak(controller_port)) {
         return SHADOW_CPAK_ERR_NO_PAK;
     }
+    if (!current_pak_matches(controller_port, phase, original_serial, shadow_serial)) {
+        return SHADOW_CPAK_ERR_PAK_MISMATCH;
+    }
 
     path_t *shadow_path;
     path_t *backup_path = get_state_path(storage_prefix, SHADOW_CPAK_BACKUP_FILENAME);
     get_game_pak_path(storage_prefix, game_code, &shadow_path);
     path_t *pending_path = get_state_path(storage_prefix, SHADOW_CPAK_PENDING_FILENAME);
-
     bool saved_shadow = true;
     if (phase == SHADOW_CPAK_PHASE_ACTIVE) {
         saved_shadow = backup_physical(
@@ -438,7 +617,15 @@ shadow_cpak_err_t shadow_cpak_finish(
             );
         }
         if (saved_shadow &&
-            !save_state(storage_prefix, SHADOW_CPAK_PHASE_RESTORING, controller_port, (const char *)game_code, false)) {
+            !save_state(
+                storage_prefix,
+                SHADOW_CPAK_PHASE_RESTORING,
+                controller_port,
+                (const char *)game_code,
+                false,
+                original_serial,
+                shadow_serial
+            )) {
             saved_shadow = false;
         }
     }
@@ -451,8 +638,30 @@ shadow_cpak_err_t shadow_cpak_finish(
             "Reading physical Controller Pak"
         );
         if (saved_shadow &&
-            !save_state(storage_prefix, SHADOW_CPAK_PHASE_RESTORING, controller_port, (const char *)game_code, initializing)) {
+            !save_state(
+                storage_prefix,
+                SHADOW_CPAK_PHASE_RESTORING,
+                controller_port,
+                (const char *)game_code,
+                initializing,
+                original_serial,
+                shadow_serial
+            )) {
             saved_shadow = false;
+        }
+    }
+
+    if (phase == SHADOW_CPAK_PHASE_RESTORING) {
+        int banks = cpak_probe_banks(controller_port);
+        int64_t expected_size = (int64_t)banks * SHADOW_CPAK_BANK_SIZE;
+        if (banks < 1 ||
+            file_get_size(path_get(pending_path)) != expected_size) {
+            saved_shadow = backup_physical(
+            path_get(pending_path),
+            controller_port,
+            progress,
+            "Reading physical Controller Pak"
+            );
         }
     }
 
@@ -471,10 +680,15 @@ shadow_cpak_err_t shadow_cpak_finish(
         return SHADOW_CPAK_ERR_IO;
     }
 
+    if (!clear_state(storage_prefix)) {
+        path_free(shadow_path);
+        path_free(backup_path);
+        path_free(pending_path);
+        return SHADOW_CPAK_ERR_IO;
+    }
     if (initializing) {
         remove(path_get(shadow_path));
     }
-    clear_state(storage_prefix);
     remove(path_get(backup_path));
     remove(path_get(pending_path));
     path_free(shadow_path);
@@ -491,13 +705,28 @@ shadow_cpak_err_t shadow_cpak_cancel(
     unsigned int controller_port = 0;
     char game_code[5] = {0};
     bool initializing = false;
-    if (!load_state(storage_prefix, &phase, &controller_port, game_code, &initializing)) {
-        return SHADOW_CPAK_OK;
+    uint8_t original_serial[SHADOW_CPAK_SERIAL_SIZE];
+    uint8_t shadow_serial[SHADOW_CPAK_SERIAL_SIZE];
+    if (!load_state(
+        storage_prefix,
+        &phase,
+        &controller_port,
+        game_code,
+        &initializing,
+        original_serial,
+        shadow_serial
+    )) {
+        return shadow_cpak_recovery_pending(storage_prefix)
+            ? SHADOW_CPAK_ERR_STATE
+            : SHADOW_CPAK_OK;
     }
 
     joypad_poll();
     if (!has_cpak(controller_port)) {
         return SHADOW_CPAK_ERR_NO_PAK;
+    }
+    if (!current_pak_matches(controller_port, phase, original_serial, shadow_serial)) {
+        return SHADOW_CPAK_ERR_PAK_MISMATCH;
     }
 
     path_t *backup_path = get_state_path(storage_prefix, SHADOW_CPAK_BACKUP_FILENAME);
@@ -508,7 +737,15 @@ shadow_cpak_err_t shadow_cpak_cancel(
             progress,
             "Reading physical Controller Pak"
         ) &&
-        save_state(storage_prefix, SHADOW_CPAK_PHASE_RESTORING, controller_port, game_code, initializing) &&
+        save_state(
+            storage_prefix,
+            SHADOW_CPAK_PHASE_RESTORING,
+            controller_port,
+            game_code,
+            initializing,
+            original_serial,
+            shadow_serial
+        ) &&
         restore_different_chunks(
             path_get(pending_path),
             path_get(backup_path),
@@ -516,8 +753,7 @@ shadow_cpak_err_t shadow_cpak_cancel(
             progress,
             "Restoring physical Controller Pak"
         );
-    if (restored) {
-        clear_state(storage_prefix);
+    if (restored && clear_state(storage_prefix)) {
         remove(path_get(backup_path));
         remove(path_get(pending_path));
         path_free(backup_path);
@@ -534,6 +770,7 @@ char *shadow_cpak_error_message(shadow_cpak_err_t error) {
         case SHADOW_CPAK_OK: return "Shadow Controller Pak OK";
         case SHADOW_CPAK_ERR_NO_PAK: return "No Controller Pak in configured physical controller port";
         case SHADOW_CPAK_ERR_STATE: return "Shadow Controller Pak recovery state is invalid";
+        case SHADOW_CPAK_ERR_PAK_MISMATCH: return "Insert the Controller Pak used for the pending recovery";
         case SHADOW_CPAK_ERR_ALLOC: return "Not enough memory for Shadow Controller Pak";
         case SHADOW_CPAK_ERR_ARGS: return "Invalid Shadow Controller Pak configuration";
         default: return "Shadow Controller Pak I/O failed";

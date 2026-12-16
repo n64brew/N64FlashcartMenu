@@ -33,6 +33,7 @@ static int note_count;
 static bool mounted[4] = { false, false, false, false };
 static bool has_pak[4] = { false, false, false, false };
 static bool corrupted[4] = { false, false, false, false };
+static bool generic_serial[4] = { false, false, false, false };
 static cpakfs_stats_t stats_per_port[4];
 
 static bool has_mem;
@@ -46,6 +47,7 @@ static bool process_complete_full_dump;
 static bool process_complete_note_dump;
 static bool process_complete_format;
 static bool process_complete_delete;
+static bool process_complete_serial_repair;
 static bool error_message_displayed;
 
 static char controller_pak_name_notes[MAX_NUM_NOTES][MAX_STRING_LENGTH];
@@ -59,6 +61,7 @@ static bool show_complete_dump_confirm_message;
 static bool show_single_note_dump_confirm_message;
 static bool show_single_note_delete_confirm_message;
 static bool show_format_controller_pak_confirm_message;
+static bool show_serial_repair_confirm_message;
 static bool show_complete_write_confirm_message;
 static bool show_single_note_write_info_message;
 
@@ -66,6 +69,7 @@ static bool start_complete_dump;
 static bool start_single_note_dump;
 static bool start_single_note_delete;
 static bool start_format_controller_pak;
+static bool start_serial_repair;
 
 static char * CPAK_PATH = "sd:/cpak_saves";
 static char * CPAK_NOTES_PATH = "sd:/cpak_saves/notes";
@@ -78,16 +82,19 @@ static void reset_vars(){
     show_single_note_dump_confirm_message = false;
     show_single_note_delete_confirm_message = false;
     show_format_controller_pak_confirm_message = false;
+    show_serial_repair_confirm_message = false;
     show_complete_write_confirm_message = false;
     show_single_note_write_info_message = false;
     start_complete_dump = false;
     start_single_note_dump = false;
     start_single_note_delete = false;
     start_format_controller_pak = false;
+    start_serial_repair = false;
     process_complete_full_dump = false;
     process_complete_note_dump = false;
     process_complete_format = false;
     process_complete_delete = false;
+    process_complete_serial_repair = false;
     error_message_displayed = false;
 }
 
@@ -128,6 +135,7 @@ static void check_accessories(int controller) {
             mounted[controller] = false;
         }
         corrupted[controller] = false;
+        generic_serial[controller] = false;
         memset(&stats_per_port[controller], 0, sizeof(stats_per_port[controller]));
 
         if (was_present) {
@@ -148,6 +156,12 @@ static void check_accessories(int controller) {
             mounted[controller] = true;
         } else {
             mounted[controller] = false;
+        }
+        if (!was_present || !mounted[controller]) {
+            uint8_t serial[CPAKFS_SERIAL_SIZE];
+            generic_serial[controller] =
+                cpakfs_get_serial(controller, serial) == 0 &&
+                cpakfs_serial_is_generic(serial);
         }
     } else {
         if (!corrupted[controller]) {
@@ -193,6 +207,16 @@ static void active_format_controller_pak_message(menu_t *menu, void *arg) {
     show_format_controller_pak_confirm_message = true;
 }
 
+static void active_repair_controller_pak_serial_message(menu_t *menu, void *arg) {
+    if (!generic_serial[controller_selected]) {
+        snprintf(failure_message_note, sizeof(failure_message_note),
+                 "This Controller Pak already has a unique serial.");
+        error_message_displayed = true;
+        return;
+    }
+    show_serial_repair_confirm_message = true;
+}
+
 static void active_restore_controller_pak_message(menu_t *menu, void *arg) {
     show_complete_write_confirm_message = true;
 }
@@ -204,6 +228,7 @@ static void active_restore_controller_pak_note_message(menu_t *menu, void *arg) 
 static component_context_menu_t options_context_menu = {
     .list = {
         { .text = "Format Controller Pak", .action = active_format_controller_pak_message },
+        { .text = "Repair legacy serial", .action = active_repair_controller_pak_serial_message },
         { .text = "Delete single note", .action = active_single_note_delete_message },
         { .text = "Restore a dump to the Controller Pak", .action = active_restore_controller_pak_message },
         { .text = "Restore a note to the Controller Pak", .action = active_restore_controller_pak_note_message },
@@ -429,6 +454,7 @@ static bool is_one_of_process_complete() {
     || process_complete_note_dump 
     || process_complete_format 
     || process_complete_delete
+    || process_complete_serial_repair
     || error_message_displayed;
 }
 
@@ -461,6 +487,12 @@ static void process (menu_t *menu) {
             return;
         }
 
+        if(process_complete_serial_repair && menu->actions.enter) {
+            sound_play_effect(SFX_ENTER);
+            process_complete_serial_repair = false;
+            return;
+        }
+
         if(error_message_displayed && menu->actions.enter) {
             sound_play_effect(SFX_ENTER);
             error_message_displayed = false;
@@ -470,6 +502,22 @@ static void process (menu_t *menu) {
     } else {
 
         if (ui_components_context_menu_process(menu, &options_context_menu)) {
+            return;
+        }
+
+        if (start_serial_repair) {
+            return;
+        }
+
+        if (show_serial_repair_confirm_message) {
+            if (menu->actions.enter) {
+                sound_play_effect(SFX_ENTER);
+                show_serial_repair_confirm_message = false;
+                start_serial_repair = true;
+            } else if (menu->actions.back) {
+                sound_play_effect(SFX_EXIT);
+                show_serial_repair_confirm_message = false;
+            }
             return;
         }
 
@@ -685,6 +733,8 @@ static void draw (menu_t *menu, surface_t *d) {
         snprintf(status_text, sizeof(status_text), "No Controller Pak");
     } else if (corrupted_pak) {
         snprintf(status_text, sizeof(status_text), "Controller Pak corrupted");
+    } else if (generic_serial[controller_selected]) {
+        snprintf(status_text, sizeof(status_text), "Legacy serial - use R to repair");
     } else {
         snprintf(
             status_text,
@@ -780,6 +830,21 @@ static void draw (menu_t *menu, surface_t *d) {
         );   
     }
 
+    if (process_complete_serial_repair) {
+        ui_components_messagebox_draw(
+            "Controller Pak serial repaired.\n\n"
+            "Press A to continue."
+        );
+    }
+
+    if (show_serial_repair_confirm_message) {
+        ui_components_messagebox_draw(
+            "This Controller Pak has a legacy serial.\n"
+            "Repair it without changing save data?\n\n"
+            "A: Yes        B: No"
+        );
+    }
+
     if (show_complete_dump_confirm_message && 
         !start_complete_dump) {
         ui_components_messagebox_draw(
@@ -864,6 +929,29 @@ static void draw (menu_t *menu, surface_t *d) {
         start_format_controller_pak = false;
         return;
     }
+
+    if (start_serial_repair) {
+        rdpq_detach_show();
+        uint8_t serial[CPAKFS_SERIAL_SIZE];
+        cpakfs_unmount(controller_selected);
+        if (!cpakfs_ensure_unique_serial(controller_selected, serial)) {
+            snprintf(
+                failure_message_note,
+                sizeof(failure_message_note),
+                "Unable to repair Controller Pak serial."
+            );
+            error_message_displayed = true;
+        } else {
+            generic_serial[controller_selected] = false;
+            process_complete_serial_repair = true;
+        }
+        mounted[controller_selected] = false;
+        has_pak[controller_selected] = false;
+        corrupted[controller_selected] = false;
+        ctr_p_data_loop = false;
+        start_serial_repair = false;
+        return;
+    }
     
     rdpq_detach_show();
 }
@@ -881,6 +969,7 @@ void view_controller_pakfs_init (menu_t *menu) {
         mounted[i] = false;
         has_pak[i] = false;
         corrupted[i] = false;
+        generic_serial[i] = false;
         memset(&stats_per_port[i], 0, sizeof(stats_per_port[i]));
     }
 

@@ -14,7 +14,11 @@ always correspond to the ROM's four-character game ID.
 
 If the menu detects an interrupted session, it retains the recovery state and
 does not clear it until the physical Controller Pak has been backed up and
-restored successfully.
+restored successfully. Recovery checks the Controller Pak's serial and will not
+modify a replacement Pak. Reinsert the physical Controller Pak used for the
+interrupted session to complete recovery. Paks with the fixed generic serial
+used by older libdragon formats are assigned a unique serial automatically; only
+the Pak ID sectors are updated, leaving notes and save data unchanged.
 
 Startup may take longer when a Shadow Controller Pak transaction needs to be
 recovered. The delay increases if the physical Controller Pak is slow to
@@ -26,6 +30,9 @@ accessory would require hardware or firmware support and must be designed
 separately without deriving note association from ROM game codes.
 
 The N64FlashcartMenu has a Controller Pak Manager accessed from the `Start` button within the main file browser.
+If the Pak has a fixed legacy serial from an old libdragon formatter, the
+manager displays a warning. Use `R` and select **Repair legacy serial** to
+replace only the ID sectors without changing notes or save data.
 
 > [!CAUTION]
 > Mileage may vary when hot swapping paks without exiting and re-entering the screen (and may contain incorrect content), and/or re-powering the console.

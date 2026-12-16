@@ -23,6 +23,28 @@
  * @brief Maximum number of notes (files) supported on a Controller Pak.
  */
 #define MAX_NUM_NOTES 16
+#define CPAKFS_SERIAL_SIZE 24
+
+/** @brief Check whether a Controller Pak serial is a known generic legacy value. */
+bool cpakfs_serial_is_generic(const uint8_t serial[CPAKFS_SERIAL_SIZE]);
+
+/** @brief Ensure a physical Controller Pak has a unique serial, repairing generic values. */
+bool cpakfs_ensure_unique_serial(
+    int controller,
+    uint8_t serial[CPAKFS_SERIAL_SIZE]
+);
+
+/** @brief Read the serial from a raw Controller Pak image. */
+bool cpakfs_read_image_serial(
+    const char *filename,
+    uint8_t serial[CPAKFS_SERIAL_SIZE]
+);
+
+/** @brief Rewrite a raw Controller Pak image's serial and ID-sector checksums. */
+bool cpakfs_rewrite_image_serial(
+    const char *filename,
+    const uint8_t serial[CPAKFS_SERIAL_SIZE]
+);
 
 /**
  * @struct cpakfs_path_strings_t

@@ -18,6 +18,141 @@ const char * const CPAK_MOUNT_ARRAY[4] = {
     "cpak1:/", "cpak2:/", "cpak3:/", "cpak4:/"
 };
 
+bool cpakfs_serial_is_generic(const uint8_t serial[CPAKFS_SERIAL_SIZE]) {
+    static const uint8_t old_libdragon_serial[CPAKFS_SERIAL_SIZE] = {
+        0xFF, 0xFF, 0xFF, 0xFF, 0x05, 0x1A, 0x5F, 0x13,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF
+    };
+    if (memcmp(serial, old_libdragon_serial, CPAKFS_SERIAL_SIZE) == 0) {
+        return true;
+    }
+    for (size_t index = 0; index < CPAKFS_SERIAL_SIZE; index++) {
+        if (serial[index] != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void set_serial_sector(
+    uint8_t sector[32],
+    const uint8_t serial[CPAKFS_SERIAL_SIZE]
+) {
+    memcpy(sector, serial, CPAKFS_SERIAL_SIZE);
+    uint16_t checksum = 0;
+    for (size_t word = 0; word < 14; word++) {
+        checksum += (uint16_t)(((uint16_t)sector[word * 2] << 8) | sector[word * 2 + 1]);
+    }
+    sector[28] = (uint8_t)(checksum >> 8);
+    sector[29] = (uint8_t)checksum;
+    uint16_t inverse_checksum = (uint16_t)(0xFFF2 - checksum);
+    sector[30] = (uint8_t)(inverse_checksum >> 8);
+    sector[31] = (uint8_t)inverse_checksum;
+}
+
+static bool rewrite_physical_serial(
+    int controller,
+    const uint8_t serial[CPAKFS_SERIAL_SIZE]
+) {
+    static const uint16_t offsets[] = {0x20, 0x60, 0x80, 0xC0};
+    uint8_t sector[32];
+    for (size_t index = 0; index < sizeof(offsets) / sizeof(offsets[0]); index++) {
+        if (cpak_read(controller, 0, offsets[index], sector, sizeof(sector)) != sizeof(sector)) {
+            return false;
+        }
+        set_serial_sector(sector, serial);
+        if (cpak_write(controller, 0, offsets[index], sector, sizeof(sector)) != sizeof(sector)) {
+            return false;
+        }
+    }
+
+    uint8_t stored_serial[CPAKFS_SERIAL_SIZE];
+    return cpakfs_get_serial(controller, stored_serial) == 0 &&
+        memcmp(stored_serial, serial, CPAKFS_SERIAL_SIZE) == 0;
+}
+
+bool cpakfs_ensure_unique_serial(
+    int controller,
+    uint8_t serial[CPAKFS_SERIAL_SIZE]
+) {
+    if (cpakfs_get_serial(controller, serial) != 0) {
+        return false;
+    }
+    if (!cpakfs_serial_is_generic(serial)) {
+        return true;
+    }
+    if (getentropy(serial, CPAKFS_SERIAL_SIZE) != 0 ||
+        cpakfs_serial_is_generic(serial)) {
+        return false;
+    }
+    return rewrite_physical_serial(controller, serial);
+}
+
+bool cpakfs_read_image_serial(
+    const char *filename,
+    uint8_t serial[CPAKFS_SERIAL_SIZE]
+) {
+    static const uint16_t offsets[] = {0x20, 0x60, 0x80, 0xC0};
+    uint8_t sector[32];
+    FILE *file = fopen(filename, "rb");
+    bool found = false;
+    if (!file) {
+        return false;
+    }
+
+    for (size_t index = 0; index < sizeof(offsets) / sizeof(offsets[0]) && !found; index++) {
+        if (fseek(file, offsets[index], SEEK_SET) != 0 ||
+            fread(sector, 1, sizeof(sector), file) != sizeof(sector)) {
+            continue;
+        }
+
+        uint16_t checksum = 0;
+        for (size_t word = 0; word < 14; word++) {
+            checksum += (uint16_t)(((uint16_t)sector[word * 2] << 8) | sector[word * 2 + 1]);
+        }
+        uint16_t stored_checksum = (uint16_t)(((uint16_t)sector[28] << 8) | sector[29]);
+        uint16_t inverse_checksum = (uint16_t)(((uint16_t)sector[30] << 8) | sector[31]);
+        if ((checksum == stored_checksum && inverse_checksum == (uint16_t)(0xFFF2 - checksum)) ||
+            (checksum == 0x0101 && stored_checksum == 0x0101 && inverse_checksum == 0xFEFD)) {
+            memcpy(serial, sector, CPAKFS_SERIAL_SIZE);
+            found = true;
+        }
+    }
+
+    if (fclose(file) != 0) {
+        found = false;
+    }
+    return found;
+}
+
+bool cpakfs_rewrite_image_serial(
+    const char *filename,
+    const uint8_t serial[CPAKFS_SERIAL_SIZE]
+) {
+    static const uint16_t offsets[] = {0x20, 0x60, 0x80, 0xC0};
+    uint8_t sector[32];
+    FILE *file = fopen(filename, "r+b");
+    if (!file) {
+        return false;
+    }
+
+    bool ok = true;
+    for (size_t index = 0; index < sizeof(offsets) / sizeof(offsets[0]) && ok; index++) {
+        ok = fseek(file, offsets[index], SEEK_SET) == 0 &&
+            fread(sector, 1, sizeof(sector), file) == sizeof(sector);
+        if (ok) {
+            set_serial_sector(sector, serial);
+            ok = fseek(file, offsets[index], SEEK_SET) == 0 &&
+                fwrite(sector, 1, sizeof(sector), file) == sizeof(sector);
+        }
+    }
+    if (fclose(file) != 0) {
+        ok = false;
+    }
+    return ok;
+}
+
 /**
  * @brief Check if a Controller Pak is present in the given controller.
  *

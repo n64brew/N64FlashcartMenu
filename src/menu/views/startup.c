@@ -26,6 +26,22 @@ static void draw_shadow_cpak_progress(float progress, const char *operation) {
 }
 
 void view_startup_init (menu_t *menu) {
+    if (flashcart_has_voltage_temperature()) {
+        uint16_t voltage_mv;
+        int16_t temperature_deci_c;
+
+        if (flashcart_get_voltage_temperature(&voltage_mv, &temperature_deci_c) == FLASHCART_OK && voltage_mv < 3000) {
+            menu_show_error(menu, "ERROR: Low voltage detected\n\n"
+                                  "The flashcart reports a voltage less than 3.0V.\n"
+                                  "\n"
+                                  "COMMON CAUSES:\n"
+                                  "- Faulty power supply\n"
+                                  "- Clone Flashcart modifications."
+                                  );
+            return;
+        }
+    }
+
     if (menu->settings.shadow_cpak_enabled ||
         shadow_cpak_recovery_pending(menu->storage_prefix)) {
         shadow_cpak_err_t shadow_err = SHADOW_CPAK_OK;
@@ -39,22 +55,6 @@ void view_startup_init (menu_t *menu) {
         }
         if (shadow_err != SHADOW_CPAK_OK) {
             menu_show_error(menu, shadow_cpak_error_message(shadow_err));
-            return;
-        }
-    }
-
-    if (flashcart_has_voltage_temperature()) {
-        uint16_t voltage_mv;
-        int16_t temperature_deci_c;
-
-        if (flashcart_get_voltage_temperature(&voltage_mv, &temperature_deci_c) == FLASHCART_OK && voltage_mv < 3000) {
-            menu_show_error(menu, "ERROR: Low voltage detected\n\n"
-                                  "The flashcart reports a voltage less than 3.0V.\n"
-                                  "\n"
-                                  "COMMON CAUSES:\n"
-                                  "- Faulty power supply\n"
-                                  "- Clone Flashcart modifications."
-                                  );
             return;
         }
     }
