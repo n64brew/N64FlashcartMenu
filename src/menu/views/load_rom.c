@@ -3,6 +3,7 @@
 #include "../datel_codes.h"
 #include "../rom_info.h"
 #include "../sound.h"
+#include "../shadow_cpak.h"
 #include "boot/boot.h"
 #include "utils/fs.h"
 #include "../ui_components/constants.h"
@@ -1129,9 +1130,36 @@ static void draw_creating_save (float progress) {
     }
 }
 
+static void draw_shadow_cpak_progress(float progress, const char *operation) {
+    surface_t *display = progress >= 1.0f ? display_get() : display_try_get();
+    if (display) {
+        rdpq_attach(display, NULL);
+        ui_components_background_draw();
+        ui_components_loader_draw(progress, operation);
+        rdpq_detach_show();
+    }
+}
+
 static void load (menu_t *menu) {
     debugf("Load ROM: load function called\n");
     cart_load_err_t err;
+    bool shadow_cpak_prepared = false;
+
+    if (menu->settings.shadow_cpak_enabled &&
+        menu->load.rom_info.features.controller_pak) {
+        shadow_cpak_err_t shadow_err = shadow_cpak_prepare(
+            menu->storage_prefix,
+            menu->load.rom_info.game_code,
+            JOYPAD_PORT_1,
+            draw_shadow_cpak_progress
+        );
+        if (shadow_err != SHADOW_CPAK_OK) {
+            menu_show_error(menu, shadow_cpak_error_message(shadow_err));
+            return;
+        }
+        shadow_cpak_prepared = true;
+    }
+
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     if (!menu->settings.loading_progress_bar_enabled) {
         err = cart_load_n64_rom_and_save(menu, NULL, NULL, NULL);
@@ -1143,6 +1171,16 @@ static void load (menu_t *menu) {
 #endif
 
     if (err != CART_LOAD_OK) {
+        if (shadow_cpak_prepared) {
+            shadow_cpak_err_t cancel_err = shadow_cpak_cancel(
+                menu->storage_prefix,
+                draw_shadow_cpak_progress
+            );
+            if (cancel_err != SHADOW_CPAK_OK) {
+                menu_show_error(menu, shadow_cpak_error_message(cancel_err));
+                return;
+            }
+        }
         menu_show_error(menu, cart_load_convert_error_message(err));
         return;
     }

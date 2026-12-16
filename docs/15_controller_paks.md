@@ -1,7 +1,38 @@
 ## Controller Paks
 This feature still relies on a controller PAK being "plugged in" to a physical controller (port). The N64 hardware **CANNOT** emulate it from a flashcart.
+## Shadow Controller Paks
+
+The menu can keep one shadow Controller Pak image per game ID on the SD card.
+Enable **Shadow Controller Pak** in Settings. The Controller Pak in physical
+Controller 1 is used for the workflow and is
+backed up before launch, replaced by the game's shadow image, and restored
+when the menu starts again.
+
+Shadow images are stored under `sd:/cpak_saves/shadow/`. A full image is used
+instead of matching individual notes because Controller Pak note IDs do not
+always correspond to the ROM's four-character game ID.
+
+If the menu detects an interrupted session, it retains the recovery state and
+does not clear it until the physical Controller Pak has been backed up and
+restored successfully. Recovery checks the Controller Pak's serial and will not
+modify a replacement Pak. Reinsert the physical Controller Pak used for the
+interrupted session to complete recovery. Paks with the fixed generic serial
+used by older libdragon formats are assigned a unique serial automatically; only
+the Pak ID sectors are updated, leaving notes and save data unchanged.
+
+Startup may take longer when a Shadow Controller Pak transaction needs to be
+recovered. The delay increases if the physical Controller Pak is slow to
+respond, for example because of corroded, dirty, or poor controller contacts.
+
+This is currently a Shadow Controller Pak backup/restore workflow for a physical
+Controller Pak; it does not emulate a fifth joybus accessory. A true virtual
+accessory would require hardware or firmware support and must be designed
+separately without deriving note association from ROM game codes.
 
 The N64FlashcartMenu has a Controller Pak Manager accessed from the `Start` button within the main file browser.
+If the Pak has a fixed legacy serial from an old libdragon formatter, the
+manager displays a warning. Use `R` and select **Repair legacy serial** to
+replace only the ID sectors without changing notes or save data.
 
 > [!CAUTION]
 > Mileage may vary when hot swapping paks without exiting and re-entering the screen (and may contain incorrect content), and/or re-powering the console.
