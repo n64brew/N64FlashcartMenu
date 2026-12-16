@@ -127,7 +127,7 @@ SPNG_OBJS = $(filter $(BUILD_DIR)/libs/libspng/%.o,$(OBJS))
 DEPS = $(OBJS:.o=.d)
 
 FILESYSTEM = \
-	$(addprefix $(FILESYSTEM_DIR)/menu/fonts/, $(notdir $(FONTS:%.ttf=%.font64))) \
+	$(FILESYSTEM_DIR)/default_4M.font64 \
 	$(addprefix $(FILESYSTEM_DIR)/menu/sounds/, $(notdir $(SOUNDS_WAV:%.wav=%.wav64))) \
 	$(addprefix $(FILESYSTEM_DIR)/menu/sounds/, $(notdir $(SOUNDS_XM:%.xm=%.xm64))) \
 	$(addprefix $(FILESYSTEM_DIR)/menu/sprites/, $(notdir $(IMAGES:%.png=%.sprite)))
@@ -135,7 +135,10 @@ FILESYSTEM = \
 $(MINIZ_OBJS): N64_CFLAGS+=-Wno-unused-function -fcompare-debug-second
 $(SPNG_OBJS): N64_CFLAGS+=-DSPNG_USE_MINIZ -fcompare-debug-second
 $(FILESYSTEM_DIR)/menu/fonts/Firple-Bold.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 15 --charset $(ASSETS_DIR)/fonts/charset.txt --ellipsis 2026,1
-$(FILESYSTEM_DIR)/menu/fonts/default_4M.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 13 --charset $(ASSETS_DIR)/fonts/cn_4M.txt --ellipsis 2026,1
+$(FILESYSTEM_DIR)/default_4M.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 13 --charset $(ASSETS_DIR)/fonts/cn_4M.txt --ellipsis 2026,1
+$(FILESYSTEM_DIR)/default_4M.font64: $(ASSETS_DIR)/fonts/default_4M.ttf
+	@echo " [FONT] $@"
+	@$(N64_MKFONT) $(MKFONT_FLAGS) -o $(dir $@) "$<"
 $(FILESYSTEM_DIR)/menu/sounds/%.wav64: AUDIOCONV_FLAGS=--wav-compress 1
 
 $(@info $(shell mkdir -p ./$(FILESYSTEM_DIR) &> /dev/null))
