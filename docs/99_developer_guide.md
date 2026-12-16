@@ -200,7 +200,7 @@ An example that updates the menu version would be:
 To update to the latest version, use `git submodule update --remote` from the terminal.
 
 #### libdragon
-This repo currently uses the `preview` branch as a submodule at a specific commit.
+This repo currently uses the `main` branch as a submodule at a specific commit.
 * To ensure your local instance is building against it, use `cd ./libdragon && make clobber -j && make libdragon tools -j && make install tools-install -j && cd ..`  
 
 Or rebuild the dev container.
