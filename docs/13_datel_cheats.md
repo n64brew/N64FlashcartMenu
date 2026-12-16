@@ -19,7 +19,7 @@ Caveats:
 - Requires an Expansion Pak to actually apply/use cheats when launching a ROM (editing cheat files in the Datel Code Editor doesn't require one).
 - Codes that require a button to pressed are not yet supported (TODO: possible with the SC64, requires hook).
 - `DE` codes are ignored.
-- Games that were developed using the libDragon SDK are not yet supported.
+- Games that were developed using the Reality Development Kit (libdragon) SDK are not yet supported.
 - The maximum number of cheat codes that will work is dependent on the available space in the N64 RAM (especially with game ROM's that use an Expansion Pak), exceeding them may cause unwanted side effects.
  - Whilst an experimental feature, the UI is currently hardcoded to limit the amount of codes to 64 (keeping it low allows us to collect caveats). This will be increased once enough feedback is collected.
 - The cheat engine is subtly different from an actual GameShark and ED64 implementation so working enable and cheat codes may vary.

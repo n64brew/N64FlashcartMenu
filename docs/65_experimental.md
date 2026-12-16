@@ -98,7 +98,7 @@ screenshots=screenshot1.png,screenshot2.png
 On the ROM load screen, these embedded images take priority over any files found under `sd:/menu/metadata/` and can be cycled through the same way, using the **D-pad left**/**C-pad left** and **D-pad right**/**C-pad right** buttons.
 
 ### Customizing the font
-The N64FlashcartMenu allows the ability to test new fonts or adding regional characters without recompiling the menu. However the font is explicitly linked to the currently used version of the libdragon SDK.  
+The N64FlashcartMenu allows the ability to test new fonts or adding regional characters without recompiling the menu. However the font is explicitly linked to the currently used version of the Reality Development Kit SDK.
 Add a `font64` file to the `sd:/menu/` directory called `custom.font64`.
 
-You can build a font64 file with `Mkfont`, one of `libdragon`'s tools. At the time of writing, you will need to obtain `libdragon`'s [preview branch artifacts](https://github.com/n64brew/libdragon/actions/workflows/build-tool-windows.yml) to find out a copy of the prebuilt Windows executable. [Read its related Wiki page](https://github.com/n64brew/libdragon/wiki/Mkfont) for usage information.
+You can build a font64 file with `Mkfont`, one of Reality Development Kit's tools. At the time of writing, you will need to obtain Reality Development Kit's [main branch artifacts](https://github.com/n64brew/realitydevkit/actions/workflows/build-tool-windows.yml) to find out a copy of the prebuilt Windows executable. [Read its related Wiki page](https://github.com/n64brew/realitydevkit/wiki/Mkfont) for usage information.

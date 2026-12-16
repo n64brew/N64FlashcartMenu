@@ -95,10 +95,10 @@ Do not invoke libdragon tools directly unless debugging the build system. Prefer
 ---
 
 ## External resources & references
-- **libdragon**  
-  https://github.com/n64brew/libdragon/tree/preview  
+- **Reality Development Kit (libdragon)**
+  https://github.com/n64brew/realitydevkit/tree/main
   Primary API reference for graphics, input, filesystem, audio, and toolchain usage.  
-  Wiki: https://github.com/n64brew/libdragon/wiki
+  Wiki: https://github.com/n64brew/realitydevkit/wiki
 
 - **N64brew**  
   https://n64brew.dev/  
