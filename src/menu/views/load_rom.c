@@ -1343,7 +1343,6 @@ static int get_rom_tv_override_current_selection (menu_t *menu);
 static int get_rom_cheat_override_current_selection (menu_t *menu);
 static int get_rom_savestate_current_selection (menu_t *menu);
 static int get_rom_vpak_current_selection (menu_t *menu);
-static int get_rom_slowmotion_current_selection (menu_t *menu);
 #ifdef FEATURE_PATCHER_GUI_ENABLED
 static int get_rom_patch_override_current_selection (menu_t *menu);
 #endif
@@ -1509,37 +1508,6 @@ static bool sc64ss_full_ram_title (const rom_info_t *rom_info) {
         }
     }
     return false;
-}
-
-// SC64SS: the titles on the alternate vector-page layout (the launch's built-in list, lp_alt:
-// their boot clears the page the resident hook's engine lives in) run the borrowed engine
-// only, so the option is refused for them as for the full-RAM titles
-static bool sc64ss_lp_alt_title (const rom_info_t *rom_info) {
-    return memcmp(rom_info->game_code, "NP3", 3) == 0;       // Pokemon Stadium 2, every region's code
-}
-
-static void set_slowmotion_option (menu_t *menu, void *arg) {
-    bool enabled = (bool)arg;
-    if (enabled && !is_memory_expanded()) {
-        rom_config_setting_set_hook_borrowed(menu->load.rom_path, &menu->load.rom_info, true);
-        menu_show_error(menu, "Slow motion requires an Expansion Pak");
-        menu->browser.reload = true;
-        return;
-    }
-    if (enabled && sc64ss_full_ram_title(&menu->load.rom_info)) {
-        rom_config_setting_set_hook_borrowed(menu->load.rom_path, &menu->load.rom_info, true);
-        menu_show_error(menu, "Slow motion is not available for this game: it uses the part of the Expansion Pak where the routine would sit");
-        menu->browser.reload = true;
-        return;
-    }
-    if (enabled && sc64ss_lp_alt_title(&menu->load.rom_info)) {
-        rom_config_setting_set_hook_borrowed(menu->load.rom_path, &menu->load.rom_info, true);
-        menu_show_error(menu, "Slow motion is not available for this game: its boot clears the memory the routine would keep, so it runs the borrowed engine only");
-        menu->browser.reload = true;
-        return;
-    }
-    rom_config_setting_set_hook_borrowed(menu->load.rom_path, &menu->load.rom_info, !enabled);
-    menu->browser.reload = true;
 }
 
 // SC64SS: this ROM's own hotkeys and its screenshot button
@@ -1767,14 +1735,6 @@ static component_context_menu_t set_vpak_options_menu = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
-static component_context_menu_t set_slowmotion_options_menu = {
-    .get_default_selection = get_rom_slowmotion_current_selection,
-    .list = {
-    { .text = "Enabled", .action = set_slowmotion_option, .arg = (void *) (true), .stay = true},
-    { .text = "Disabled", .action = set_slowmotion_option, .arg = (void *) (false), .stay = true},
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
-
 // SC64SS: the engine's default placement is borrowed: no resident hook; the vector-page
 // gate and the cart monitor borrow the top of the Expansion Pak for the length of each
 // action, so games that use all 8 MiB work too. The Slow motion option puts the hook
@@ -1818,7 +1778,6 @@ static component_context_menu_t options_context_menu = { .list = {
 #endif
     { .text = "Save States", .submenu = &set_savestate_options_menu },
     { .text = "Virtual Controller Pak", .submenu = &set_vpak_options_menu },
-    { .text = "Slow motion", .submenu = &set_slowmotion_options_menu },
     { .text = "Hotkeys and Screenshot", .action = open_hotkeys },
     { .text = "Use Cheats", .submenu = &set_cheat_options_menu },
     { .text = "Datel Code Editor", .action = open_datel_code_editor },
@@ -1888,12 +1847,6 @@ static int get_rom_savestate_spare_current_selection (menu_t *menu) {
 static int get_rom_vpak_current_selection (menu_t *menu) {
     int port = menu->load.rom_info.settings.vpak_enabled ? menu->load.rom_info.settings.vpak_port : 0;
     return find_menu_item_index_by_arg(&set_vpak_options_menu, (void *) (uintptr_t) port);
-}
-
-static int get_rom_slowmotion_current_selection (menu_t *menu) {
-    return find_menu_item_index_by_arg(
-        &set_slowmotion_options_menu,
-        (void *) (menu->load.rom_info.settings.hook_borrowed ? false : true));
 }
 
 #ifdef FEATURE_PATCHER_GUI_ENABLED

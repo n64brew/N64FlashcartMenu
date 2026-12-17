@@ -1729,7 +1729,7 @@ static void load_rom_config_from_file(path_t *path, rom_info_t *rom_info) {
         rom_info->settings.vpak_enabled = ini_get_bool(rom_config_ini, "", "vpak_enabled", rom_info->features.controller_pak);   // SC64SS: the database's word unless the ini says
         int vpak_port = ini_get_int(rom_config_ini, "", "vpak_port", 1);   // SC64SS: the port the virtual pak sits in at launch
         rom_info->settings.vpak_port = ((vpak_port >= 1) && (vpak_port <= 4)) ? vpak_port : 1;
-        rom_info->settings.hook_borrowed = ini_get_bool(rom_config_ini, "", "hook_borrowed", true);
+        rom_info->settings.hook_borrowed = true;   // Slow motion removed: always use the borrowed engine
         rom_info->settings.watch_reads = ini_get_bool(rom_config_ini, "", "watch_reads", true);
         // SC64SS: the ROM's own hotkeys and screenshot button (empty: none set here)
         snprintf(rom_info->settings.hotkey_save, sizeof(rom_info->settings.hotkey_save), "%s", ini_get_string(rom_config_ini, "", "hotkey_save", ""));
