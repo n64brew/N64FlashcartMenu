@@ -437,30 +437,22 @@ static component_boxart_t *ui_components_boxart_init_from_rom_path(char *Img_pat
    涓€姝ュ姞杞斤細浼樺厛缂撳瓨 鈫?鏃犵紦瀛樻墠鍔犺浇
    ========================= */
 static component_boxart_t *browser_preview_from_a3d(menu_t *menu, entry_t *entry) {
-    char *label_name = entry->name;
-    bool is_disk = (entry->type == ENTRY_TYPE_DISK);
-    path_t *rom_path = path_clone_push(menu->browser.directory, label_name);
-    char label_png[1024] = {0};
-    component_boxart_t *boxart = NULL;
+    if (entry->type != ENTRY_TYPE_ROM) return NULL;
 
-    if (label_preview_find_png(menu->storage_prefix, label_name, is_disk, label_png, sizeof(label_png))) {
-        boxart = ui_components_boxart_init_from_rom_path(label_png);
-    } else if (entry->type == ENTRY_TYPE_ROM) {
-        surface_t *label_img = label_preview_load_labels_db(menu->storage_prefix, path_get(rom_path));
-        if (label_img) {
-            component_boxart_t *b = calloc(1, sizeof(component_boxart_t));
-            if (b) {
-                b->state = BOXART_STATE_COMPLETED;
-                b->image = label_img;
-                boxart = b;
-            } else {
-                surface_free(label_img);
-                free(label_img);
-            }
-        }
-    }
+    path_t *rom_path = path_clone_push(menu->browser.directory, entry->name);
+    surface_t *label_img = label_preview_load_labels_db(menu->storage_prefix, path_get(rom_path));
     path_free(rom_path);
-    return boxart;
+    if (!label_img) return NULL;
+
+    component_boxart_t *b = calloc(1, sizeof(component_boxart_t));
+    if (!b) {
+        surface_free(label_img);
+        free(label_img);
+        return NULL;
+    }
+    b->state = BOXART_STATE_COMPLETED;
+    b->image = label_img;
+    return b;
 }
 
 static component_boxart_t *browser_preview_from_boxart(menu_t *menu, entry_t *entry) {

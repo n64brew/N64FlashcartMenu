@@ -83,50 +83,6 @@ static bool rom_id_from_path(const char *rom_path, uint32_t *id) {
     return true;
 }
 
-bool label_preview_find_png(
-    const char *storage_prefix,
-    const char *rom_name,
-    bool is_disk,
-    char *out_path,
-    size_t out_len) {
-    const char *dot = strrchr(rom_name, '.');
-    size_t base_len = dot ? (size_t)(dot - rom_name) : strlen(rom_name);
-    if (base_len == 0 || base_len + 5 >= out_len) return false;
-
-    // 按磁盘优先 dd-labels，卡带优先 labels；另一个目录作为回退
-    const char *dirs[2];
-    int dir_count;
-    if (is_disk) {
-        dirs[0] = "menu/dd-labels";
-        dirs[1] = "menu/labels";
-        dir_count = 2;
-    } else {
-        dirs[0] = "menu/labels";
-        dirs[1] = "menu/dd-labels";
-        dir_count = 2;
-    }
-
-    char name[256];
-    if (base_len + 5 > sizeof(name)) return false;
-    memcpy(name, rom_name, base_len);
-    memcpy(name + base_len, ".png", 5);
-
-    for (int i = 0; i < dir_count; i++) {
-        path_t *p = path_init(storage_prefix, (char *)dirs[i]);
-        path_push(p, name);
-        if (file_exists(path_get(p))) {
-            const char *full = path_get(p);
-            if (strlen(full) + 1 <= out_len) {
-                strcpy(out_path, full);
-                path_free(p);
-                return true;
-            }
-        }
-        path_free(p);
-    }
-    return false;
-}
-
 static surface_t *slot_to_surface(const uint8_t *bgra) {
     surface_t *out = calloc(1, sizeof(surface_t));
     if (!out) return NULL;
