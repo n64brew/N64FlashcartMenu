@@ -27,6 +27,7 @@ static settings_t init = {
     .bgm_enabled = false,                  // 是否启用背景音乐
     .bgm_track = BGM_TRACK_FLYING_DREAMS,  // 内置背景音乐曲目
     .preview_enabled = false,              // 是否启用自定义预览图
+    .preview_type = 0,                     // 预览图来源：0=boxart，1=A3D 标签
 
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     .rom_autoload_enabled = false,         // 是否启用 ROM 自动加载
@@ -115,6 +116,11 @@ void settings_load (settings_t *settings) {
 
     settings->preview_enabled =
         ini_get_bool(ini, "menu", "preview_enabled", init.preview_enabled);
+    settings->preview_type =
+        ini_get_int(ini, "menu", "preview_type", init.preview_type);
+    if (settings->preview_type < 0 || settings->preview_type > 1) {
+        settings->preview_type = init.preview_type;
+    }
 
     free(settings->font_file);
     settings->font_file =
@@ -201,6 +207,7 @@ void settings_save (settings_t *settings) {
     ini_set_bool(ini, "menu", "bgm_enabled", settings->bgm_enabled);
     ini_set_int(ini, "menu", "bgm_track", settings->bgm_track);
     ini_set_bool(ini, "menu", "preview_enabled", settings->preview_enabled);
+    ini_set_int(ini, "menu", "preview_type", settings->preview_type);
     ini_set_string(ini, "menu", "font_file", settings->font_file);
 
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED

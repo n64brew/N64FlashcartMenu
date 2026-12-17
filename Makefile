@@ -60,6 +60,7 @@ SRCS = \
 	menu/datel_codes.c \
 	menu/disk_info.c \
 	menu/fonts.c \
+	menu/label_preview.c \
 	menu/lang.c \
 	menu/lang_other.c \
 	menu/hdmi.c \

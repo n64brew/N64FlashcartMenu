@@ -82,6 +82,9 @@ typedef struct {
     /** @brief 是否启用自定义预览图 */
     bool preview_enabled;
 
+    /** @brief 预览图来源：0 = 原封面图（boxart），1 = A3D 标签（labels.db / /menu/labels PNG） */
+    int preview_type;
+
     /** @brief 使用的字库 */
     char *font_file;
     /** @brief Enable viewing the full ROM description (when available) via a dedicated scrollable screen */

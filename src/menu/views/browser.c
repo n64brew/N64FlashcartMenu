@@ -1,4 +1,4 @@
-﻿/**
+/**
  * @file view_browser.c
  * @brief 鏂囦欢娴忚鍣ㄨ鍥撅紙鍙充晶鍘熺敓Boxart棰勮鍥?+ 瑙嗛鎾斁鏀寔锛?
  * @note 澶氳瑷€鐗堬細鎵€鏈?_T() 璋冪敤鍧囧湪鍑芥暟浣撳唴锛岃彍鍗曟枃鏈湪 init 鏃?strdup 濉厖
@@ -23,6 +23,7 @@
 #include "../sound.h"
 #include "../ui_components/constants.h"
 #include "../ui_components.h"
+#include "../label_preview.h"
 #include "../png_decoder.h"
 #include "../lang.h"
 
@@ -46,10 +47,10 @@ static entry_t *pending_preview_entry = NULL;
 static entry_t *current_preview_entry = NULL;
 static uint32_t preview_change_time = ~0;
 
-/** @brief 鍘嬬缉鍖呮墿灞曞悕 */
+/** @brief 压缩包扩展名 */
 static const char *archive_extensions[] = { "zip", NULL };
 
-/** @brief 閲戞墜鎸囨枃浠舵墿灞曞悕 */
+/** @brief 金手指文件扩展名 */
 static const char *cheat_extensions[] = {
     "cht", "cheats", "datel", "gameshark", NULL
 };
@@ -83,7 +84,7 @@ static const char *save_extensions[] = { "sav","eep","sra","srm","fla", NULL };
 /** @brief 鏂囨湰鏂囦欢鎵╁睍鍚?*/
 static const char *text_extensions[] = { "txt","yml","yaml", NULL };
 
-/** @brief ROM 鍏冩暟鎹枃浠舵墿灞曞悕 */
+/** @brief ROM 元数据文件扩展名 */
 static const char *rom_meta_extensions[] = { "meta","metadata", NULL };
 
 #define ARCHIVE_MAX_ENTRIES_JUMPER_PAK 512
@@ -321,7 +322,7 @@ static bool path_is_hidden (path_t *path) {
 
 
 /* =========================
-   棰勮娓呯悊
+   预览清理
    ========================= */
 static void preview_cleanup(void) {
     browser_entry_t = NULL;
@@ -344,12 +345,12 @@ static void browser_mark_preview_pending(menu_t *menu, entry_t *entry) {
 }
 
 /**
- * @brief PNG 瑙ｇ爜瀹屾垚鍚庣殑鍥炶皟鍑芥暟
+ * @brief PNG 解码完成后的回调函数
  *
  * 褰?PNG 瑙ｇ爜瀹屾垚鏃讹紝鐢辫В鐮佸櫒璋冪敤姝ゅ嚱鏁般€?
  *
  * @param err 瑙ｇ爜閿欒鐮?
- * @param decoded_image 瑙ｇ爜鍚庣殑鍥惧儚琛ㄩ潰
+ * @param decoded_image 解码后的图像表面
  * @param callback_data 鎸囧悜 boxart 缁勪欢鐨勬寚閽?
  */
 static void decoder_callback(
@@ -385,7 +386,7 @@ static void decoder_callback(
     }
     else if(err == PNG_ERR_ABORTED)
     {
-        boxart->state = BOXART_STATE_ABORTED;//涓柇
+        boxart->state = BOXART_STATE_ABORTED;//中断
     }
     else
     {
@@ -397,7 +398,7 @@ static void decoder_callback(
  * @brief 浠庢寚瀹氬浘鐗囪矾寰勫垵濮嬪寲骞跺姞杞芥父鎴忓皝闈㈢粍浠?
  * 
  * @param Img_path 灏侀潰鍥剧墖鐨勫畬鏁磋矾寰勶紙.png锛?
- * @param current_image_view 闇€瑕佸姞杞界殑鍥剧墖鏄剧ず绫诲瀷
+ * @param current_image_view 需要加载的图片显示类型
  * @return component_boxart_t* 鍒濆鍖栧畬鎴愮殑灏侀潰缁勪欢鎸囬拡锛屽け璐ヨ繑鍥?NULL
  */
 static component_boxart_t *ui_components_boxart_init_from_rom_path(char *Img_path)
@@ -411,7 +412,7 @@ static component_boxart_t *ui_components_boxart_init_from_rom_path(char *Img_pat
     // 鏍囪灏侀潰姝ｅ湪鍔犺浇鐘舵€?
     b->state = BOXART_STATE_LOADING;
     b->image = NULL;
-    //debugf("鑷畾涔夊皝闈㈣矾寰勶細%s\n", Img_path);
+    //debugf("自定义封面路径：%s\n", Img_path);
 
     png_err_t err = png_decoder_start(
             Img_path,
@@ -420,7 +421,7 @@ static component_boxart_t *ui_components_boxart_init_from_rom_path(char *Img_pat
             decoder_callback,
             b);
     // ------------------------------
-    // 3. 鍚姩寮傛鍔犺浇
+    // 3. 启动异步加载
     // ------------------------------
     if (err != PNG_OK) 
     {
@@ -442,7 +443,11 @@ static void browser_do_load_preview(menu_t *menu) {
     uint32_t now = get_ticks();
 
     // 鍙鐞?ROM/妯℃嫙鍣?
-    if (pending_preview_entry->type != ENTRY_TYPE_ROM && pending_preview_entry->type != ENTRY_TYPE_EMULATOR)
+    bool previewable = pending_preview_entry->type == ENTRY_TYPE_ROM ||
+                       pending_preview_entry->type == ENTRY_TYPE_EMULATOR ||
+                       (menu->settings.preview_type == 1 &&
+                        pending_preview_entry->type == ENTRY_TYPE_DISK);
+    if (!previewable)
     {
         preview_change_time = now;
         current_preview_entry = pending_preview_entry;
@@ -459,11 +464,41 @@ static void browser_do_load_preview(menu_t *menu) {
     pending_preview_entry = NULL;
     browser_entry_t = NULL;
 
+    if (menu->settings.preview_type == 1) {
+        browser_entry_t = &boxart_cache[0];
+        ui_components_boxart_free(browser_entry_t->boxart);
+        browser_entry_t->boxart = NULL;
+
+        char *label_name = menu->browser.entry->name;
+        bool is_disk = (menu->browser.entry->type == ENTRY_TYPE_DISK);
+        path_t *rom_path = path_clone_push(menu->browser.directory, label_name);
+        char label_png[1024] = {0};
+
+        if (label_preview_find_png(menu->storage_prefix, label_name, is_disk, label_png, sizeof(label_png))) {
+            browser_entry_t->boxart = ui_components_boxart_init_from_rom_path(label_png);
+        } else if (menu->browser.entry->type == ENTRY_TYPE_ROM) {
+            surface_t *label_img = label_preview_load_labels_db(menu->storage_prefix, path_get(rom_path));
+            if (label_img) {
+                component_boxart_t *b = calloc(1, sizeof(component_boxart_t));
+                if (b) {
+                    b->state = BOXART_STATE_COMPLETED;
+                    b->image = label_img;
+                    browser_entry_t->boxart = b;
+                } else {
+                    surface_free(label_img);
+                    free(label_img);
+                }
+            }
+        }
+        path_free(rom_path);
+        return;
+    }
+
     char current_boxart_path[1024] = {0};
     const char *dir = path_get(menu->browser.directory);
     const char *name = menu->browser.entry->name;
 
-    // 浼樺寲锛氭墜鍔ㄦ嫾鎺ヨ矾寰勶紝閬垮厤 snprintf 鐨勬牸寮忓寲寮€閿€
+    // 优化：手动拼接路径，避免 snprintf 的格式化开销
     size_t dir_len = strlen(dir);
     size_t name_len = strlen(name);
     
@@ -471,11 +506,11 @@ static void browser_do_load_preview(menu_t *menu) {
     const char *dot = strrchr(name, '.');
     size_t base_name_len = dot ? (size_t)(dot - name) : name_len;
 
-    // 妫€鏌ョ紦鍐插尯鏄惁瓒冲: dir + "/boxart/" + base_name + ".png" + '\0'
+    // 检查缓冲区是否足够: dir + "/boxart/" + base_name + ".png" + '\0'
     size_t total_len = dir_len + 8 + base_name_len + 4 + 1; 
-    if (total_len >= sizeof(current_boxart_path)) return; // 闃叉婧㈠嚭
+    if (total_len >= sizeof(current_boxart_path)) return; // 防止溢出
 
-    // 楂樻晥鍐呭瓨鎷疯礉鎷兼帴
+    // 高效内存拷贝拼接
     char *ptr = current_boxart_path;
     memcpy(ptr, dir, dir_len); ptr += dir_len;
     memcpy(ptr, "/boxart/", 8); ptr += 8;
@@ -485,7 +520,7 @@ static void browser_do_load_preview(menu_t *menu) {
 
     browser_entry_t = &boxart_cache[0];
     ui_components_boxart_free(browser_entry_t->boxart);
-    // 浠呭綋 isNew == true 鏃讹紝鎵嶇湡姝ｅ幓鍒濆鍖栧苟鍔犺浇 Boxart
+    // 仅当 isNew == true 时，才真正去初始化并加载 Boxart
     browser_entry_t->boxart = ui_components_boxart_init_from_rom_path(current_boxart_path);
 }
 
@@ -696,7 +731,7 @@ static bool load_directory (menu_t *menu) {
             }
         }
 
-        // 闅愯棌瀛樻。鏂囦欢
+        // 隐藏存档文件
         if (!hide && !menu->settings.show_save_files) {
             if (ext && file_has_extensions_ex(ext, save_extensions)) {
                 hide = true;
@@ -978,7 +1013,7 @@ static component_context_menu_t settings_context_menu = {
 };
 
 /* =========================
-   杈撳叆澶勭悊
+   输入处理
    ========================= */
 static void process(menu_t *menu) {
     if (ui_components_context_menu_process(menu, entry_context_menu_get(menu))) return;
@@ -1085,7 +1120,7 @@ static void process(menu_t *menu) {
 }
 
 /* =========================
-   缁樺埗UI
+   绘制UI
    ========================= */
 static const char* get_act_text(entry_type_t type) {
     switch (type) {

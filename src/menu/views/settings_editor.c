@@ -1,6 +1,6 @@
 /**
  * @file view_settings.c
- * @brief 鑿滃崟璁剧疆鐣岄潰锛堝惈澶氳瑷€閫夋嫨锛屽叏 _T() 鍖栵級
+ * @brief 菜单设置界面（含多语言选择，全 _T() 化）
  */
 
 #include <stdbool.h>
@@ -91,6 +91,12 @@ static void set_preview_enabled_type(
     settings_save(&menu->settings);
 }
 
+static void set_preview_type(menu_t *menu, void *arg) {
+    menu->settings.preview_type = (int)(uintptr_t)arg;
+    settings_save(&menu->settings);
+    menu->browser.reload = true;
+}
+
 static void set_pal60_type(menu_t *menu, void *arg) {
     menu->settings.pal60_enabled = (bool)(uintptr_t)arg;
     settings_save(&menu->settings);
@@ -177,7 +183,7 @@ static void remove_background_image (menu_t *menu, void *arg) {
 }
 
 /* =========================
-   璇█鍒囨崲鍥炶皟
+   语言切换回调
    ========================= */
 
 static void set_language_type(menu_t *menu, void *arg) {
@@ -278,6 +284,19 @@ set_preview_enabled_type_context_menu = {
           (void *)(uintptr_t)true },
         { NULL, set_preview_enabled_type,
           (void *)(uintptr_t)false },
+        COMPONENT_CONTEXT_MENU_LIST_END,
+    }
+};
+
+static int get_preview_type_current_selection(menu_t *menu) {
+    return menu->settings.preview_type;
+}
+
+static component_context_menu_t set_preview_type_context_menu = {
+    .get_default_selection = get_preview_type_current_selection,
+    .list = {
+        { NULL, set_preview_type, (void *)(uintptr_t)0 },
+        { NULL, set_preview_type, (void *)(uintptr_t)1 },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
@@ -490,6 +509,7 @@ static component_context_menu_t options_context_menu = {
         { .text = "Sound Effects", .submenu = &set_soundfx_enabled_type_context_menu },
         { .text = "Background Music", .submenu = &set_bgm_enabled_type_context_menu },
         { .text = "Preview", .submenu = &set_preview_enabled_type_context_menu },
+        { .text = "Preview Source", .submenu = &set_preview_type_context_menu },
         { .text = "Use Saves Folder", .submenu = &set_use_saves_folder_type_context_menu },
         { .text = "Show Saves Folder", .submenu = &set_show_saves_folder_type_context_menu },
         { .text = "Show Save Files", .submenu = &set_show_save_files_type_context_menu },
@@ -516,7 +536,7 @@ static component_context_menu_t options_context_menu = {
 };
 
 /* =========================
-   杈撳叆澶勭悊
+   输入处理
    ========================= */
 
 static void process(menu_t *menu) {
@@ -548,7 +568,7 @@ static void process(menu_t *menu) {
 }
 
 /* =========================
-   鐣岄潰缁樺埗
+   界面绘制
    ========================= */
 
 static void draw(menu_t *menu, surface_t *d) {
@@ -569,28 +589,29 @@ static void draw(menu_t *menu, surface_t *d) {
         ALIGN_LEFT, VALIGN_TOP,
         "\n\n"
         "  Default Directory : %s\n\n"
-        "%s锛歕n"
-        "     %s锛歕t%s\n"
-        "     %s锛歕t%s\n"
-        "     %s锛歕t%s\n"
-        "     %s锛歕t%s\n"
-        "     %s锛歕t%s\n"
-        "     %s锛歕t%s\n"
-        "     %s锛歕t%s\n"
-        "     %s锛歕t%s\n"
-        "     %s锛歕t%s\n"
-        "     %s锛歕t%s\n"
+        "%s：\n"
+        "     %s：\t%s\n"
+        "     %s：\t%s\n"
+        "     %s：\t%s\n"
+        "     %s：\t%s\n"
+        "     %s：\t%s\n"
+        "     %s：\t%s\n"
+        "     %s：\t%s\n"
+        "     %s：\t%s\n"
+        "     %s：\t%s\n"
+        "     %s：\t%s\n"
+        "     %s：\t%s\n"
         "     Wrap File List    : %s\n"
         "     Reset Button      : %s\n"
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-        "     %s锛歕t%s\n"
+        "     %s：\t%s\n"
 #else
-        "     %s锛歕t%s\n"
+        "     %s：\t%s\n"
 #endif
 #ifdef BETA_SETTINGS
-        "     %s锛歕t%s\n"
-        "     %s锛歕t%s\n"
-        "     %s锛歕t%s\n"
+        "     %s：\t%s\n"
+        "     %s：\t%s\n"
+        "     %s：\t%s\n"
 #endif
         "\n\n"
         "%s\n"
@@ -606,6 +627,8 @@ static void draw(menu_t *menu, surface_t *d) {
         format_switch(menu->settings.bgm_enabled),
         _T(STR_SETTING_PREVIEW),
         format_switch(menu->settings.preview_enabled),
+        _T(STR_SETTING_PREVIEW_SOURCE),
+        _T(menu->settings.preview_type == 1 ? STR_PREVIEW_SOURCE_A3D : STR_PREVIEW_SOURCE_BOXART),
         _T(STR_SETTING_USE_SAVES_FOLDER),
         format_switch(menu->settings.use_saves_folder),
         _T(STR_SETTING_SHOW_SAVES_FOLDER),
@@ -669,7 +692,7 @@ static void draw(menu_t *menu, surface_t *d) {
 }
 
 /* =========================
-   瑙嗗浘鐢熷懡鍛ㄦ湡
+   视图生命周期
    ========================= */
 
 void view_settings_text_init(void) {
@@ -685,7 +708,7 @@ void view_settings_text_init(void) {
         set_language_context_menu.list[4].text =
             strdup(_T(STR_LANG_FR_FR));
 
-        /* 寮€鍏冲瓙鑿滃崟 */
+        /* 开关子菜单 */
         set_protected_entries_type_context_menu.list[0].text =
             strdup(_T(STR_SWITCH_ON));
         set_protected_entries_type_context_menu.list[1].text =
@@ -702,6 +725,10 @@ void view_settings_text_init(void) {
             strdup(_T(STR_SWITCH_ON));
         set_preview_enabled_type_context_menu.list[1].text =
             strdup(_T(STR_SWITCH_OFF));
+        set_preview_type_context_menu.list[0].text =
+            strdup(_T(STR_PREVIEW_SOURCE_BOXART));
+        set_preview_type_context_menu.list[1].text =
+            strdup(_T(STR_PREVIEW_SOURCE_A3D));
         set_use_saves_folder_type_context_menu.list[0].text =
             strdup(_T(STR_SWITCH_ON));
         set_use_saves_folder_type_context_menu.list[1].text =
@@ -767,40 +794,42 @@ void view_settings_text_init(void) {
         options_context_menu.list[3].text =
             strdup(_T(STR_SETTING_PREVIEW));
         options_context_menu.list[4].text =
-            strdup(_T(STR_SETTING_USE_SAVES_FOLDER));
+            strdup(_T(STR_SETTING_PREVIEW_SOURCE));
         options_context_menu.list[5].text =
-            strdup(_T(STR_SETTING_SHOW_SAVES_FOLDER));
+            strdup(_T(STR_SETTING_USE_SAVES_FOLDER));
         options_context_menu.list[6].text =
-            strdup(_T(STR_SETTING_SHOW_SAVE_FILES));
+            strdup(_T(STR_SETTING_SHOW_SAVES_FOLDER));
         options_context_menu.list[7].text =
-            strdup(_T(STR_SETTING_SHOW_CHEAT_FILES));
+            strdup(_T(STR_SETTING_SHOW_SAVE_FILES));
         options_context_menu.list[8].text =
-            strdup(_T(STR_SETTING_PAL60));
+            strdup(_T(STR_SETTING_SHOW_CHEAT_FILES));
         options_context_menu.list[9].text =
-            strdup(_T(STR_SETTING_JOYBUS_RTC));
+            strdup(_T(STR_SETTING_PAL60));
         options_context_menu.list[10].text =
-            strdup(_T(STR_SETTING_LANGUAGE));
+            strdup(_T(STR_SETTING_JOYBUS_RTC));
         options_context_menu.list[11].text =
-            strdup("Wrap File List");
+            strdup(_T(STR_SETTING_LANGUAGE));
         options_context_menu.list[12].text =
-            strdup("Save State Hotkeys");
+            strdup("Wrap File List");
         options_context_menu.list[13].text =
+            strdup("Save State Hotkeys");
+        options_context_menu.list[14].text =
             strdup("Reset Button");
 #ifndef FEATURE_AUTOLOAD_ROM_ENABLED
-        options_context_menu.list[14].text =
+        options_context_menu.list[15].text =
             strdup(_T(STR_SETTING_FAST_REBOOT));
 #else
-        options_context_menu.list[14].text =
+        options_context_menu.list[15].text =
             strdup(_T(STR_SETTING_LOADING_PROGRESS));
 #endif
-        options_context_menu.list[15].text =
+        options_context_menu.list[16].text =
             strdup(_T(STR_SETTING_REMOVE_BACKGROUND));
 #ifdef BETA_SETTINGS
-        options_context_menu.list[16].text =
-            strdup(_T(STR_SETTING_HIDE_EXTENSIONS));
         options_context_menu.list[17].text =
-            strdup(_T(STR_SETTING_HIDE_TAGS));
+            strdup(_T(STR_SETTING_HIDE_EXTENSIONS));
         options_context_menu.list[18].text =
+            strdup(_T(STR_SETTING_HIDE_TAGS));
+        options_context_menu.list[19].text =
             strdup(_T(STR_SETTING_RUMBLE));
 #endif
 }
