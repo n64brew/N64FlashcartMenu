@@ -1,7 +1,7 @@
 /**
  * @file view_browser.c
- * @brief 鏂囦欢娴忚鍣ㄨ鍥撅紙鍙充晶鍘熺敓Boxart棰勮鍥?+ 瑙嗛鎾斁鏀寔锛?
- * @note 澶氳瑷€鐗堬細鎵€鏈?_T() 璋冪敤鍧囧湪鍑芥暟浣撳唴锛岃彍鍗曟枃鏈湪 init 鏃?strdup 濉厖
+ * @brief 文件浏览器视图（右侧原生 Boxart 预览图 + 视频播放支持）
+ * @note 多语言版：所有 _T() 调用均在函数体内，菜单文本在 init 时用 strdup 填充
  */
 
 #include <errno.h>
@@ -28,7 +28,7 @@
 #include "../lang.h"
 
 /* =========================
-   棰勮鍥撅細缂撳瓨 + 蹇€熷垏鎹紭鍖?
+   预览图：缓存 + 快速切换优化
    ========================= */
 #define BOXART_CACHE_MAX 1
 #define BOXART_DISPLAY_W  320
@@ -70,7 +70,7 @@ static const char *music_extensions[] = { "mp3", NULL };
 /** @brief N64 ROM 鎵╁睍鍚?*/
 static const char *n64_rom_extensions[] = { "z64","n64","v64","rom", NULL };
 
-/** @brief 瑙嗛鏂囦欢鎵╁睍鍚?*/
+/** @brief 视频文件扩展名 */
 static const char *video_extensions[] = {
     "m1v", NULL
 };
@@ -331,7 +331,7 @@ static void preview_cleanup(void) {
 }
 
 /* =========================
-   鏍囪寰呭姞杞斤細蹇€熷垏鎹㈢洿鎺ヨ鐩栵紝鍙繚鐣欐渶鍚庝竴椤?
+   标记待加载：快速切换直接覆盖，只保留最后一个
    ========================= */
 static void browser_mark_preview_pending(menu_t *menu, entry_t *entry) {
     if (!menu->settings.preview_enabled || !entry) {
@@ -340,7 +340,7 @@ static void browser_mark_preview_pending(menu_t *menu, entry_t *entry) {
     }
     if (entry == current_preview_entry) return;
 
-    // 鐩存帴瑕嗙洊 鈫?蹇€熷垏鎹㈠彧淇濈暀鏈€鍚庝竴涓?
+    // 直接覆盖 - 快速切换只保留最后一个
     pending_preview_entry = entry;
 }
 
@@ -349,9 +349,9 @@ static void browser_mark_preview_pending(menu_t *menu, entry_t *entry) {
  *
  * 褰?PNG 瑙ｇ爜瀹屾垚鏃讹紝鐢辫В鐮佸櫒璋冪敤姝ゅ嚱鏁般€?
  *
- * @param err 瑙ｇ爜閿欒鐮?
+ * @param err 解码错误码
  * @param decoded_image 解码后的图像表面
- * @param callback_data 鎸囧悜 boxart 缁勪欢鐨勬寚閽?
+ * @param callback_data 指向 boxart 组件的指针
  */
 static void decoder_callback(
     png_err_t err,
@@ -370,7 +370,7 @@ static void decoder_callback(
     }
 
     if(!isFind)
-    {//宸茶閲婃斁浜?
+    {//已被释放了
         if (decoded_image) 
         {
             surface_free(decoded_image);
@@ -395,21 +395,21 @@ static void decoder_callback(
 }
 
 /**
- * @brief 浠庢寚瀹氬浘鐗囪矾寰勫垵濮嬪寲骞跺姞杞芥父鎴忓皝闈㈢粍浠?
+ * @brief 从指定图片路径初始化并加载游戏封面组件
  * 
- * @param Img_path 灏侀潰鍥剧墖鐨勫畬鏁磋矾寰勶紙.png锛?
+ * @param Img_path 封面图片的完整路径（.png）
  * @param current_image_view 需要加载的图片显示类型
- * @return component_boxart_t* 鍒濆鍖栧畬鎴愮殑灏侀潰缁勪欢鎸囬拡锛屽け璐ヨ繑鍥?NULL
+ * @return component_boxart_t* 初始化完成的封面组件指针，失败返回 NULL
  */
 static component_boxart_t *ui_components_boxart_init_from_rom_path(char *Img_path)
 {
-    // 鍒嗛厤灏侀潰缁勪欢缁撴瀯浣撳唴瀛?
+    // 分配封面组件结构体内存
     component_boxart_t *b;
     if ((b = calloc(1, sizeof(component_boxart_t))) == NULL) {
         return NULL;
     }
 
-    // 鏍囪灏侀潰姝ｅ湪鍔犺浇鐘舵€?
+    // 标记封面正在加载状态
     b->state = BOXART_STATE_LOADING;
     b->image = NULL;
     //debugf("自定义封面路径：%s\n", Img_path);
@@ -428,13 +428,13 @@ static component_boxart_t *ui_components_boxart_init_from_rom_path(char *Img_pat
         b->state = BOXART_STATE_FAILED;
     }
 
-    // 鍔犺浇澶辫触锛岄噴鏀惧唴瀛?
+    // 加载失败，释放内存
     //free(boxart);
     return b;
 }
 
 /* =========================
-   涓€姝ュ姞杞斤細浼樺厛缂撳瓨 鈫?鏃犵紦瀛樻墠鍔犺浇
+   一步加载：优先缓存 -> 无缓存才加载
    ========================= */
 static component_boxart_t *browser_preview_from_a3d(menu_t *menu, entry_t *entry) {
     if (entry->type != ENTRY_TYPE_ROM) return NULL;
@@ -482,7 +482,7 @@ static void browser_do_load_preview(menu_t *menu) {
 
     uint32_t now = get_ticks();
 
-    // 鍙鐞?ROM/妯℃嫙鍣?
+    // 只处理 ROM/模拟器
     bool previewable = pending_preview_entry->type == ENTRY_TYPE_ROM ||
                        pending_preview_entry->type == ENTRY_TYPE_EMULATOR ||
                        pending_preview_entry->type == ENTRY_TYPE_DISK;
@@ -705,7 +705,7 @@ static bool load_directory (menu_t *menu) {
 
     while (result == 0) {
         bool hide = false;
-        const char *ext = NULL; // 绉诲埌寰幆鍐咃紝姣忎釜鏂囦欢鍗曠嫭鑾峰彇鎵╁睍鍚?
+        const char *ext = NULL; // 移到循环内，每个文件单独获取扩展名
 
         if (!menu->settings.show_protected_entries) {
             path_push(path, info.d_name);
@@ -713,7 +713,7 @@ static bool load_directory (menu_t *menu) {
             path_pop(path);
         }
 
-        // 鍙鏂囦欢鑾峰彇鎵╁睍鍚嶏紝鐩綍涓嶉渶瑕?
+        // 只对文件获取扩展名，目录不需要
         if (info.d_type != DT_DIR) {
             ext = file_get_extension(info.d_name);
         }
@@ -732,7 +732,7 @@ static bool load_directory (menu_t *menu) {
             }
         }
 
-        // 闅愯棌閲戞墜鎸囨枃浠?
+        // 隐藏金手指文件
         if (!hide && !menu->settings.show_cheat_files) {
             if (ext && file_has_extensions_ex(ext, cheat_extensions)) {
                 hide = true;
@@ -1210,7 +1210,7 @@ void view_browser_text_init(void) {
 }
 
 /* =========================
-   瑙嗗浘鍒濆鍖?
+   视图初始化
    ========================= */
 void view_browser_init(menu_t *menu) {
     if (!menu->browser.valid) {

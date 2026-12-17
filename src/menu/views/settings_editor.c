@@ -193,7 +193,7 @@ static void set_language_type(menu_t *menu, void *arg) {
 }
 
 /* =========================
-   瀛愯彍鍗曪紙.text 鍏ㄩ儴 NULL锛岃繍琛屾椂濉厖锛?
+   子菜单（.text 全部 NULL，运行时填充）
    ========================= */
 
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
@@ -673,7 +673,7 @@ static void draw(menu_t *menu, surface_t *d) {
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_RIGHT, VALIGN_TOP,
-        "R锛?s\n\n",
+        "R：%s\n\n",
         _T(STR_SETTINGS_RESET_CONFIRM)
     );
 
@@ -681,7 +681,7 @@ static void draw(menu_t *menu, surface_t *d) {
 
     if (show_message_reset_settings) {
         ui_components_messagebox_draw(
-            "%s\n\nA锛?s    B锛?s",
+            "%s\n\nA：%s    B：%s",
             _T(STR_SETTINGS_RESET_CONFIRM),
             _T(STR_SETTINGS_RESET_YES),
             _T(STR_SETTINGS_RESET_NO)
@@ -696,7 +696,7 @@ static void draw(menu_t *menu, surface_t *d) {
    ========================= */
 
 void view_settings_text_init(void) {
-        /* 璇█瀛愯彍鍗?*/
+        /* 语言子菜单 */
         set_language_context_menu.list[0].text =
             strdup(_T(STR_LANG_ZH_CN));
         set_language_context_menu.list[1].text =
@@ -784,7 +784,7 @@ void view_settings_text_init(void) {
             strdup(_T(STR_SWITCH_OFF));
 #endif
 
-        /* 涓昏缃彍鍗?*/
+        /* 主设置菜单 */
         options_context_menu.list[0].text =
             strdup(_T(STR_SETTING_SHOW_HIDDEN));
         options_context_menu.list[1].text =
