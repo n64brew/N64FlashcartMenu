@@ -1,6 +1,6 @@
 /**
  * @file path.c
- * @brief Path manipulation functions
+ * @brief 路径操作函数
  * @ingroup menu
  */
 
@@ -14,10 +14,10 @@
 #define PATH_CAPACITY_ALIGNMENT 32
 
 /**
- * @brief Resize the path buffer to accommodate the specified minimum length.
+ * @brief 调整路径缓冲区大小以容纳指定的最小长度。
  * 
- * @param path Pointer to the path structure.
- * @param min_length Minimum length to accommodate.
+ * @param path 指向路径结构体的指针。
+ * @param min_length 要容纳的最小长度。
  */
 static void path_resize (path_t *path, size_t min_length) {
     size_t root_offset = path->buffer && path->root ? (size_t)(path->root - path->buffer) : 0;
@@ -32,10 +32,10 @@ static void path_resize (path_t *path, size_t min_length) {
 }
 
 /**
- * @brief Create a new path structure.
+ * @brief 创建新的路径结构体。
  * 
- * @param string Initial path string.
- * @return path_t* Pointer to the created path structure.
+ * @param string 初始路径字符串。
+ * @return path_t* 指向已创建路径结构体的指针。
  */
 path_t *path_create (const char *string) {
     if (string == NULL) {
@@ -51,10 +51,10 @@ path_t *path_create (const char *string) {
 }
 
 /**
- * @brief Append a string to the path.
+ * @brief 向路径追加字符串。
  * 
- * @param path Pointer to the path structure.
- * @param string String to append.
+ * @param path 指向路径结构体的指针。
+ * @param string 要追加的字符串。
  */
 static void path_append (path_t *path, char *string) {
     size_t buffer_length = strlen(path->buffer);
@@ -67,11 +67,11 @@ static void path_append (path_t *path, char *string) {
 }
 
 /**
- * @brief Initialize a new path structure with a prefix and an initial string.
+ * @brief 使用前缀和初始字符串初始化新的路径结构体。
  * 
- * @param prefix Path prefix.
- * @param string Initial path string.
- * @return path_t* Pointer to the initialized path structure.
+ * @param prefix 路径前缀。
+ * @param string 初始路径字符串。
+ * @return path_t* 指向已初始化路径结构体的指针。
  */
 path_t *path_init (const char *prefix, char *string) {
     path_t *path = path_create(prefix);
@@ -87,9 +87,9 @@ path_t *path_init (const char *prefix, char *string) {
 }
 
 /**
- * @brief Free the memory allocated for the path structure.
+ * @brief 释放为路径结构体分配的内存。
  * 
- * @param path Pointer to the path structure.
+ * @param path 指向路径结构体的指针。
  */
 void path_free (path_t *path) {
     if (path != NULL) {
@@ -99,10 +99,10 @@ void path_free (path_t *path) {
 }
 
 /**
- * @brief Clone the path structure.
+ * @brief 克隆路径结构体。
  * 
- * @param path Pointer to the path structure to clone.
- * @return path_t* Pointer to the cloned path structure.
+ * @param path 指向要克隆的路径结构体的指针。
+ * @return path_t* 指向克隆后的路径结构体的指针。
  */
 path_t *path_clone (path_t *path) {
     path_t *cloned = path_create(path->buffer);
@@ -111,11 +111,11 @@ path_t *path_clone (path_t *path) {
 }
 
 /**
- * @brief Clone the path structure and push a string to the cloned path.
+ * @brief 克隆路径结构体并向克隆的路径压入字符串。
  * 
- * @param path Pointer to the path structure to clone.
- * @param string String to push to the cloned path.
- * @return path_t* Pointer to the cloned and modified path structure.
+ * @param path 指向要克隆的路径结构体的指针。
+ * @param string 要压入克隆路径的字符串。
+ * @return path_t* 指向克隆并修改后的路径结构体的指针。
  */
 path_t *path_clone_push (path_t *path, char *string) {
     path_t *cloned = path_clone(path);
@@ -124,20 +124,20 @@ path_t *path_clone_push (path_t *path, char *string) {
 }
 
 /**
- * @brief Get the current path string.
+ * @brief 获取当前路径字符串。
  * 
- * @param path Pointer to the path structure.
- * @return char* Pointer to the current path string.
+ * @param path 指向路径结构体的指针。
+ * @return char* 指向当前路径字符串的指针。
  */
 char *path_get (path_t *path) {
     return path->buffer;
 }
 
 /**
- * @brief Get the last component of the path.
+ * @brief 获取路径的最后一个组成部分。
  * 
- * @param path Pointer to the path structure.
- * @return char* Pointer to the last component of the path.
+ * @param path 指向路径结构体的指针。
+ * @return char* 指向路径最后一个组成部分的指针。
  */
 char *path_last_get (path_t *path) {
     char *last_slash = strrchr(path->root, '/');
@@ -145,19 +145,19 @@ char *path_last_get (path_t *path) {
 }
 
 /**
- * @brief Check if the path is the root path.
+ * @brief 检查路径是否为根路径。
  * 
- * @param path Pointer to the path structure.
- * @return true if the path is the root path, false otherwise.
+ * @param path 指向路径结构体的指针。
+ * @return 如果路径是根路径则返回 true，否则返回 false。
  */
 bool path_is_root (path_t *path) {
     return (strcmp(path->root, "/") == 0);
 }
 
 /**
- * @brief Pop the last component from the path.
+ * @brief 从路径中弹出最后一个组成部分。
  * 
- * @param path Pointer to the path structure.
+ * @param path 指向路径结构体的指针。
  */
 void path_pop (path_t *path) {
     if (path_is_root(path)) {
@@ -172,10 +172,10 @@ void path_pop (path_t *path) {
 }
 
 /**
- * @brief Push a string to the path.
+ * @brief 向路径压入字符串。
  * 
- * @param path Pointer to the path structure.
- * @param string String to push to the path.
+ * @param path 指向路径结构体的指针。
+ * @param string 要压入路径的字符串。
  */
 void path_push (path_t *path, char *string) {
     size_t len = strlen(path->buffer);
@@ -189,10 +189,10 @@ void path_push (path_t *path, char *string) {
 }
 
 /**
- * @brief Push a subdirectory to the path.
+ * @brief 向路径压入子目录。
  * 
- * @param path Pointer to the path structure.
- * @param string Subdirectory string to push to the path.
+ * @param path 指向路径结构体的指针。
+ * @param string 要压入路径的子目录字符串。
  */
 void path_push_subdir (path_t *path, char *string) {
     char *file = path_last_get(path);
@@ -204,10 +204,10 @@ void path_push_subdir (path_t *path, char *string) {
 }
 
 /**
- * @brief Get the file extension from the path.
+ * @brief 从路径获取文件扩展名。
  * 
- * @param path Pointer to the path structure.
- * @return char* Pointer to the file extension.
+ * @param path 指向路径结构体的指针。
+ * @return char* 指向文件扩展名的指针。
  */
 char *path_ext_get (path_t *path) {
     char *buffer = path_last_get(path);
@@ -219,9 +219,9 @@ char *path_ext_get (path_t *path) {
 }
 
 /**
- * @brief Remove the file extension from the path.
+ * @brief 从路径中移除文件扩展名。
  * 
- * @param path Pointer to the path structure.
+ * @param path 指向路径结构体的指针。
  */
 void path_ext_remove (path_t *path) {
     char *buffer = path_last_get(path);
@@ -232,10 +232,10 @@ void path_ext_remove (path_t *path) {
 }
 
 /**
- * @brief Replace the file extension in the path.
+ * @brief 替换路径中的文件扩展名。
  * 
- * @param path Pointer to the path structure.
- * @param ext New file extension.
+ * @param path 指向路径结构体的指针。
+ * @param ext 新的文件扩展名。
  */
 void path_ext_replace (path_t *path, char *ext) {
     path_ext_remove(path);
@@ -244,10 +244,10 @@ void path_ext_replace (path_t *path, char *ext) {
 }
 
 /**
- * @brief Check if the path has a value.
+ * @brief 检查路径是否有值。
  * 
- * @param path Pointer to the path structure.
- * @return true if the path has a value, false otherwise.
+ * @param path 指向路径结构体的指针。
+ * @return 如果路径有值则返回 true，否则返回 false。
  */
 bool path_has_value(path_t *path) {
     if(path != NULL) {
@@ -259,11 +259,11 @@ bool path_has_value(path_t *path) {
 }
 
 /**
- * @brief Check if two paths match.
+ * @brief 检查两个路径是否匹配。
  * 
- * @param left Pointer to the first path structure.
- * @param right Pointer to the second path structure.
- * @return true if the paths match, false otherwise.
+ * @param left 指向第一个路径结构体的指针。
+ * @param right 指向第二个路径结构体的指针。
+ * @return 如果路径匹配则返回 true，否则返回 false。
  */
 bool path_are_match(path_t *left, path_t *right) {
     if(!path_has_value(left) && !path_has_value(right)) {

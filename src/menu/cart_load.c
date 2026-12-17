@@ -1,6 +1,6 @@
 /**
  * @file cart_load.c
- * @brief Cart loading functions
+ * @brief 卡带加载函数
  * @ingroup menu
  */
 
@@ -23,9 +23,9 @@
 #endif
 
 /**
- * @brief Check if the 64DD is connected.
+ * @brief 检查 64DD 是否已连接。
  * 
- * @return true if the 64DD is connected, false otherwise.
+ * @return 如果 64DD 已连接则返回 true，否则返回 false。
  */
 bool is_64dd_connected (void) {
     bool is_64dd_io_present = ((io_read(0x05000540) & 0x0000FFFF) == 0x0000);
@@ -34,10 +34,10 @@ bool is_64dd_connected (void) {
 }
 
 /**
- * @brief Create the saves subdirectory.
+ * @brief 创建 saves 子目录。
  * 
- * @param path Pointer to the path structure.
- * @return true if an error occurred, false otherwise.
+ * @param path 指向路径结构体的指针。
+ * @return 如果发生错误则返回 true，否则返回 false。
  */
 static bool create_saves_subdirectory (path_t *path) {
     path_t *save_folder_path = path_clone(path);
@@ -49,10 +49,10 @@ static bool create_saves_subdirectory (path_t *path) {
 }
 
 /**
- * @brief Convert the ROM save type to the flashcart save type.
+ * @brief 将 ROM 存档类型转换为烧录卡存档类型。
  * 
- * @param save_type The ROM save type.
- * @return flashcart_save_type_t The flashcart save type.
+ * @param save_type ROM 存档类型。
+ * @return flashcart_save_type_t 烧录卡存档类型。
  */
 static flashcart_save_type_t convert_save_type (rom_save_type_t save_type) {
     switch (save_type) {
@@ -68,10 +68,10 @@ static flashcart_save_type_t convert_save_type (rom_save_type_t save_type) {
 }
 
 /**
- * @brief Convert the cart load error code to a human-readable message.
+ * @brief 将卡带加载错误码转换为人类可读的消息。
  * 
- * @param err The cart load error code.
- * @return char* The error message.
+ * @param err 卡带加载错误码。
+ * @return char* 错误消息。
  */
 char *cart_load_convert_error_message (cart_load_err_t err) {
     switch (err) {
@@ -94,11 +94,11 @@ char *cart_load_convert_error_message (cart_load_err_t err) {
 }
 
 /**
- * @brief Load an N64 ROM and its save file.
+ * @brief 加载 N64 ROM 及其存档文件。
  * 
- * @param menu Pointer to the menu structure.
- * @param progress Progress callback function.
- * @return cart_load_err_t Error code.
+ * @param menu 指向菜单结构体的指针。
+ * @param progress 进度回调函数。
+ * @return cart_load_err_t 错误码。
  */
 cart_load_err_t cart_load_n64_rom_and_save (menu_t *menu, flashcart_progress_callback_t progress, flashcart_progress_callback_t save_progress) {
     path_t *path = path_clone(menu->load.rom_path);
@@ -151,11 +151,11 @@ cart_load_err_t cart_load_n64_rom_and_save (menu_t *menu, flashcart_progress_cal
 }
 
 /**
- * @brief Load the 64DD IPL and disk.
+ * @brief 加载 64DD IPL 和磁盘。
  * 
- * @param menu Pointer to the menu structure.
- * @param progress Progress callback function.
- * @return cart_load_err_t Error code.
+ * @param menu 指向菜单结构体的指针。
+ * @param progress 进度回调函数。
+ * @return cart_load_err_t 错误码。
  */
 cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_callback_t progress) {
     if (!flashcart_has_feature(FLASHCART_FEATURE_64DD)) {
@@ -224,12 +224,12 @@ cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_c
 }
 
 /**
- * @brief Load an emulator and its ROM.
+ * @brief 加载模拟器及其 ROM。
  * 
- * @param menu Pointer to the menu structure.
- * @param emu_type The type of emulator to load.
- * @param progress Progress callback function.
- * @return cart_load_err_t Error code.
+ * @param menu 指向菜单结构体的指针。
+ * @param emu_type 要加载的模拟器类型。
+ * @param progress 进度回调函数。
+ * @return cart_load_err_t 错误码。
  */
 cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type, flashcart_progress_callback_t progress) {
     path_t *path = path_init(menu->storage_prefix, EMU_LOCATION);
@@ -245,7 +245,7 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
         case CART_LOAD_EMU_TYPE_NES:
             emu_section = "nes";
             default_rom_filename = "neon64bu.rom";
-            // Tested against Neon 64 v1.2, v0.3 and v2
+            // 已在 Neon 64 v1.2、v0.3 和 v2 上测试
             save_type = FLASHCART_SAVE_TYPE_SRAM_1MBIT;
             break;
         case CART_LOAD_EMU_TYPE_SNES:
@@ -256,13 +256,13 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
         case CART_LOAD_EMU_TYPE_GAMEBOY:
             emu_section = "gb";
             default_rom_filename = "gb.v64";
-            // TODO: Saves might be less problematic by using the FAKE type.
+            // TODO: 使用 FAKE 类型可能会减少存档问题。
             save_type = FLASHCART_SAVE_TYPE_FLASHRAM_1MBIT; //FLASHCART_SAVE_TYPE_FLASHRAM_FAKE;
             break;
         case CART_LOAD_EMU_TYPE_GAMEBOY_COLOR:
             emu_section = "gbc";
             default_rom_filename = "gbc.v64";
-            // TODO: Saves might be less problematic by using the FAKE type.
+            // TODO: 使用 FAKE 类型可能会减少存档问题。
             save_type = FLASHCART_SAVE_TYPE_FLASHRAM_1MBIT; //FLASHCART_SAVE_TYPE_FLASHRAM_FAKE;
             break;
         case CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT:
@@ -292,7 +292,7 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
             break;
     }
 
-    // Apply per-emulator overrides from sd:/menu/emulators.ini if present
+    // 如果存在，则应用 sd:/menu/emulators.ini 中针对各模拟器的覆盖项
     if (emu_section) {
         path_t *cfg_path = path_init(menu->storage_prefix, EMU_CONFIG);
         ini_t *cfg = ini_load(path_get(cfg_path));
@@ -341,7 +341,7 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
 
     switch (emu_type) {
         case CART_LOAD_EMU_TYPE_SNES:
-            // NOTE: The emulator expects the header to be removed from the ROM being uploaded.
+            // NOTE: 模拟器期望上传时移除 ROM 的头部。
             emulated_file_offset = ((file_get_size(path_get(path)) & 0x3FF) == 0x200) ? 0x200 : 0;
             break;
         default:

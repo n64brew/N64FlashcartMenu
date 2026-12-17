@@ -1,17 +1,17 @@
 /**
  * @file hotkeys.c
- * @brief The save state hotkeys view: the quick save, quick load, slot panel, frame step
- *        and screenshot buttons, for the menu as a whole or for one ROM.
+ * @brief 存档状态快捷键视图：快速保存、快速读取、槽位面板、逐帧步进
+ *        和截图按键，可用于整个菜单或单个 ROM。
  * @ingroup view
  *
- * A row is set by holding the buttons on the controller for a moment; the menu's own
- * actions are off while that goes on, and letting go of everything cancels. The ROM's
- * own settings live in its ini (hotkey_save and friends, screenshot_button); the
- * menu's in config.ini. A hotkey is one button or more and may not sit inside another
- * (the frame step button aside: it acts at the panel's Step speed only); the game never
- * sees a hotkey's buttons while it is held. L + R + Start is refused: an original
- * controller answers it with its stick reset (Start reported released, the reset flag
- * set), so it could never match.
+ * 通过按住手柄上的按键片刻来设置一行；在此期间菜单自身的操作会关闭，
+ * 松开所有按键则取消。ROM 自身的设置存于其 ini
+ * （hotkey_save 等、screenshot_button）；菜单的设置存于 config.ini。
+ * 快捷键可由一个或多个按键组成，且不能包含在另一个快捷键中
+ * （逐帧步进按键除外：它只在面板的 Step 速度下生效）；快捷键被按住时
+ * 游戏永远看不到其按键。拒绝 L + R + Start：原装手柄会以摇杆重置来响应它
+ * （Start 报告为释放，重置标志被置位），
+ * 因此永远无法匹配。
  */
 
 #include <libdragon.h>
@@ -30,15 +30,15 @@ static const char *row_ids[ROWS] = { "hotkey_save", "hotkey_load", "hotkey_panel
 static const char *row_set_ids[ROWS] = { "hotkey_save_set", "hotkey_load_set", "hotkey_panel_set", "hotkey_step_set", "screenshot_button_set" };
 
 static int row = 0;
-static int capture = -1;            // the row being set from the controller, or -1
-static bool capture_armed = false;  // the button that started it has been let go
+static int capture = -1;            // 正在通过手柄设置的行，或 -1
+static bool capture_armed = false;  // 启动设置的那个按键已松开
 static uint16_t held_last = 0;
 static int held_frames = 0;
 static int idle_frames = 0;
-static bool release_wait = false;   // after a capture: everything up before the view takes input again
+static bool release_wait = false;   // 捕获之后：全部松开后视图才重新接收输入
 static char message[96] = "";
 static int message_frames = 0;
-static int ask_row = -1;            // a game's page after a hold: the row waiting for "this game or every game"
+static int ask_row = -1;            // 按住后游戏页面：等待选择"此游戏还是所有游戏"的行
 static char ask_text[40] = "";
 
 
@@ -50,9 +50,9 @@ static int rows_shown (menu_t *menu) {
 static uint16_t buttons_now (void) {
     uint16_t raw = joypad_get_buttons_held(JOYPAD_PORT_1).raw;
     if (raw & 0x0080) {
-        raw |= 0x1000;              // the reset flag: an original controller under L + R + Start
+        raw |= 0x1000;              // 重置标志：原装手柄在 L + R + Start 下触发
     }
-    return raw & 0xFF3F;            // never the reset bit or the unused one
+    return raw & 0xFF3F;            // 从不是重置位或未使用的位
 }
 
 static int popcount16 (uint16_t v) {
@@ -84,8 +84,8 @@ static char **menu_field (menu_t *menu, int r) {
     }
 }
 
-// the menu's count of every-game sets of a row's hotkey; a game's own key set before the
-// last of them no longer counts, so one set for every game reaches every game
+// 菜单对某行快捷键的"所有游戏"设置计数；在此计数之前设置的游戏专属按键
+// 不再计入，因此为所有游戏设置一次即可覆盖每个游戏
 static int *menu_set_field (menu_t *menu, int r) {
     switch (r) {
         case ROW_SAVE: return &menu->settings.ss_key_set_save;
@@ -96,7 +96,7 @@ static int *menu_set_field (menu_t *menu, int r) {
     }
 }
 
-// the text a row stands at: the ROM's own when set, else the menu's; *own says which
+// 行当前显示的文字：设置时用 ROM 自身的，否则用菜单的；*own 指明是哪一个
 static const char *row_text (menu_t *menu, int r, bool *own) {
     if (menu->hotkeys_for_rom) {
         const char *t = rom_field(menu, r);
@@ -115,7 +115,7 @@ static uint16_t row_mask (menu_t *menu, int r) {
     bool own;
     uint16_t m = sc64ss_keys_parse(row_text(menu, r, &own));
     if (!m && (r != ROW_SHOT)) {
-        m = sc64ss_keys_parse(row_defaults[r]);   // a setting that reads as nothing: the built-in one
+        m = sc64ss_keys_parse(row_defaults[r]);   // 读取为空的设置：使用内置值
     }
     return m;
 }
@@ -125,7 +125,7 @@ static void show_message (const char *text) {
     message_frames = 150;
 }
 
-// a new setting for a row against the others: NULL when it is fine, else why not
+// 某行的新设置相对于其他设置的检查：没问题返回 NULL，否则返回原因
 static const char *check_mask (menu_t *menu, int r, uint16_t m) {
     if (!m) {
         return "Nothing held.";
@@ -134,8 +134,8 @@ static const char *check_mask (menu_t *menu, int r, uint16_t m) {
         return "L + R + Start is an original controller's\nstick reset: it never reaches a game.";
     }
     if (r == ROW_STEP) {
-        // acts at the panel's Step speed only, so it may overlap the hotkeys; not the
-        // screenshot button, a tap that fires at Step speed too (a shot at every step)
+        // 只在面板的 Step 速度下生效，因此可以与快捷键重叠；
+        // 但不能是截图按键，它轻按一下在 Step 速度下也会触发（每步都截图）
         uint16_t sm = row_mask(menu, ROW_SHOT);
         if (sm && (((sm & m) == m) || ((sm & m) == sm))) {
             return "That sits inside the screenshot button,\nor the screenshot button inside it.";
@@ -151,8 +151,8 @@ static const char *check_mask (menu_t *menu, int r, uint16_t m) {
     return NULL;
 }
 
-// a row's new text for this game (NULL: back to what every game has), with the menu's
-// count beside it so the key counts from now on
+// 某行为此游戏设置的新文字（NULL：恢复为所有游戏的值），同时带上菜单的
+// 计数，使该按键从现在起计入
 static void store_rom (menu_t *menu, int r, const char *text) {
     snprintf(rom_field(menu, r), 32, "%s", text ? text : "");
     rom_config_setting_set_text(menu->load.rom_path, row_ids[r], text);
@@ -165,8 +165,8 @@ static void store_rom (menu_t *menu, int r, const char *text) {
     }
 }
 
-// a row's new text for every game (NULL: back to the built-in one): the count goes up, so
-// a game's own key from before stops counting; on a game's page that game's own goes too
+// 某行为所有游戏设置的新文字（NULL：恢复为内置值）：计数增加，因此
+// 游戏之前自己的按键不再计入；在游戏页面上该游戏自己的设置也会被移除
 static void store_menu (menu_t *menu, int r, const char *text) {
     char **m = menu_field(menu, r);
     int *ms = menu_set_field(menu, r);
@@ -182,7 +182,7 @@ static void store_menu (menu_t *menu, int r, const char *text) {
     }
 }
 
-// a row's new text (NULL: back to the default) on the page's own side
+// 在页面所属一侧设置某行的新文字（NULL：恢复默认值）
 static void store (menu_t *menu, int r, const char *text) {
     if (menu->hotkeys_for_rom) {
         store_rom(menu, r, text);
@@ -195,7 +195,7 @@ static void process (menu_t *menu) {
     uint16_t now = buttons_now();
 
     if (capture >= 0) {
-        // the row's buttons, straight from the controller
+        // 该行的按键，直接从手柄读取
         if (!capture_armed) {
             if (now == 0) {
                 capture_armed = true;
@@ -224,7 +224,7 @@ static void process (menu_t *menu) {
                 show_message(why);
                 sound_play_effect(SFX_ERROR);
             } else if (menu->hotkeys_for_rom) {
-                // this game only, or every game: asked once everything is let go
+                // 仅此游戏还是所有游戏：全部松开后询问
                 sc64ss_keys_text(now, ask_text, sizeof(ask_text));
                 ask_row = capture;
                 sound_play_effect(SFX_SETTING);

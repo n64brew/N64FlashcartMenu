@@ -1,6 +1,6 @@
 /**
  * @file flashcart.h
- * @brief Flashcart Subsystem
+ * @brief 烧录卡子系统
  * @ingroup flashcart 
  */
 
@@ -10,246 +10,246 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/** @brief Flashcart error enumeration */
+/** @brief 烧录卡错误枚举 */
 typedef enum {
-    FLASHCART_OK, /**< No error */
-    FLASHCART_ERR_OUTDATED, /**< Outdated firmware error */
-    FLASHCART_ERR_SD_CARD, /**< SD card error */
-    FLASHCART_ERR_BBFS, /**< BBFS error */
-    FLASHCART_ERR_ARGS, /**< Argument error */
-    FLASHCART_ERR_LOAD, /**< Load error */
-    FLASHCART_ERR_INT, /**< Internal error */
-    FLASHCART_ERR_FUNCTION_NOT_SUPPORTED, /**< Function not supported error */
+    FLASHCART_OK, /**< 无错误 */
+    FLASHCART_ERR_OUTDATED, /**< 固件过旧错误 */
+    FLASHCART_ERR_SD_CARD, /**< SD 卡错误 */
+    FLASHCART_ERR_BBFS, /**< BBFS 错误 */
+    FLASHCART_ERR_ARGS, /**< 参数错误 */
+    FLASHCART_ERR_LOAD, /**< 加载错误 */
+    FLASHCART_ERR_INT, /**< 内部错误 */
+    FLASHCART_ERR_FUNCTION_NOT_SUPPORTED, /**< 功能不受支持错误 */
 } flashcart_err_t;
 
-/** @brief List of optional supported flashcart features */
+/** @brief 可选支持的烧录卡功能列表 */
 typedef enum {
-    FLASHCART_FEATURE_64DD, /**< 64DD support */
-    FLASHCART_FEATURE_RTC, /**< Real-time clock support */
-    FLASHCART_FEATURE_USB, /**< USB support */
-    FLASHCART_FEATURE_AUTO_CIC, /**< Automatic CIC detection */
-    FLASHCART_FEATURE_AUTO_REGION, /**< Automatic region detection */
-    FLASHCART_FEATURE_DIAGNOSTIC_DATA, /**< Diagnostic data support */
-    FLASHCART_FEATURE_BIOS_UPDATE_FROM_MENU, /**< BIOS update from menu support */
-    FLASHCART_FEATURE_SAVE_WRITEBACK, /**< Save writeback support */
-    FLASHCART_FEATURE_ROM_REBOOT_FAST /**< Fast ROM reboot support */
+    FLASHCART_FEATURE_64DD, /**< 64DD 支持 */
+    FLASHCART_FEATURE_RTC, /**< 实时时钟支持 */
+    FLASHCART_FEATURE_USB, /**< USB 支持 */
+    FLASHCART_FEATURE_AUTO_CIC, /**< 自动 CIC 检测 */
+    FLASHCART_FEATURE_AUTO_REGION, /**< 自动区域检测 */
+    FLASHCART_FEATURE_DIAGNOSTIC_DATA, /**< 诊断数据支持 */
+    FLASHCART_FEATURE_BIOS_UPDATE_FROM_MENU, /**< 从菜单更新 BIOS 支持 */
+    FLASHCART_FEATURE_SAVE_WRITEBACK, /**< 存档回写支持 */
+    FLASHCART_FEATURE_ROM_REBOOT_FAST /**< 快速 ROM 重启支持 */
 } flashcart_features_t;
 
-/** @brief Flashcart save type enumeration */
+/** @brief 烧录卡存档类型枚举 */
 typedef enum {
-    FLASHCART_SAVE_TYPE_NONE, /**< No save type */
+    FLASHCART_SAVE_TYPE_NONE, /**< 无存档类型 */
     FLASHCART_SAVE_TYPE_EEPROM_4KBIT, /**< EEPROM 4Kbit */
     FLASHCART_SAVE_TYPE_EEPROM_16KBIT, /**< EEPROM 16Kbit */
     FLASHCART_SAVE_TYPE_SRAM_256KBIT, /**< SRAM 256Kbit */
-    FLASHCART_SAVE_TYPE_SRAM_BANKED, /**< SRAM Banked */
+    FLASHCART_SAVE_TYPE_SRAM_BANKED, /**< SRAM 分页模式 */
     FLASHCART_SAVE_TYPE_SRAM_1MBIT, /**< SRAM 1Mbit */
     FLASHCART_SAVE_TYPE_FLASHRAM_1MBIT, /**< FlashRAM 1Mbit */
     FLASHCART_SAVE_TYPE_FLASHRAM_PKST2, /**< FlashRAM PKST2 */
-    __FLASHCART_SAVE_TYPE_END /**< End of save types */
+    __FLASHCART_SAVE_TYPE_END /**< 存档类型结束标记 */
 } flashcart_save_type_t;
 
-/** @brief Flashcart save type enumeration */
+/** @brief 烧录卡存档类型枚举 */
 typedef enum {
-    /** @brief The flashcart will reboot into the menu on soft reboot (using the RESET button) */
+    /** @brief 烧录卡在软重启（使用 RESET 按钮）时将重启进入菜单 */
     FLASHCART_REBOOT_MODE_MENU,
-    /** @brief The flashcart will reboot into the previous ROM on soft reboot (using the RESET button) */
+    /** @brief 烧录卡在软重启（使用 RESET 按钮）时将重启进入上一个 ROM */
     FLASHCART_REBOOT_MODE_ROM,
 } flashcart_reboot_mode_t;
 
-/** @brief Flashcart Disk Parameter Structure. */
+/** @brief 烧录卡磁盘参数结构体。 */
 typedef struct {
-    bool development_drive; /**< Development drive flag */
-    uint8_t disk_type; /**< Disk type */
-    bool bad_system_area_lbas[24]; /**< Bad system area LBAs */
-    uint8_t defect_tracks[16][12]; /**< Defect tracks */
+    bool development_drive; /**< 开发驱动器标志 */
+    uint8_t disk_type; /**< 磁盘类型 */
+    bool bad_system_area_lbas[24]; /**< 坏系统区域 LBA */
+    uint8_t defect_tracks[16][12]; /**< 缺陷磁道 */
 } flashcart_disk_parameters_t;
 
-/** @brief Flashcart Firmware version Structure. */
+/** @brief 烧录卡固件版本结构体。 */
 typedef struct {
-    uint16_t major; /**< Major version */
-    uint16_t minor; /**< Minor version */
-    uint32_t revision; /**< Revision */
+    uint16_t major; /**< 主版本号 */
+    uint16_t minor; /**< 次版本号 */
+    uint32_t revision; /**< 修订号 */
 } flashcart_firmware_version_t;
 
-/** @brief Flashcart progress callback type */
+/** @brief 烧录卡进度回调类型 */
 typedef void flashcart_progress_callback_t (float progress);
 
-/** @brief Flashcart Structure */
+/** @brief 烧录卡结构体 */
 typedef struct {
-    /** @brief The flashcart initialization function */
+    /** @brief 烧录卡初始化函数 */
     flashcart_err_t (*init) (void);
-    /** @brief The flashcart de-initialization function */
+    /** @brief 烧录卡反初始化函数 */
     flashcart_err_t (*deinit) (void);
-    /** @brief The flashcart feature function */
+    /** @brief 烧录卡功能查询函数 */
     bool (*has_feature) (flashcart_features_t feature);
-    /** @brief The flashcart firmware version function */
+    /** @brief 烧录卡固件版本获取函数 */
     flashcart_firmware_version_t (*get_firmware_version) (void);
-    /** @brief The flashcart ROM load function */
+    /** @brief 烧录卡 ROM 加载函数 */
     flashcart_err_t (*load_rom) (char *rom_path, flashcart_progress_callback_t *progress);
-    /** @brief The flashcart file load function */
+    /** @brief 烧录卡文件加载函数 */
     flashcart_err_t (*load_file) (char *file_path, uint32_t rom_offset, uint32_t file_offset);
-    /** @brief The flashcart save file load function */
+    /** @brief 烧录卡存档文件加载函数 */
     flashcart_err_t (*load_save) (char *save_path);
-    /** @brief The flashcart disk bios load function */
+    /** @brief 烧录卡磁盘 BIOS 加载函数 */
     flashcart_err_t (*load_64dd_ipl) (char *ipl_path, flashcart_progress_callback_t *progress);
-    /** @brief The flashcart disk load function */
+    /** @brief 烧录卡磁盘加载函数 */
     flashcart_err_t (*load_64dd_disk) (char *disk_path, flashcart_disk_parameters_t *disk_parameters);
-    /** @brief The flashcart disks load function */
+    /** @brief 烧录卡多磁盘加载函数 */
     flashcart_err_t (*load_64dd_disks) (char *disk_path, flashcart_disk_parameters_t *disk_parameters, char **swap_disk_paths, int swap_disk_count);
-    /** @brief Query hardware button state if supported by flashcart. */
+    /** @brief 查询硬件按钮状态（如果烧录卡支持）。 */
     flashcart_err_t (*get_button_state) (bool *pressed);
-    /** @brief Query realtime voltage/temperature diagnostic data if supported. */
+    /** @brief 查询实时电压/温度诊断数据（如果支持）。 */
     flashcart_err_t (*get_voltage_temperature) (uint16_t *voltage_mv, int16_t *temperature_deci_c);
-    /** @brief The flashcart set save type function */
+    /** @brief 烧录卡设置存档类型函数 */
     flashcart_err_t (*set_save_type) (flashcart_save_type_t save_type);
-    /** @brief The flashcart set save writeback function */
+    /** @brief 烧录卡设置存档回写函数 */
     flashcart_err_t (*set_save_writeback) (char *save_path);
-    /** @brief The flashcart set boot mode function */
+    /** @brief 烧录卡设置启动模式函数 */
     flashcart_err_t (*set_next_boot_mode) (flashcart_reboot_mode_t boot_mode);
-    /** @brief The flashcart set RTC enabled function (hides the Joybus RTC from the N64 when disabled) */
+    /** @brief 烧录卡设置 RTC 启用状态函数（禁用时对 N64 隐藏 Joybus RTC） */
     flashcart_err_t (*set_rtc_enabled) (bool enabled);
 } flashcart_t;
 
 /**
- * @brief Convert a flashcart error code to a human-readable error message.
+ * @brief 将烧录卡错误码转换为人类可读的错误消息。
  * 
- * @param err The flashcart error code.
- * @return char* The human-readable error message.
+ * @param err 烧录卡错误码。
+ * @return char* 人类可读的错误消息。
  */
 char *flashcart_convert_error_message (flashcart_err_t err);
 
 /**
- * @brief Initialize the flashcart.
+ * @brief 初始化烧录卡。
  * 
- * @param storage_prefix Pointer to the storage prefix.
- * @return flashcart_err_t Error code.
+ * @param storage_prefix 指向存储前缀的指针。
+ * @return flashcart_err_t 错误码。
  */
 flashcart_err_t flashcart_init (const char **storage_prefix);
 
 /**
- * @brief Deinitialize the flashcart.
+ * @brief 反初始化烧录卡。
  * 
- * @return flashcart_err_t Error code.
+ * @return flashcart_err_t 错误码。
  */
 flashcart_err_t flashcart_deinit (void);
 
 /**
- * @brief Check if the flashcart has a specific feature.
+ * @brief 检查烧录卡是否具有特定功能。
  * 
- * @param feature The flashcart feature to check.
- * @return bool True if the feature is supported, false otherwise.
+ * @param feature 要检查的烧录卡功能。
+ * @return bool 如果支持该功能则返回 true，否则返回 false。
  */
 bool flashcart_has_feature (flashcart_features_t feature);
 
 /**
- * @brief Get the flashcart firmware version.
+ * @brief 获取烧录卡固件版本。
  * 
- * @return flashcart_firmware_version_t The firmware version.
+ * @return flashcart_firmware_version_t 固件版本。
  */
 flashcart_firmware_version_t flashcart_get_firmware_version (void);
 
 /**
- * @brief Load a ROM onto the flashcart.
+ * @brief 将 ROM 加载到烧录卡。
  * 
- * @param rom_path The path to the ROM file.
- * @param byte_swap Whether to byte swap the ROM.
- * @param progress Callback function for progress updates.
- * @return flashcart_err_t Error code.
+ * @param rom_path ROM 文件路径。
+ * @param byte_swap 是否对 ROM 进行字节交换。
+ * @param progress 用于进度更新的回调函数。
+ * @return flashcart_err_t 错误码。
  */
 flashcart_err_t flashcart_load_rom (char *rom_path, bool byte_swap, flashcart_progress_callback_t *progress);
 
 /**
- * @brief Load a file onto the flashcart.
+ * @brief 将文件加载到烧录卡。
  * 
- * @param file_path The path to the file.
- * @param rom_offset The ROM offset.
- * @param file_offset The file offset.
- * @return flashcart_err_t Error code.
+ * @param file_path 文件路径。
+ * @param rom_offset ROM 偏移量。
+ * @param file_offset 文件偏移量。
+ * @return flashcart_err_t 错误码。
  */
 flashcart_err_t flashcart_load_file (char *file_path, uint32_t rom_offset, uint32_t file_offset);
 
 /**
- * @brief Load a save file onto the flashcart.
+ * @brief 将存档文件加载到烧录卡。
  * 
- * @param save_path The path to the save file.
- * @param save_type The type of save.
- * @return flashcart_err_t Error code.
+ * @param save_path 存档文件路径。
+ * @param save_type 存档类型。
+ * @return flashcart_err_t 错误码。
  */
 flashcart_err_t flashcart_load_save (char *save_path, flashcart_save_type_t save_type);
 
 /**
- * @brief Load the 64DD IPL (BIOS) onto the flashcart.
+ * @brief 将 64DD IPL（BIOS）加载到烧录卡。
  * 
- * @param ipl_path The path to the IPL file.
- * @param progress Callback function for progress updates.
- * @return flashcart_err_t Error code.
+ * @param ipl_path IPL 文件路径。
+ * @param progress 用于进度更新的回调函数。
+ * @return flashcart_err_t 错误码。
  */
 flashcart_err_t flashcart_load_64dd_ipl (char *ipl_path, flashcart_progress_callback_t *progress);
 
 /**
- * @brief Load a 64DD disk onto the flashcart.
+ * @brief 将 64DD 磁盘加载到烧录卡。
  * 
- * @param disk_path The path to the disk file.
- * @param disk_parameters Pointer to the disk parameters structure.
- * @return flashcart_err_t Error code.
+ * @param disk_path 磁盘文件路径。
+ * @param disk_parameters 指向磁盘参数结构体的指针。
+ * @return flashcart_err_t 错误码。
  */
 flashcart_err_t flashcart_load_64dd_disk (char *disk_path, flashcart_disk_parameters_t *disk_parameters);
 
 /**
- * @brief Load 64DD disks into the flashcart.
+ * @brief 将多个 64DD 磁盘加载到烧录卡。
  *
- * @param disk_path Path to the primary disk file.
- * @param disk_parameters Pointer to the disk parameters.
- * @param swap_disk_paths Array of paths to swap disk files.
- * @param swap_disk_count Number of swap disks.
- * @return flashcart_err_t Error code.
+ * @param disk_path 主磁盘文件路径。
+ * @param disk_parameters 指向磁盘参数的指针。
+ * @param swap_disk_paths 交换磁盘文件的路径数组。
+ * @param swap_disk_count 交换磁盘数量。
+ * @return flashcart_err_t 错误码。
  */
 flashcart_err_t flashcart_load_64dd_disks (char *disk_path, flashcart_disk_parameters_t *disk_parameters, char **swap_disk_paths, int swap_disk_count);
 
 /**
- * @brief Check whether hardware button state can be queried on active flashcart.
+ * @brief 检查当前活动烧录卡是否支持查询硬件按钮状态。
  *
- * @return bool True if button-state query is supported.
+ * @return bool 如果支持按钮状态查询则返回 true。
  */
 bool flashcart_has_button_state (void);
 
 /**
- * @brief Get realtime hardware button state from active flashcart.
+ * @brief 从当前活动烧录卡获取实时硬件按钮状态。
  *
- * @param pressed Output pointer receiving true when button is currently pressed.
- * @return flashcart_err_t Result code.
+ * @param pressed 输出指针，当按钮当前被按下时接收 true。
+ * @return flashcart_err_t 结果码。
  */
 flashcart_err_t flashcart_get_button_state (bool *pressed);
 
 /**
- * @brief Check whether realtime voltage/temperature diagnostics are supported.
+ * @brief 检查是否支持实时电压/温度诊断。
  *
- * @return bool True when voltage/temperature query is supported.
+ * @return bool 当支持电压/温度查询时返回 true。
  */
 bool flashcart_has_voltage_temperature (void);
 
 /**
- * @brief Get realtime voltage and temperature diagnostics.
+ * @brief 获取实时电压和温度诊断数据。
  *
- * @param voltage_mv Output voltage in millivolts.
- * @param temperature_deci_c Output temperature in deci-degrees Celsius.
- * @return flashcart_err_t Result code.
+ * @param voltage_mv 输出电压，单位毫伏。
+ * @param temperature_deci_c 输出温度，单位为十分之一摄氏度。
+ * @return flashcart_err_t 结果码。
  */
 flashcart_err_t flashcart_get_voltage_temperature (uint16_t *voltage_mv, int16_t *temperature_deci_c);
 
 /**
-* @brief Set the next boot mode for the flashcart.
+* @brief 设置烧录卡的下次启动模式。
 * 
-* @param boot_mode The boot mode to set.
-* @return flashcart_err_t Error code.
+* @param boot_mode 要设置的启动模式。
+* @return flashcart_err_t 错误码。
 */
 flashcart_err_t flashcart_set_next_boot_mode (flashcart_reboot_mode_t boot_mode);
 
 /**
- * @brief Enable or disable the RTC seen by the N64 (if supported by flashcart).
+ * @brief 启用或禁用 N64 可见的 RTC（如果烧录卡支持）。
  *
- * @param enabled Whether the RTC should be visible to the N64.
- * @return flashcart_err_t Error code (FLASHCART_ERR_FUNCTION_NOT_SUPPORTED if unsupported).
+ * @param enabled RTC 是否应对 N64 可见。
+ * @return flashcart_err_t 错误码（不支持时为 FLASHCART_ERR_FUNCTION_NOT_SUPPORTED）。
  */
 flashcart_err_t flashcart_set_rtc_enabled (bool enabled);
 

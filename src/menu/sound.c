@@ -1,6 +1,6 @@
 /**
  * @file sound.c
- * @brief Sound component implementation
+ * @brief 声音组件实现
  * @ingroup ui_components
  */
 
@@ -29,9 +29,9 @@ static const char *const bgm_track_paths[BGM_TRACK_CAPACITY] = {
 };
 
 /**
- * @brief Reconfigure the sound system with the specified frequency.
+ * @brief 使用指定频率重新配置声音系统。
  * 
- * @param frequency The audio frequency.
+ * @param frequency 音频频率。
  */
 static void sound_reconfigure (int frequency) {
     if ((frequency > 0) && (audio_get_frequency() != frequency)) {
@@ -41,16 +41,16 @@ static void sound_reconfigure (int frequency) {
         audio_init(frequency, NUM_BUFFERS);
         mixer_init(NUM_CHANNELS);
 
-        // Attempt to initialize wav64 compression level 1
+        // 尝试初始化 wav64 压缩级别 1
         wav64_init_compression(1);
-        // Initialize ULC (level 2) so video audio tracks encoded as ULC .wav64 can be loaded
+        // 初始化 ULC（级别 2），以便加载编码为 ULC .wav64 的视频音轨
         wav64_init_compression(2);
 
-        // Ensure SFX channel can play standard 44.1 kHz effects even if the
-        // global mixer/sample rate was reconfigured to a lower value for MP3.
+        // 确保音效通道能播放标准的 44.1 kHz 音效，即使全局混音器/采样率
+        // 已为 MP3 重新配置为更低的值。
         mixer_ch_set_limits(SOUND_SFX_CHANNEL, 16, DEFAULT_FREQUENCY, 0);
 
-        // Initialize MP3/audioplayer mixer
+        // 初始化 MP3/audioplayer 混音器
         audioplayer_mixer_init();
         sound_initialized = true;
 
@@ -65,18 +65,18 @@ static void sound_reconfigure (int frequency) {
 }
 
 /**
- * @brief Initialize the default sound system.
+ * @brief 初始化默认声音系统。
  */
 void sound_init_default (void) {
     sound_reconfigure(DEFAULT_FREQUENCY);
 }
 
 /**
- * @brief Initialize the sound system for MP3 playback.
+ * @brief 初始化用于 MP3 播放的声音系统。
  */
 void sound_init_audioplayer_playback (void) {
-    // Temporarily disable BGM so it won't be restarted during audio reconfiguration.
-    // BGM will be re-enabled when sound_init_default() is called on exit.
+    // 临时禁用背景音乐，以免在音频重新配置期间被重启。
+    // 退出时调用 sound_init_default() 会重新启用背景音乐。
     bool bgm_was_enabled = bgm_enabled;
     bgm_enabled = false;
     mixer_ch_stop(SOUND_BGM_CHANNEL);
@@ -85,7 +85,7 @@ void sound_init_audioplayer_playback (void) {
 }
 
 /**
- * @brief Initialize the sound effects.
+ * @brief 初始化音效。
  */
 void sound_init_sfx (void) {
     mixer_ch_set_vol(SOUND_SFX_CHANNEL, 0.5f, 0.5f);
@@ -99,7 +99,7 @@ void sound_init_sfx (void) {
 }
 
 /**
- * @brief Initialize the background music.
+ * @brief 初始化背景音乐。
  */
 void sound_init_bgm (void) {
     wav64_open(&bgm, bgm_track_paths[bgm_track]);
@@ -109,9 +109,9 @@ void sound_init_bgm (void) {
 }
 
 /**
- * @brief Select the background music track.
+ * @brief 选择背景音乐曲目。
  *
- * Reopens the current track so the selection takes effect immediately.
+ * 重新打开当前曲目，使选择立即生效。
  */
 void sound_set_bgm_track(bgm_track_t track) {
     if ((unsigned int)track >= BGM_TRACK_AVAILABLE_COUNT) {
@@ -138,18 +138,18 @@ void sound_set_bgm_track(bgm_track_t track) {
 }
 
 /**
- * @brief Enable or disable sound effects.
+ * @brief 启用或禁用音效。
  * 
- * @param state True to enable, false to disable.
+ * @param state true 为启用，false 为禁用。
  */
 void sound_use_sfx(bool state) {
     sfx_enabled = state;
 }
 
 /**
- * @brief Enable or disable background music.
+ * @brief 启用或禁用背景音乐。
  * 
- * @param state True to enable, false to disable.
+ * @param state true 为启用，false 为禁用。
  */
 void sound_use_bgm(bool state) {
     bgm_enabled = state;
@@ -161,9 +161,9 @@ void sound_use_bgm(bool state) {
 }
 
 /**
- * @brief Play a sound effect.
+ * @brief 播放音效。
  * 
- * @param sfx The sound effect to play.
+ * @param sfx 要播放的音效。
  */
 void sound_play_effect(sound_effect_t sfx) {
     if(sfx_enabled) {
@@ -190,7 +190,7 @@ void sound_play_effect(sound_effect_t sfx) {
 }
 
 /**
- * @brief Deinitialize the sound system.
+ * @brief 反初始化声音系统。
  */
 void sound_deinit (void) {
     if (sound_initialized) {
@@ -213,13 +213,13 @@ void sound_deinit (void) {
 }
 
 /**
- * @brief Poll the sound system to process audio playback.
+ * @brief 轮询声音系统以处理音频播放。
  */
 void sound_poll (void) {
     if (sound_initialized) {
         
-        // Check whether one audio buffer is ready, otherwise wait for next
-        // frame to perform mixing.
+        // 检查是否有一个音频缓冲区就绪，否则等待下一
+        // 帧再进行混音。
         mixer_try_play();
     }
 }

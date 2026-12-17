@@ -82,12 +82,12 @@ void view_error_display(menu_t *menu, surface_t *display) {
 void menu_show_error(menu_t *menu, char *error_message) {
     /* 播放错误音效并切换到错误界面 */
     sound_play_effect(SFX_ERROR);
-    // Dismissing an error always leads back to the browser (see process() above), so any
-    // pending History/Favorites load target must be abandoned here too; otherwise a mode
-    // that preserves it across a round-trip (e.g. the ROM info screen handing a
-    // description off to the text viewer) could leave it set after an error diverts away
-    // from that round-trip, causing a later, unrelated browser selection to be ignored in
-    // favor of the stale entry.
+    // 关闭错误提示后总是返回文件浏览器（见上方的 process()），因此任何
+    // 待处理的“历史记录/收藏”加载目标也必须在此处放弃；否则，某个
+    // 在一次往返过程中保留该目标的模式（例如 ROM 信息界面把描述
+    // 交给文本查看器）在错误使其偏离该往返流程后，可能仍会保留它，
+    // 导致之后一次无关的浏览器选择因这个过期条目而被忽略，
+    // 而不是使用新的选择。
     menu->load.load_history_id = -1;
     menu->load.load_favorite_id = -1;
     menu->next_mode = MENU_MODE_ERROR;

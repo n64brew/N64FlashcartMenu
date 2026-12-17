@@ -63,10 +63,10 @@ static bool restore_controller_pak_note(int controller) {
     extract_title_from_absolute_path(
         cpak_note_path, title, sizeof(title));
 
-    /* Always decode: the old code could not create backups for notes with FAT-invalid chars
-     * so any usable legacy backup contains only FAT-safe chars and no %XX sequences.
-     * A legacy note name that literally contains %XX (e.g. "save%2A") would be decoded
-     * incorrectly; that is an accepted limitation without a separate metadata store. */
+    /* 始终进行解码：旧代码无法为含 FAT 非法字符的存档项创建备份，
+     * 因此任何可用的旧版备份都只包含 FAT 安全字符，且不含 %XX 序列。
+     * 字面上包含 %XX 的旧版存档项名称（例如 "save%2A"）会被错误解码；
+     * 在没有单独元数据存储的情况下，这是可接受的限制。 */
     char decoded_title[256];
     cpakfs_decode_fat_filename(decoded_title, title, sizeof(decoded_title));
 
@@ -131,7 +131,7 @@ static bool restore_controller_pak_note(int controller) {
     
     //debugf("Dest. filename: %s\n", filename_note);
 
-    //Check if the file already exists, and if so, pick a unique name
+    //检查文件是否已存在，如果存在，则选择一个唯一名称
     if (file_exists_full(filename_note)) {
         char unique_full[256];
 

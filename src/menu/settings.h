@@ -9,7 +9,7 @@
 #ifndef SETTINGS_H__
 #define SETTINGS_H__
 
-/* Reserve space for up to four built-in tracks. */
+/* 最多保留四首内置曲目的空间。 */
 #define BGM_TRACK_CAPACITY 4
 
 typedef enum {
@@ -64,13 +64,13 @@ typedef struct {
     /** @brief 在文件浏览器中显示 ROM 标签（如 [!]、(U)、(E) 等） */
     bool show_browser_rom_tags;
 
-    /** @brief Wrap file list scrolling (infinite/circular navigation) */
+    /** @brief 文件列表滚动是否循环（无限/环形导航） */
     bool wrap_file_list_scrolling;
 
     /** @brief 是否启用背景音乐 */
     bool bgm_enabled;
 
-    /** @brief Selected built-in background music track */
+    /** @brief 选中的内置背景音乐曲目 */
     bgm_track_t bgm_track;
 
     /** @brief 是否启用菜单音效 */
@@ -87,31 +87,31 @@ typedef struct {
 
     /** @brief 使用的字库 */
     char *font_file;
-    /** @brief Enable viewing the full ROM description (when available) via a dedicated scrollable screen */
+    /** @brief 允许通过专用的可滚动界面查看完整的 ROM 描述（若有） */
     bool show_full_rom_descriptions;
 
     /** @brief 启动 ROM 时保持 Joybus RTC 运行（仅运行时有效，不保存到配置文件） */
     bool joybus_rtc_enabled;
 
-    /** @brief SC64SS: the save state hotkeys every game gets unless its own ini says otherwise ("L+R+Up") */
+    /** @brief SC64SS：除非游戏自己的 ini 另有说明，否则每个游戏都会得到的存档状态热键（"L+R+Up"） */
     char *ss_key_save;
     char *ss_key_load;
     char *ss_key_panel;
     char *ss_key_step;
-    /** @brief SC64SS: how many times each of those was set for every game. A game's own key
-     *  set before the last such set of that key no longer counts (hotkey_*_set in its ini). */
+    /** @brief SC64SS：上述各项分别为每个游戏设置的次数。若某游戏自己的按键
+     *  在该按键最后一次此类设置之前设置，则不再计入（其 ini 中的 hotkey_*_set）。 */
     int ss_key_set_save;
     int ss_key_set_load;
     int ss_key_set_panel;
     int ss_key_set_step;
-    /** @brief SC64SS: the screenshot button every game gets (empty: none), and its count */
+    /** @brief SC64SS：每个游戏都会得到的截图按键（留空：无）及其次数 */
     char *ss_key_shot;
     int ss_key_set_shot;
 
-    /** @brief SC64SS: the reset button starts the game that was running again, instead of the menu */
+    /** @brief SC64SS：复位按钮会重新启动之前运行的游戏，而不是返回菜单 */
     bool reset_restarts_rom;
 
-    /** @brief SC64SS: the game a reset starts again (noted at each launch while the above is on, taken away at every start) */
+    /** @brief SC64SS：复位时重新启动的游戏（在上方选项开启期间每次启动时记录，每次启动开始时清除） */
     char *reset_rom_path;
 
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED

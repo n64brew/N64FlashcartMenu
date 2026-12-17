@@ -12,21 +12,21 @@ typedef enum {
     BOOKKEEPING_TAB_CONTEXT_NONE
 } bookkeeping_tab_context_t;
 
-// SC64SS: one line a game with a scroll bar, as the file list; a favorite can be picked up
-// and carried to another place (Z), and R asks before it takes a game off either list
+// SC64SS：与文件列表一样，每行一个游戏并带滚动条；收藏项可以
+// 被拿起并带到另一个位置（Z），按 R 会先询问再将游戏从任一列表移除
 typedef enum {
-    LIST_MODE_BROWSE,   // moving through the list
-    LIST_MODE_MOVE,     // a favorite picked up: up and down carry it
-    LIST_MODE_REMOVE,   // R pressed: A removes the game from the list, B keeps it
+    LIST_MODE_BROWSE,   // 在列表中移动
+    LIST_MODE_MOVE,     // 已拿起一个收藏项：上下键携带它
+    LIST_MODE_REMOVE,   // 已按下 R：A 从列表中移除该游戏，B 保留它
 } list_mode_t;
 
-#define LIST_FAST_STEP  (10)    // C-up and C-down, as in the file list
+#define LIST_FAST_STEP  (10)    // C 上键和 C 下键，与文件列表中相同
 
 
 static bookkeeping_tab_context_t tab_context = BOOKKEEPING_TAB_CONTEXT_NONE;
 static list_mode_t mode = LIST_MODE_BROWSE;
 static int selected_item = -1;
-static int move_from = -1;          // where the picked-up favorite was
+static int move_from = -1;          // 被拿起的收藏项原来所在的位置
 static bookkeeping_item_t *item_list;
 static uint16_t item_max = 0;
 static int item_count = 0;
@@ -57,7 +57,7 @@ static void item_select(int target) {
     }
 }
 
-// the picked-up favorite to another place, the ones in between moving by one
+// 将被拿起的收藏项移到另一位置，中间的项依次移动一位
 static void item_carry(menu_t *menu, int target) {
     if (target >= item_count) {
         target = item_count - 1;
@@ -107,7 +107,7 @@ static void process(menu_t *menu) {
             mode = LIST_MODE_BROWSE;
             sound_play_effect(SFX_SETTING);
         } else if (menu->actions.back) {
-            item_carry(menu, move_from);      // back where it was; the file never changed
+            item_carry(menu, move_from);      // 回到原位；文件从未更改
             mode = LIST_MODE_BROWSE;
             sound_play_effect(SFX_EXIT);
         }

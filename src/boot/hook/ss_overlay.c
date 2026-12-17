@@ -1,12 +1,12 @@
-/* SC64SS save states: the in-game overlay and everything drawn on the screen.
- * Included by hook.c after the state engine and the SD mirror (needs pio_*,
- * pi_dma, sd_*, st_hdr, state_do_save, hook_cfg, pad_dma_poll, si_wait).
+/* SC64SS 存档状态：游戏内叠加层以及屏幕上绘制的所有内容。
+ * 由 hook.c 在状态引擎和 SD 镜像之后包含（需要 pio_*、
+ * pi_dma、sd_*、st_hdr、state_do_save、hook_cfg、pad_dma_poll、si_wait）。
  *
- * All of this runs inside the exception with the game frozen: the VI keeps
- * showing the frame it was showing, we draw straight into that buffer through
- * the uncached segment, poll the controller with our own SI transfers, and when
- * the player leaves, the game continues and its next frame simply overwrites
- * what we drew. */
+ * 所有这一切都在游戏冻结时的异常处理中运行：VI 继续
+ * 显示它正在显示的那一帧，我们通过非缓存段直接绘制到
+ * 该缓冲区中，用自己的 SI 传输轮询控制器，当
+ * 玩家离开时，游戏继续运行，其下一帧会直接覆盖
+ * 我们绘制的内容。 */
 
 #include "ss_font.h"
 
@@ -14,45 +14,45 @@
 #define VI_Y_SCALE_REG  (*(vu32 *)0xA4400034u)
 #define SC64_CMD_TIME_GET 0x74u                /* 't' */
 #define MENU_MAX_ROWS   8u
-#define MSG_TICKS       75u                    /* combo feedback stays ~1.25 s */
+#define MSG_TICKS       75u                    /* 组合键反馈保持约 1.25 秒 */
 
-/* a frozen frame */
+/* 冻结的一帧 */
 struct ov_screen {
-    uint32_t fb;        /* KSEG1 address of the displayed buffer */
-    uint32_t width;     /* the stride (VI_WIDTH) */
-    uint32_t vis;       /* the columns on screen: what the panel lays itself out in */
+    uint32_t fb;        /* 正在显示的缓冲区的 KSEG1 地址 */
+    uint32_t width;     /* 步幅（VI_WIDTH） */
+    uint32_t vis;       /* 屏幕上的列数：面板据此进行布局 */
     uint32_t height;
-    uint32_t bpp;       /* 2 or 4 */
-    uint32_t scale;     /* 1 up to 511 visible columns, 2 from 512 */
-    uint32_t height_all;   /* the lines as the VI shows them, the hook's home included (a screenshot in
-                            * borrowed mode reads those from the stash; the panel never draws there) */
+    uint32_t bpp;       /* 2 或 4 */
+    uint32_t scale;     /* 可见列数为 1 到 511 时取 1，512 及以上取 2 */
+    uint32_t height_all;   /* VI 显示的行数，包括 hook 的驻地（借用模式下截图
+                            * 从暂存区读取这些行；面板永远不会绘制到那里） */
 };
 
 static uint32_t thumb_buf[THUMB_BYTES / 4u] __attribute__((aligned(16))) = {0};
-static uint32_t thumb_ready = 0;               /* thumb_buf holds the frame the next save belongs to */
-/* (fb_origins, the last few displayed buffers, is defined ahead of ov_field_base below) */
-static uint32_t fb_expect_width = 0;             /* the loaded world's VI_WIDTH: draw only once the live VI agrees */
+static uint32_t thumb_ready = 0;               /* thumb_buf 保存下一次存档所属的帧 */
+/* （fb_origins，即最近几个显示过的缓冲区，定义在下面的 ov_field_base 之前） */
+static uint32_t fb_expect_width = 0;             /* 已加载世界的 VI_WIDTH：仅在活动 VI 一致时才绘制 */
 static const char *msg_text = 0;
 static uint32_t msg_ticks = 0;
 static uint32_t menu_saves = 0, menu_loads = 0, menu_opens = 0;
-#define MENU_VIEW_KEY   0x0001u                     /* C-right on a state row: the frozen frame */
-#define MENU_CAM_ROW    1u                          /* the Game page's FREECAM HERE row */
+#define MENU_VIEW_KEY   0x0001u                     /* 在状态行上按 C-right：冻结帧 */
+#define MENU_CAM_ROW    1u                          /* Game 页面的 FREECAM HERE 行 */
 #define MENU_SLOTS_FOOT "A LOAD  Z SAVE  C> CAM  B CLOSE  > GAME"
 
-/* ---- colours --------------------------------------------------------------- */
-static uint32_t ov_rgb(const struct ov_screen *s, uint32_t r, uint32_t g, uint32_t b) {   /* 0..255 each */
+/* ---- 颜色 --------------------------------------------------------------- */
+static uint32_t ov_rgb(const struct ov_screen *s, uint32_t r, uint32_t g, uint32_t b) {   /* 各通道 0..255 */
     if (s->bpp == 2u) {
         return ((r >> 3) << 11) | ((g >> 3) << 6) | ((b >> 3) << 1) | 1u;
     }
     return (r << 24) | (g << 16) | (b << 8) | 0xFFu;
 }
 
-static uint32_t fb_origins[3] = {0};           /* the last few displayed buffers: feedback is drawn on all */
+static uint32_t fb_origins[3] = {0};           /* 最近几个显示过的缓冲区：反馈会绘制到所有缓冲区上 */
 
-/* An interlaced mode shows one buffer from two origins a line apart (the odd field's a
- * line in). The buffer begins at the lower one: anything drawn over its full height from
- * the other runs a line past its end, into whatever the game keeps there (a 640x480
- * game's heap: the panel's dimming corrupted a chunk header and its next free crashed). */
+/* 隔行模式会从相距一行的两个原点显示同一个缓冲区（奇数场
+ * 多出一行）。缓冲区从较低的那个原点开始：从另一个原点按其完整高度绘制
+ * 任何内容都会超出其末尾一行，进入游戏保存在那里的任何数据（一个 640x480
+ * 游戏的堆：面板的变暗操作破坏了块头，其下一次 free 就崩溃了）。 */
 static uint32_t ov_field_base(uint32_t origin) {
     if (!vi_fld_lineoff || (vi_fld_seen != 3u)) return origin;
     uint32_t d = (vi_fld_lineoff > 0) ? (uint32_t)vi_fld_lineoff : (uint32_t)(-vi_fld_lineoff);
@@ -70,7 +70,7 @@ static uint32_t ov_field_base(uint32_t origin) {
 static void ov_screen_read(struct ov_screen *s) {
     uint32_t status = VI_STATUS_REG, origin = VI_ORIGIN_REG & 0x00FFFFFFu, width = VI_WIDTH_REG;
     uint32_t vv = VI_V_VIDEO_REG, ys = VI_Y_SCALE_REG & 0xFFFu;
-    if (vi_frz_active && vi_frz_base0) origin = vi_frz_base0;   /* ORIGIN alternates per field during a freeze */
+    if (vi_frz_active && vi_frz_base0) origin = vi_frz_base0;   /* 冻结期间 ORIGIN 每场交替 */
     origin = ov_field_base(origin);
     s->fb = 0xA0000000u | origin;
     s->width = width;
@@ -79,7 +79,7 @@ static void ov_screen_read(struct ov_screen *s) {
     uint32_t h = (ys ? (lines * ys) / 1024u : lines);
     if (h < 200u) h = 240u;
     if (h > 480u) h = 480u;
-    /* never a line past RDRAM */
+    /* 永远不超过 RDRAM 的边界一行 */
     if (width && (origin < 0x00800000u)) {
         uint32_t max_all = (0x00800000u - origin) / (width * s->bpp);
         if (h > max_all) h = max_all;
@@ -87,11 +87,11 @@ static void ov_screen_read(struct ov_screen *s) {
         h = 0;
     }
     s->height_all = h;
-    /* never a line past the hook's home (0x807D0000, resident and borrowed alike): a
-     * buffer that reaches the top of RAM (Castlevania LoD's interlaced hi-res mode keeps
-     * one there; Rush 2049's and Indiana Jones' hi-res menus too) must not have the
-     * panel dim or draw over the hook. A screenshot in borrowed mode still gets those
-     * lines, from the stash (hook.c shot_take). */
+    /* 永远不超过 hook 的驻地（0x807D0000，常驻和借用模式皆然）：一个
+     * 到达 RAM 顶部的缓冲区（Castlevania LoD 的隔行高分辨率模式会把它放在
+     * 那里；Rush 2049 和 Indiana Jones 的高分辨率菜单也是如此）不得让
+     * 面板变暗或绘制到 hook 之上。借用模式下的截图仍可从暂存区获取
+     * 那些行（hook.c 中的 shot_take）。 */
     if (width && (origin < HOOK_HOME_OFF)) {
         uint32_t max_h = (HOOK_HOME_OFF - origin) / (width * s->bpp);
         if (h > max_h) h = max_h;
@@ -99,11 +99,11 @@ static void ov_screen_read(struct ov_screen *s) {
         h = 0;
     }
     s->height = h;
-    /* the columns the VI shows, from its window and horizontal scale: how much of the
-     * stride is on screen. Castlevania LoD's hi-res draws 490 columns of a 640 stride
-     * and shows just those (X_SCALE 0.77 over the full window); the rest is never on
-     * screen nor repainted by the game, so a panel laid out over the stride was a
-     * third too big, cut off on the right, and left flashing remnants there */
+    /* VI 显示的列数，由其窗口和水平缩放计算：步幅中有多少
+     * 显示在屏幕上。Castlevania LoD 的高分辨率在 640 步幅中绘制 490 列，
+     * 并且只显示这些列（在整个窗口上 X_SCALE 为 0.77）；其余部分永远不在
+     * 屏幕上，也不会被游戏重绘，因此按整个步幅布局的面板会大出
+     * 三分之一，右侧被截断，并在那里留下闪烁的残留 */
     uint32_t hv = VI_H_VIDEO_REG, xs = VI_X_SCALE_REG & 0xFFFu;
     uint32_t cols = ((hv & 0x3FFu) > (hv >> 16)) ? ((hv & 0x3FFu) - (hv >> 16)) : 0u;
     uint32_t vis = xs ? (cols * xs) / 1024u : width;
@@ -117,22 +117,22 @@ static uint32_t ov_screen_ok(const struct ov_screen *s) {
            (s->height >= 160u);
 }
 #if SC64SS_CARD_DIRECT
-/* the mode's check, the buffer's whole height: for the visit's display switch, whose work is a
- * shown buffer with no line of its own clear of our home (hook.c bufsw_begin) */
+/* 该模式的检查，即缓冲区的完整高度：用于访问期间的显示切换，其处理目标是
+ * 一个显示中的缓冲区，且其自身没有任何一行避开我们的驻地（hook.c 中的 bufsw_begin） */
 static uint32_t ov_mode_ok(const struct ov_screen *s) {
     return ((s->fb & 0x00FFFFFFu) != 0) && (s->width >= 256u) && (s->width <= 640u) && (s->vis >= 256u) &&
            (s->height_all >= 160u);
 }
 #endif
 
-#define OV_STASH_CART   FRAME_STASH_PI         /* the picture under the panel: cart SDRAM above the slots (hook.c) */
+#define OV_STASH_CART   FRAME_STASH_PI         /* 面板下方的画面：位于槽位上方的卡带 SDRAM（hook.c） */
 static uint32_t stash_origin = 0, stash_len = 0;
 
-/* the displayed frame -> cart, so it can be put back later (before a save from the
- * panel: states then never contain the panel; around a load: the picture holds until
- * the restored game draws its first frame) */
+/* 显示中的帧 -> 卡带，以便之后可以放回（在从面板存档之前：
+ * 这样状态永远不会包含面板；在加载前后：画面保持到
+ * 恢复后的游戏绘制其第一帧为止） */
 #if SC64SS_CARD_DIRECT
-static uint32_t frame_stash(void) {           /* card-direct: nowhere to stash a frame (a save from the panel keeps it) */
+static uint32_t frame_stash(void) {           /* 卡带直连：没有地方暂存帧（从面板存档会保留它） */
     stash_len = 0;
     return 0;
 }
@@ -143,7 +143,7 @@ static uint32_t frame_stash(void) {
     stash_len = 0;
     if (!ov_screen_ok(&s)) return 0;
     uint32_t len = (s.width * s.height * s.bpp + 15u) & ~15u;
-    if (len > FRAME_STASH_LEN) return 0;    /* (1.25 MiB: every mode fits; a save from the panel would otherwise keep the panel) */
+    if (len > FRAME_STASH_LEN) return 0;    /* （1.25 MiB：所有模式都能容纳；否则从面板存档会保留面板） */
     stash_origin = s.fb & 0x00FFFFFFu;
     dcache_writeback_all();
     for (uint32_t off = 0; off < len; off += STATE_CHUNK) {
@@ -155,7 +155,7 @@ static uint32_t frame_stash(void) {
 }
 #endif
 
-/* the displayed buffer's RDRAM range (start offset from 0x80000000, byte length) */
+/* 正在显示的缓冲区的 RDRAM 范围（从 0x80000000 开始的偏移量，字节长度） */
 static void ov_disp_range(uint32_t *start, uint32_t *len) {
     struct ov_screen s;
     ov_screen_read(&s);
@@ -165,18 +165,18 @@ static void ov_disp_range(uint32_t *start, uint32_t *len) {
     *len = (s.width * s.height * s.bpp + 15u) & ~15u;
 }
 
-/* After a save made with the panel on screen: the slot's copy of the displayed
- * buffer gets the clean frame stashed when the panel opened (cart -> bounce -> slot),
- * so the state never carries the panel while the screen never changes. */
-#define bounce_buf bounce                 /* hook.c's 8 KiB bounce: never in use at the same time (the borrowed
-                                           * copies of a save end before this runs, the PNG writer has its own op) */
+/* 在面板显示于屏幕上时存档之后：槽位中正在显示的缓冲区副本
+ * 会获得面板打开时暂存的干净帧（卡带 -> bounce -> 槽位），
+ * 因此状态永远不会带有面板，同时屏幕也从不改变。 */
+#define bounce_buf bounce                 /* hook.c 的 8 KiB bounce：不会同时使用（存档的借用
+                                           * 副本在此运行之前结束，PNG 写入器有自己的操作） */
 static void slot_patch_clean_frame(uint32_t slot_base) {
     if (!stash_len) return;
     uint32_t image = st_hdr.image_len;
     for (uint32_t off = 0; off < stash_len; off += sizeof(bounce_buf)) {
         uint32_t n = ((stash_len - off) < sizeof(bounce_buf)) ? (stash_len - off) : sizeof(bounce_buf);
         uint32_t dst = stash_origin + off;
-        if (dst + n > image) break;              /* the buffer lies outside the saved image */
+        if (dst + n > image) break;              /* 缓冲区位于已保存映像之外 */
         if (!pi_dma((uint32_t)(uintptr_t)bounce_buf, OV_STASH_CART + off, n, 0u)) return;
         if (!pi_dma((uint32_t)(uintptr_t)bounce_buf, slot_base + STATE_IMAGE_OFF + dst, n, 1u)) return;
     }
@@ -205,15 +205,15 @@ static void ov_rect(const struct ov_screen *s, uint32_t x0, uint32_t y0, uint32_
     }
 }
 
-/* darken the visible frame so the panel stands out (columns past the visible ones are
- * never on screen; left alone, the game need not repaint them) */
+/* 调暗可见帧以突出面板（超过可见部分的列
+ * 从不在屏幕上；保持原样，游戏无需重绘它们） */
 static void ov_dim(const struct ov_screen *s) {
     for (uint32_t y = 0; y < s->height; y++) {
         if (s->bpp == 2u) {
             vu16 *p = (vu16 *)(s->fb + y * s->width * 2u);
             for (uint32_t x = 0; x < s->vis; x++) {
                 uint32_t v = p[x];
-                p[x] = (uint16_t)(((v >> 2) & 0x39CEu) | 1u);      /* each channel / 4 */
+                p[x] = (uint16_t)(((v >> 2) & 0x39CEu) | 1u);      /* 每个通道 / 4 */
             }
         } else {
             vu32 *p = (vu32 *)(s->fb + y * s->width * 4u);
@@ -227,9 +227,9 @@ static void ov_dim(const struct ov_screen *s) {
 
 static void ov_text(const struct ov_screen *s, uint32_t x, uint32_t y, const char *str, uint32_t color) {
     uint32_t sc = s->scale;
-    for (; *str; str++, x += 7u * sc) {          /* the glyphs are 6 px wide */
+    for (; *str; str++, x += 7u * sc) {          /* 字形宽 6 像素 */
         uint32_t c = (uint32_t)(uint8_t)*str;
-        if ((c >= 97u) && (c <= 122u)) c -= 32u;    /* a..z as A..Z: the font stops at '_' (a ROM's title may have them) */
+        if ((c >= 97u) && (c <= 122u)) c -= 32u;    /* a..z 显示为 A..Z：字体到 '_' 为止（ROM 标题可能包含这些字母） */
         if ((c < 32u) || (c > 95u)) c = 63u;
         const uint8_t *g = font8x8[c - 32u];
         for (uint32_t gy = 0; gy < 8u; gy++) {
@@ -247,14 +247,14 @@ static void ov_text(const struct ov_screen *s, uint32_t x, uint32_t y, const cha
     }
 }
 
-/* ---- text helpers (no libc) -------------------------------------------------- */
+/* ---- 文本辅助函数（不使用 libc） -------------------------------------------------- */
 static char *ov_cat(char *d, const char *src) {
     while (*src) *d++ = *src++;
     *d = 0;
     return d;
 }
 
-static char *ov_num2(char *d, uint32_t bcd) {           /* two BCD digits */
+static char *ov_num2(char *d, uint32_t bcd) {           /* 两位 BCD 数字 */
     *d++ = (char)('0' + ((bcd >> 4) & 0xFu));
     *d++ = (char)('0' + (bcd & 0xFu));
     *d = 0;
@@ -270,7 +270,7 @@ static char *ov_dec(char *d, uint32_t v) {
     return d;
 }
 
-/* "20YY-MM-DD HH:MM" from the two SC64 RTC words, or "NO CLOCK" */
+/* 根据两个 SC64 RTC 字生成 "20YY-MM-DD HH:MM"，或 "NO CLOCK" */
 static void ov_stamp_text(char *d, uint32_t date, uint32_t time) {
     uint32_t year = (date >> 16) & 0xFFu, month = (date >> 8) & 0xFFu, day = date & 0xFFu;
     uint32_t hour = (time >> 16) & 0xFFu, minute = (time >> 8) & 0xFFu;
@@ -282,7 +282,7 @@ static void ov_stamp_text(char *d, uint32_t date, uint32_t time) {
     *d++ = ' '; d = ov_num2(d, hour); *d++ = ':'; d = ov_num2(d, minute); *d = 0;
 }
 
-/* the cart's clock into the header (0 when unavailable) */
+/* 将卡带时钟写入头部（不可用时为 0） */
 static void ov_stamp_now(uint32_t *date, uint32_t *time) {
     uint32_t d0 = 0, d1 = 0;
     *date = 0; *time = 0;
@@ -294,8 +294,8 @@ static void ov_stamp_now(uint32_t *date, uint32_t *time) {
     *date = d1;
 }
 
-/* ---- thumbnails --------------------------------------------------------------- */
-/* the displayed frame, sampled down to 80x60 RGBA5551 into thumb_buf */
+/* ---- 缩略图 --------------------------------------------------------------- */
+/* 将显示中的帧降采样为 80x60 RGBA5551 存入 thumb_buf */
 static void thumb_capture(void) {
     struct ov_screen s;
     ov_screen_read(&s);
@@ -321,7 +321,7 @@ static void thumb_capture(void) {
     thumb_ready = 1;
 }
 
-/* the captured thumbnail into the slot (after a successful save) */
+/* 将捕获的缩略图写入槽位（成功存档之后） */
 static void thumb_store(uint32_t slot_base) {
     if (!thumb_ready) return;
     dcache_writeback_all();
@@ -329,8 +329,8 @@ static void thumb_store(uint32_t slot_base) {
 }
 
 #if SC64SS_CARD_DIRECT
-/* card-direct: the highlighted card slot's thumbnail from its file (sd_read_head named it):
- * the file's thumbnail sectors through the bounce, 8 KiB and then the rest */
+/* 卡带直连：从文件读取高亮卡槽的缩略图（sd_read_head 已命名该文件）：
+ * 通过 bounce 读取文件的缩略图扇区，先 8 KiB，然后读取其余部分 */
 static void thumb_draw(const struct ov_screen *s, uint32_t slot_base, uint32_t x0, uint32_t y0) {
     (void) slot_base;
     const vu32 *src = (const vu32 *)(0xA0000000u | ((uint32_t)(uintptr_t)bounce_buf & 0x1FFFFFFFu));
@@ -359,7 +359,7 @@ static void thumb_draw(const struct ov_screen *s, uint32_t slot_base, uint32_t x
     }
 }
 #else
-/* a slot's thumbnail from cart SDRAM straight onto the screen */
+/* 将槽位的缩略图从卡带 SDRAM 直接绘制到屏幕 */
 static void thumb_draw(const struct ov_screen *s, uint32_t slot_base, uint32_t x0, uint32_t y0) {
     uint32_t src = 0xA0000000u | (slot_base + STATE_THUMB_OFF);
     uint32_t sc = s->scale;
@@ -380,14 +380,14 @@ static void thumb_draw(const struct ov_screen *s, uint32_t slot_base, uint32_t x
 }
 #endif
 
-/* ---- the menu ---------------------------------------------------------------------- */
+/* ---- 菜单 ---------------------------------------------------------------------- */
 static void menu_draw_frame(const struct ov_screen *s, uint32_t x0, uint32_t y0, uint32_t w, uint32_t h) {
     uint32_t sc = s->scale;
     ov_rect(s, x0, y0, w, h, ov_rgb(s, 235, 235, 235));
     ov_rect(s, x0 + 2u * sc, y0 + 2u * sc, w - 4u * sc, h - 4u * sc, ov_rgb(s, 16, 24, 64));
 }
 
-/* the footer row: cleared, then written (text only paints lit pixels) */
+/* 页脚行：先清除，再写入（文本只绘制点亮的像素） */
 static void menu_footer(const struct ov_screen *s, uint32_t x0, uint32_t y0, uint32_t w, uint32_t h, const char *text, uint32_t color) {
     uint32_t sc = s->scale;
     ov_rect(s, x0 + 2u * sc, y0 + h - 18u * sc, w - 4u * sc, 16u * sc, ov_rgb(s, 16, 24, 64));
@@ -406,10 +406,10 @@ static void menu_rom_title(char *d) {
         }
     }
     *p = 0;
-    while ((p > d) && (p[-1] == ' ')) *--p = 0;   /* trailing blanks */
+    while ((p > d) && (p[-1] == ' ')) *--p = 0;   /* 尾部空格 */
 }
 
-/* a button mask as text, in the menu's order: "L+R+START" */
+/* 按菜单顺序将按钮掩码显示为文本："L+R+START" */
 static const char *const btn_names[14] = {"L", "R", "Z", "A", "B", "START", "UP", "DOWN", "LEFT", "RIGHT",
                                           "C-UP", "C-DOWN", "C-LEFT", "C-RIGHT"};
 static const uint8_t btn_bits[14] = {5, 4, 13, 15, 14, 12, 11, 10, 9, 8, 3, 2, 1, 0};
@@ -429,7 +429,7 @@ static const char *const speed_names[5] = {"NORMAL", "1/2", "1/4", "1/8", "STEP"
 static const uint32_t speed_divs[5] = {1u, 2u, 4u, 8u, SPEED_STEP};
 static const char *const sound_names[2] = {"PITCH DOWN", "STUTTER"};
 
-/* the empty card slots, one of them (`except`) left out of the count (SLX_NONE: none) */
+/* 空的卡槽，其中一个（`except`）不计入数量（SLX_NONE：无） */
 static uint32_t card_empties(uint32_t n, uint32_t except) {
     uint32_t c = 0;
     for (uint32_t i = 0; i < n; i++) {
@@ -441,59 +441,59 @@ static uint32_t card_empties(uint32_t n, uint32_t except) {
     return c;
 }
 
-/* Returns 0 = resume the game, 1 = load st_slot. Saves happen inside.
- * Two pages, L or R switches: Slots (states) and Game (speed). */
+/* 返回 0 = 恢复游戏，1 = 加载 st_slot。存档在内部进行。
+ * 两个页面，按 L 或 R 切换：Slots（状态）和 Game（速度）。 */
 static uint32_t menu_run(uint32_t cause, uint32_t mi) {
     struct ov_screen s;
     char line[48], title[24];
     uint32_t n = card_count();
     menu_opens++;
-    thumb_capture();                              /* the frame a save from here belongs to */
+    thumb_capture();                              /* 从此处存档所属的帧 */
     ov_screen_read(&s);
-    crumb(0x70u, (s.width << 16) | s.vis, (s.scale << 16) | s.height);   /* the panel's view of the screen */
-    if (!ov_screen_ok(&s)) return 0;              /* (n == 0, states off: the Game page still serves) */
-    frame_stash();                                /* the clean frame, put back under every save */
+    crumb(0x70u, (s.width << 16) | s.vis, (s.scale << 16) | s.height);   /* 面板对屏幕的视图 */
+    if (!ov_screen_ok(&s)) return 0;              /* （n == 0，状态功能关闭：Game 页面仍然可用） */
+    frame_stash();                                /* 干净帧，在每次存档时放回 */
     uint32_t sc = s.scale;
     uint32_t x0 = 24u * sc, y0 = 20u * sc, w = s.vis - 48u * sc, h = s.height - 40u * sc;
-    /* the slot rows that fit between the title and the footer: a screen cut short by the hook's
-     * home (a buffer that reaches the top of RAM, Pokemon Stadium 2's 640x480 one) has room for
-     * five, not the eight of a whole one; the rows spilled out of the box otherwise */
+    /* 标题和页脚之间可容纳的槽位行数：被 hook 驻地截断的屏幕
+     * （一个到达 RAM 顶部的缓冲区，Pokemon Stadium 2 的 640x480 那个）只能容纳
+     * 五行，而不是完整屏幕的八行；否则这些行会溢出框外 */
     uint32_t vrows = (h > 62u * sc) ? ((h - 48u * sc) / (14u * sc)) : 1u;
     if (vrows > MENU_MAX_ROWS) vrows = MENU_MAX_ROWS;
     uint32_t white = ov_rgb(&s, 240, 240, 240), grey = ov_rgb(&s, 150, 150, 160), hi = ov_rgb(&s, 255, 220, 60);
     uint32_t dark = ov_rgb(&s, 16, 24, 64), red = ov_rgb(&s, 240, 80, 60);
     uint32_t tx = x0 + w - (THUMB_W + 8u) * sc, ty = y0 + 30u * sc;
 
-    /* the frame is darkened only when it can be put back afterwards: a hi-res frame
-     * too big for the stash keeps whatever the game never repaints (its outermost
-     * row and column in Castlevania LoD), and a darkened sliver there flickers at the
-     * edge of the picture until the mode changes */
+    /* 只有当帧之后能够放回时才会将其调暗：对于暂存区来说过大的
+     * 高分辨率帧会保留游戏从不重绘的部分（Castlevania LoD 中其最外侧的
+     * 行和列），那里的暗色细条会在画面边缘闪烁，直到
+     * 模式改变 */
     if (stash_len) ov_dim(&s);
     menu_draw_frame(&s, x0, y0, w, h);
     menu_rom_title(title);
     ov_text(&s, x0 + 8u * sc, y0 + 8u * sc, "SAVE STATES", white);
     ov_text(&s, x0 + 8u * sc, y0 + 8u * sc + 10u * sc, title, grey);
 
-    /* the list is the card's: every file of this game, in a window of MENU_MAX_ROWS rows.
-     * A row's date and time come from the index; the thumbnail from the cart slot holding
-     * the state or, for one on the card only, from its file's head read into the scratch */
+    /* 列表属于卡带：该游戏的每个文件，显示在 MENU_MAX_ROWS 行的窗口中。
+     * 行的日期和时间来自索引；缩略图来自保存该状态的卡槽，
+     * 对于仅存在于卡带上的状态，则来自读入暂存区的文件头部 */
     uint32_t cur = (n && (hook_cfg.cur_slot < n)) ? hook_cfg.cur_slot : 0, top = 0;
     uint32_t prev = 0xFFFFu, confirm = 0, result = 0, redraw = 1, page = 0, grow = 0, exit_after = 0;
-    uint32_t pak_on = (hook_cfg.spare & 4u) ? 1u : 0u, rows = (pak_on ? 6u : 5u) + MENU_CAM_ROW;   /* the Game page's rows: SPEED, SOUND, EXIT, SUSPEND, [PAK,] DELETE[, FREECAM] */
-    uint32_t gcam = rows - 1u;                    /* the FREECAM HERE row (the viewer builds) */
-    uint32_t gdel = gcam - MENU_CAM_ROW;          /* the DELETE row */
-    uint32_t thumb_n = SLX_NONE;                  /* the card slot whose head is in the scratch */
-    uint32_t cst = 0;                             /* the highlighted row's state word */
+    uint32_t pak_on = (hook_cfg.spare & 4u) ? 1u : 0u, rows = (pak_on ? 6u : 5u) + MENU_CAM_ROW;   /* Game 页面的行：SPEED、SOUND、EXIT、SUSPEND、[PAK]、DELETE[、FREECAM] */
+    uint32_t gcam = rows - 1u;                    /* FREECAM HERE 行（查看器构建版本） */
+    uint32_t gdel = gcam - MENU_CAM_ROW;          /* DELETE 行 */
+    uint32_t thumb_n = SLX_NONE;                  /* 其头部位于暂存区中的卡槽 */
+    uint32_t cst = 0;                             /* 高亮行的状态字 */
     if (pak_on && !borrowed_mode()) pak_live_from_cfg();
-    if (borrowed_mode()) grow = 2u;              /* the Game page's speed rows need the Slow motion option (the resident hook) */
+    if (borrowed_mode()) grow = 2u;              /* Game 页面的速度行需要 Slow motion 选项（常驻 hook） */
     uint32_t last_move = c0_count();
     const char *note = 0;
-    crumb(0x71u, cur, n);                         /* about to draw */
+    crumb(0x71u, cur, n);                         /* 即将绘制 */
     for (;;) {
-        if (sd_state == 1u) sd_service();        /* a mirror write may still be streaming */
+        if (sd_state == 1u) sd_service();        /* 镜像写入可能仍在进行 */
         if (redraw) {
             ov_rect(&s, x0 + 2u * sc, y0 + 28u * sc, w - 4u * sc, h - 30u * sc, dark);
-            {   /* the page tabs, on the title's second row */
+            {   /* 页面标签，位于标题第二行 */
                 uint32_t tabx = x0 + w - 8u * sc - 7u * sc * 11u;
                 ov_rect(&s, tabx, y0 + 18u * sc, 7u * sc * 11u, 8u * sc, dark);
                 ov_text(&s, tabx, y0 + 18u * sc, "SLOTS", page ? grey : hi);
@@ -509,7 +509,7 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
                     uint32_t idx = top + i, st = 0, d = 0, t = 0, y = y0 + 30u * sc + i * 14u * sc;
                     char *p = line;
                     if (idx >= n) {
-                        if (n && (idx == n) && !empties) {   /* the list's end with no empty row left */
+                        if (n && (idx == n) && !empties) {   /* 列表末尾，没有剩余空行 */
                             ov_text(&s, x0 + 8u * sc, y, (hook_cfg.card_flags & 1u) ? "  CARD FULL: NO EMPTY SLOTS" : "  NO EMPTY SLOTS: RELAUNCH FOR MORE", grey);
                         }
                         break;
@@ -522,7 +522,7 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
                     p = ov_cat(p, "  ");
                     if (st & 0xFFu) {
                         ov_stamp_text(p, d, t);
-                        if (st & SLX_RESIDENT) ov_cat(p + 16u, " SLOW");   /* saved with Slow motion on */
+                        if (st & SLX_RESIDENT) ov_cat(p + 16u, " SLOW");   /* 在 Slow motion 开启时保存 */
                     } else {
                         ov_cat(p, "EMPTY");
                     }
@@ -535,7 +535,7 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
                         uint32_t p = ((cst >> 8) & 0xFFu) - 1u;
                         if ((p < hook_cfg.slots_n) && hook_cfg.slots[p]) tsrc = hook_cfg.slots[p];
                     }
-                    if (!tsrc) {                          /* on the card only: its head into the scratch */
+                    if (!tsrc) {                          /* 仅存在于卡带上：将其头部读入暂存区 */
                         if (thumb_n != cur) thumb_n = sd_read_head(cur) ? cur : SLX_NONE;
                         if (thumb_n == cur) tsrc = SLOT_SCRATCH_PI;
                     }
@@ -546,7 +546,7 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
                     ov_rect(&s, tx, ty, THUMB_W * sc, THUMB_H * sc, dark);
                     ov_text(&s, tx + 12u * sc, ty + 26u * sc, (cst & 0xFFu) ? "NO IMAGE" : "EMPTY", grey);
                 }
-                if ((30u + vrows * 14u + 30u + 8u) * sc <= h) {   /* room under the last row */
+                if ((30u + vrows * 14u + 30u + 8u) * sc <= h) {   /* 最后一行下方的空间 */
                     if (confirm == 4u) {
                         ov_text(&s, x0 + 8u * sc, y0 + h - 30u * sc, "MORE AFTER A RELAUNCH FROM THE MENU", grey);
                     } else if (confirm == 6u) {
@@ -554,7 +554,7 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
                     } else if (!confirm) {
                         char hk[80], kb[40];
                         ov_cat(ov_cat(ov_cat(ov_cat(hk, "SAVE "), combo_text(hook_cfg.combo_save, kb)), "  LOAD "), combo_text(hook_cfg.combo_load, kb));
-                        ov_text(&s, x0 + 8u * sc, y0 + h - 30u * sc, hk, grey);   /* clear of the footer's box (h - 18) */
+                        ov_text(&s, x0 + 8u * sc, y0 + h - 30u * sc, hk, grey);   /* 避开页脚框（h - 18） */
                     }
                 }
                 const char *foot = (confirm == 1u) ? "OVERWRITE?  A YES   B NO" :
@@ -564,7 +564,7 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
             } else {
                 char *p;
                 if (borrowed_mode()) {
-                    /* nothing of ours stays resident: no hold at the VI, no retuned DAC */
+                    /* 我们的任何内容都不驻留：不占用 VI，也不重新调谐 DAC */
                     ov_text(&s, x0 + 8u * sc, y0 + 30u * sc, "  SPEED     SLOW MOTION IS OFF", grey);
                     ov_text(&s, x0 + 8u * sc, y0 + 44u * sc, "  SOUND     SLOW MOTION IS OFF", grey);
                 } else {
@@ -606,8 +606,8 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
                     ov_cat(p, "?  A YES   B NO");
                     menu_footer(&s, x0, y0, w, h, line, red);
                 } else {
-                    uint32_t hy = (pak_on ? 120u : 106u) + 14u * MENU_CAM_ROW;   /* the hint lines, under the last row (FREECAM HERE in
-                                                                                   * the viewer builds: the hint sat 6 units under it, half over its text) */
+                    uint32_t hy = (pak_on ? 120u : 106u) + 14u * MENU_CAM_ROW;   /* 提示行，位于最后一行之下（在查看器构建版本中 FREECAM HERE：
+                                                                                   * 提示位于其下方 6 个单位处，一半覆盖在其文本上） */
                     if (speed_div == SPEED_STEP) {
                         char hk[80], kb[40];
                         ov_cat(ov_cat(ov_cat(hk, "TAP "), combo_text(step_button(), kb)), " FOR ONE FRAME");
@@ -638,7 +638,7 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
             continue;
         }
         uint32_t pressed = b & ~prev;
-        if (prev == 0xFFFFu) pressed = 0;          /* the buttons that opened the menu do not count */
+        if (prev == 0xFFFFu) pressed = 0;          /* 打开菜单的按钮不计入 */
         prev = b;
         int32_t sy = (int32_t)(int8_t)(pif_stick_y), sx = (int32_t)(int8_t)(pif_stick_x);
         uint32_t up = (pressed & 0x0800u) != 0, down = (pressed & 0x0400u) != 0;
@@ -656,10 +656,10 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
         if (up || down || left || right) {
             last_move = c0_count();
         }
-        if (!confirm && (pressed & 0x0030u)) {   /* L or R: the other page */
+        if (!confirm && (pressed & 0x0030u)) {   /* L 或 R：另一页 */
             page ^= 1u;
             redraw = 1;
-        } else if ((confirm == 2u) || (confirm == 3u)) {   /* leaving: yes or no */
+        } else if ((confirm == 2u) || (confirm == 3u)) {   /* 离开：是或否 */
             if (pressed & 0x8000u) {
                 if (confirm == 3u) {
                     confirm = 0;
@@ -669,13 +669,13 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
                 }
                 confirm = 0;
                 menu_footer(&s, x0, y0, w, h, "LEAVING...", hi);
-                if (!menu_exit()) note = "NO EXIT HERE";   /* the cart did not switch */
+                if (!menu_exit()) note = "NO EXIT HERE";   /* 卡带未切换 */
                 redraw = 1;
             } else if (pressed & 0x4000u) {
                 confirm = 0;
                 redraw = 1;
             }
-        } else if (confirm == 5u) {              /* deleting: yes or no */
+        } else if (confirm == 5u) {              /* 删除：是或否 */
             if (pressed & 0x8000u) {
                 confirm = 0;
                 menu_footer(&s, x0, y0, w, h, "DELETING...", hi);
@@ -688,7 +688,7 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
             }
         } else if (page == 1u) {
             if (up || down) {
-                if (borrowed_mode()) {                /* EXIT, SUSPEND, PAK and DELETE only */
+                if (borrowed_mode()) {                /* 仅 EXIT、SUSPEND、PAK 和 DELETE */
                     uint32_t k = grow - 2u, m = rows - 2u;
                     grow = 2u + (up ? ((k + m - 1u) % m) : ((k + 1u) % m));
                 } else {
@@ -696,14 +696,14 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
                 }
                 redraw = 1;
             }
-            if (pak_on && (grow == 4u) && (left || right || (pressed & 0x8000u))) {   /* the pak: out, or in at port 1..4 */
+            if (pak_on && (grow == 4u) && (left || right || (pressed & 0x8000u))) {   /* 手柄记忆卡：拔出，或插入端口 1..4 */
                 uint32_t st = vpak_in ? (vpak_ch + 1u) : 0u;
                 st = left ? ((st + 4u) % 5u) : ((st + 1u) % 5u);
                 pak_live_change(st);
                 if (!pak_live_store()) note = "CART BUSY";
                 redraw = 1;
             }
-            if (((grow == 2u) || (grow == 3u) || (grow >= gdel)) && (left || right)) {   /* no value here: the other page */
+            if (((grow == 2u) || (grow == 3u) || (grow >= gdel)) && (left || right)) {   /* 此处无值：另一页 */
                 page = 0;
                 redraw = 1;
                 continue;
@@ -717,31 +717,31 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
                     slow_sound ^= 1u;
                 }
                 redraw = 1;
-            } else if (((grow == 2u) || (grow == 3u)) && (pressed & 0x8000u)) {   /* A: exit, or suspend */
+            } else if (((grow == 2u) || (grow == 3u)) && (pressed & 0x8000u)) {   /* A：退出或挂起 */
                 if ((grow == 3u) && !n) { note = "NO SLOTS    "; redraw = 1; continue; }
                 if ((grow == 3u) && (sd_state == 1u)) { note = "CARD BUSY"; redraw = 1; continue; }
                 confirm = (grow == 2u) ? 2u : 3u;
                 redraw = 1;
-            } else if ((grow == gcam) && (pressed & 0x8000u)) {   /* A: FreeCam on the live game (the caller saves it to a scratch slot and views it) */
+            } else if ((grow == gcam) && (pressed & 0x8000u)) {   /* A：对运行中的游戏启用 FreeCam（调用者将其保存到临时槽位并查看） */
                 result = 3u;
                 break;
-            } else if ((grow == gdel) && (pressed & 0x8000u)) {   /* A: delete the highlighted slot's state */
+            } else if ((grow == gdel) && (pressed & 0x8000u)) {   /* A：删除高亮槽位的状态 */
                 if (!(cst & 0xFFu)) { note = "SLOT EMPTY  "; redraw = 1; continue; }
                 if (sd_state == 1u) { note = "CARD BUSY"; redraw = 1; continue; }
                 confirm = 5u;
                 redraw = 1;
             }
-            if (pressed & 0x5000u) {              /* B or Start: close */
+            if (pressed & 0x5000u) {              /* B 或 Start：关闭 */
                 result = 0;
                 break;
             }
-        } else if (confirm == 6u) {              /* the refusal: back */
+        } else if (confirm == 6u) {              /* 拒绝提示：返回 */
             if (pressed & 0xC000u) {
                 confirm = 0;
                 redraw = 1;
             }
-        } else if (confirm) {                    /* 1 overwrite, 4 the last empty slot */
-            if (pressed & 0x8000u) {              /* A: go on */
+        } else if (confirm) {                    /* 1 覆盖，4 最后一个空槽位 */
+            if (pressed & 0x8000u) {              /* A：继续 */
                 confirm = 0;
                 goto do_save;
             }
@@ -754,39 +754,39 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
                 cur = up ? ((cur + n - 1u) % n) : ((cur + 1u) % n);
                 redraw = 1;
             }
-            if (n && (pressed & 0x0008u)) {       /* C-up: a page up */
+            if (n && (pressed & 0x0008u)) {       /* C-up：向上翻一页 */
                 cur = (cur >= vrows) ? (cur - vrows) : 0u;
                 redraw = 1;
             }
-            if (n && (pressed & 0x0004u)) {       /* C-down: a page down */
+            if (n && (pressed & 0x0004u)) {       /* C-down：向下翻一页 */
                 cur = ((cur + vrows) < n) ? (cur + vrows) : (n - 1u);
                 redraw = 1;
             }
-            if (left || right) {                  /* the Game page, as L and R */
+            if (left || right) {                  /* Game 页面，显示 L 和 R */
                 page = 1u;
                 redraw = 1;
                 continue;
             }
-            if (pressed & 0x4000u || pressed & 0x1000u) {   /* B or Start: close */
+            if (pressed & 0x4000u || pressed & 0x1000u) {   /* B 或 Start：关闭 */
                 result = 0;
                 break;
             }
-            if ((pressed & (0x8000u | MENU_VIEW_KEY)) && (cst & 0xFFu)) {   /* A: load (C-right: load and view the frame) */
-                if (borrowed_mode() && (cst & SLX_RESIDENT)) { confirm = 6u; redraw = 1; continue; }   /* saved with Slow motion on: it needs it */
+            if ((pressed & (0x8000u | MENU_VIEW_KEY)) && (cst & 0xFFu)) {   /* A：加载（C-right：加载并查看该帧） */
+                if (borrowed_mode() && (cst & SLX_RESIDENT)) { confirm = 6u; redraw = 1; continue; }   /* 在 Slow motion 开启时保存：它需要该选项 */
                 if (sd_state == 1u) { note = "CARD BUSY"; redraw = 1; continue; }
                 menu_footer(&s, x0, y0, w, h, (cst & 0xFF00u) ? "LOADING..." : "READING THE CARD...", hi);
-                uint32_t base = card_bind(cur, 1u, 0xFFu);   /* its cart slot; the file read in when it is not there */
+                uint32_t base = card_bind(cur, 1u, 0xFFu);   /* 其卡槽；不在卡槽中时读入文件 */
                 if (!base) { note = "CARD ERROR  "; redraw = 1; continue; }
                 st_slot = base;
                 st_card = cur;
                 hook_cfg.cur_slot = cur;
                 result = 1;
                 menu_loads++;
-                if (pressed & 0x0001u) st_view = 1u;   /* the frozen frame first, the game after B */
+                if (pressed & 0x0001u) st_view = 1u;   /* 先显示冻结帧，按 B 后回到游戏 */
                 menu_footer(&s, x0, y0, w, h, "LOADING...", hi);
-                /* the press must be over before the load starts: the loaded game's first
-                 * poll found the A that picked the slot and acted on it (Episode I Racer);
-                 * a tap shorter than a poll never showed it */
+                /* 按键必须在加载开始前松开：被加载游戏的下一次
+                 * 轮询会发现选择槽位的 A 键并对其作出反应（Episode I Racer）；
+                 * 短于一次轮询的轻点从不会被发现 */
                 {
                     uint32_t t1 = c0_count();
                     while ((c0_count() - t1) < (46875u * 1000u)) {
@@ -796,10 +796,10 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
                 }
                 break;
             }
-            if (n && (pressed & 0x2000u)) {       /* Z: save */
+            if (n && (pressed & 0x2000u)) {       /* Z：存档 */
                 if (sd_state == 1u) { note = "CARD BUSY"; redraw = 1; continue; }
                 if (cst & 0xFFu) { confirm = 1; redraw = 1; continue; }
-                if (card_empties(n, cur) == 0) { confirm = 4u; redraw = 1; continue; }   /* the last empty slot: say so first */
+                if (card_empties(n, cur) == 0) { confirm = 4u; redraw = 1; continue; }   /* 最后一个空槽位：先进行提示 */
                 goto do_save;
             }
         }
@@ -811,7 +811,7 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
 do_save:
         {
             menu_footer(&s, x0, y0, w, h, exit_after ? "SAVING, THEN LEAVING..." : "SAVING...", hi);
-            uint32_t base = card_bind(cur, 0, 0xFFu);   /* a cart slot for it (the least recently used one goes) */
+            uint32_t base = card_bind(cur, 0, 0xFFu);   /* 为其分配一个卡槽（最久未使用的会被替换） */
             if (!base) {
                 note = "NO CART SLOT";
                 exit_after = 0;
@@ -826,8 +826,8 @@ do_save:
             uint32_t r = state_do_save(cause, mi);
             st_suspend = 0;
             if (r == ST_OK) {
-                slot_patch_clean_frame(st_slot);  /* the state gets the frame under the panel */
-                rom_write_set(0);                 /* before the mirror (see the combo save path) */
+                slot_patch_clean_frame(st_slot);  /* 状态获得面板下方的帧 */
+                rom_write_set(0);                 /* 在镜像之前（参见组合键存档路径） */
                 card_set(cur, st_hdr.flags, st_hdr.stamp, st_hdr.stamp_time, st_hdr.image_len);
                 if (!sd_write_card2(cur, st_slot, 0) && (sd_state == 1u)) {
                     sd_pending_slot = st_slot;
@@ -843,35 +843,35 @@ do_save:
                 note = "SAVE FAILED ";
                 exit_after = 0;
             }
-            /* the panel is still there; the frame under it is unchanged */
+            /* 面板仍在；其下方的帧未改变 */
             redraw = 1;
         }
     }
-    c0_set_compare(c0_count() + 46875u);          /* the OS timer after a long freeze */
+    c0_set_compare(c0_count() + 46875u);          /* 长时间冻结后的 OS 定时器 */
     return result;
 }
 
-/* ---- quick-combo feedback drawn after the fact -------------------------------------
- * Shadowed text, drawn once into each buffer as it becomes the displayed one (checked
- * on every exception, so it lands within a few hundred microseconds of the swap). The
- * earlier version painted a box and the text into the three buffers last seen on every
- * VI tick: ~17000 uncached stores in Turok 2's hi-res mode (2.7 ms), which held the
- * game's own VI programming past the top of the field and made the picture judder for
- * as long as the message was up. */
+/* ---- 事后绘制的快捷组合键反馈 -------------------------------------
+ * 带阴影的文本，在每个缓冲区成为显示缓冲区时绘制一次（在每次异常时
+ * 检查，因此会在交换后的几百微秒内出现）。较早的
+ * 版本在每个 VI tick 时把框和文本绘制到最后看到的三个缓冲区中：
+ * Turok 2 高分辨率模式下约 17000 次非缓存存储（2.7 ms），这会让
+ * 游戏自身的 VI 编程被拖延超过场顶，并在消息显示期间
+ * 导致画面抖动。 */
 static uint32_t fb_drawn = 0;
 
-/* interlaced modes show one buffer from two origins a line apart: one name for both */
-/* Another whole frame buffer of the game's, clear of the hook's home, for the panel when the
- * one on screen reaches into the home: the last buffers the VI showed (the monitor's history
- * in the cart buffer, borrowed mode), the one on screen
- * and anything over it left out, an interlaced field's second origin (a line into its
- * buffer) left out for its base. 0 when there is none. */
+/* 隔行模式从相距一行的两个原点显示同一缓冲区：两者共用一个名称 */
+/* 游戏的另一个完整帧缓冲区，避开 hook 的驻地，供面板在屏幕上的
+ * 缓冲区伸入驻地时使用：VI 最近显示过的缓冲区（借用模式下
+ * 卡带缓冲区中的监视器历史），排除屏幕上的那个
+ * 以及位于其上方的任何缓冲区，隔行场依赖的第二个原点（进入其缓冲区的
+ * 一行）不视为基址。没有时返回 0。 */
 static uint32_t ov_other_buffer(const struct ov_screen *s) {
     uint32_t cand[3] = {0, 0, 0}, i, j, line = s->width * s->bpp, size = line * s->height_all;
     uint32_t shown = s->fb & 0x00FFFFFFu;
     uint32_t d = (vi_fld_lineoff > 0) ? (uint32_t)vi_fld_lineoff : (uint32_t)(-vi_fld_lineoff);
     if (!size) return 0;
-    {   /* the monitor's history (borrowed mode; a resident game cannot have a buffer under the hook) */
+    {   /* 监视器的历史记录（借用模式；常驻模式的游戏不可能有缓冲区位于 hook 之下） */
         uint32_t magic = 0;
         if (!borrowed_mode() || !pio_read(VIHIST_BRAM + 0xCu, &magic) || (magic != 0x56494831u)) return 0;
         for (i = 0; i < 3u; i++) {
@@ -880,11 +880,11 @@ static uint32_t ov_other_buffer(const struct ov_screen *s) {
     }
     for (i = 0; i < 3u; i++) {
         uint32_t c = cand[i] & 0x00FFFFFFu;
-        if ((c < 0x1000u) || (c + size > HOOK_HOME_OFF)) continue;      /* whole, and clear of the home */
-        if ((c + size > shown) && (c < shown + size)) continue;         /* the one on screen, or over it */
+        if ((c < 0x1000u) || (c + size > HOOK_HOME_OFF)) continue;      /* 完整且避开驻地 */
+        if ((c + size > shown) && (c < shown + size)) continue;         /* 屏幕上的那个，或位于其上方的 */
         if (d) {
             for (j = 0; j < 3u; j++) {
-                if (((cand[j] & 0x00FFFFFFu) + d) == c) break;             /* a field's second origin: its base is listed too */
+                if (((cand[j] & 0x00FFFFFFu) + d) == c) break;             /* 场的第二个原点：其基址也会列出 */
             }
             if (j < 3u) continue;
         }
@@ -898,7 +898,7 @@ static uint32_t fb_same_buffer(uint32_t origin) {
         uint32_t d = (uint32_t)vi_fld_lineoff;
         for (uint32_t k = 0; k < 3u; k++) {
             if (fb_origins[k] && ((origin == fb_origins[k] + d) || (origin == fb_origins[k] - d))) {
-                return (fb_origins[k] < origin) ? fb_origins[k] : origin;   /* the buffer's base */
+                return (fb_origins[k] < origin) ? fb_origins[k] : origin;   /* 缓冲区的基址 */
             }
         }
     }
@@ -909,13 +909,13 @@ static void feedback_service(void) {
     if (!msg_ticks || !msg_text) return;
     uint32_t origin = fb_same_buffer(VI_ORIGIN_REG & 0x00FFFFFFu);
     if (!origin || (origin == fb_drawn)) return;
-    if (fb_expect_width && (VI_WIDTH_REG != fb_expect_width)) return;   /* the game has not set its mode yet */
-    if ((VI_STATUS_REG & 3u) == 0) return;                               /* blanked: the origin may be stale */
+    if (fb_expect_width && (VI_WIDTH_REG != fb_expect_width)) return;   /* 游戏尚未设置其模式 */
+    if ((VI_STATUS_REG & 3u) == 0) return;                               /* 消隐：原点可能已过期 */
     struct ov_screen s;
     ov_screen_read(&s);
     if (!ov_screen_ok(&s)) return;
     s.fb = 0xA0000000u | origin;
-    if ((origin + s.width * s.height * s.bpp) > 0x007C0000u) return;   /* never past the image (the hook lives above it) */
+    if ((origin + s.width * s.height * s.bpp) > 0x007C0000u) return;   /* 永远不超过映像边界（hook 位于其上方） */
     uint32_t sc = s.scale, x = 22u * sc, y = s.height - 36u * sc;
     ov_text(&s, x + sc, y + sc, msg_text, ov_rgb(&s, 8, 8, 24));
     ov_text(&s, x, y, msg_text, ov_rgb(&s, 255, 220, 60));
@@ -927,11 +927,11 @@ static uint32_t ready_shown = 0, ready_origin0 = 0, ready_ticks = 0;
 static void feedback_tick(void) {
     uint32_t origin = fb_same_buffer(VI_ORIGIN_REG & 0x00FFFFFFu);
     if (!ready_shown && hook_cfg.feedback) {
-        /* Once the game is up and showing its own picture, never earlier: right after
-         * the hand-over the VI still points at the menu's leftover buffer, which is
-         * where the game is loading its code (Mario 64 booted to a black screen when
-         * the text went there). So: the origin has moved on from the one seen first,
-         * the VI shows a picture, the game has polled the controller, two seconds in. */
+        /* 等到游戏启动并显示自己的画面之后，绝不再早：就在
+         * 移交之后，VI 仍指向菜单遗留的缓冲区，而游戏
+         * 正在那里加载代码（当文本写到那里时，Mario 64 启动后
+         * 出现黑屏）。因此：原点已从最初看到的原点移开，
+         * VI 正在显示画面，游戏已轮询控制器，且经过了两秒。 */
         uint32_t o = VI_ORIGIN_REG & 0x00FFFFFFu;
         if (ready_origin0 == 0) ready_origin0 = o ? o : 1u;
         if ((++ready_ticks > 120u) && pad_valid && o && (o != ready_origin0) && ((VI_STATUS_REG & 3u) != 0)) {
@@ -952,7 +952,7 @@ static void feedback_tick(void) {
     feedback_service();
 }
 
-/* A load replaced the world: the buffers seen so far may be anything now. */
+/* 加载替换了世界：之前看到的缓冲区现在可能已变成任何内容。 */
 static void feedback_reset(uint32_t origin, uint32_t width) {
     fb_origins[0] = origin;
     fb_origins[1] = 0;
@@ -967,20 +967,20 @@ static void feedback_show(const char *text) {
     msg_ticks = MSG_TICKS;
 }
 
-/* Borrowed mode: a declined FreeCam has no tick of ours after the visit to carry its message
- * (the game resumed with nothing said, Resident Evil 2's 2D rooms), so it goes on the loaded
- * frame here and the game is held a second to show it. */
+/* 借用模式：被拒绝的 FreeCam 在访问后没有我们自己的 tick 来传递其消息
+ * （游戏恢复时什么都没说，如 Resident Evil 2 的 2D 房间），因此在这里将其绘制到
+ * 已加载的帧上，并将游戏保持一秒以显示它。 */
 static void view_decline_notice(void) {
     struct ov_screen s;
     if (!hook_cfg.feedback) return;
     ov_screen_read(&s);
     if (!ov_screen_ok(&s)) return;
     {
-        /* at the top of the picture: every mode shows its first lines, while the bottom of the
-         * height ov_screen_read guesses can lie past a short buffer (Resident Evil 2's title:
-         * 264 wide, 32-bit, scaled 0.75 in the VI; the message went unseen there) */
+        /* 位于画面顶部：每种模式都会显示其前几行，而 ov_screen_read 猜测的
+         * 高度底部可能超出较短的缓冲区（Resident Evil 2 的标题：
+         * 宽 264、32 位，在 VI 中缩放 0.75；消息在那里不可见） */
         uint32_t sc = s.scale, x = 22u * sc, y = 16u * sc, t0 = c0_count();
-        ov_text(&s, x, y, "NO FRAME TO FLY", ov_rgb(&s, 255, 220, 60));   /* (no shadow line: the blob's 128 KiB are full) */
+        ov_text(&s, x, y, "NO FRAME TO FLY", ov_rgb(&s, 255, 220, 60));   /* （没有阴影行：该 blob 的 128 KiB 已满） */
         while ((c0_count() - t0) < (46875u * 1000u)) vi_frz_service();
     }
 }

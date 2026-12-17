@@ -1,6 +1,6 @@
 /**
  * @file file_list.c
- * @brief Implementation of the file list UI component.
+ * @brief 文件列表 UI 组件的实现。
  * @ingroup ui_components
  */
 
@@ -13,7 +13,7 @@
 #include "constants.h"
 
 /**
- * @brief Icon string for directory entries in the file list.
+ * @brief 文件列表目录项的图标字符串。
  */
 static const char *directory_icon = NULL; // 在 init 中赋值
 // static const char *archive_icon = "[Zip] ";
@@ -36,7 +36,7 @@ void ui_components_file_list_text_init(void) {
 static rdpq_paragraph_t *file_list_layout_buffer;
 static size_t file_list_layout_capacity;
 
-// SC64SS: the list's text width: narrower while the browser shows a preview beside it
+// SC64SS：列表的文本宽度：当浏览器在旁边显示预览时会更窄
 static int file_list_width = FILE_LIST_MAX_WIDTH;
 
 void ui_components_file_list_set_width (int width) {
@@ -111,11 +111,11 @@ static int format_file_size(char *buffer, int64_t size) {
 }
 
 /**
- * @brief Draw the file list UI component.
+ * @brief 绘制文件列表 UI 组件。
  *
- * @param list Pointer to the list of file entries.
- * @param entries Number of entries in the list.
- * @param selected Index of the currently selected entry.
+ * @param list 指向文件条目列表的指针。
+ * @param entries 列表中的条目数量。
+ * @param selected 当前选中条目的索引。
  */
 void ui_components_file_list_draw(entry_t *list, int entries, int selected) {
     int starting_position = 0;

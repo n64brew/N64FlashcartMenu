@@ -1,6 +1,6 @@
 /**
  * @file 64drive.c
- * @brief 64drive functions implementation
+ * @brief 64drive 功能实现
  * @ingroup flashcart
  */
 
@@ -29,9 +29,9 @@ static d64_device_variant_t device_variant = DEVICE_VARIANT_UNKNOWN;
 static d64_save_type_t current_save_type = SAVE_TYPE_NONE;
 
 /**
- * @brief Initialize the 64drive.
+ * @brief 初始化 64drive。
  * 
- * @return flashcart_err_t Error code.
+ * @return flashcart_err_t 错误码。
  */
 static flashcart_err_t d64_init (void) {
     uint16_t fpga_revision;
@@ -71,9 +71,9 @@ static flashcart_err_t d64_init (void) {
 }
 
 /**
- * @brief Deinitialize the 64drive.
+ * @brief 反初始化 64drive。
  * 
- * @return flashcart_err_t Error code.
+ * @return flashcart_err_t 错误码。
  */
 static flashcart_err_t d64_deinit (void) {
     if (d64_ll_enable_cartrom_writes(false)) {
@@ -84,10 +84,10 @@ static flashcart_err_t d64_deinit (void) {
 }
 
 /**
- * @brief Check if the 64drive has a specific feature.
+ * @brief 检查 64drive 是否具有特定功能。
  * 
- * @param feature The feature to check.
- * @return true if the feature is supported, false otherwise.
+ * @param feature 要检查的功能。
+ * @return 如果支持该功能则返回 true，否则返回 false。
  */
 static bool d64_has_feature (flashcart_features_t feature) {
     switch (feature) {
@@ -103,13 +103,13 @@ static bool d64_has_feature (flashcart_features_t feature) {
 }
 
 /**
- * @brief Retrieves the firmware version of the 64drive device.
+ * @brief 获取 64drive 设备的固件版本。
  *
- * The firmware version is returned as a flashcart_firmware_version_t structure, with each field
- * including the major, minor, and revision numbers.
- * The major version is set to 1 for 64drive variant A, and 2 for 64drive variant B.
+ * 固件版本以 flashcart_firmware_version_t 结构体返回，每个字段
+ * 包含主版本号、次版本号和修订号。
+ * 对于 64drive A 型，主版本号设为 1；对于 64drive B 型，主版本号设为 2。
  *
- * @return A flashcart_firmware_version_t structure containing the firmware version information.
+ * @return 包含固件版本信息的 flashcart_firmware_version_t 结构体。
  */
 static flashcart_firmware_version_t d64_get_firmware_version (void) {
     flashcart_firmware_version_t version_info;
@@ -128,11 +128,11 @@ static flashcart_firmware_version_t d64_get_firmware_version (void) {
 }
 
 /**
- * @brief Load a ROM into the 64drive.
+ * @brief 将 ROM 加载到 64drive。
  * 
- * @param rom_path Path to the ROM file.
- * @param progress Progress callback function.
- * @return flashcart_err_t Error code.
+ * @param rom_path ROM 文件路径。
+ * @param progress 进度回调函数。
+ * @return flashcart_err_t 错误码。
  */
 static flashcart_err_t d64_load_rom (char *rom_path, flashcart_progress_callback_t *progress) {
     FIL fil;
@@ -177,12 +177,12 @@ static flashcart_err_t d64_load_rom (char *rom_path, flashcart_progress_callback
 }
 
 /**
- * @brief Load a file into the 64Drive.
+ * @brief 将文件加载到 64Drive。
  * 
- * @param file_path Path to the file.
- * @param rom_offset ROM offset.
- * @param file_offset File offset.
- * @return flashcart_err_t Error code.
+ * @param file_path 文件路径。
+ * @param rom_offset ROM 偏移量。
+ * @param file_offset 文件偏移量。
+ * @return flashcart_err_t 错误码。
  */
 static flashcart_err_t d64_load_file (char *file_path, uint32_t rom_offset, uint32_t file_offset) {
     FIL fil;
@@ -223,10 +223,10 @@ static flashcart_err_t d64_load_file (char *file_path, uint32_t rom_offset, uint
 }
 
 /**
- * @brief Load a save file into the 64drive.
+ * @brief 将存档文件加载到 64drive。
  * 
- * @param save_path Path to the save file.
- * @return flashcart_err_t Error code.
+ * @param save_path 存档文件路径。
+ * @return flashcart_err_t 错误码。
  */
 static flashcart_err_t d64_load_save (char *save_path) {
     uint8_t eeprom_contents[2048] __attribute__((aligned(8)));
@@ -275,10 +275,10 @@ static flashcart_err_t d64_load_save (char *save_path) {
 }
 
 /**
- * @brief Set the save type for the 64drive.
+ * @brief 设置 64drive 的存档类型。
  * 
- * @param save_type The save type.
- * @return flashcart_err_t Error code.
+ * @param save_type 存档类型。
+ * @return flashcart_err_t 错误码。
  */
 static flashcart_err_t d64_set_save_type (flashcart_save_type_t save_type) {
     d64_save_type_t type;
@@ -300,7 +300,7 @@ static flashcart_err_t d64_set_save_type (flashcart_save_type_t save_type) {
             type = SAVE_TYPE_SRAM_BANKED;
             break;
         case FLASHCART_SAVE_TYPE_SRAM_1MBIT:
-            // NOTE: 64drive doesn't support 128 kiB SRAM save type, fallback to 32 kiB SRAM save type
+            // 注意：64drive 不支持 128 kiB SRAM 存档类型，回退为 32 kiB SRAM 存档类型
             type = SAVE_TYPE_SRAM_256KBIT;
             break;
         case FLASHCART_SAVE_TYPE_FLASHRAM_1MBIT:
@@ -327,10 +327,10 @@ static flashcart_err_t d64_set_save_type (flashcart_save_type_t save_type) {
 }
 
 /**
- * @brief Set the save writeback for the 64drive.
+ * @brief 设置 64drive 的存档回写。
  * 
- * @param save_path Path to the save file.
- * @return flashcart_err_t Error code.
+ * @param save_path 存档文件路径。
+ * @return flashcart_err_t 错误码。
  */
 static flashcart_err_t d64_set_save_writeback (char *save_path) {
     uint32_t sectors[SAVE_WRITEBACK_MAX_SECTORS] __attribute__((aligned(8)));
@@ -360,7 +360,7 @@ static flashcart_err_t d64_set_bootmode (flashcart_reboot_mode_t boot_mode) {
 }
 
 
-/** @brief Flashcart structure for 64drive. */
+/** @brief 64drive 的烧录卡结构体。 */
 static flashcart_t flashcart_d64 = {
     .init = d64_init,
     .deinit = d64_deinit,
@@ -380,9 +380,9 @@ static flashcart_t flashcart_d64 = {
 };
 
 /**
- * @brief Get the flashcart structure for 64drive.
+ * @brief 获取 64drive 的烧录卡结构体。
  * 
- * @return flashcart_t* Pointer to the flashcart structure.
+ * @return flashcart_t* 指向烧录卡结构体的指针。
  */
 flashcart_t *d64_get_flashcart (void) {
     return &flashcart_d64;

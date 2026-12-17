@@ -1,6 +1,6 @@
 /**
  * @file menu_state.h
- * @brief Menu State
+ * @brief 菜单状态
  * @ingroup menu 
  */
 
@@ -21,7 +21,7 @@
 #include "bookkeeping.h"
 
 
-/** @brief Menu mode enumeration */
+/** @brief 菜单模式枚举 */
 typedef enum {
     MENU_MODE_NONE,
     MENU_MODE_STARTUP,
@@ -49,11 +49,11 @@ typedef enum {
     MENU_MODE_HISTORY,
     MENU_MODE_DATEL_CODE_EDITOR,
     MENU_MODE_EXTRACT_FILE,
-    MENU_MODE_HOTKEYS,          /**< SC64SS: the save state hotkeys */
-    MENU_MODE_VIRTUAL_PAK,      /**< SC64SS: the virtual Controller Paks, and copies to and from a real one */
+    MENU_MODE_HOTKEYS,          /**< SC64SS：存档状态热键 */
+    MENU_MODE_VIRTUAL_PAK,      /**< SC64SS：虚拟控制器包，以及与真实控制器包之间的复制 */
 } menu_mode_t;
 
-/** @brief File entry type enumeration */
+/** @brief 文件条目类型枚举 */
 typedef enum {
     ENTRY_TYPE_DIR,
     ENTRY_TYPE_DISK,
@@ -72,7 +72,7 @@ typedef enum {
     ENTRY_TYPE_ROM_META
 } entry_type_t;
 
-/** @brief File Entry Structure */
+/** @brief 文件条目结构体 */
 typedef struct {
     char *name;
     entry_type_t type;
@@ -85,13 +85,13 @@ typedef struct {
     disk_info_t disk_info;
 } disk_slot_entry_t;
 
-/** @brief Disk slot structure for multi-disk 64DD games. */
+/** @brief 用于多磁盘 64DD 游戏的磁盘槽结构体。 */
 typedef struct {
-    disk_slot_entry_t primary; // Primary disk slot
-    disk_slot_entry_t swap_slot[3]; // 3 swap slots
+    disk_slot_entry_t primary; // 主磁盘槽
+    disk_slot_entry_t swap_slot[3]; // 3 个交换槽
 } disk_slot_t;
 
-/** @brief Menu Structure */
+/** @brief 菜单结构体 */
 typedef struct {
     menu_mode_t mode;
     menu_mode_t next_mode;
@@ -151,21 +151,21 @@ typedef struct {
     } load_pending;
 
     struct {
-        /** @brief Mode to switch to when the text viewer is closed (Back). */
+        /** @brief 关闭文本查看器时要切换到的模式（返回）。 */
         menu_mode_t return_mode;
-        /** @brief Optional pre-loaded content to display instead of reading a file from
-         * the browser. When set, ownership transfers to the text viewer, which frees it
-         * once the viewer closes. Left NULL to display the currently selected browser
-         * file as before. */
+        /** @brief 可选：预加载要显示的内容，而非从浏览器读取文件。
+         * 设置后，所有权转移给文本查看器，查看器关闭时
+         * 释放。留为 NULL 则像以前一样显示当前选中的
+         * 浏览器文件。 */
         char *content;
     } text_viewer;
 
-    bool hotkeys_for_rom;       /**< SC64SS: the hotkeys view edits the loaded ROM's own (else the menu's) */
-    bool exit_start;            /**< SC64SS: this start was asked for by the routine (Exit to menu, a suspend), not the reset button */
-    bool reset_start;           /**< SC64SS: the routine saw the reset button pressed before this start */
+    bool hotkeys_for_rom;       /**< SC64SS：热键视图编辑已加载 ROM 自己的（否则为菜单的） */
+    bool exit_start;            /**< SC64SS：此次启动是由程序（退出到菜单、挂起）请求的，而非复位按钮 */
+    bool reset_start;           /**< SC64SS：程序在此次启动前检测到复位按钮被按下 */
     struct {
-        int64_t check_code;     /**< SC64SS: the game whose pak the virtual paks view opens on (0: the list of every pak) */
-        bool from_rom;          /**< SC64SS: opened from the game's options, so back returns there */
+        int64_t check_code;     /**< SC64SS：虚拟控制器包视图为其打开的游戏的 pak（0：所有 pak 的列表） */
+        bool from_rom;          /**< SC64SS：从游戏选项中打开，因此返回会回到那里 */
     } vpak_view;
 } menu_t;
 

@@ -1,12 +1,12 @@
 /**
  * @file usb_comm.c
- * @brief USB communication component implementation
+ * @brief USB 通信组件实现
  * @ingroup ui_components
  */
 
-// NOTE: This code doesn't implement EverDrive-64 USB protocol.
-//       Main use of these functions is to aid menu development
-//       (for example replace files on the SD card or reboot menu).
+// NOTE: 此代码未实现 EverDrive-64 USB 协议。
+//       这些函数主要用于辅助菜单开发
+//       （例如替换 SD 卡上的文件或重启菜单）。
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,19 +27,19 @@
 
 #define MAX_FILE_SIZE   MiB(4)
 
-/** @brief The supported USB commands structure. */
+/** @brief 支持的 USB 命令结构体。 */
 typedef struct {
-    /** @brief The command identifier. */
+    /** @brief 命令标识符。 */
     const char *id;
 
-    /** @brief The command operation. */
+    /** @brief 命令操作。 */
     void (*op) (menu_t *menu);
 } usb_comm_command_t;
 
 /**
- * @brief Get a character from the USB input.
+ * @brief 从 USB 输入获取一个字符。
  * 
- * @return int The character read, or -1 if no character is available.
+ * @return int 读取到的字符，若没有可用字符则返回 -1。
  */
 static int usb_comm_get_char (void) {
     char c;
@@ -54,12 +54,12 @@ static int usb_comm_get_char (void) {
 }
 
 /**
- * @brief Read a string from the USB input.
+ * @brief 从 USB 输入读取字符串。
  * 
- * @param string Buffer to store the string.
- * @param length Maximum length of the string.
- * @param end Character indicating the end of the string.
- * @return true if the string was read successfully, false otherwise.
+ * @param string 用于存储字符串的缓冲区。
+ * @param length 字符串的最大长度。
+ * @param end 表示字符串结束的字符。
+ * @return true 表示字符串读取成功，否则为 false。
  */
 static bool usb_comm_read_string (char *string, int length, char end) {
     for (int i = 0; i < length; i++) {
@@ -85,9 +85,9 @@ static bool usb_comm_read_string (char *string, int length, char end) {
 }
 
 /**
- * @brief Send an error message over USB.
+ * @brief 通过 USB 发送错误消息。
  * 
- * @param message The error message.
+ * @param message 错误消息。
  */
 static void usb_comm_send_error (const char *message) {
     usb_purge();
@@ -95,13 +95,13 @@ static void usb_comm_send_error (const char *message) {
 }
 
 /**
- * @brief Reboot the system.
+ * @brief 重启系统。
  * 
- * @param menu Pointer to the menu structure.
+ * @param menu 指向菜单结构体的指针。
  */
 static void command_reboot (menu_t *menu) {
-    // The uploader overwrites SDRAM (including DFS) before sending this command;
-    // stop audio immediately so the mixer stops reading from overwritten ROM data.
+    // 上传器在发送此命令前会覆盖 SDRAM（包括 DFS）；
+    // 立即停止音频，使混音器停止读取已被覆盖的 ROM 数据。
     sound_deinit();
     menu->next_mode = MENU_MODE_BOOT;
 
@@ -113,9 +113,9 @@ static void command_reboot (menu_t *menu) {
 }
 
 /**
- * @brief Receive a file over USB and save it to the storage.
+ * @brief 通过 USB 接收文件并保存到存储设备。
  * 
- * @param menu Pointer to the menu structure.
+ * @param menu 指向菜单结构体的指针。
  */
 static void command_receive_file (menu_t *menu) {
     FILE *f;
@@ -127,9 +127,9 @@ static void command_receive_file (menu_t *menu) {
         return usb_comm_send_error("Invalid path argument\n");
     }
 
-    // NOTE: The path is terminated by '@' (not space) so filenames containing
-    //       spaces work; trailing spaces are trimmed to keep senders that emit
-    //       "send-file <path> @<len>@<data>" compatible.
+    // NOTE: 路径以 '@'（而非空格）结束，因此包含空格的
+    //       文件名也可用；尾部空格会被去除，以兼容发出
+    //       "send-file <path> @<len>@<data>" 的发送方。
     for (size_t n = strlen(buffer); (n > 0) && (buffer[n - 1] == ' '); n--) {
         buffer[n - 1] = '\0';
     }
@@ -139,9 +139,9 @@ static void command_receive_file (menu_t *menu) {
     }
 
 #if SC64SS_HOOK_DEV
-    // SC64SS: a path with a leading '+' appends to the file, so a development tool can send
-    // a file bigger than one payload in pieces (a large homebrew ROM); release builds keep
-    // the stock command as it is.
+    // SC64SS: 以 '+' 开头的路径会追加到文件，因此开发工具可以分片发送
+    // 大于单个负载的文件（大型自制 ROM）；发布构建保持
+    // 原有命令不变。
     char *name = buffer;
     const char *mode = "wb";
     if (name[0] == '+') {
@@ -172,11 +172,11 @@ static void command_receive_file (menu_t *menu) {
     }
     path_free(path);
 
-    // SC64SS: the whole payload comes into RAM first and goes to the card in one write.
-    // The cartridge drops the rest of a payload when the console takes more than a second
-    // between two pieces of it, and a card write can take that long (the first write after
-    // a boot took seven seconds for 256 KiB one afternoon); the stock loop, which wrote each
-    // 8 KiB piece before asking for the next, then hung in usb_read for data that was gone.
+    // SC64SS: 整个负载先全部读入 RAM，再一次性写入卡中。
+    // 当主机在负载的两个片段之间耗时超过一秒时，卡带会丢弃剩余负载，
+    // 而一次卡写入就可能耗时这么久（某个下午，启动后的首次写入 256 KiB
+    // 花了七秒）；原有循环每写入一个 8 KiB 片段后再请求下一个，
+    // 结果会在 usb_read 中等待已经丢失的数据而卡死。
     uint8_t *whole = (remaining > 0) ? malloc(remaining) : NULL;
     if (whole != NULL) {
         for (int offset = 0; offset < total; ) {
@@ -210,23 +210,23 @@ static void command_receive_file (menu_t *menu) {
         return usb_comm_send_error("Invalid token at the end of data stream\n");
     }
 
-    // SC64SS: the sender waits for this line before it does anything else to the console:
-    // the file is closed on the card only now, and a power cycle before this point leaves
-    // a 0-byte file behind (it happened to the menu file itself).
+    // SC64SS: 发送方在对主机做任何其他操作前会等待这一行：
+    // 文件此时才在卡上关闭，如果在此之前断电，会留下
+    // 一个 0 字节文件（菜单文件本身曾遇到过这种情况）。
     char done[48];
     snprintf(done, sizeof(done), "push ok %d\n", total);
     usb_write(DATATYPE_TEXT, done, strlen(done));
 }
 
-// SC64SS: driving the menu from a PC over USB.
-// "ping" answers "pong": the menu is up and serving USB.
+// SC64SS: 通过 USB 从 PC 驱动菜单。
+// "ping" 回应 "pong"：菜单已启动并提供 USB 服务。
 static void command_ping (menu_t *menu) {
     usb_write(DATATYPE_TEXT, "pong\n", 5);
 }
 
-// "load-rom <path>@": boot the ROM at that path on the card with the settings saved for
-// it (save states, hook placement, cheats), without a press of A, the way the autoload
-// feature boots at startup. The path ends at '@' so names with spaces work.
+// "load-rom <path>@": 使用为该 ROM 保存的设置（存档状态、hook 布局、金手指）
+// 启动卡上该路径的 ROM，无需按 A 键，与自动加载功能在启动时
+// 启动的方式相同。路径以 '@' 结束，因此含空格的名称也可用。
 extern void view_load_rom_preset (menu_t *menu, path_t *path);
 
 static void command_load_rom (menu_t *menu) {
@@ -251,11 +251,11 @@ static void command_load_rom (menu_t *menu) {
 }
 
 #if SC64SS_HOOK_DEV
-// SC64SS development build only: the card's free space, a directory listing and a file
-// removal over USB, for the PC-driven test loop. "disk-free" answers "free <clusters>
-// of <clusters> x <bytes>"; "list-dir <path>" answers one "d <name>" or "f <size> <name>"
-// line per entry and "list end"; "remove-file <path>" answers "removed <path>" or
-// "remove failed <errno> <path>".
+// 仅 SC64SS 开发构建：通过 USB 提供卡的空闲空间、目录列表和文件
+// 删除功能，用于 PC 驱动的测试循环。"disk-free" 回应 "free <clusters>
+// of <clusters> x <bytes>"; "list-dir <path>" 回应每个条目一行 "d <name>" 或 "f <size> <name>"
+// 最后是 "list end"; "remove-file <path>" 回应 "removed <path>" 或
+// "remove failed <errno> <path>"。
 static void command_disk_free (menu_t *menu) {
     (void) menu;
     FATFS *fs = NULL;
@@ -270,10 +270,10 @@ static void command_disk_free (menu_t *menu) {
     usb_write(DATATYPE_TEXT, line, strlen(line));
 }
 
-// "disk-scan": the free cluster count taken from the allocation table itself, not from the
-// card's FSInfo hint (which FatFs trusts once it reads as valid, and which a card can carry
-// wrong: a half-empty card that said 0 free refused every new file). The count goes back
-// to the FSInfo sector with the next sync (the directory made and removed here).
+// "disk-scan": 直接从分配表本身获取空闲簇数量，而不是取自
+// 卡的 FSInfo 提示（FatFs 一旦读到有效值就会信任它，而卡可能携带
+// 错误值：一张半空的卡若显示 0 空闲，就会拒绝所有新文件）。该计数会在
+// 下次同步时写回 FSInfo 扇区（此处创建并删除的目录）。
 static void command_disk_scan (menu_t *menu) {
     (void) menu;
     FATFS *fs = NULL;
@@ -337,16 +337,16 @@ static usb_comm_command_t commands[] = {
     { .id = "list-dir", .op = command_list_dir },
     { .id = "remove-file", .op = command_remove_file },
 #endif
-    { .id = "send-file", .op = command_receive_file }, // Note that this is a crossover with the `id` related to the PC commands.
+    { .id = "send-file", .op = command_receive_file }, // 注意，这与和 PC 命令相关的 `id` 存在交叉。
     { .id = "ping", .op = command_ping },
     { .id = "load-rom", .op = command_load_rom },
     { .id = NULL },
 };
 
 /**
- * @brief Poll the USB input for commands.
+ * @brief 轮询 USB 输入以获取命令。
  * 
- * @param menu Pointer to the menu structure.
+ * @param menu 指向菜单结构体的指针。
  */
 void usb_comm_poll (menu_t *menu) {
     uint32_t header = usb_poll();

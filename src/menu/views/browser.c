@@ -88,16 +88,16 @@ static const char *text_extensions[] = { "txt","yml","yaml", NULL };
 static const char *rom_meta_extensions[] = { "meta","metadata", NULL };
 
 #define ARCHIVE_MAX_ENTRIES_JUMPER_PAK 512
-// Fixed cap keeps memory use predictable on 4MB systems when scanning huge folders.
+// 固定上限可在扫描超大文件夹时，使 4MB 系统上的内存占用可预测。
 #define DIRECTORY_MAX_ENTRIES_JUMPER_PAK 1024
 
 static bool archive_entry_limit_exceeded = false;
 static bool archive_entry_precheck_failed = false;
 static bool directory_entry_limit_exceeded = false;
 
-// SC64SS: a preview of the highlighted image, decoded in the background once the cursor has
-// rested on it for a moment and drawn beside the list (which draws narrower meanwhile): a
-// folder of screenshots can be looked through without opening each one.
+// SC64SS：高亮图片的预览，在光标在其上停留片刻后于后台解码，
+// 并绘制在列表旁边（此期间列表绘制得更窄）：
+// 无需逐个打开即可浏览整个截图文件夹。
 #define PREVIEW_W       256
 #define PREVIEW_H       192
 #define PREVIEW_X1      (LIST_SCROLLBAR_X - 8)
@@ -106,18 +106,18 @@ static bool directory_entry_limit_exceeded = false;
 #define PREVIEW_Y1      (PREVIEW_Y0 + PREVIEW_H)
 #define PREVIEW_LIST_W  (PREVIEW_X0 - 8 - VISIBLE_AREA_X0)
 
-#define PREVIEW_CACHE   6                 // recent decodes kept: scrolling back over them is instant
+#define PREVIEW_CACHE   6                 // 保留最近的解码结果：回滚浏览时即时显示
 
-static surface_t *preview_image = NULL;   // the one drawn: a cache entry's surface, or none
-static int preview_shown = -1;            // the entry it belongs to
-static int preview_index = -1;            // the entry whose decode is in flight (-1: none)
+static surface_t *preview_image = NULL;   // 当前绘制的图片：某个缓存条目的表面，或没有
+static int preview_shown = -1;            // 它所属的条目
+static int preview_index = -1;            // 正在解码的条目（-1：无）
 static bool preview_loading = false;
-static bool preview_slot = false;         // the highlighted entry is an image: the list leaves the room
-static int preview_rest_index = -1;       // the entry the cursor rests on ...
-static int preview_rest = 0;              // ... and for how many frames
-static int preview_failed = -1;           // an entry whose decode failed: not tried again
+static bool preview_slot = false;         // 高亮条目是图片：列表让出空间
+static int preview_rest_index = -1;       // 光标停留的条目……
+static int preview_rest = 0;              // ……以及停留了多少帧
+static int preview_failed = -1;           // 解码失败的条目：不再重试
 static struct { int index; surface_t *img; } preview_cache[PREVIEW_CACHE];
-static int preview_cache_next = 0;        // the slot the next decode replaces (the oldest)
+static int preview_cache_next = 0;        // 下一次解码替换的槽位（最旧的）
 
 static void preview_abort (void) {
     if (preview_loading) {
@@ -127,8 +127,8 @@ static void preview_abort (void) {
     preview_index = -1;
 }
 
-// everything goes: the entries change under it, or the view ends (the decoder and the memory
-// are the image viewer's then)
+// 全部清空：条目在其下方发生变化，或视图结束（此时解码器和内存
+// 归图片查看器所有）
 static void preview_drop (void) {
     preview_abort();
     for (int i = 0; i < PREVIEW_CACHE; i++) {
@@ -157,7 +157,7 @@ static surface_t *preview_cached (int index) {
 static void preview_callback (png_err_t err, surface_t *decoded_image, void *callback_data) {
     (void) callback_data;
     preview_loading = false;
-    if ((err != PNG_OK) || !decoded_image) {   // no preview for this entry; the one up is another's, so down it goes
+    if ((err != PNG_OK) || !decoded_image) {   // 此条目没有预览；当前显示的属于另一个条目，因此撤下
         preview_failed = preview_index;
         preview_index = -1;
         preview_image = NULL;
@@ -190,7 +190,7 @@ static void preview_follow (menu_t *menu) {
     }
     if (preview_shown == want) {
         if (preview_loading && (preview_index != want)) {
-            preview_abort();            // (a decode for an entry the cursor left)
+            preview_abort();            // （针对光标已离开的条目的解码）
         }
         return;
     }
@@ -202,7 +202,7 @@ static void preview_follow (menu_t *menu) {
         return;
     }
     if (preview_loading && (preview_index == want)) {
-        return;                         // in flight: the last thumbnail stays up meanwhile
+        return;                         // 解码中：期间保留上一张缩略图
     }
     if (want == preview_failed) {
         preview_image = NULL;
@@ -214,14 +214,14 @@ static void preview_follow (menu_t *menu) {
         preview_rest = 0;
     }
     if (++preview_rest < 3) {
-        return;                         // the cursor has to rest a moment (a fast scroll)
+        return;                         // 光标必须停留片刻（快速滚动时）
     }
-    preview_abort();                    // whatever else was in flight
+    preview_abort();                    // 取消其他任何正在进行的操作
     path_t *path = path_clone_push(menu->browser.directory, e->name);
     preview_index = want;
     preview_loading = true;
     if (png_decoder_start(path_get(path), PREVIEW_W, PREVIEW_H, preview_callback, menu) != PNG_OK) {
-        preview_loading = false;        // busy or out of memory: none for this one, this time
+        preview_loading = false;        // 忙碌或内存不足：这一次此条目没有预览
         preview_index = -1;
     }
     path_free(path);
@@ -248,9 +248,9 @@ static const char *hidden_root_paths[] = {
     "/ED64",
     "/ED64P",
     "/sc64menu.n64",
-    // Windows garbage
+    // Windows 系统垃圾文件
     "/System Volume Information",
-    // macOS garbage
+    // macOS 系统垃圾文件
     "/.fseventsd",
     "/.Spotlight-V100",
     "/.Trashes",
@@ -263,14 +263,14 @@ struct substr { const char *str; size_t len; };
 #define substr(str) ((struct substr){ str, sizeof(str) - 1 })
 
 static const struct substr hidden_basenames[] = {
-    substr("desktop.ini"), // Windows Explorer settings
-    substr("Thumbs.db"),   // Windows Explorer thumbnails
-    substr(".DS_Store"),   // macOS Finder settings
+    substr("desktop.ini"), // Windows 资源管理器设置
+    substr("Thumbs.db"),   // Windows 资源管理器缩略图
+    substr(".DS_Store"),   // macOS Finder 设置
 };
 #define HIDDEN_BASENAMES_COUNT (sizeof(hidden_basenames) / sizeof(hidden_basenames[0]))
 
 static const struct substr hidden_prefixes[] = {
-    substr("._"), // macOS "AppleDouble" metadata files
+    substr("._"), // macOS "AppleDouble" 元数据文件
 };
 #define HIDDEN_PREFIXES_COUNT (sizeof(hidden_prefixes) / sizeof(hidden_prefixes[0]))
 
@@ -287,7 +287,7 @@ static const struct substr hidden_prefixes[] = {
 static bool path_is_hidden (path_t *path) {
     char *stripped_path = strip_fs_prefix(path_get(path));
 
-    // Check for hidden files based on full path
+    // 根据完整路径检查隐藏文件
     for (size_t i = 0; hidden_root_paths[i] != NULL; i++) {
         if (strcmp(stripped_path, hidden_root_paths[i]) == 0) {
             return true;
@@ -297,7 +297,7 @@ static bool path_is_hidden (path_t *path) {
     char *basename = file_basename(stripped_path);
     size_t basename_len = strlen(basename);
 
-    // Check for hidden files based on filename
+    // 根据文件名检查隐藏文件
     for (size_t i = 0; i < HIDDEN_BASENAMES_COUNT; i++) {
         if (basename_len == hidden_basenames[i].len &&
             strncmp(basename, hidden_basenames[i].str, hidden_basenames[i].len) == 0) {
@@ -305,7 +305,7 @@ static bool path_is_hidden (path_t *path) {
         }
     }
     
-    // Check for hidden files based on filename prefix
+    // 根据文件名前缀检查隐藏文件
     for (size_t i = 0; i < HIDDEN_PREFIXES_COUNT; i++) {
         if (basename_len > hidden_prefixes[i].len &&
             strncmp(basename, hidden_prefixes[i].str, hidden_prefixes[i].len) == 0) {
@@ -695,7 +695,7 @@ static bool load_directory (menu_t *menu) {
     int result;
     dir_t info;
 
-    preview_drop();                     // SC64SS: the entries change under it
+    preview_drop();                     // SC64SS：条目在其下方发生变化
     browser_list_free(menu);
     directory_entry_limit_exceeded = false;
 
@@ -921,8 +921,8 @@ static void set_default_directory (menu_t *menu, void *arg) {
     settings_save(&menu->settings);
 }
 
-// SC64SS: Add to favorites from the file list, for a ROM; the footer says for two seconds what
-// it did (added at the end of the list, already there, or the list full)
+// SC64SS：在文件列表中为 ROM 添加到收藏；页脚会显示两秒钟
+// 操作结果（已添加到列表末尾、已存在，或收藏已满）
 static char favorite_notice[64];
 static int favorite_notice_frames = 0;
 
@@ -969,7 +969,7 @@ static component_context_menu_t archive_context_menu = {
     }
 };
 
-// the R menu for the selected entry: an archive's, a ROM's (SC64SS: with Add to favorites) or any other file's
+// 所选条目的 R 菜单：压缩包的、ROM 的（SC64SS：带“添加到收藏”）或其他任意文件的
 static component_context_menu_t *entry_context_menu_get (menu_t *menu) {
     if (menu->browser.archive) {
         return &archive_context_menu;
@@ -985,7 +985,7 @@ static void set_menu_next_mode (menu_t *menu, void *arg) {
     menu->next_mode = next_mode;
 }
 
-// SC64SS: the virtual Controller Paks view, every game's pak
+// SC64SS：虚拟手柄记忆卡视图，所有游戏的记忆卡
 static void open_virtual_paks (menu_t *menu, void *arg) {
     (void) arg;
     menu->vpak_view.check_code = 0;
@@ -1074,16 +1074,16 @@ static void process(menu_t *menu) {
                 menu->next_mode = MENU_MODE_LOAD_ROM;
                 break;
             case ENTRY_TYPE_ROM_CHEAT:
-                menu->next_mode = MENU_MODE_FILE_INFO; // FIXME: Implement MENU_MODE_LOAD_ROM_CHEAT.
+                menu->next_mode = MENU_MODE_FILE_INFO; // FIXME: 实现 MENU_MODE_LOAD_ROM_CHEAT。
                 break;
             case ENTRY_TYPE_ROM_PATCH:
-                menu->next_mode = MENU_MODE_FILE_INFO; // FIXME: Implement MENU_MODE_LOAD_ROM_PATCH.
+                menu->next_mode = MENU_MODE_FILE_INFO; // FIXME: 实现 MENU_MODE_LOAD_ROM_PATCH。
                 break;
             case ENTRY_TYPE_TEXT:
                 menu->next_mode = MENU_MODE_TEXT_VIEWER;
                 break;
             case ENTRY_TYPE_ROM_META:
-                menu->next_mode = MENU_MODE_FILE_INFO; // FIXME: Implement MENU_MODE_LOAD_ROM_META.
+                menu->next_mode = MENU_MODE_FILE_INFO; // FIXME: 实现 MENU_MODE_LOAD_ROM_META。
                 break;
 
             default:
@@ -1251,6 +1251,6 @@ void view_browser_display (menu_t *menu, surface_t *display) {
     draw(menu, display);
 
     if (menu->next_mode != MENU_MODE_BROWSER) {
-        preview_drop();                 // SC64SS: the decoder is free for the next view (the image viewer)
+        preview_drop();                 // SC64SS：解码器可供下一个视图使用（图片查看器）
     }
 }

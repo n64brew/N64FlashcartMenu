@@ -1,7 +1,7 @@
 /**
  * @file rom_info.h
- * @brief N64 ROM Database.
- * @note Only works with N64 ROM's by checking the first 4096 bytes of the file.
+ * @brief N64 ROM 数据库。
+ * @note 仅适用于 N64 ROM，通过检查文件的前 4096 字节工作。
  * @ingroup menu 
  */
 
@@ -16,88 +16,88 @@
 
 #define ROM_METADATA_MAX_SCREENSHOTS 8
 
-/** @brief Base directory (relative to the storage prefix) of the shared ROM metadata database. */
+/** @brief 共享 ROM 元数据数据库的基础目录（相对于存储前缀）。 */
 #define METADATA_BASE_DIRECTORY   "menu/metadata"
-/** @brief Subdirectory (relative to a metadata base directory) used for homebrew ROM IDs, matched by title. */
+/** @brief 用于自制 (homebrew) ROM ID 的子目录（相对于元数据基础目录），按标题匹配。 */
 #define HOMEBREW_ID_SUBDIRECTORY  "homebrew"
 
 /**
- * @brief Resolve the metadata directory for a ROM.
+ * @brief 解析 ROM 的元数据目录。
  *
- * Builds the path as <base_directory>/<game_code[0]>/<game_code[1]>/<game_code[2]>/<game_code[3]>
- * (one directory level per character), falling back to the 3-character, region-less
- * directory (e.g. N/G/E instead of N/G/E/E) if the 4-character directory doesn't exist,
- * since metadata for some ROMs is only provided without the region letter.
+ * 按 <base_directory>/<game_code[0]>/<game_code[1]>/<game_code[2]>/<game_code[3]> 构建路径
+ * （每个字符一级目录），如果 4 字符目录不存在，则回退到 3 字符、不含区域的
+ * 目录（例如用 N/G/E 代替 N/G/E/E），
+ * 因为某些 ROM 的元数据仅提供不带区域字母的版本。
  *
- * ROMs using the Advanced Homebrew ROM Header Game ID (xEDx) are instead matched by ROM
- * title, under "<base_directory>/homebrew/<title>".
+ * 使用高级自制 ROM 头游戏 ID（xEDx）的 ROM 则按 ROM
+ * 标题匹配，位于 "<base_directory>/homebrew/<title>" 下。
  *
- * @param storage_prefix Storage prefix (e.g. "sd:/").
- * @param base_directory Base directory relative to the storage prefix (e.g. METADATA_BASE_DIRECTORY).
- * @param game_code The 4-character game code.
- * @param rom_title Title of the ROM; only read for homebrew IDs (may be NULL otherwise).
- * @param used_region_code Optional (may be NULL). Set to true if the full 4-character,
- *                         region-specific directory was used, false if the region-less
- *                         fallback (or the homebrew title directory) was used instead.
- * @return A newly allocated path_t* pointing at the resolved directory. Caller must path_free() it.
+ * @param storage_prefix 存储前缀（例如 "sd:/"）。
+ * @param base_directory 相对于存储前缀的基础目录（例如 METADATA_BASE_DIRECTORY）。
+ * @param game_code 4 字符游戏代码。
+ * @param rom_title ROM 的标题；仅对自制 ID 读取（否则可为 NULL）。
+ * @param used_region_code 可选（可为 NULL）。如果使用了完整的 4 字符、
+ *                         包含区域的目录则设为 true；如果使用了无区域
+ *                         回退目录（或自制标题目录）则设为 false。
+ * @return 指向解析所得目录的新分配 path_t*。调用者必须对其调用 path_free()。
  */
 path_t *rom_info_resolve_metadata_directory (const char *storage_prefix, const char *base_directory,
                                              const char *game_code, const char *rom_title,
                                              bool *used_region_code);
 
-/** @brief ROM error enumeration. */
+/** @brief ROM 错误枚举。 */
 typedef enum {
-    ROM_OK,                /**< No error */
-    ROM_ERR_LOAD_IO,       /**< Load I/O error */
-    ROM_ERR_SAVE_IO,       /**< Save I/O error */
-    ROM_ERR_NO_FILE,       /**< No file error */
+    ROM_OK,                /**< 无错误 */
+    ROM_ERR_LOAD_IO,       /**< 加载 I/O 错误 */
+    ROM_ERR_SAVE_IO,       /**< 保存 I/O 错误 */
+    ROM_ERR_NO_FILE,       /**< 无文件错误 */
 } rom_err_t;
 
-/** @brief ROM endian enumeration. */
+/** @brief ROM 字节序枚举。 */
 typedef enum {
-    ENDIANNESS_BIG,        /**< Big Endian */
-    ENDIANNESS_LITTLE,     /**< Little Endian */
-    ENDIANNESS_BYTE_SWAP,  /**< Byte Swapped Endian */
+    ENDIANNESS_BIG,        /**< 大端序 */
+    ENDIANNESS_LITTLE,     /**< 小端序 */
+    ENDIANNESS_BYTE_SWAP,  /**< 字节交换端序 */
 } rom_endianness_t;
 
-/** @brief ROM media type enumeration. */
+/** @brief ROM 媒体类型枚举。 */
 typedef enum {
-    N64_CART = 'N',                /**< Stand alone Cartridge program */
-    N64_DISK  = 'D',               /**< Stand alone Disk Drive program */
-    N64_CART_EXPANDABLE = 'C',     /**< Cartridge program that could use an extra Disk Drive program */
-    N64_DISK_EXPANDABLE = 'E',     /**< Disk Drive program that could use an extra Cartridge program */
-    N64_ALECK64  = 'Z'             /**< Aleck64 program */
+    N64_CART = 'N',                /**< 独立卡带程序 */
+    N64_DISK  = 'D',               /**< 独立磁盘驱动器程序 */
+    N64_CART_EXPANDABLE = 'C',     /**< 可使用额外磁盘驱动器程序的卡带程序 */
+    N64_DISK_EXPANDABLE = 'E',     /**< 可使用额外卡带程序的磁盘驱动器程序 */
+    N64_ALECK64  = 'Z'             /**< Aleck64 程序 */
 } rom_category_type_t;
 
-/** @brief ROM market region & language type enumeration. */
+/** @brief ROM 销售区域与语言类型枚举。 */
 typedef enum {
-    MARKET_JAPANESE_MULTI = 'A',   /**< Japanese and "English" languages */
-    MARKET_BRAZILIAN  = 'B',       /**< Brazilian (Portuguese) language */
-    MARKET_CHINESE = 'C',          /**< Chinese language */
-    MARKET_GERMAN = 'D',           /**< German language */
-    MARKET_NORTH_AMERICA  = 'E',   /**< North American "English" language */
-    MARKET_FRENCH = 'F',           /**< French language */
+    MARKET_JAPANESE_MULTI = 'A',   /**< 日语和“英语”语言 */
+    MARKET_BRAZILIAN  = 'B',       /**< 巴西（葡萄牙语）语言 */
+    MARKET_CHINESE = 'C',          /**< 中文 */
+    MARKET_GERMAN = 'D',           /**< 德语 */
+    MARKET_NORTH_AMERICA  = 'E',   /**< 北美“英语”语言 */
+    MARKET_FRENCH = 'F',           /**< 法语 */
     MARKET_GATEWAY64_NTSC = 'G',   /**< NTSC Gateway 64 */
-    MARKET_DUTCH = 'H',            /**< Dutch language */
-    MARKET_ITALIAN = 'I',          /**< Italian language */
-    MARKET_JAPANESE = 'J',         /**< Japanese language */
-    MARKET_KOREAN = 'K',           /**< Korean language */
+    MARKET_DUTCH = 'H',            /**< 荷兰语 */
+    MARKET_ITALIAN = 'I',          /**< 意大利语 */
+    MARKET_JAPANESE = 'J',         /**< 日语 */
+    MARKET_KOREAN = 'K',           /**< 韩语 */
     MARKET_GATEWAY64_PAL = 'L',    /**< PAL Gateway 64 */
-    MARKET_CANADIAN = 'N',         /**< Canada region (English and French) language */
-    MARKET_EUROPEAN_BASIC = 'P',   /**< European market and languages (must include English) */
-    MARKET_SPANISH = 'S',          /**< Spanish language */
-    MARKET_AUSTRALIAN = 'U',       /**< Australian (English) language */
-    MARKET_SCANDINAVIAN = 'W',     /**< Scandinavian (Swedish, Norwegian, Finnish, etc.) languages */
-    MARKET_OTHER_X = 'X',          /**< Undefined region and TBD language(s) */
-    MARKET_OTHER_Y = 'Y',          /**< European region and language(s) */
-    MARKET_OTHER_Z = 'Z'           /**< Undefined region and TBD language(s) */
+    MARKET_CANADIAN = 'N',         /**< 加拿大区域（英语和法语）语言 */
+    MARKET_EUROPEAN_BASIC = 'P',   /**< 欧洲市场及语言（必须包含英语） */
+    MARKET_SPANISH = 'S',          /**< 西班牙语 */
+    MARKET_AUSTRALIAN = 'U',       /**< 澳大利亚（英语）语言 */
+    MARKET_SCANDINAVIAN = 'W',     /**< 斯堪的纳维亚（瑞典语、挪威语、芬兰语等）语言 */
+    MARKET_OTHER_X = 'X',          /**< 未定义区域及待定语言 */
+    MARKET_OTHER_Y = 'Y',          /**< 欧洲区域及语言 */
+    MARKET_OTHER_Z = 'Z'           /**< 未定义区域及待定语言 */
 } rom_destination_type_t;
 
-/** @brief ROM CIC type enumeration. */
+/** @brief ROM CIC 类型枚举。 */
 typedef enum {
-    ROM_CIC_TYPE_UNKNOWN = 0,       /**< No known CIC type detected */
+    ROM_CIC_TYPE_UNKNOWN = 0,       /**< 未检测到已知 CIC 类型 */
     ROM_CIC_TYPE_5101 = 5101,       /**< Aleck64 CIC-5101 */
-    ROM_CIC_TYPE_5167 = 5167,       /**< 64DD ROM conversion CIC-5167 */
+    ROM_CIC_TYPE_5167 = 5167,       /**< 64DD ROM 转换 CIC-5167 */
     ROM_CIC_TYPE_6101 = 6101,       /**< NTSC CIC-6101 */
     ROM_CIC_TYPE_7102 = 7102,       /**< PAL CIC-7102 */
     ROM_CIC_TYPE_x102 = 6102,       /**< NTSC CIC-6102 / PAL CIC-7101 */
@@ -109,306 +109,306 @@ typedef enum {
     ROM_CIC_TYPE_8303 = 8303,       /**< NDDJ2 64DD IPL */
     ROM_CIC_TYPE_8401 = 8401,       /**< NDXJ0 64DD IPL */
     ROM_CIC_TYPE_8501 = 8501,       /**< NDDE0 64DD IPL */
-    ROM_CIC_TYPE_AUTOMATIC = -1,    /**< Guess CIC from IPL3 */
+    ROM_CIC_TYPE_AUTOMATIC = -1,    /**< 根据 IPL3 推测 CIC */
 } rom_cic_type_t;
 
-/** @brief ROM save type enumeration. */
+/** @brief ROM 存档类型枚举。 */
 typedef enum {
-    SAVE_TYPE_NONE = 0,             /**< No expected save type */
+    SAVE_TYPE_NONE = 0,             /**< 无预期存档类型 */
     SAVE_TYPE_EEPROM_4KBIT = 1,     /**< EEPROM 4Kbit */
     SAVE_TYPE_EEPROM_16KBIT = 2,    /**< EEPROM 16Kbit */
     SAVE_TYPE_SRAM_256KBIT = 3,     /**< SRAM 256Kbit */
-    SAVE_TYPE_SRAM_BANKED = 4,      /**< SRAM Banked */
+    SAVE_TYPE_SRAM_BANKED = 4,      /**< SRAM 分体 */
     SAVE_TYPE_SRAM_1MBIT = 5,       /**< SRAM 1Mbit */
     SAVE_TYPE_FLASHRAM_1MBIT = 6,   /**< FlashRAM 1Mbit */
     SAVE_TYPE_FLASHRAM_PKST2 = 7,   /**< FlashRAM PKST2 */
-    SAVE_TYPE_AUTOMATIC = -1,       /**< Automatic save type detection */
+    SAVE_TYPE_AUTOMATIC = -1,       /**< 自动检测存档类型 */
 } rom_save_type_t;
 
-/** @brief ROM TV type enumeration. */
+/** @brief ROM 电视制式类型枚举。 */
 typedef enum {
-    ROM_TV_TYPE_PAL = 0,            /**< PAL TV type */
-    ROM_TV_TYPE_NTSC = 1,           /**< NTSC TV type */
-    ROM_TV_TYPE_MPAL = 2,           /**< MPAL TV type */
-    ROM_TV_TYPE_UNKNOWN = 3,        /**< Unknown TV type */
-    ROM_TV_TYPE_AUTOMATIC = -1,     /**< Automatic TV type detection */
+    ROM_TV_TYPE_PAL = 0,            /**< PAL 电视制式 */
+    ROM_TV_TYPE_NTSC = 1,           /**< NTSC 电视制式 */
+    ROM_TV_TYPE_MPAL = 2,           /**< MPAL 电视制式 */
+    ROM_TV_TYPE_UNKNOWN = 3,        /**< 未知电视制式 */
+    ROM_TV_TYPE_AUTOMATIC = -1,     /**< 自动检测电视制式 */
 } rom_tv_type_t;
 
-/** @brief ROM memory requirements enumeration. */
+/** @brief ROM 内存需求枚举。 */
 typedef enum {
-    EXPANSION_PAK_UNSPECIFIED,      /**< Unspecified use of 4-8MB of memory */
-    EXPANSION_PAK_UNUSED,           /**< Only uses 4MB of memory */
-    EXPANSION_PAK_RECOMMENDED,      /**< Recommends 8MB of memory */
-    EXPANSION_PAK_REQUIRED,         /**< Requires 8MB of memory */
-    EXPANSION_PAK_FAULTY,           /**< Faulty with 8MB of memory */
+    EXPANSION_PAK_UNSPECIFIED,      /**< 未指定使用 4-8MB 内存 */
+    EXPANSION_PAK_UNUSED,           /**< 仅使用 4MB 内存 */
+    EXPANSION_PAK_RECOMMENDED,      /**< 建议使用 8MB 内存 */
+    EXPANSION_PAK_REQUIRED,         /**< 需要 8MB 内存 */
+    EXPANSION_PAK_FAULTY,           /**< 使用 8MB 内存时异常 */
 } rom_expansion_pak_t;
 
-/** @brief ROM Information Structure. */
+/** @brief ROM 信息结构体。 */
 typedef struct {
-    rom_endianness_t endianness;    /**< The file endian */
-    float clock_rate;               /**< The clock rate defined in the ROM's header */
-    int32_t boot_address;          /**< The boot address defined in the ROM's header */
+    rom_endianness_t endianness;    /**< 文件字节序 */
+    float clock_rate;               /**< ROM 头中定义的时钟频率 */
+    int32_t boot_address;          /**< ROM 头中定义的启动地址 */
 
     struct {
-        uint8_t version;            /**< The SDK version defined in the ROM's header */
-        char revision;              /**< The SDK revision defined in the ROM's header */
+        uint8_t version;            /**< ROM 头中定义的 SDK 版本 */
+        char revision;              /**< ROM 头中定义的 SDK 修订号 */
     } libultra;
 
-    int64_t check_code;            /**< The check code defined in the ROM's header */
-    bool check_code_from_content;  /**< The header's check code was zero: this one is computed from the ROM's contents */
-    bool libdragon;                /**< The boot code is libdragon's (its banner sits in the IPL3) */
-    bool libdragon_old;            /**< libdragon's entry code from before its own boot code (2010-2023): retail boot code, the game copies its own vectors in at start, and the routine cannot ride along */
-    bool libdragon_handoff;        /**< libdragon's boot code hands the game over where the routine expects (found exactly once); otherwise the routine stays out */
-    char title[20];                 /**< The title defined in the ROM's header */
+    int64_t check_code;            /**< ROM 头中定义的校验码 */
+    bool check_code_from_content;  /**< 头部校验码为零：此校验码根据 ROM 内容计算得出 */
+    bool libdragon;                /**< 启动代码为 libdragon 的（其横幅位于 IPL3 中） */
+    bool libdragon_old;            /**< libdragon 在其自有启动代码之前的入口代码（2010-2023）：零售版启动代码，游戏在启动时复制自己的向量，因此该例程无法随行 */
+    bool libdragon_handoff;        /**< libdragon 的启动代码在该例程预期之处将控制权交给游戏（恰好找到一次）；否则该例程不介入 */
+    char title[20];                 /**< ROM 头中定义的标题 */
 
     union {
-        char game_code[4];          /**< The game code defined in the ROM's header */
+        char game_code[4];          /**< ROM 头中定义的游戏代码 */
         struct {
-            rom_category_type_t category_code : 8; /**< The game media type */
-            char unique_code[2];                   /**< The game unique identifier */
-            rom_destination_type_t destination_code : 8; /**< The game region and or market */
+            rom_category_type_t category_code : 8; /**< 游戏媒体类型 */
+            char unique_code[2];                   /**< 游戏唯一标识符 */
+            rom_destination_type_t destination_code : 8; /**< 游戏区域和/或市场 */
         };
     };
 
-    uint8_t version;                /**< The ROM version defined in the ROM's header */
-    rom_cic_type_t cic_type;        /**< The CIC type required by the ROM */
-    rom_save_type_t save_type;      /**< The save type required by the ROM */
-    rom_tv_type_t tv_type;          /**< The TV type required by the ROM */
+    uint8_t version;                /**< ROM 头中定义的 ROM 版本 */
+    rom_cic_type_t cic_type;        /**< ROM 所需的 CIC 类型 */
+    rom_save_type_t save_type;      /**< ROM 所需的存档类型 */
+    rom_tv_type_t tv_type;          /**< ROM 所需的电视制式 */
 
     struct {
-        bool cic;                   /**< Override CIC type */
-        rom_cic_type_t cic_type;    /**< CIC type */
-        bool save;                  /**< Override save type */
-        rom_save_type_t save_type;  /**< Save type */
-        bool tv;                    /**< Override TV type */
-        rom_tv_type_t tv_type;      /**< TV type */
-    } boot_override;                /**< Overrides the auto-detected CIC/save/TV types during ROM boot */
+        bool cic;                   /**< 覆盖 CIC 类型 */
+        rom_cic_type_t cic_type;    /**< CIC 类型 */
+        bool save;                  /**< 覆盖存档类型 */
+        rom_save_type_t save_type;  /**< 存档类型 */
+        bool tv;                    /**< 覆盖电视制式 */
+        rom_tv_type_t tv_type;      /**< 电视制式 */
+    } boot_override;                /**< 在 ROM 启动期间覆盖自动检测的 CIC/存档/电视制式类型 */
 
     struct {
-        bool controller_pak;        /**< Supports Controller Pak */
-        bool rumble_pak;            /**< Supports Rumble Pak */
-        bool transfer_pak;          /**< Supports Transfer Pak */
-        bool voice_recognition_unit; /**< Supports Voice Recognition Unit */
-        bool real_time_clock;       /**< Supports Real Time Clock */
-        bool region_free;           /**< Homebrew ROM is configured as region-free */
-        bool disk_conversion;       /**< Supports Disk Conversion */
-        bool combo_rom_disk_game;   /**< Supports Combo ROM/Disk Game */
-        rom_expansion_pak_t expansion_pak; /**< Expansion Pak requirements */
-    } features;                     /**< The supported ROM accessories */
+        bool controller_pak;        /**< 支持手柄记忆卡 */
+        bool rumble_pak;            /**< 支持震动包 */
+        bool transfer_pak;          /**< 支持传输包 */
+        bool voice_recognition_unit; /**< 支持语音识别单元 */
+        bool real_time_clock;       /**< 支持实时时钟 */
+        bool region_free;           /**< 自制 ROM 配置为无区域限制 */
+        bool disk_conversion;       /**< 支持磁盘转换 */
+        bool combo_rom_disk_game;   /**< 支持 ROM/磁盘组合游戏 */
+        rom_expansion_pak_t expansion_pak; /**< 扩展包需求 */
+    } features;                     /**< 支持 ROM 的外设 */
 
     struct {
-        bool cheats_enabled;        /**< Cheats enabled */
-        bool savestates_enabled;    /**< SC64SS: save states enabled (off by default: slot files) */
-        uint8_t savestates_spare;   /**< SC64SS: empty slots kept ahead of the last used one on the card (6 unless the ini says; the list grows as it fills) */
-        bool vpak_enabled;          /**< SC64SS: a virtual Controller Pak (on by default for the database's pak users) */
-        uint8_t vpak_port;          /**< SC64SS: the port it sits in at launch, 1..4 (1 by default; the panel can move it) */
-        bool hook_borrowed;         /**< SC64SS: the borrowed-RAM engine (the default); false = the resident hook, the Slow motion option (slots and files share one layout, so it switches freely) */
-        bool watch_reads;           /**< SC64SS: the engine's watchpoint covers reads of the vector at 0x180 too (on by default; a built-in list and watch_reads=0 in the ini switch it off for titles whose own reads of the vector must not be redirected) */
-        bool patches_enabled;       /**< Patches enabled */
-        bool clear_rdram_enabled;   /**< Zero RDRAM before boot (workaround for ROMs with incomplete BSS init) */
-        char hotkey_save[32];       /**< SC64SS: this ROM's own quick save buttons ("L+R+Up"; empty: the menu's setting) */
-        char hotkey_load[32];       /**< SC64SS: ... quick load */
-        char hotkey_panel[32];      /**< SC64SS: ... the slot panel */
-        char hotkey_step[32];       /**< SC64SS: ... the frame step button */
-        int hotkey_set[5];          /**< SC64SS: the menu's count of every-game sets when each own hotkey or the screenshot button was set (hotkey_save_set ..., screenshot_button_set): an own one older than the last every-game set of it does not count */
-        char screenshot_button[32]; /**< SC64SS: the screenshot button (empty: none) */
-    } settings;                     /**< The ROM settings */
+        bool cheats_enabled;        /**< 已启用金手指 */
+        bool savestates_enabled;    /**< SC64SS：已启用存档状态（默认关闭：使用槽位文件） */
+        uint8_t savestates_spare;   /**< SC64SS：卡上在最后一个已用槽位之前保留的空槽位数量（除非 ini 另有说明，否则为 6；列表会随填充而增长） */
+        bool vpak_enabled;          /**< SC64SS：虚拟手柄记忆卡（对数据库中的记忆卡用户默认开启） */
+        uint8_t vpak_port;          /**< SC64SS：启动时它所在的端口，1..4（默认为 1；面板可将其移动） */
+        bool hook_borrowed;         /**< SC64SS：借用 RAM 引擎（默认）；false = 常驻钩子，即慢动作选项（槽位与文件共用同一布局，因此可自由切换） */
+        bool watch_reads;           /**< SC64SS：引擎的观察点也覆盖对 0x180 处向量的读取（默认开启；内置列表和 ini 中的 watch_reads=0 可为自身对该向量的读取不得被重定向的游戏关闭此项） */
+        bool patches_enabled;       /**< 已启用补丁 */
+        bool clear_rdram_enabled;   /**< 启动前将 RDRAM 清零（针对 BSS 初始化不完整 ROM 的变通方案） */
+        char hotkey_save[32];       /**< SC64SS：此 ROM 自己的快速保存按键（"L+R+Up"；为空：使用菜单设置） */
+        char hotkey_load[32];       /**< SC64SS：……快速读取 */
+        char hotkey_panel[32];      /**< SC64SS：……槽位面板 */
+        char hotkey_step[32];       /**< SC64SS：……帧步进按键 */
+        int hotkey_set[5];          /**< SC64SS：设置每个自有快捷键或截图按键时，菜单对全局设置的计数（hotkey_save_set ...、screenshot_button_set）：如果自有设置早于该项最后一次全局设置，则不计入 */
+        char screenshot_button[32]; /**< SC64SS：截图按键（为空：无） */
+    } settings;                     /**< ROM 设置 */
 
     struct {
-        char *name;                 /**< The game release name */
-        char *author;               /**< The game author or developer */
-        char *release_date;         /**< The game release date */
-        char *osi_license;          /**< The game OSI license type */
-        char *website;              /**< The game official website URL */
-        uint32_t age_rating;        /**< The minimum game age rating */
-        uint32_t num_players;       /**< The number of players supported */
-        char *short_description;    /**< The short game description */
-        char *long_description_fn;  /**< The long game description file name */
-        char *metadata_zip_path;    /**< ZIP containing metadata images, if any */
-        char *boxart[6];            /**< Spec-defined boxart filenames: front, back, top, bottom, left, right */
-        char *cartart[2];           /**< Spec-defined boxart filenames: front, back */
-        char *screenshots[ROM_METADATA_MAX_SCREENSHOTS]; /**< Spec-defined screenshot filenames */
-        uint8_t screenshot_count;   /**< Number of screenshot filenames */
-        bool size_limit_exceeded;   /**< Metadata was skipped because metadata.ini exceeded size cap */
-    } meta;                         /**< The ROM metadata */
+        char *name;                 /**< 游戏发行名称 */
+        char *author;               /**< 游戏作者或开发者 */
+        char *release_date;         /**< 游戏发行日期 */
+        char *osi_license;          /**< 游戏 OSI 许可证类型 */
+        char *website;              /**< 游戏官方网站 URL */
+        uint32_t age_rating;        /**< 游戏最低年龄分级 */
+        uint32_t num_players;       /**< 支持的玩家数量 */
+        char *short_description;    /**< 游戏简短描述 */
+        char *long_description_fn;  /**< 游戏详细描述文件名 */
+        char *metadata_zip_path;    /**< 包含元数据图片的 ZIP（如果有） */
+        char *boxart[6];            /**< 规范定义的封面文件名：前、后、上、下、左、右 */
+        char *cartart[2];           /**< 规范定义的封面文件名：前、后 */
+        char *screenshots[ROM_METADATA_MAX_SCREENSHOTS]; /**< 规范定义的截图文件名 */
+        uint8_t screenshot_count;   /**< 截图文件名的数量 */
+        bool size_limit_exceeded;   /**< 由于 metadata.ini 超出大小上限，元数据已被跳过 */
+    } meta;                         /**< ROM 元数据 */
 } rom_info_t;
 
-/** Extract a metadata image from the associated ZIP into a heap buffer. */
+/** 从关联的 ZIP 中提取元数据图片到堆缓冲区。 */
 bool rom_info_extract_metadata_image(const rom_info_t *rom_info, const char *filename,
                                      uint8_t **data, size_t *size);
 
-/** Check which named embedded ZIP entries are supported PNG/JPEG images. */
+/** 检查指定的内嵌 ZIP 条目中哪些是受支持的 PNG/JPEG 图片。 */
 bool rom_info_metadata_images_supported(const rom_info_t *rom_info,
                                         const char *const *filenames, size_t count,
                                         bool *supported);
 
-/** @brief Libdragon SDK version info embedded in a ROM's ROM-Pak table of contents, if present. */
+/** @brief 嵌入在 ROM 的 ROM-Pak 目录中的 libdragon SDK 版本信息（如果存在）。 */
 typedef struct {
-    bool found;             /**< True if a "libdragon.version" ROM-Pak entry was located */
-    char branch[32];        /**< Git branch name the SDK was built from */
-    char hash[16];          /**< Short git commit hash */
-    char commit_date[32];   /**< Git commit date */
-    bool dirty;             /**< True if the SDK working tree had uncommitted changes at build time */
+    bool found;             /**< 如果找到了 "libdragon.version" ROM-Pak 条目则为 true */
+    char branch[32];        /**< 构建 SDK 所用的 Git 分支名 */
+    char hash[16];          /**< 短 git 提交哈希 */
+    char commit_date[32];   /**< Git 提交日期 */
+    bool dirty;             /**< 如果构建时 SDK 工作树有未提交的更改则为 true */
 } rom_libdragon_version_t;
 
 /**
- * @brief Read the libdragon SDK version embedded in a ROM file's ROM-Pak, if present.
+ * @brief 读取嵌入在 ROM 文件 ROM-Pak 中的 libdragon SDK 版本（如果存在）。
  *
- * Libdragon embeds a small "libdragon.version" entry in a ROM-Pak table of contents (the
- * same mechanism used for embedded filesystems/symbols/debug info), located directly from
- * the ROM file on disk without needing to execute it.
+ * libdragon 会在 ROM-Pak 目录中嵌入一个小的 "libdragon.version" 条目（与用于嵌入
+ * 文件系统/符号/调试信息的机制相同），可直接从磁盘上的
+ * ROM 文件中定位，无需执行它。
  *
- * @param rom_path Path to the ROM file.
- * @param version Output: populated with version info; version->found is false if no
- *                "libdragon.version" entry could be located (e.g. older libdragon builds,
- *                or ROMs not built with libdragon at all).
- * @return true if the ROM file could be opened and read, false on I/O error.
+ * @param rom_path ROM 文件的路径。
+ * @param version 输出：填充版本信息；如果未找到 "libdragon.version"
+ *                条目（例如较旧的 libdragon 构建，
+ *                或根本不是用 libdragon 构建的 ROM），则 version->found 为 false。
+ * @return 如果 ROM 文件可以打开并读取则为 true，I/O 错误则为 false。
  */
 bool rom_info_read_libdragon_version(path_t *rom_path, rom_libdragon_version_t *version);
 
 /**
- * @brief Get the CIC seed for the ROM.
+ * @brief 获取 ROM 的 CIC 种子。
  * 
- * @param rom_info Pointer to the ROM information structure
- * @param seed Pointer to the seed value
- * @return true if successful, false otherwise
+ * @param rom_info ROM 信息结构体指针
+ * @param seed 种子值指针
+ * @return 成功返回 true，否则返回 false
  */
 bool rom_info_get_cic_seed(rom_info_t *rom_info, uint8_t *seed);
 
 /**
- * @brief Load ROM information from a file.
+ * @brief 从文件加载 ROM 信息。
  * 
- * @param path Pointer to the path structure
- * @param rom_info Pointer to the ROM information structure
- * @return rom_err_t Error code
+ * @param path 路径结构体指针
+ * @param rom_info ROM 信息结构体指针
+ * @return rom_err_t 错误码
  */
 rom_err_t rom_config_load(path_t *path, rom_info_t *rom_info);
 
 /**
- * @brief Get the CIC type for the ROM.
+ * @brief 获取 ROM 的 CIC 类型。
  * 
- * @param rom_info Pointer to the ROM information structure
- * @return rom_cic_type_t CIC type
+ * @param rom_info ROM 信息结构体指针
+ * @return rom_cic_type_t CIC 类型
  */
 rom_cic_type_t rom_info_get_cic_type(rom_info_t *rom_info);
 
 /**
- * @brief Override the CIC type for the ROM.
+ * @brief 覆盖 ROM 的 CIC 类型。
  * 
- * @param path Pointer to the path structure
- * @param rom_info Pointer to the ROM information structure
- * @param cic_type CIC type to override
- * @return rom_err_t Error code
+ * @param path 路径结构体指针
+ * @param rom_info ROM 信息结构体指针
+ * @param cic_type 要覆盖的 CIC 类型
+ * @return rom_err_t 错误码
  */
 rom_err_t rom_config_override_cic_type(path_t *path, rom_info_t *rom_info, rom_cic_type_t cic_type);
 
 /**
- * @brief Get the save type for the ROM.
+ * @brief 获取 ROM 的存档类型。
  * 
- * @param rom_info Pointer to the ROM information structure
- * @return rom_save_type_t Save type
+ * @param rom_info ROM 信息结构体指针
+ * @return rom_save_type_t 存档类型
  */
 rom_save_type_t rom_info_get_save_type(rom_info_t *rom_info);
 
 /**
- * @brief Override the save type for the ROM.
+ * @brief 覆盖 ROM 的存档类型。
  * 
- * @param path Pointer to the path structure
- * @param rom_info Pointer to the ROM information structure
- * @param save_type Save type to override
- * @return rom_err_t Error code
+ * @param path 路径结构体指针
+ * @param rom_info ROM 信息结构体指针
+ * @param save_type 要覆盖的存档类型
+ * @return rom_err_t 错误码
  */
 rom_err_t rom_config_override_save_type(path_t *path, rom_info_t *rom_info, rom_save_type_t save_type);
 
 /**
- * @brief Get the TV type for the ROM.
+ * @brief 获取 ROM 的电视制式。
  * 
- * @param rom_info Pointer to the ROM information structure
- * @return rom_tv_type_t TV type
+ * @param rom_info ROM 信息结构体指针
+ * @return rom_tv_type_t 电视制式
  */
 rom_tv_type_t rom_info_get_tv_type(rom_info_t *rom_info);
 
 /**
- * `@brief` Free dynamically allocated metadata fields in ROM information structure.
+ * `@brief` 释放 ROM 信息结构体中动态分配的元数据字段。
  * 
- * `@param` rom_info Pointer to the ROM information structure
- * `@note` Only frees the meta struct fields, not the rom_info_t itself
+ * `@param` rom_info ROM 信息结构体指针
+ * `@note` 仅释放 meta 结构体字段，不释放 rom_info_t 本身
  */
 void rom_info_free_meta(rom_info_t *rom_info);
 
 /**
- * @brief Override the TV type for the ROM.
+ * @brief 覆盖 ROM 的电视制式。
  * 
- * @param path Pointer to the path structure
- * @param rom_info Pointer to the ROM information structure
- * @param tv_type TV type to override
- * @return rom_err_t Error code
+ * @param path 路径结构体指针
+ * @param rom_info ROM 信息结构体指针
+ * @param tv_type 要覆盖的电视制式
+ * @return rom_err_t 错误码
  */
 rom_err_t rom_config_override_tv_type(path_t *path, rom_info_t *rom_info, rom_tv_type_t tv_type);
 
 /**
- * @brief Set the cheats setting for the ROM.
+ * @brief 设置 ROM 的金手指选项。
  * 
- * @param path Pointer to the path structure
- * @param rom_info Pointer to the ROM information structure
- * @param enabled True to enable cheats, false to disable
- * @return rom_err_t Error code
+ * @param path 路径结构体指针
+ * @param rom_info ROM 信息结构体指针
+ * @param enabled true 启用金手指，false 禁用
+ * @return rom_err_t 错误码
  */
 rom_err_t rom_config_setting_set_cheats (path_t *path, rom_info_t *rom_info, bool enabled);
 
 /**
- * @brief SC64SS: set the save-states setting for the ROM.
+ * @brief SC64SS：设置 ROM 的存档状态选项。
  *
- * @param path Pointer to the path structure
- * @param rom_info Pointer to the ROM information structure
- * @param enabled True to boot the ROM with the save-state hook, false to disable
- * @return rom_err_t Error code
+ * @param path 路径结构体指针
+ * @param rom_info ROM 信息结构体指针
+ * @param enabled true 以存档状态钩子启动 ROM，false 禁用
+ * @return rom_err_t 错误码
  */
 rom_err_t rom_config_setting_set_savestates (path_t *path, rom_info_t *rom_info, bool enabled);
 rom_err_t rom_config_setting_set_savestates_spare (path_t *path, rom_info_t *rom_info, int spare);
 
 /**
- * @brief SC64SS: set the virtual Controller Pak setting for the ROM.
+ * @brief SC64SS：设置 ROM 的虚拟手柄记忆卡选项。
  */
 rom_err_t rom_config_setting_set_vpak (path_t *path, rom_info_t *rom_info, bool enabled);
 rom_err_t rom_config_setting_set_vpak_port (path_t *path, rom_info_t *rom_info, int port);
 rom_err_t rom_config_setting_set_hook_borrowed (path_t *path, rom_info_t *rom_info, bool enabled);
 
-/** @brief SC64SS: a text setting in the ROM's ini (NULL or empty removes the key) */
+/** @brief SC64SS：ROM 的 ini 中的文本设置（NULL 或空字符串会删除该键） */
 rom_err_t rom_config_setting_set_text (path_t *path, const char *id, const char *value);
 
-/** SC64SS: hotkeys. A mask has the controller's own bit order (A 0x8000 ... C-Right 0x0001);
- * the text form names buttons joined by "+": "L+R+Up". */
+/** SC64SS：快捷键。掩码使用手柄自身的位序（A 0x8000 ... C-Right 0x0001）；
+ * 文本形式以 "+" 连接按键名："L+R+Up"。 */
 #define SC64SS_KEY_DEFAULT_SAVE   "L+R+Up"
 #define SC64SS_KEY_DEFAULT_LOAD   "L+R+Down"
 #define SC64SS_KEY_DEFAULT_PANEL  "R+Z+Start"
 #define SC64SS_KEY_DEFAULT_STEP   "L"
 uint16_t sc64ss_keys_parse (const char *text);
-/** SC64SS: a game's own hotkey counts when it reads as something and was set no earlier than
- *  the menu's last set of that hotkey for every game */
+/** SC64SS：游戏自己的快捷键在内容非空且设置时间不早于
+ *  菜单最后一次为该快捷键设置全局值时才算数 */
 static inline bool sc64ss_key_own (const char *rom_text, int rom_set, int menu_set) {
     return rom_text[0] && (rom_set >= menu_set);
 }
 char *sc64ss_keys_text (uint16_t mask, char *buf, size_t len);
 
 /**
- * @brief Set whether RDRAM should be zeroed before booting this ROM.
+ * @brief 设置启动此 ROM 之前是否将 RDRAM 清零。
  *
- * @param path Pointer to the path structure
- * @param rom_info Pointer to the ROM information structure
- * @param enabled True to clear RDRAM before boot, false to skip
- * @return rom_err_t Error code
+ * @param path 路径结构体指针
+ * @param rom_info ROM 信息结构体指针
+ * @param enabled true 启动前清零 RDRAM，false 跳过
+ * @return rom_err_t 错误码
  */
 rom_err_t rom_config_setting_set_clear_rdram (path_t *path, rom_info_t *rom_info, bool enabled);
 
 #ifdef FEATURE_PATCHER_GUI_ENABLED
 /**
- * @brief Set the patcher setting for the ROM.
+ * @brief 设置 ROM 的补丁器选项。
  * 
- * @param path Pointer to the path structure
- * @param rom_info Pointer to the ROM information structure
- * @param enabled True to enable cheats, false to disable
- * @return rom_err_t Error code
+ * @param path 路径结构体指针
+ * @param rom_info ROM 信息结构体指针
+ * @param enabled true 启用金手指，false 禁用
+ * @return rom_err_t 错误码
  */
 rom_err_t rom_config_setting_set_patches (path_t *path, rom_info_t *rom_info, bool enabled);
 #endif // FEATURE_PATCHER_GUI_ENABLED

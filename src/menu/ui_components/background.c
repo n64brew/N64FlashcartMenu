@@ -1,6 +1,6 @@
 /**
  * @file background.c
- * @brief Implementation of the background UI component.
+ * @brief 背景 UI 组件的实现。
  * @ingroup ui_components
  */
 
@@ -14,30 +14,30 @@
 #define CACHE_METADATA_MAGIC    (0x424B4731)
 
 /**
- * @brief Structure representing the background component.
+ * @brief 表示背景组件的结构体。
  */
 typedef struct {
-    char *cache_location;      /**< Path to the cache file location. */
-    surface_t *image;          /**< Pointer to the loaded image surface. */
-    rspq_block_t *image_display_list; /**< Display list for rendering the image. */
+    char *cache_location;      /**< 缓存文件位置的路径。 */
+    surface_t *image;          /**< 指向已加载图像表面的指针。 */
+    rspq_block_t *image_display_list; /**< 用于渲染图像的显示列表。 */
 } component_background_t;
 
 /**
- * @brief Structure for background image cache metadata.
+ * @brief 背景图像缓存元数据的结构体。
  */
 typedef struct {
-    uint32_t magic;    /**< Magic number for cache validation. */
-    uint32_t width;    /**< Image width in pixels. */
-    uint32_t height;   /**< Image height in pixels. */
-    uint32_t size;     /**< Image buffer size in bytes. */
+    uint32_t magic;    /**< 用于缓存校验的魔数。 */
+    uint32_t width;    /**< 图像宽度（像素）。 */
+    uint32_t height;   /**< 图像高度（像素）。 */
+    uint32_t size;     /**< 图像缓冲区大小（字节）。 */
 } cache_metadata_t;
 
 static component_background_t *background = NULL;
 
 /**
- * @brief Load background image from cache file if available.
+ * @brief 从缓存文件加载背景图像（若可用）。
  *
- * @param c Pointer to the background component structure.
+ * @param c 指向背景组件结构的指针。
  */
 static void load_from_cache(component_background_t *c) {
     if (!c->cache_location) {
@@ -83,9 +83,9 @@ static void load_from_cache(component_background_t *c) {
 }
 
 /**
- * @brief Save background image to cache file.
+ * @brief 将背景图像保存到缓存文件。
  *
- * @param c Pointer to the background component structure.
+ * @param c 指向背景组件结构的指针。
  */
 static void save_to_cache(component_background_t *c) {
     if (!c->cache_location || !c->image) {
@@ -112,16 +112,16 @@ static void save_to_cache(component_background_t *c) {
 }
 
 /**
- * @brief Prepare the background image for display (darken and center).
+ * @brief 准备背景图像以供显示（变暗并居中）。
  *
- * @param c Pointer to the background component structure.
+ * @param c 指向背景组件结构的指针。
  */
 static void prepare_background(component_background_t *c) {
     if (!c->image || c->image->width == 0 || c->image->height == 0) {
         return;
     }
 
-    // Darken the image
+    // 使图像变暗
     rdpq_attach(c->image, NULL);
     rdpq_mode_push();
         rdpq_set_mode_standard();
@@ -132,9 +132,9 @@ static void prepare_background(component_background_t *c) {
     rdpq_mode_pop();
     rdpq_detach();
 
-    // SC64SS: the picture scaled to fit the screen, its aspect kept (a 320x240 screenshot
-    // fills a 640x480 menu; whole multiples are drawn sharp, the rest filtered), the bands
-    // beside or above it filled
+    // SC64SS：图像按比例缩放以适应屏幕并保持宽高比（320x240 的截图
+    // 可填满 640x480 的菜单；整数倍时清晰绘制，其余情况则过滤），其旁侧
+    // 或上方的边带会被填充
     float scale_x = (float) DISPLAY_WIDTH / c->image->width;
     float scale_y = (float) DISPLAY_HEIGHT / c->image->height;
     float scale = (scale_x < scale_y) ? scale_x : scale_y;
@@ -144,7 +144,7 @@ static void prepare_background(component_background_t *c) {
     int y0 = (DISPLAY_HEIGHT - disp_h) / 2;
     bool whole = (scale == (float) (int) scale);
 
-    // Prepare display list
+    // 准备显示列表
     rspq_block_begin();
     rdpq_mode_push();
         if ((disp_w != DISPLAY_WIDTH) || (disp_h != DISPLAY_HEIGHT)) {
@@ -176,9 +176,9 @@ static void prepare_background(component_background_t *c) {
 }
 
 /**
- * @brief Free the display list for the background image.
+ * @brief 释放背景图像的显示列表。
  *
- * @param arg Pointer to the display list (rspq_block_t *).
+ * @param arg 指向显示列表的指针（rspq_block_t *）。
  */
 static void display_list_free(void *arg) {
     rspq_block_free((rspq_block_t *) (arg));
@@ -191,9 +191,9 @@ static void surface_image_free(void *arg) {
 }
 
 /**
- * @brief Initialize the background component and load from cache.
+ * @brief 初始化背景组件并从缓存加载。
  *
- * @param cache_location Path to the cache file location.
+ * @param cache_location 缓存文件位置的路径。
  */
 void ui_components_background_init(char *cache_location) {
     if (!background) {
@@ -205,7 +205,7 @@ void ui_components_background_init(char *cache_location) {
 }
 
 /**
- * @brief Free the background component and its resources.
+ * @brief 释放背景组件及其资源。
  */
 void ui_components_background_free(void) {
     if (background) {
@@ -234,8 +234,8 @@ void ui_components_background_clear(void) {
     if (background->cache_location) {
         remove(background->cache_location);
     }
-    // Free image and display list but keep the struct and cache_location so
-    // a new background can be set without rebooting
+    // 释放图像和显示列表，但保留结构体和 cache_location，以便
+    // 无需重启即可设置新的背景
     rspq_wait();
     if (background->image) {
         surface_free(background->image);
@@ -249,9 +249,9 @@ void ui_components_background_clear(void) {
 }
 
 /**
- * @brief Replace the background image and update cache/display list.
+ * @brief 替换背景图像并更新缓存/显示列表。
  *
- * @param image Pointer to the new background image surface.
+ * @param image 指向新背景图像表面的指针。
  */
 void ui_components_background_replace_image(surface_t *image) {
     if (!background) {
@@ -274,7 +274,7 @@ void ui_components_background_replace_image(surface_t *image) {
 }
 
 /**
- * @brief Draw the background image or clear the screen if not available.
+ * @brief 绘制背景图像，若不可用则清屏。
  */
 void ui_components_background_draw(void) {
     if (background && background->image_display_list) {
@@ -302,7 +302,7 @@ void ui_components_background_image_free_only(void) {
     if (!background) {
         return;
     }
-    // Free image and display list, keep struct+cache_location so it can be reloaded
+    // 释放图像和显示列表，保留 struct+cache_location 以便重新加载
     rspq_wait();
     if (background->image) {
         surface_free(background->image);

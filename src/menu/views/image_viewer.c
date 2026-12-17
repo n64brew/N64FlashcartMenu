@@ -62,20 +62,20 @@ static void image_callback(
     menu_t *menu = (menu_t *)callback_data;
 
     image_loading = false;
-    if (image) {                    // SC64SS: the previous picture stayed up through the decode
+    if (image) {                    // SC64SS: 上一张图片在整个解码期间保持显示
         surface_free(image);
         free(image);
     }
     image = decoded_image;
 
     if (err != PNG_OK) {
-        // Restore background before handing off to error view — deinit may not run
+        // 在移交给错误视图前恢复背景——deinit 可能不会运行
         ui_components_background_reload();
         menu_show_error(menu, convert_error_message(err));
     }
 }
 
-// SC64SS: the decode of the browser's current entry (the view's init, and a move to a neighbour)
+// SC64SS: 解码浏览器当前条目（视图初始化以及移动到相邻条目时）
 static void image_start (menu_t *menu) {
     show_message = false;
     image_loading = true;
@@ -94,7 +94,7 @@ static void image_start (menu_t *menu) {
     path_free(path);
 }
 
-// SC64SS: the next image in the folder in one direction (-1 back, +1 on), or -1 when there is none
+// SC64SS: 文件夹中某一方向的下一个图像（-1 向后，+1 向前），没有时返回 -1
 static int image_neighbour (menu_t *menu, int dir) {
     for (int i = menu->browser.selected + dir; (i >= 0) && (i < menu->browser.entries); i += dir) {
         if (menu->browser.list[i].type == ENTRY_TYPE_IMAGE) {
@@ -104,7 +104,7 @@ static int image_neighbour (menu_t *menu, int dir) {
     return -1;
 }
 
-// SC64SS: L, R, C-Left, C-Right and the D-pad move to the previous or next image in the folder
+// SC64SS: L、R、C-Left、C-Right 和方向键会移动到文件夹中的上一张或下一张图像
 static void image_move (menu_t *menu, int dir) {
     int i = image_neighbour(menu, dir);
     if (i < 0) {
@@ -171,7 +171,7 @@ static void draw(menu_t *menu, surface_t *d) {
     } else {
         rdpq_attach_clear(d, NULL);
 
-        /* Scale image to fit screen, preserving aspect ratio */
+        /* 缩放图像以适应屏幕，同时保持宽高比 */
         float scale_x = (float)d->width / image->width;
         float scale_y = (float)d->height / image->height;
         float scale = (scale_x < scale_y) ? scale_x : scale_y;
@@ -224,11 +224,11 @@ static void deinit(menu_t *menu) {
         } else {
             surface_free(image);
             free(image);
-            // Restore the background that was freed at init to give the decoder more memory
+            // 恢复初始化时为空出更多解码器内存而释放的背景
             ui_components_background_reload();
         }
     } else {
-        // Decode failed or was aborted — still restore the background
+        // 解码失败或被中止——仍要恢复背景
         ui_components_background_reload();
     }
     image = NULL;
@@ -240,8 +240,8 @@ static void deinit(menu_t *menu) {
 
 void view_image_viewer_init (menu_t *menu) {
     image_set_as_background = false;
-    // Free the background image temporarily so the PNG decoder has its full memory budget;
-    // ui_components_background_reload() restores it unless a new one is set
+    // 临时释放背景图像，以便 PNG 解码器拥有完整的内存预算；
+    // 除非设置了新背景，否则 ui_components_background_reload() 会将其恢复
     ui_components_background_image_free_only();
     image_start(menu);
 }

@@ -1,6 +1,6 @@
 /**
  * @file bookkeeping.c
- * @brief Bookkeeping functions for history and favorites
+ * @brief 历史与收藏的记录管理函数
  * @ingroup menu
  */
 
@@ -12,16 +12,16 @@
 #include "utils/fs.h"
 #include "path.h"
 
-/** @brief The entries a list had in the fixed-size format older menus write. */
+/** @brief 旧版菜单写入的固定大小格式中，一个列表拥有的条目数。 */
 #define BOOKKEEPING_OLD_COUNT 8
 
 static char *history_path = NULL;
 static bookkeeping_t init;
 
 /**
- * @brief Initialize the bookkeeping system with the specified path.
+ * @brief 使用指定路径初始化记录管理系统。
  *
- * @param path Path to the history file.
+ * @param path 历史文件的路径。
  */
 void bookkeeping_init (char *path) {
     if (history_path) {
@@ -31,9 +31,9 @@ void bookkeeping_init (char *path) {
 }
 
 /**
- * @brief Empty a bookkeeping item, freeing its paths.
+ * @brief 清空一个记录项，释放其路径。
  *
- * @param item Pointer to the bookkeeping item.
+ * @param item 指向记录项的指针。
  */
 static void bookkeeping_free_item(bookkeeping_item_t *item) {
     if (item->primary_path != NULL) {
@@ -48,16 +48,16 @@ static void bookkeeping_free_item(bookkeeping_item_t *item) {
 }
 
 /**
- * @brief Load a list of bookkeeping items from an INI file.
+ * @brief 从 INI 文件加载记录项列表。
  *
- * The items in use are packed at the start of the list. A file from an older menu
- * holds eight entries a list, empty ones included; past those the list ends at its
- * first empty entry.
+ * 使用中的条目紧凑排列在列表开头。旧版菜单的文件每个列表
+ * 保存八个条目，包括空条目；超过这些条目后，列表在
+ * 第一个空条目处结束。
  *
- * @param list Pointer to the list of bookkeeping items.
- * @param count Number of items in the list.
- * @param ini Pointer to the INI file structure.
- * @param group Name of the group in the INI file.
+ * @param list 指向记录项列表的指针。
+ * @param count 列表中的条目数。
+ * @param ini 指向 INI 文件结构的指针。
+ * @param group INI 文件中组的名称。
  */
 static void bookkeeping_ini_load_list(bookkeeping_item_t *list, uint16_t count, ini_t *ini, const char *group) {
     char buf[64];
@@ -92,9 +92,9 @@ static void bookkeeping_ini_load_list(bookkeeping_item_t *list, uint16_t count, 
 }
 
 /**
- * @brief Load the bookkeeping history and favorites from the history file.
+ * @brief 从历史文件加载记录历史与收藏。
  *
- * @param history Pointer to the bookkeeping structure.
+ * @param history 指向记录结构的指针。
  */
 void bookkeeping_load (bookkeeping_t *history) {
     if (!file_exists(history_path)) {
@@ -113,12 +113,12 @@ void bookkeeping_load (bookkeeping_t *history) {
 }
 
 /**
- * @brief Save a list of bookkeeping items to an INI file, the items in use only.
+ * @brief 将记录项列表保存到 INI 文件，仅保存使用中的条目。
  *
- * @param list Pointer to the list of bookkeeping items.
- * @param count Number of items in the list.
- * @param ini Pointer to the INI file structure.
- * @param group Name of the group in the INI file.
+ * @param list 指向记录项列表的指针。
+ * @param count 列表中的条目数。
+ * @param ini 指向 INI 文件结构的指针。
+ * @param group INI 文件中组的名称。
  */
 static void bookkeeping_ini_save_list(bookkeeping_item_t *list, uint16_t count, ini_t *ini, const char *group) {
     char buf[64];
@@ -143,9 +143,9 @@ static void bookkeeping_ini_save_list(bookkeeping_item_t *list, uint16_t count, 
 }
 
 /**
- * @brief Save the bookkeeping history and favorites to the history file.
+ * @brief 将记录历史与收藏保存到历史文件。
  *
- * @param history Pointer to the bookkeeping structure.
+ * @param history 指向记录结构的指针。
  */
 void bookkeeping_save (bookkeeping_t *history) {
     ini_t *bookkeeping_ini = ini_create();
@@ -162,11 +162,11 @@ void bookkeeping_save (bookkeeping_t *history) {
 }
 
 /**
- * @brief Check if two bookkeeping items match.
+ * @brief 检查两个记录项是否匹配。
  *
- * @param left Pointer to the first bookkeeping item.
- * @param right Pointer to the second bookkeeping item.
- * @return true if the items match, false otherwise.
+ * @param left 指向第一个记录项的指针。
+ * @param right 指向第二个记录项的指针。
+ * @return 若条目匹配返回 true，否则返回 false。
  */
 static bool bookkeeping_item_match(bookkeeping_item_t *left, bookkeeping_item_t *right) {
     if(left != NULL && right != NULL) {
@@ -177,12 +177,12 @@ static bool bookkeeping_item_match(bookkeeping_item_t *left, bookkeeping_item_t 
 }
 
 /**
- * @brief Find an item in a list.
+ * @brief 在列表中查找条目。
  *
- * @param list Pointer to the list of bookkeeping items.
- * @param count Number of items in the list.
- * @param item Pointer to the item to find.
- * @return Its index, or -1.
+ * @param list 指向记录项列表的指针。
+ * @param count 列表中的条目数。
+ * @param item 指向要查找的条目的指针。
+ * @return 其索引，未找到则返回 -1。
  */
 static int bookkeeping_find(bookkeeping_item_t *list, int count, bookkeeping_item_t *item) {
     for(int i = 0; i < count; i++) {
@@ -197,10 +197,10 @@ static int bookkeeping_find(bookkeeping_item_t *list, int count, bookkeeping_ite
 }
 
 /**
- * @brief Fill a list entry with a copy of an item.
+ * @brief 用条目的副本填充列表条目。
  *
- * @param destination Pointer to the (empty) list entry.
- * @param source Pointer to the item, whose paths stay the caller's.
+ * @param destination 指向（空）列表条目的指针。
+ * @param source 指向条目的指针，其路径仍归调用者所有。
  */
 static void bookkeeping_fill_item(bookkeeping_item_t *destination, bookkeeping_item_t *source) {
     destination->primary_path = path_clone(source->primary_path);
@@ -209,12 +209,12 @@ static void bookkeeping_fill_item(bookkeeping_item_t *destination, bookkeeping_i
 }
 
 /**
- * @brief Insert a bookkeeping item at the top of the list. An item already in the
- * list moves up to the top; a full list drops its last item.
+ * @brief 将记录项插入列表顶部。已在列表中的条目会移到顶部；
+ * 列表已满时丢弃最后一项。
  *
- * @param list Pointer to the list of bookkeeping items.
- * @param count Number of items in the list.
- * @param new_item Pointer to the new bookkeeping item.
+ * @param list 指向记录项列表的指针。
+ * @param count 列表中的条目数。
+ * @param new_item 指向新记录项的指针。
  */
 static void bookkeeping_insert_top(bookkeeping_item_t *list, int count, bookkeeping_item_t *new_item) {
     int found_at = bookkeeping_find(list, count, new_item);
@@ -237,12 +237,12 @@ static void bookkeeping_insert_top(bookkeeping_item_t *list, int count, bookkeep
 }
 
 /**
- * @brief Remove an item from a list, the items after it moving up one.
+ * @brief 从列表中移除一个条目，其后的条目依次上移一位。
  *
- * @param list Pointer to the list of bookkeeping items.
- * @param count Number of items in the list.
- * @param selection Index of the item to remove.
- * @return true if an item was removed.
+ * @param list 指向记录项列表的指针。
+ * @param count 列表中的条目数。
+ * @param selection 要移除条目的索引。
+ * @return 若移除了条目则返回 true。
  */
 static bool bookkeeping_remove(bookkeeping_item_t *list, int count, int selection) {
     if((selection < 0) || (selection >= count) || (list[selection].bookkeeping_type == BOOKKEEPING_TYPE_EMPTY)) {
@@ -257,11 +257,11 @@ static bool bookkeeping_remove(bookkeeping_item_t *list, int count, int selectio
 }
 
 /**
- * @brief Count the items in use at the start of a list.
+ * @brief 统计列表开头使用中的条目数。
  *
- * @param list Pointer to the list of bookkeeping items.
- * @param count Number of items in the list.
- * @return The number of items in use.
+ * @param list 指向记录项列表的指针。
+ * @param count 列表中的条目数。
+ * @return 使用中的条目数。
  */
 int bookkeeping_count(bookkeeping_item_t *list, int count) {
     int used = 0;
@@ -272,12 +272,12 @@ int bookkeeping_count(bookkeeping_item_t *list, int count) {
 }
 
 /**
- * @brief Add a new item to the bookkeeping history.
+ * @brief 向记录历史添加新条目。
  *
- * @param bookkeeping Pointer to the bookkeeping structure.
- * @param primary_path Pointer to the primary path.
- * @param secondary_path Pointer to the secondary path.
- * @param type The type of the bookkeeping item.
+ * @param bookkeeping 指向记录结构的指针。
+ * @param primary_path 指向主路径的指针。
+ * @param secondary_path 指向次路径的指针。
+ * @param type 记录项的类型。
  */
 void bookkeeping_history_add(bookkeeping_t *bookkeeping, path_t *primary_path, path_t *secondary_path, bookkeeping_item_types_t type) {
     bookkeeping_item_t new_item = {
@@ -291,13 +291,13 @@ void bookkeeping_history_add(bookkeeping_t *bookkeeping, path_t *primary_path, p
 }
 
 /**
- * @brief Add a new item to the end of the bookkeeping favorites.
+ * @brief 向记录收藏末尾添加新条目。
  *
- * @param bookkeeping Pointer to the bookkeeping structure.
- * @param primary_path Pointer to the primary path.
- * @param secondary_path Pointer to the secondary path.
- * @param type The type of the bookkeeping item.
- * @return What was done: added, already there, or the list full.
+ * @param bookkeeping 指向记录结构的指针。
+ * @param primary_path 指向主路径的指针。
+ * @param secondary_path 指向次路径的指针。
+ * @param type 记录项的类型。
+ * @return 执行结果：已添加、已存在或列表已满。
  */
 bookkeeping_favorite_result_t bookkeeping_favorite_add(bookkeeping_t *bookkeeping, path_t *primary_path, path_t *secondary_path, bookkeeping_item_types_t type) {
     bookkeeping_item_t new_item = {
@@ -319,13 +319,13 @@ bookkeeping_favorite_result_t bookkeeping_favorite_add(bookkeeping_t *bookkeepin
 }
 
 /**
- * @brief Find an item in the favorites.
+ * @brief 在收藏中查找条目。
  *
- * @param bookkeeping Pointer to the bookkeeping structure.
- * @param primary_path Pointer to the primary path.
- * @param secondary_path Pointer to the secondary path.
- * @param type The type of the bookkeeping item.
- * @return Its index, or -1.
+ * @param bookkeeping 指向记录结构的指针。
+ * @param primary_path 指向主路径的指针。
+ * @param secondary_path 指向次路径的指针。
+ * @param type 记录项的类型。
+ * @return 其索引，未找到则返回 -1。
  */
 int bookkeeping_favorite_find(bookkeeping_t *bookkeeping, path_t *primary_path, path_t *secondary_path, bookkeeping_item_types_t type) {
     bookkeeping_item_t item = {
@@ -338,10 +338,10 @@ int bookkeeping_favorite_find(bookkeeping_t *bookkeeping, path_t *primary_path, 
 }
 
 /**
- * @brief Remove an item from the bookkeeping favorites.
+ * @brief 从记录收藏中移除条目。
  *
- * @param bookkeeping Pointer to the bookkeeping structure.
- * @param selection Index of the item to remove.
+ * @param bookkeeping 指向记录结构的指针。
+ * @param selection 要移除条目的索引。
  */
 void bookkeeping_favorite_remove(bookkeeping_t *bookkeeping, int selection) {
     if(bookkeeping_remove(bookkeeping->favorite_items, FAVORITES_COUNT, selection)) {
@@ -350,10 +350,10 @@ void bookkeeping_favorite_remove(bookkeeping_t *bookkeeping, int selection) {
 }
 
 /**
- * @brief Remove an item from the bookkeeping history.
+ * @brief 从记录历史中移除条目。
  *
- * @param bookkeeping Pointer to the bookkeeping structure.
- * @param selection Index of the item to remove.
+ * @param bookkeeping 指向记录结构的指针。
+ * @param selection 要移除条目的索引。
  */
 void bookkeeping_history_remove(bookkeeping_t *bookkeeping, int selection) {
     if(bookkeeping_remove(bookkeeping->history_items, HISTORY_COUNT, selection)) {
@@ -362,11 +362,11 @@ void bookkeeping_history_remove(bookkeeping_t *bookkeeping, int selection) {
 }
 
 /**
- * @brief Swap two favorites. The list is not saved here.
+ * @brief 交换两个收藏项。此处不保存列表。
  *
- * @param bookkeeping Pointer to the bookkeeping structure.
- * @param a Index of one favorite.
- * @param b Index of the other.
+ * @param bookkeeping 指向记录结构的指针。
+ * @param a 一个收藏项的索引。
+ * @param b 另一个收藏项的索引。
  */
 void bookkeeping_favorite_swap(bookkeeping_t *bookkeeping, int a, int b) {
     if((a < 0) || (b < 0) || (a >= FAVORITES_COUNT) || (b >= FAVORITES_COUNT)) {

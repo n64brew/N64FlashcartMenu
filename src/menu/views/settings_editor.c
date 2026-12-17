@@ -158,8 +158,8 @@ static void set_rumble_enabled_type(
 
 #endif
 
-// SC64SS: the reset button: the menu (as the SummerCart64 does it), or the game that was
-// running started again (view_startup_init)
+// SC64SS：复位按钮：返回菜单（如 SummerCart64 的做法），或
+// 重新启动之前运行的游戏（view_startup_init）
 static void set_reset_restarts_rom_type (menu_t *menu, void *arg) {
     menu->settings.reset_restarts_rom = (bool)(uintptr_t)(arg);
     if (!menu->settings.reset_restarts_rom) {
@@ -169,7 +169,7 @@ static void set_reset_restarts_rom_type (menu_t *menu, void *arg) {
     settings_save(&menu->settings);
 }
 
-// SC64SS: the save state hotkeys every game gets (a ROM's own options can override them)
+// SC64SS：每个游戏都会得到的存档状态热键（ROM 自己的选项可覆盖它们）
 static void open_hotkeys (menu_t *menu, void *arg) {
     (void)arg;
     menu->hotkeys_for_rom = false;

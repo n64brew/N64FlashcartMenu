@@ -12,298 +12,298 @@
 #include "fonts.h"
 
 
-/** 
- * @brief File image Enumeration.
+/**
+ * @brief 文件图像枚举。
  * 
- * Enumeration for different types of file images used in the user interface.
+ * 用户界面中使用的不同类型文件图像的枚举。
  */
 typedef enum {
-    IMAGE_BOXART_FRONT,    /**< Boxart image from the front */
-    IMAGE_BOXART_BACK,     /**< Boxart image from the back */
-    IMAGE_BOXART_TOP,      /**< Boxart image from the top */
-    IMAGE_BOXART_BOTTOM,   /**< Boxart image from the bottom */
-    IMAGE_BOXART_LEFT,     /**< Boxart image from the left side */
-    IMAGE_BOXART_RIGHT,    /**< Boxart image from the right side */
-    IMAGE_GAMEPAK_FRONT,   /**< GamePak image from the front */
-    IMAGE_GAMEPAK_BACK,    /**< GamePak image from the back */
-    IMAGE_THUMBNAIL,       /**< File image thumbnail */
-    IMAGE_TYPE_END         /**< List end marker */
+    IMAGE_BOXART_FRONT,    /**< 正面封面图 */
+    IMAGE_BOXART_BACK,     /**< 背面封面图 */
+    IMAGE_BOXART_TOP,      /**< 顶部封面图 */
+    IMAGE_BOXART_BOTTOM,   /**< 底部封面图 */
+    IMAGE_BOXART_LEFT,     /**< 左侧封面图 */
+    IMAGE_BOXART_RIGHT,    /**< 右侧封面图 */
+    IMAGE_GAMEPAK_FRONT,   /**< 正面 GamePak 图像 */
+    IMAGE_GAMEPAK_BACK,    /**< 背面 GamePak 图像 */
+    IMAGE_THUMBNAIL,       /**< 文件图像缩略图 */
+    IMAGE_TYPE_END         /**< 列表结束标记 */
 } file_image_type_t;
 
 
 typedef struct fat_file_attributes {
-    bool is_read_only;    /**< Read-only attribute */
-    bool is_hidden;       /**< Hidden attribute */
-    bool is_system;       /**< System attribute */
-    bool is_archive;      /**< Archive attribute */
+    bool is_read_only;    /**< 只读属性 */
+    bool is_hidden;       /**< 隐藏属性 */
+    bool is_system;       /**< 系统属性 */
+    bool is_archive;      /**< 归档属性 */
 } fat_file_attributes_t;
 
 
 typedef struct zip_file_attributes {
     
-    bool writeable;                             /**< File is writeable */
-    bool encrypted;                             /**< File is encrypted */
-    uint64_t compressed_size;                   /**< File size in bytes while compressed */
-    uint32_t crc32;                             /**< Checksum for compressed files */
+    bool writeable;                             /**< 文件可写 */
+    bool encrypted;                             /**< 文件已加密 */
+    uint64_t compressed_size;                   /**< 压缩时的文件大小（字节） */
+    uint32_t crc32;                             /**< 压缩文件的校验和 */
 } zip_file_attributes_t;
 
 
 typedef struct pak_file_attributes {
-    bool is_controller_pak_dump;                /**< file is a controller pak dump */
-    bool is_controller_pak_dump_note;           /**< file is a controller pak dump note */
+    bool is_controller_pak_dump;                /**< 文件为 Controller Pak 转储 */
+    bool is_controller_pak_dump_note;           /**< 文件为 Controller Pak 转储便签 */
 } pak_file_attributes_t;
 
 
-/** 
- * @brief File information Structure.
+/**
+ * @brief 文件信息结构体。
  * 
- * Structure with file information displayed used in the user interface.
+ * 用户界面中用于显示文件信息的结构体。
  */
 typedef struct {
-    bool directory;                             /**< Directory rather than a file */
-    time_t mtime;                               /**< Last modification time */
-    uint64_t size;                              /**< File size in bytes */
-    fat_file_attributes_t fat_file_attributes;  /**< FAT file attributes */
-    zip_file_attributes_t zip_file_attributes;  /**< ZIP file attributes */
-    pak_file_attributes_t pak_file_attributes;  /**< Additional attributes for pak files */
+    bool directory;                             /**< 目录而非文件 */
+    time_t mtime;                               /**< 最后修改时间 */
+    uint64_t size;                              /**< 文件大小（字节） */
+    fat_file_attributes_t fat_file_attributes;  /**< FAT 文件属性 */
+    zip_file_attributes_t zip_file_attributes;  /**< ZIP 文件属性 */
+    pak_file_attributes_t pak_file_attributes;  /**< pak 文件的附加属性 */
 } file_info_t;
 
 /**
- * @brief Draw a box component.
+ * @brief 绘制一个方框组件。
  * 
- * @param x0 Starting x-coordinate.
- * @param y0 Starting y-coordinate.
- * @param x1 Ending x-coordinate.
- * @param y1 Ending y-coordinate.
- * @param color Color of the box.
+ * @param x0 起始 x 坐标。
+ * @param y0 起始 y 坐标。
+ * @param x1 结束 x 坐标。
+ * @param y1 结束 y 坐标。
+ * @param color 方框的颜色。
  */
 void ui_components_box_draw(int x0, int y0, int x1, int y1, color_t color);
 
 /**
- * @brief Draw a border component.
+ * @brief 绘制一个边框组件。
  * 
- * @param x0 Starting x-coordinate.
- * @param y0 Starting y-coordinate.
- * @param x1 Ending x-coordinate.
- * @param y1 Ending y-coordinate.
+ * @param x0 起始 x 坐标。
+ * @param y0 起始 y 坐标。
+ * @param x1 结束 x 坐标。
+ * @param y1 结束 y 坐标。
  */
 void ui_components_border_draw(int x0, int y0, int x1, int y1);
 
 /**
- * @brief Draw the layout component with tabs.
+ * @brief 绘制带标签页的布局组件。
  */
 void ui_components_layout_draw_tabbed(void);
 
 /**
- * @brief Draw the layout component.
+ * @brief 绘制布局组件。
  */
 void ui_components_layout_draw(void);
 
 /**
- * @brief Draw a progress bar component.
+ * @brief 绘制一个进度条组件。
  * 
- * @param x0 Starting x-coordinate.
- * @param y0 Starting y-coordinate.
- * @param x1 Ending x-coordinate.
- * @param y1 Ending y-coordinate.
- * @param progress Progress value (0.0 to 1.0).
+ * @param x0 起始 x 坐标。
+ * @param y0 起始 y 坐标。
+ * @param x1 结束 x 坐标。
+ * @param y1 结束 y 坐标。
+ * @param progress 进度值（0.0 到 1.0）。
  */
 void ui_components_progressbar_draw(int x0, int y0, int x1, int y1, float progress);
 
 /**
- * @brief Draw a seek bar component.
+ * @brief 绘制一个拖动条组件。
  * 
- * @param progress Progress value (0.0 to 1.0).
+ * @param progress 进度值（0.0 到 1.0）。
  */
 void ui_components_seekbar_draw(float progress);
 
 /**
- * @brief Draw a loader component.
+ * @brief 绘制一个加载器组件。
  * 
- * @param position Position value (0.0 to 1.0).
- * @param msg Message to display, truncated to 30 characters.
+ * @param position 位置值（0.0 到 1.0）。
+ * @param msg 要显示的消息，截断为 30 个字符。
  */
 void ui_components_loader_draw(float progress, const char *msg);
 
 /**
- * @brief Draw a scrollbar component.
+ * @brief 绘制一个滚动条组件。
  * 
- * @param x Starting x-coordinate.
- * @param y Starting y-coordinate.
- * @param width Width of the scrollbar.
- * @param height Height of the scrollbar.
- * @param position Current position.
- * @param items Total number of items.
- * @param visible_items Number of visible items.
+ * @param x 起始 x 坐标。
+ * @param y 起始 y 坐标。
+ * @param width 滚动条的宽度。
+ * @param height 滚动条的高度。
+ * @param position 当前位置。
+ * @param items 项目总数。
+ * @param visible_items 可见项目数。
  */
 void ui_components_scrollbar_draw(int x, int y, int width, int height, int position, int items, int visible_items);
 
 /**
- * @brief Draw a list scrollbar component.
+ * @brief 绘制一个列表滚动条组件。
  * 
- * @param position Current position.
- * @param items Total number of items.
- * @param visible_items Number of visible items.
+ * @param position 当前位置。
+ * @param items 项目总数。
+ * @param visible_items 可见项目数。
  */
 void ui_components_list_scrollbar_draw(int position, int items, int visible_items);
 
 /**
- * @brief Draw a dialog component.
+ * @brief 绘制一个对话框组件。
  * 
- * @param width Width of the dialog.
- * @param height Height of the dialog.
+ * @param width 对话框的宽度。
+ * @param height 对话框的高度。
  */
 void ui_components_dialog_draw(int width, int height);
 
 /**
- * @brief Draw a message box component.
+ * @brief 绘制一个消息框组件。
  * 
- * @param fmt Format string for the message.
- * @param ... Additional arguments for the format string.
+ * @param fmt 消息的格式字符串。
+ * @param ... 格式字符串的附加参数。
  */
 void ui_components_messagebox_draw(char *fmt, ...);
 
 /**
- * @brief Draw the main text component.
+ * @brief 绘制主文本组件。
  * 
- * @param style The font style.
- * @param align Horizontal alignment.
- * @param valign Vertical alignment.
- * @param fmt Format string for the text.
- * @param ... Additional arguments for the format string.
+ * @param style 字体样式。
+ * @param align 水平对齐方式。
+ * @param valign 垂直对齐方式。
+ * @param fmt 文本的格式字符串。
+ * @param ... 格式字符串的附加参数。
  */
 void ui_components_main_text_draw(menu_font_type_t style, rdpq_align_t align, rdpq_valign_t valign, char *fmt, ...);
 
 /**
- * @brief Draw the actions bar text component.
+ * @brief 绘制操作栏文本组件。
  * 
- * @param style The font style.
- * @param align Horizontal alignment.
- * @param valign Vertical alignment.
- * @param fmt Format string for the text.
- * @param ... Additional arguments for the format string.
+ * @param style 字体样式。
+ * @param align 水平对齐方式。
+ * @param valign 垂直对齐方式。
+ * @param fmt 文本的格式字符串。
+ * @param ... 格式字符串的附加参数。
  */
 void ui_components_actions_bar_text_draw(menu_font_type_t style, rdpq_align_t align, rdpq_valign_t valign, char *fmt, ...);
 
 /**
- * @brief Initialize the background component.
+ * @brief 初始化背景组件。
  * 
- * @param cache_location Location of the cache.
+ * @param cache_location 缓存的位置。
  */
 void ui_components_background_init(char *cache_location);
 
 /**
- * @brief Free the background component resources.
+ * @brief 释放背景组件资源。
  */
 void ui_components_background_free(void);
 
 /**
- * @brief Free and delete the cached background image.
+ * @brief 释放并删除缓存的背景图像。
  */
 void ui_components_background_clear(void);
 
 /**
- * @brief Replace the background image.
+ * @brief 替换背景图像。
  * 
- * @param image New background image.
+ * @param image 新的背景图像。
  */
 void ui_components_background_replace_image(surface_t *image);
 
 /**
- * @brief Draw the background component.
+ * @brief 绘制背景组件。
  */
 void ui_components_background_draw(void);
 
 /**
- * @brief Return the current background image surface, or NULL if none is set.
+ * @brief 返回当前背景图像表面，若未设置则返回 NULL。
  */
 surface_t *ui_components_background_get_image(void);
 
 /**
- * @brief Restore the background image from cache after temporarily freeing it.
+ * @brief 在临时释放后从缓存恢复背景图像。
  *
- * Cache data is loaded incrementally while drawing the background.
+ * 绘制背景时会增量加载缓存数据。
  */
 void ui_components_background_reload(void);
 
 /**
- * @brief Free only the in-memory image and display list, keeping the cache intact.
+ * @brief 仅释放内存中的图像和显示列表，保持缓存完整。
  */
 void ui_components_background_image_free_only(void);
 
 /**
- * @brief Return the reserved background decode surface, or NULL if unavailable.
+ * @brief 返回保留的背景解码表面，若不可用则返回 NULL。
  */
 surface_t *ui_components_background_get_decode_buffer(void);
 
 /**
- * @brief Draw the file list component.
+ * @brief 绘制文件列表组件。
  * 
- * @param list List of entries.
- * @param entries Number of entries.
- * @param selected Index of the selected entry.
+ * @param list 条目列表。
+ * @param entries 条目数量。
+ * @param selected 选中条目的索引。
  */
 void ui_components_file_list_draw(entry_t *list, int entries, int selected);
 
 /**
- * @brief Free file list component cached resources.
+ * @brief 释放文件列表组件缓存的资源。
  */
 void ui_components_file_list_free(void);
 
 /**
- * @brief Free file list component cached resources.
+ * @brief 释放文件列表组件缓存的资源。
  */
 void ui_components_file_list_free(void);
 
 /**
- * @brief Context menu structure.
+ * @brief 上下文菜单结构体。
  */
 typedef struct component_context_menu {
-    int row_count; /**< Number of rows in the context menu */
-    int row_selected; /**< Index of the selected row */
-    bool hide_pending; /**< Flag to indicate if hiding is pending */
-    struct component_context_menu *parent; /**< Pointer to the parent context menu */
-    struct component_context_menu *submenu; /**< Pointer to the submenu */
-    int (*get_default_selection)(menu_t *menu); /**< Optional function to get the default selected row */
+    int row_count; /**< 上下文菜单中的行数 */
+    int row_selected; /**< 选中行的索引 */
+    bool hide_pending; /**< 指示是否待隐藏的标志 */
+    struct component_context_menu *parent; /**< 指向父上下文菜单的指针 */
+    struct component_context_menu *submenu; /**< 指向子菜单的指针 */
+    int (*get_default_selection)(menu_t *menu); /**< 获取默认选中行的可选函数 */
     struct {
-        const char *text; /**< Text of the menu item */
-        void (*action)(menu_t *menu, void *arg); /**< Action function for the menu item */
-        void *arg; /**< Argument for the action function */
-        struct component_context_menu *submenu; /**< Pointer to the submenu */
-        bool gray; /**< SC64SS: drawn in gray (the action still runs, to say why) */
-        bool stay; /**< SC64SS: a setting: the menu stays open after the action, at its top level */
-    } list[]; /**< List of menu items */
+        const char *text; /**< 菜单项文本 */
+        void (*action)(menu_t *menu, void *arg); /**< 菜单项的动作函数 */
+        void *arg; /**< 动作函数的参数 */
+        struct component_context_menu *submenu; /**< 指向子菜单的指针 */
+        bool gray; /**< SC64SS：以灰色绘制（动作仍会执行，以说明原因） */
+        bool stay; /**< SC64SS：设置项：动作执行后菜单保持打开，并停留在顶层 */
+    } list[]; /**< 菜单项列表 */
 } component_context_menu_t;
 
-#define COMPONENT_CONTEXT_MENU_LIST_END { .text = NULL } /**< End marker for the context menu list */
+#define COMPONENT_CONTEXT_MENU_LIST_END { .text = NULL } /**< 上下文菜单列表的结束标记 */
 
 /**
- * @brief Initialize the context menu component.
+ * @brief 初始化上下文菜单组件。
  * 
- * @param cm Pointer to the context menu structure.
+ * @param cm 指向上下文菜单结构的指针。
  */
 void ui_components_context_menu_init(component_context_menu_t *cm);
 
 /**
- * @brief Show the context menu component.
+ * @brief 显示上下文菜单组件。
  * 
- * @param cm Pointer to the context menu structure.
+ * @param cm 指向上下文菜单结构的指针。
  */
 void ui_components_context_menu_show(component_context_menu_t *cm);
 
 /**
- * @brief Process the context menu component.
+ * @brief 处理上下文菜单组件。
  * 
- * @param menu Pointer to the menu structure.
- * @param cm Pointer to the context menu structure.
- * @return True if the context menu was processed, false otherwise.
+ * @param menu 指向菜单结构的指针。
+ * @param cm 指向上下文菜单结构的指针。
+ * @return 若已处理上下文菜单则返回 true，否则返回 false。
  */
 bool ui_components_context_menu_process(menu_t *menu, component_context_menu_t *cm);
 
 /**
- * @brief Draw the context menu component.
+ * @brief 绘制上下文菜单组件。
  * 
- * @param cm Pointer to the context menu structure.
+ * @param cm 指向上下文菜单结构的指针。
  */
 void ui_components_context_menu_draw(component_context_menu_t *cm);
 
@@ -352,17 +352,17 @@ struct component_boxart_t {
 };
 
 /**
- * @brief Initialize the box art component.
+ * @brief 初始化封面图组件。
  * 
- * @param storage_prefix Prefix for the storage location.
- * @param game_code Game code for the box art.
- * @param rom_title Title of the ROM (may be NULL). If used, it is sanitized for filesystem safety.
- * @param current_image_view Current image view type.
- * @return Pointer to the initialized box art component.
+ * @param storage_prefix 存储位置的前缀。
+ * @param game_code 封面图的游戏代码。
+ * @param rom_title ROM 标题（可能为 NULL）。若使用，会对其进行清理以保证文件系统安全。
+ * @param current_image_view 当前图像视图类型。
+ * @return 指向已初始化封面图组件的指针。
  */
 component_boxart_t *ui_components_boxart_init(const char *storage_prefix, const char *game_code, const char *rom_title, file_image_type_t current_image_view);
 
-/** Initialize boxart from an image buffer owned by the decoder. */
+/** 从解码器拥有的图像缓冲区初始化封面图。 */
 component_boxart_t *ui_components_boxart_init_mem(const char *filename, void *data, size_t size,
                                                   int max_width, int max_height);
 component_boxart_t *ui_components_boxart_init_mem_into(const char *filename, void *data, size_t size,
@@ -370,9 +370,9 @@ component_boxart_t *ui_components_boxart_init_mem_into(const char *filename, voi
                                                        surface_t *output_buffer);
 
 /**
- * @brief Free the box art component resources.
+ * @brief 释放封面图组件资源。
  * 
- * @param b Pointer to the box art component.
+ * @param b 指向封面图组件的指针。
  */
 void ui_components_boxart_free(component_boxart_t *b);
 
@@ -406,38 +406,38 @@ void ui_components_boxart_draw_bottom_center(
     int opt_y);
 
 /**
- * @brief Draw the tabs component.
+ * @brief 绘制标签页组件。
  * 
- * @param text Array of tab labels.
- * @param count Number of tabs.
- * @param selected Index of the selected tab.
- * @param width Width of the tabs.
+ * @param text 标签页标签数组。
+ * @param count 标签页数量。
+ * @param selected 选中标签页的索引。
+ * @param width 标签页的宽度。
  */
 void ui_components_tabs_draw(const char **text, int count, int selected, float width);
 
 /**
- * @brief Draw the common part of the tabs component.
+ * @brief 绘制标签页组件的公共部分。
  * 
- * @param selected Index of the selected tab.
+ * @param selected 选中标签页的索引。
  */
 void ui_components_tabs_common_draw(int selected);
 
 /**
- * @brief Draw a value editor component.
+ * @brief 绘制值编辑器组件。
  * 
- * @param header_text Array of header text for the values.
- * @param value_text Array of value text to be displayed.
- * @param count Number of values.
- * @param selected Index of the selected value.
- * @param width_adjustment Negative width adjustment of each value box.
+ * @param header_text 各值的标题文本数组。
+ * @param value_text 要显示的值文本数组。
+ * @param count 值的数量。
+ * @param selected 选中值的索引。
+ * @param width_adjustment 每个值框的负宽度调整量。
  */
 void ui_component_value_editor(const char **header_text, const char **value_text, int count, int selected, float width_adjustment);
 
 /**
- * @brief Draw the file info component.
+ * @brief 绘制文件信息组件。
  * 
- * @param filename Name of the file for which to show the information.
- * @param info Metadata information of the file to be displayed.
+ * @param filename 要显示信息的文件名。
+ * @param info 要显示的文件元数据信息。
  */
 void ui_components_file_info_draw (char* filename, file_info_t *info);
 

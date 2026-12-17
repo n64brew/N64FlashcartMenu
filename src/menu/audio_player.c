@@ -1,10 +1,10 @@
 /**
  * @file audio_player.c
- * @brief Audio player with MP3 and FLAC support
+ * @brief 支持 MP3 和 FLAC 的音频播放器
  * @ingroup ui_components
  *
- * Format is detected by file extension. MP3 uses minimp3,
- * FLAC uses dr_flac.
+ * 格式由文件扩展名检测。MP3 使用 minimp3，
+ * FLAC 使用 dr_flac。
  */
 
 #include <stdio.h>
@@ -25,11 +25,11 @@
 #include <minimp3/minimp3.h>
 
 #define DR_FLAC_IMPLEMENTATION
-#define DR_FLAC_NO_STDIO  /* we use our own file I/O callbacks */
+#define DR_FLAC_NO_STDIO  /* 我们使用自己的文件 I/O 回调 */
 #include <dr_libs/dr_flac.h>
 
 #define SEEK_PREDECODE_FRAMES   (5)
-#define FLAC_READ_FRAMES       (1152)  /* samples per wave_read iteration */
+#define FLAC_READ_FRAMES       (1152)  /* 每次 wave_read 迭代的采样数 */
 #define FLAC_IO_BUFFER_SIZE     (8 * 1024)
 
 
@@ -38,22 +38,22 @@ typedef enum {
     AUDIO_FORMAT_FLAC,
 } audio_format_t;
 
-/** Wrapper for dr_flac I/O callbacks. */
+/** dr_flac I/O 回调的包装器。 */
 typedef struct {
     FILE *f;
     id3_metadata_t *meta;
-    int flags;  /* ID3_FLAG_* controls art extraction */
+    int flags;  /* ID3_FLAG_* 控制封面图提取 */
 } flac_io_t;
 
-/** @brief Per-track file and decoder state. */
+/** @brief 单曲目的文件与解码器状态。 */
 typedef struct {
     bool loaded;
     audio_format_t format;
 
-    /* Common state */
+    /* 公共状态 */
     FILE *f;
     size_t file_size;
-    volatile long file_pos;  /* updated in wave_read, read from main thread */
+    volatile long file_pos;  /* 在 wave_read 中更新，由主线程读取 */
     int channels;
     int samplerate;
     int seek_predecode_frames;
@@ -61,7 +61,7 @@ typedef struct {
     float bitrate;
     id3_metadata_t metadata;
 
-    /* MP3-specific */
+    /* MP3 专用 */
     size_t data_start;
     uint8_t buffer[16 * 1024];
     uint8_t *buffer_ptr;
@@ -69,17 +69,17 @@ typedef struct {
     mp3dec_t dec;
     mp3dec_frame_info_t info;
 
-    /* FLAC-specific */
-    flac_io_t *flac_io;  /* heap-allocated; drflac stores this pointer internally */
+    /* FLAC 专用 */
+    flac_io_t *flac_io;  /* 堆分配的；drflac 内部保存此指针 */
     drflac *flac;
     drflac_uint64 total_pcm_frames;
     volatile drflac_uint64 current_pcm_frame;
-    int downsample;    /* 1 = native, 2 = halve, 4 = quarter, etc. */
-    int native_rate;   /* original sample rate before downsampling */
-    char *filebuf;     /* stdio buffer for FLAC, reduces SD card round-trips */
+    int downsample;    /* 1 = 原始，2 = 减半，4 = 四分之一，以此类推 */
+    int native_rate;   /* 降采样前的原始采样率 */
+    char *filebuf;     /* FLAC 的 stdio 缓冲区，可减少 SD 卡往返次数 */
 } audio_track_t;
 
-/** @brief Player state. */
+/** @brief 播放器状态。 */
 typedef struct {
     audio_track_t current;
     waveform_t wave;
@@ -88,7 +88,7 @@ typedef struct {
 static mp3player_t *p = NULL;
 
 
-/* --- dr_flac I/O and metadata callbacks --- */
+/* --- dr_flac I/O 与元数据回调 --- */
 
 static size_t drflac_read_cb (void *userdata, void *buf, size_t bytes) {
     flac_io_t *io = (flac_io_t *)userdata;
@@ -115,7 +115,7 @@ static drflac_bool32 drflac_tell_cb (void *userdata, drflac_int64 *pCursor) {
 }
 
 
-/* --- FLAC Vorbis comment metadata parsing --- */
+/* --- FLAC Vorbis 注释元数据解析 --- */
 
 static void flac_parse_vorbis_comment (const char *comment, id3_metadata_t *meta) {
     if (strncasecmp(comment, "TITLE=", 6) == 0) {
@@ -129,7 +129,7 @@ static void flac_parse_vorbis_comment (const char *comment, id3_metadata_t *meta
         meta->album[ID3_FIELD_MAX - 1] = '\0';
     } else if (strncasecmp(comment, "DATE=", 5) == 0) {
         strncpy(meta->year, comment + 5, sizeof(meta->year) - 1);
-        meta->year[4] = '\0';  /* just the year portion */
+        meta->year[4] = '\0';  /* 仅年份部分 */
     } else if (strncasecmp(comment, "TRACKNUMBER=", 12) == 0) {
         meta->track_number = atoi(comment + 12);
     }
@@ -148,7 +148,7 @@ static void flac_metadata_callback (void *userdata, drflac_metadata *metadata) {
         drflac_uint32 len;
         const char *comment;
         while ((comment = drflac_next_vorbis_comment(&iter, &len)) != NULL) {
-            /* Copy to a null-terminated buffer since comment may not be terminated */
+            /* 复制到以空字符结尾的缓冲区，因为注释可能未终止 */
             char buf[ID3_FIELD_MAX + 32];
             size_t copy_len = (len < sizeof(buf) - 1) ? len : sizeof(buf) - 1;
             memcpy(buf, comment, copy_len);
@@ -158,21 +158,21 @@ static void flac_metadata_callback (void *userdata, drflac_metadata *metadata) {
         meta->has_metadata = (meta->title[0] || meta->artist[0] || meta->album[0]);
     }
 
-    /* Extract embedded cover art (PICTURE block, type 3 = front cover) */
+    /* 提取嵌入的封面图（PICTURE 块，类型 3 = 正面封面） */
     if (metadata->type == DRFLAC_METADATA_BLOCK_TYPE_PICTURE &&
         (io->flags & ID3_FLAG_EXTRACT_ART) && !meta->has_cover_art) {
         drflac_uint32 pic_type = metadata->data.picture.type;
         drflac_uint32 pic_size = metadata->data.picture.pictureDataSize;
         const void  *pic_data = metadata->data.picture.pPictureData;
 
-        /* Accept front cover (3), or any type if no front cover found */
+        /* 接受正面封面（3），或未找到正面封面时接受任意类型 */
         if (pic_data && pic_size > 0 &&
             (pic_type == DRFLAC_PICTURE_TYPE_COVER_FRONT || pic_type == DRFLAC_PICTURE_TYPE_OTHER)) {
 
             bool is_png = metadata->data.picture.mime &&
                           strstr(metadata->data.picture.mime, "png");
 
-            /* Only allocate if we have enough free memory (keep 20% headroom) */
+            /* 仅在空闲内存足够时分配（保留 20% 余量） */
             heap_stats_t heap;
             sys_get_heap_stats(&heap);
             size_t free_mem = (size_t)(heap.total - heap.used);
@@ -191,7 +191,7 @@ static void flac_metadata_callback (void *userdata, drflac_metadata *metadata) {
 }
 
 
-/* --- MP3 track helpers --- */
+/* --- MP3 曲目辅助函数 --- */
 
 static void mp3_reset_decoder (audio_track_t *t) {
     mp3dec_init(&t->dec);
@@ -231,7 +231,7 @@ static void mp3_calculate_duration (audio_track_t *t, int samples) {
 }
 
 
-/* --- Track load/unload --- */
+/* --- 曲目加载/卸载 --- */
 
 static audio_format_t detect_format (const char *path) {
     const char *ext = strrchr(path, '.');
@@ -252,8 +252,8 @@ static void track_unload (audio_track_t *t) {
             }
             free(t->flac_io);
             t->flac_io = NULL;
-            /* With DR_FLAC_NO_STDIO, drflac_close only frees its context.
-             * We close the FILE handle ourselves below. */
+            /* 启用 DR_FLAC_NO_STDIO 时，drflac_close 只释放其上下文。
+             * 我们在下方自行关闭 FILE 句柄。 */
         }
         if (t->f) {
             fclose(t->f);
@@ -319,7 +319,7 @@ static audioplayer_err_t track_load_mp3 (audio_track_t *t, int id3_flags) {
 static audioplayer_err_t track_load_flac (audio_track_t *t, int id3_flags) {
     fseek(t->f, 0, SEEK_SET);
 
-    /* Verify FLAC magic bytes */
+    /* 校验 FLAC 魔数字节 */
     uint8_t magic[4];
     if (fread(magic, 1, 4, t->f) != 4 || memcmp(magic, "fLaC", 4) != 0) {
         fclose(t->f);
@@ -328,8 +328,8 @@ static audioplayer_err_t track_load_flac (audio_track_t *t, int id3_flags) {
     }
     fseek(t->f, 0, SEEK_SET);
 
-    /* Heap-allocate the I/O wrapper because drflac stores
-     * this pointer internally. */
+    /* 堆分配 I/O 包装器，因为 drflac 内部
+     * 保存此指针。 */
     t->flac_io = malloc(sizeof(flac_io_t));
     if (!t->flac_io) {
         fclose(t->f);
@@ -351,7 +351,7 @@ static audioplayer_err_t track_load_flac (audio_track_t *t, int id3_flags) {
         return AUDIOPLAYER_ERR_INVALID_FILE;
     }
 
-    /* Reject unsupported channel counts */
+    /* 拒绝不支持的声道数 */
     if (t->flac->channels > 2) {
         drflac_close(t->flac);
         t->flac = NULL;
@@ -362,8 +362,8 @@ static audioplayer_err_t track_load_flac (audio_track_t *t, int id3_flags) {
         return AUDIOPLAYER_ERR_INVALID_FILE;
     }
 
-    /* Downsample to 48kHz max. Higher rates demand more decoded samples
-     * per mixer callback than the CPU can reliably produce. */
+    /* 降采样至最高 48kHz。更高的采样率要求每次混音器回调
+     * 解码更多采样，CPU 无法可靠地及时生成。 */
     t->native_rate = t->flac->sampleRate;
     t->downsample = 1;
     while (t->native_rate / t->downsample > 48000 && t->downsample < 8) {
@@ -396,8 +396,8 @@ static audioplayer_err_t track_load (audio_track_t *t, char *path, int id3_flags
         return AUDIOPLAYER_ERR_IO;
     }
 
-    /* FLAC benefits from buffered I/O since dr_flac does many small reads
-     * during seek table scanning. MP3 manages its own read buffer. */
+    /* FLAC 受益于缓冲 I/O，因为 dr_flac 在扫描寻址表时会进行
+     * 多次小读取。MP3 自行管理读取缓冲区。 */
     if (t->format == AUDIO_FORMAT_FLAC) {
         t->filebuf = malloc(FLAC_IO_BUFFER_SIZE);
         if (t->filebuf) {
@@ -432,17 +432,17 @@ static bool track_is_finished (audio_track_t *t) {
 }
 
 
-/* Fill the sample buffer with silence (used when track is unloaded or exhausted) */
+/* 用静音填充采样缓冲区（在曲目卸载或播完时使用） */
 static void write_silence (samplebuffer_t *sbuf, int wlen, int channels) {
     short *out = (short *)(samplebuffer_append(sbuf, wlen));
     memset(out, 0, wlen * sizeof(short) * channels);
 }
 
-/* --- Waveform read callback --- */
+/* --- 波形读取回调 --- */
 
-/* Decode into a cached stack buffer first, then memcpy to the uncached
- * samplebuffer. Writing directly to uncached RDRAM is significantly slower
- * on the VR4300 because each store bypasses the data cache. */
+/* 先解码到缓存的栈缓冲区，再用 memcpy 复制到非缓存的
+ * 采样缓冲区。在 VR4300 上直接写入非缓存 RDRAM 会明显更慢，
+ * 因为每次存储都会绕过数据缓存。 */
 static void mp3player_wave_read (void *ctx, samplebuffer_t *sbuf, int wpos, int wlen, bool seeking) {
     audio_track_t *t = &p->current;
 
@@ -457,9 +457,9 @@ static void mp3player_wave_read (void *ctx, samplebuffer_t *sbuf, int wpos, int 
             return;
         }
 
-        /* Fixed-size stack buffer. When downsampling, we reduce the output
-         * frame count so the raw read (output * downsample) fits in the buffer. */
-        int16_t pcm_buf[FLAC_READ_FRAMES * 2];  /* max 2 channels */
+        /* 固定大小的栈缓冲区。降采样时，我们减少输出的
+         * 帧数，使原始读取（输出 * 降采样倍数）能放入缓冲区。 */
+        int16_t pcm_buf[FLAC_READ_FRAMES * 2];  /* 最多 2 个声道 */
         int max_output = FLAC_READ_FRAMES / t->downsample;
         if (max_output < 1) max_output = 1;
 
@@ -471,7 +471,7 @@ static void mp3player_wave_read (void *ctx, samplebuffer_t *sbuf, int wpos, int 
             if (frames_read > 0) {
                 int out_frames = frames_read / t->downsample;
                 if (out_frames < 1) {
-                    /* Not enough frames to produce output, skip */
+                    /* 没有足够的帧可产生输出，跳过 */
                     t->current_pcm_frame += frames_read;
                     continue;
                 }
@@ -480,8 +480,8 @@ static void mp3player_wave_read (void *ctx, samplebuffer_t *sbuf, int wpos, int 
                 if (t->downsample == 1) {
                     memcpy(out, pcm_buf, out_frames * t->channels * sizeof(int16_t));
                 } else {
-                    /* Decimation: pick every Nth frame. Use pointer stride
-                     * instead of multiply-per-sample to reduce ALU work. */
+                    /* 抽取：每第 N 帧取一帧。使用指针步进
+                     * 而非逐采样乘法，以减少 ALU 运算。 */
                     int stride = t->downsample * t->channels;
                     int16_t *src = pcm_buf;
                     if (t->channels == 2) {
@@ -502,7 +502,7 @@ static void mp3player_wave_read (void *ctx, samplebuffer_t *sbuf, int wpos, int 
                 t->current_pcm_frame += frames_read;
                 wlen -= out_frames;
             } else {
-                /* FLAC track exhausted — fill remaining with silence. */
+                /* FLAC 曲目已播完——用静音填充剩余部分。 */
                 write_silence(sbuf, wlen, t->channels);
                 wlen = 0;
             }
@@ -510,7 +510,7 @@ static void mp3player_wave_read (void *ctx, samplebuffer_t *sbuf, int wpos, int 
         return;
     }
 
-    /* MP3 decode path */
+    /* MP3 解码路径 */
     if (!t->f) {
         write_silence(sbuf, wlen, p->wave.channels);
         return;
@@ -541,7 +541,7 @@ static void mp3player_wave_read (void *ctx, samplebuffer_t *sbuf, int wpos, int 
         t->buffer_left -= t->info.frame_bytes;
 
         if (t->info.frame_bytes == 0) {
-            /* MP3 track exhausted — fill remaining with silence. */
+            /* MP3 曲目已播完——用静音填充剩余部分。 */
             short *out = (short *)(samplebuffer_append(sbuf, wlen));
             memset(out, 0, wlen * sizeof(short) * t->channels);
             wlen = 0;
@@ -550,7 +550,7 @@ static void mp3player_wave_read (void *ctx, samplebuffer_t *sbuf, int wpos, int 
 }
 
 
-/* --- Public API --- */
+/* --- 公共 API --- */
 
 void audioplayer_mixer_init (void) {
     mixer_ch_set_limits(SOUND_MP3_PLAYER_CHANNEL, 16, 48000, 0);
@@ -634,7 +634,7 @@ audioplayer_err_t audioplayer_play (void) {
 
     if (!audioplayer_is_playing()) {
         if (track_is_finished(&p->current)) {
-            /* Restart from beginning */
+            /* 从头开始重新播放 */
             if (p->current.format == AUDIO_FORMAT_FLAC) {
                 drflac_seek_to_pcm_frame(p->current.flac, 0);
                 p->current.current_pcm_frame = 0;
@@ -676,8 +676,8 @@ audioplayer_err_t audioplayer_seek (int seconds) {
     if (!p->current.loaded) return AUDIOPLAYER_ERR_NO_FILE;
 
     if (p->current.format == AUDIO_FORMAT_FLAC) {
-        /* Stop the mixer during FLAC seek to prevent wave_read and seek
-         * from hitting the SD card simultaneously (single bus, I/O collision). */
+        /* 在 FLAC 寻址期间停止混音器，防止 wave_read 与 seek
+         * 同时访问 SD 卡（单总线，I/O 冲突）。 */
         bool was_playing = audioplayer_is_playing();
         if (was_playing) mixer_ch_stop(SOUND_MP3_PLAYER_CHANNEL);
 
@@ -696,8 +696,8 @@ audioplayer_err_t audioplayer_seek (int seconds) {
         return AUDIOPLAYER_OK;
     }
 
-    /* MP3 seek — stop the mixer to prevent wave_read from using the
-     * file handle and buffer state while we mutate them. */
+    /* MP3 寻址——停止混音器，防止在我们修改文件句柄和
+     * 缓冲区状态时 wave_read 使用它们。 */
     bool was_playing = audioplayer_is_playing();
     if (was_playing) mixer_ch_stop(SOUND_MP3_PLAYER_CHANNEL);
 

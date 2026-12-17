@@ -1,17 +1,17 @@
 /**
  * @file cic.c
- * @brief CIC (Copy Protection) functions implementation
+ * @brief CIC（复制保护）函数实现
  * @ingroup boot
  */
 
 #include "cic.h"
 
 /**
- * @brief Get a 32-bit value from a byte array at the specified index.
+ * @brief 从字节数组中指定索引处获取 32 位值。
  * 
- * @param p Pointer to the byte array.
- * @param index Index to get the value from.
- * @return uint32_t The 32-bit value.
+ * @param p 指向字节数组的指针。
+ * @param index 要获取值的索引。
+ * @return uint32_t 32 位值。
  */
 static inline uint32_t _get (uint8_t *p, int index) {
     int i = index * 4;
@@ -19,67 +19,67 @@ static inline uint32_t _get (uint8_t *p, int index) {
 }
 
 /**
- * @brief Add two 32-bit values.
+ * @brief 将两个 32 位值相加。
  * 
- * @param a1 First value.
- * @param a2 Second value.
- * @return uint32_t The result of the addition.
+ * @param a1 第一个值。
+ * @param a2 第二个值。
+ * @return uint32_t 相加的结果。
  */
 static inline uint32_t _add (uint32_t a1, uint32_t a2) {
     return a1 + a2;
 }
 
 /**
- * @brief Subtract one 32-bit value from another.
+ * @brief 从一个 32 位值中减去另一个。
  * 
- * @param a1 First value.
- * @param a2 Second value.
- * @return uint32_t The result of the subtraction.
+ * @param a1 第一个值。
+ * @param a2 第二个值。
+ * @return uint32_t 相减的结果。
  */
 static inline uint32_t _sub (uint32_t a1, uint32_t a2) {
     return a1 - a2;
 }
 
 /**
- * @brief Multiply two 32-bit values.
+ * @brief 将两个 32 位值相乘。
  * 
- * @param a1 First value.
- * @param a2 Second value.
- * @return uint32_t The result of the multiplication.
+ * @param a1 第一个值。
+ * @param a2 第二个值。
+ * @return uint32_t 相乘的结果。
  */
 static inline uint32_t _mul (uint32_t a1, uint32_t a2) {
     return a1 * a2;
 }
 
 /**
- * @brief Rotate a 32-bit value left by a specified number of bits.
+ * @brief 将 32 位值循环左移指定位数。
  * 
- * @param a The value to rotate.
- * @param s The number of bits to rotate.
- * @return uint32_t The result of the rotation.
+ * @param a 要循环移位的值。
+ * @param s 要循环移位的位数。
+ * @return uint32_t 循环移位的结果。
  */
 static inline uint32_t _rol (uint32_t a, uint32_t s) {
     return ((a) << (s)) | ((a) >> (-(s) & 31));
 }
 
 /**
- * @brief Rotate a 32-bit value right by a specified number of bits.
+ * @brief 将 32 位值循环右移指定位数。
  * 
- * @param a The value to rotate.
- * @param s The number of bits to rotate.
- * @return uint32_t The result of the rotation.
+ * @param a 要循环移位的值。
+ * @param s 要循环移位的位数。
+ * @return uint32_t 循环移位的结果。
  */
 static inline uint32_t _ror (uint32_t a, uint32_t s) {
     return ((a) >> (s)) | ((a) << (-(s) & 31));
 }
 
 /**
- * @brief Calculate the sum of three 32-bit values.
+ * @brief 计算三个 32 位值之和。
  * 
- * @param a0 First value.
- * @param a1 Second value.
- * @param a2 Third value.
- * @return uint32_t The result of the sum.
+ * @param a0 第一个值。
+ * @param a1 第二个值。
+ * @param a2 第三个值。
+ * @return uint32_t 求和的结果。
  */
 static uint32_t _sum (uint32_t a0, uint32_t a1, uint32_t a2) {
     uint64_t prod = ((uint64_t) (a0)) * (a1 == 0 ? a2 : a1);
@@ -90,11 +90,11 @@ static uint32_t _sum (uint32_t a0, uint32_t a1, uint32_t a2) {
 }
 
 /**
- * @brief Calculate the IPL3 checksum for the CIC.
+ * @brief 计算 CIC 的 IPL3 校验和。
  * 
- * @param ipl3 Pointer to the IPL3 data.
- * @param seed The seed value.
- * @return uint64_t The calculated checksum.
+ * @param ipl3 指向 IPL3 数据的指针。
+ * @param seed 种子值。
+ * @return uint64_t 计算得到的校验和。
  */
 static uint64_t cic_calculate_ipl3_checksum (uint8_t *ipl3, uint8_t seed) {
     const uint32_t MAGIC = 0x6C078965;
@@ -160,10 +160,10 @@ static uint64_t cic_calculate_ipl3_checksum (uint8_t *ipl3, uint8_t seed) {
 }
 
 /**
- * @brief Detect the CIC type based on the IPL3 data.
+ * @brief 根据 IPL3 数据检测 CIC 类型。
  * 
- * @param ipl3 Pointer to the IPL3 data.
- * @return cic_type_t The detected CIC type.
+ * @param ipl3 指向 IPL3 数据的指针。
+ * @return cic_type_t 检测到的 CIC 类型。
  */
 cic_type_t cic_detect (uint8_t *ipl3) {
     switch (cic_calculate_ipl3_checksum(ipl3, 0x3F)) {
@@ -181,14 +181,14 @@ cic_type_t cic_detect (uint8_t *ipl3) {
         case 0x8618A45BC2D3ULL: return CIC_x105;        // 6105 / 7105
     }
     switch (cic_calculate_ipl3_checksum(ipl3, 0xAC)) {
-        case 0x93E983A8F152ULL: return CIC_5101;        // 5101 / Aleck64 conversion
+        case 0x93E983A8F152ULL: return CIC_5101;        // 5101 / Aleck64 转换
     }
     switch (cic_calculate_ipl3_checksum(ipl3, 0xDD)) {
         case 0x6EE8D9E84970ULL: return CIC_8401;        // NDXJ0
         case 0x6C216495C8B9ULL: return CIC_8301;        // NDDJ0
         case 0xE27F43BA93ACULL: return CIC_8302;        // NDDJ1
         case 0x32B294E2AB90ULL: return CIC_8303;        // NDDJ2
-        case 0x083C6C77E0B1ULL: return CIC_5167;        // 64DD Cartridge conversion
+        case 0x083C6C77E0B1ULL: return CIC_5167;        // 64DD 卡带转换
     }
     switch (cic_calculate_ipl3_checksum(ipl3, 0xDE)) {
         case 0x05BA2EF0A5F1ULL: return CIC_8501;        // NDDE0
@@ -198,10 +198,10 @@ cic_type_t cic_detect (uint8_t *ipl3) {
 }
 
 /**
- * @brief Get the seed value for the specified CIC type.
+ * @brief 获取指定 CIC 类型的种子值。
  * 
- * @param cic_type The CIC type.
- * @return uint8_t The seed value.
+ * @param cic_type CIC 类型。
+ * @return uint8_t 种子值。
  */
 uint8_t cic_get_seed (cic_type_t cic_type) {
     switch (cic_type) {

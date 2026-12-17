@@ -1,6 +1,6 @@
 /**
  * @file bookkeeping.h
- * @brief Bookkeeping of loaded ROMs.
+ * @brief 已加载 ROM 的记录管理。
  * @ingroup menu
  */
 
@@ -9,120 +9,120 @@
 
 #include "path.h"
 
-#define FAVORITES_COUNT 256 /**< Maximum number of favorite items */
-#define HISTORY_COUNT 50 /**< Maximum number of history items */
+#define FAVORITES_COUNT 256 /**< 收藏项的最大数量 */
+#define HISTORY_COUNT 50 /**< 历史项的最大数量 */
 
-/** @brief Bookkeeping item types enumeration */
+/** @brief 记录项类型枚举 */
 typedef enum {
-    BOOKKEEPING_TYPE_EMPTY, /**< Empty item */
-    BOOKKEEPING_TYPE_ROM, /**< ROM item */
-    BOOKKEEPING_TYPE_DISK, /**< Disk item */
+    BOOKKEEPING_TYPE_EMPTY, /**< 空项 */
+    BOOKKEEPING_TYPE_ROM, /**< ROM 项 */
+    BOOKKEEPING_TYPE_DISK, /**< 磁盘项 */
 } bookkeeping_item_types_t;
 
-/** @brief Bookkeeping item structure */
+/** @brief 记录项结构体 */
 typedef struct {
-    path_t *primary_path; /**< Primary path */
-    path_t *secondary_path; /**< Secondary path */
-    bookkeeping_item_types_t bookkeeping_type; /**< Bookkeeping item type */
+    path_t *primary_path; /**< 主路径 */
+    path_t *secondary_path; /**< 次路径 */
+    bookkeeping_item_types_t bookkeeping_type; /**< 记录项类型 */
 } bookkeeping_item_t;
 
-/** @brief ROM bookkeeping structure (each list keeps its items first, with no gaps) */
+/** @brief ROM 记录结构体（每个列表都将有效项排在最前面，中间无空隙） */
 typedef struct {
-    bookkeeping_item_t history_items[HISTORY_COUNT]; /**< History items */
-    bookkeeping_item_t favorite_items[FAVORITES_COUNT]; /**< Favorite items */
+    bookkeeping_item_t history_items[HISTORY_COUNT]; /**< 历史项 */
+    bookkeeping_item_t favorite_items[FAVORITES_COUNT]; /**< 收藏项 */
 } bookkeeping_t;
 
-/** @brief What adding a favorite did */
+/** @brief 添加收藏项的结果 */
 typedef enum {
-    BOOKKEEPING_FAVORITE_ADDED, /**< Added at the end of the list */
-    BOOKKEEPING_FAVORITE_PRESENT, /**< Already in the list, left where it is */
-    BOOKKEEPING_FAVORITE_FULL, /**< The list is full */
+    BOOKKEEPING_FAVORITE_ADDED, /**< 已添加到列表末尾 */
+    BOOKKEEPING_FAVORITE_PRESENT, /**< 已在列表中，保持原位 */
+    BOOKKEEPING_FAVORITE_FULL, /**< 列表已满 */
 } bookkeeping_favorite_result_t;
 
 /**
- * @brief Initialize ROM bookkeeping path.
+ * @brief 初始化 ROM 记录管理路径。
  *
- * @param path The path to initialize.
+ * @param path 要初始化的路径。
  */
 void bookkeeping_init(char *path);
 
 /**
- * @brief Load ROM bookkeeping.
+ * @brief 加载 ROM 记录管理数据。
  *
- * @param history Pointer to the bookkeeping structure to load.
+ * @param history 指向要加载的记录管理结构体的指针。
  */
 void bookkeeping_load(bookkeeping_t *history);
 
 /**
- * @brief Save ROM bookkeeping.
+ * @brief 保存 ROM 记录管理数据。
  *
- * @param history Pointer to the bookkeeping structure to save.
+ * @param history 指向要保存的记录管理结构体的指针。
  */
 void bookkeeping_save(bookkeeping_t *history);
 
 /**
- * @brief Add a ROM to the history.
+ * @brief 将 ROM 添加到历史记录。
  *
- * @param bookkeeping The bookkeeping structure.
- * @param primary_path The primary path of the ROM.
- * @param secondary_path The secondary path of the ROM.
- * @param type The type of the bookkeeping item.
+ * @param bookkeeping 记录管理结构体。
+ * @param primary_path ROM 的主路径。
+ * @param secondary_path ROM 的次路径。
+ * @param type 记录项的类型。
  */
 void bookkeeping_history_add(bookkeeping_t *bookkeeping, path_t *primary_path, path_t *secondary_path, bookkeeping_item_types_t type);
 
 /**
- * @brief Add a ROM to the end of the favorites.
+ * @brief 将 ROM 添加到收藏列表末尾。
  *
- * @param bookkeeping The bookkeeping structure.
- * @param primary_path The primary path of the ROM.
- * @param secondary_path The secondary path of the ROM.
- * @param type The type of the bookkeeping item.
- * @return What was done: added, already there, or the list full.
+ * @param bookkeeping 记录管理结构体。
+ * @param primary_path ROM 的主路径。
+ * @param secondary_path ROM 的次路径。
+ * @param type 记录项的类型。
+ * @return 执行结果：已添加、已存在或列表已满。
  */
 bookkeeping_favorite_result_t bookkeeping_favorite_add(bookkeeping_t *bookkeeping, path_t *primary_path, path_t *secondary_path, bookkeeping_item_types_t type);
 
 /**
- * @brief Find a ROM in the favorites.
+ * @brief 在收藏列表中查找 ROM。
  *
- * @param bookkeeping The bookkeeping structure.
- * @param primary_path The primary path of the ROM.
- * @param secondary_path The secondary path of the ROM.
- * @param type The type of the bookkeeping item.
- * @return Its index, or -1 when it is not a favorite.
+ * @param bookkeeping 记录管理结构体。
+ * @param primary_path ROM 的主路径。
+ * @param secondary_path ROM 的次路径。
+ * @param type 记录项的类型。
+ * @return 其索引；如果不是收藏项则返回 -1。
  */
 int bookkeeping_favorite_find(bookkeeping_t *bookkeeping, path_t *primary_path, path_t *secondary_path, bookkeeping_item_types_t type);
 
 /**
- * @brief Count the items in use at the start of a list.
+ * @brief 统计列表开头处于使用状态的项数。
  *
- * @param list The list of bookkeeping items.
- * @param count The size of the list.
- * @return The number of items in use.
+ * @param list 记录项列表。
+ * @param count 列表的大小。
+ * @return 使用中的项数。
  */
 int bookkeeping_count(bookkeeping_item_t *list, int count);
 
 /**
- * @brief Remove a ROM from the favorites.
+ * @brief 从收藏列表中移除 ROM。
  *
- * @param bookkeeping The bookkeeping structure.
- * @param selection The index of the favorite item to remove.
+ * @param bookkeeping 记录管理结构体。
+ * @param selection 要移除的收藏项的索引。
  */
 void bookkeeping_favorite_remove(bookkeeping_t *bookkeeping, int selection);
 
 /**
- * @brief Remove a ROM from the history.
+ * @brief 从历史记录中移除 ROM。
  *
- * @param bookkeeping The bookkeeping structure.
- * @param selection The index of the history item to remove.
+ * @param bookkeeping 记录管理结构体。
+ * @param selection 要移除的历史项的索引。
  */
 void bookkeeping_history_remove(bookkeeping_t *bookkeeping, int selection);
 
 /**
- * @brief Swap two favorites (the list is not saved: bookkeeping_save does that).
+ * @brief 交换两个收藏项（不会保存列表：由 bookkeeping_save 完成）。
  *
- * @param bookkeeping The bookkeeping structure.
- * @param a The index of one favorite.
- * @param b The index of the other.
+ * @param bookkeeping 记录管理结构体。
+ * @param a 一个收藏项的索引。
+ * @param b 另一个收藏项的索引。
  */
 void bookkeeping_favorite_swap(bookkeeping_t *bookkeeping, int a, int b);
 

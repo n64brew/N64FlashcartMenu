@@ -1,6 +1,6 @@
 /**
  * @file vr4300_asm.h
- * @brief Header file for v4300 CPU-related definitions.
+ * @brief 关于 v4300 CPU 相关定义的头文件。
  * @ingroup boot
  */
 
@@ -10,45 +10,45 @@
 #include <stdint.h>
 
 /**
- * @brief VR4300 Instruction Structure
+ * @brief VR4300 指令结构
  * 
- * This structure represents a VR4300 instruction, which can be of different types (R-type, I-type, J-type, etc.).
+ * 该结构体表示一条 VR4300 指令，可以具有不同类型（R 型、I 型、J 型等）。
  */
 typedef union {
-    uint32_t raw; /**< Raw 32-bit instruction */
+    uint32_t raw; /**< 原始 32 位指令 */
 
     struct {
-        uint32_t op : 6;    /**< Opcode field */
-        uint32_t rs : 5;    /**< Source register */
-        uint32_t rt : 5;    /**< Target register */
-        uint32_t imm : 16; /**< Immediate value */
-    } i_type; /**< I-type instruction format */
+        uint32_t op : 6;    /**< 操作码字段 */
+        uint32_t rs : 5;    /**< 源寄存器 */
+        uint32_t rt : 5;    /**< 目标寄存器 */
+        uint32_t imm : 16; /**< 立即数值 */
+    } i_type; /**< I 型指令格式 */
 
     struct {
-        uint32_t op : 6;    /**< Opcode field */
-        uint32_t target : 26; /**< Target Address field */
-    } j_type; /**< J-type instruction format */
+        uint32_t op : 6;    /**< 操作码字段 */
+        uint32_t target : 26; /**< 目标地址字段 */
+    } j_type; /**< J 型指令格式 */
 
     struct {
-        uint32_t op : 6;    /**< Opcode field */
-        uint32_t rs : 5;    /**< Source register */
-        uint32_t rt : 5;    /**< Target register */
-        uint32_t rd : 5;    /**< Destination register */
-        uint32_t sa : 5;    /**< Shift amount */
-        uint32_t funct : 6; /**< Function field */
-    } r_type; /**< Alternate R-type instruction format */
+        uint32_t op : 6;    /**< 操作码字段 */
+        uint32_t rs : 5;    /**< 源寄存器 */
+        uint32_t rt : 5;    /**< 目标寄存器 */
+        uint32_t rd : 5;    /**< 目的寄存器 */
+        uint32_t sa : 5;    /**< 移位量 */
+        uint32_t funct : 6; /**< 功能字段 */
+    } r_type; /**< 替代 R 型指令格式 */
 
     struct {
-        uint32_t op : 6;    /**< Opcode field */
-        uint32_t co : 1;    /**< Coprocessor operation bit */
-        uint32_t funct : 25; /**< Function field */
-    } c_type; /**< C-type instruction format */
+        uint32_t op : 6;    /**< 操作码字段 */
+        uint32_t co : 1;    /**< 协处理器操作位 */
+        uint32_t funct : 25; /**< 功能字段 */
+    } c_type; /**< C 型指令格式 */
 } vr4300_instruction_t;
 
 /**
- * @brief VR4300 Opcode Enumeration
+ * @brief VR4300 操作码枚举
  * 
- * Enumeration for different opcodes used in VR4300 instructions.
+ * 用于 VR4300 指令中不同操作码的枚举。
  */
 typedef enum {
     OP_SPECIAL,

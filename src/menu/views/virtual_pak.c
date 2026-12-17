@@ -1,19 +1,19 @@
 /**
  * @file virtual_pak.c
- * @brief The virtual Controller Paks view: every game's pak on the card, its notes beside the
- *        notes on a real Controller Pak in any port, and copies of single notes or whole paks
- *        either way.
+ * @brief 虚拟手柄记忆卡视图：卡上每个游戏的记忆卡，其笔记与任意端口的真实手柄记忆卡上的
+ *        笔记并列显示，并支持双向复制单条笔记或整个记忆卡。
  * @ingroup view
  *
- * A game's virtual pak is a plain one-bank pak image, sd:/savestates/paks/<check code>.pak,
- * with the ROM's file name in a text file of the same name beside it (written at launch, so
- * the list can call the pak by its game). Both paks are handled as images: the virtual one
- * read from and written back to its file, the real one read raw from the pak (bank 0) and
- * written back a page at a time, the way the Controller Pak manager backs up and restores.
- * A note moves by copying its pages into free pages of the other image and adding its entry
- * to the note table; the page table and its mirror are resealed. Before the first write to a
- * real pak in a visit its contents go to sd:/cpak_saves. Reached from the browser's Start
- * menu (every pak) or from a game's Virtual Controller Pak options (that game's pak).
+ * 游戏的虚拟记忆卡是普通的单存储体记忆卡镜像，
+ * 位于 sd:/savestates/paks/<check code>.pak，旁边有一个同名文本文件保存 ROM 的文件名
+ * （在启动时写入，以便列表能按游戏命名记忆卡）。
+ * 两种记忆卡均作为镜像处理：虚拟记忆卡从其文件读取并写回，
+ * 真实记忆卡从记忆卡原始读取（存储体 0）并逐页写回，
+ * 与手柄记忆卡管理器的备份和恢复方式相同。
+ * 笔记的移动方式是把其数据页复制到另一镜像的空闲页，并将其条目添加到笔记表；
+ * 页表及其镜像重新封签。在一次访问中首次写入真实记忆卡之前，其内容会保存到 sd:/cpak_saves。
+ * 可从浏览器的 Start 菜单进入（所有记忆卡），也可从游戏的“虚拟手柄记忆卡”选项进入
+ * （该游戏的记忆卡）。
  */
 
 #include <dir.h>
@@ -34,12 +34,12 @@
 #define PAK_LEN         (32768)
 #define PAGE_LEN        (256)
 #define PAK_NOTES       (16)
-#define FIRST_DATA_PAGE (5)                 // the ID area, the page table, its mirror, the note table's two pages
+#define FIRST_DATA_PAGE (5)                 // ID 区、页表及其镜像、笔记表的两页
 #define PAK_PAGES       (128 - FIRST_DATA_PAGE)
 #define FAT_OFF         (0x100)
 #define FAT_MIRROR_OFF  (0x200)
 #define DIR_OFF         (0x300)
-#define FAT_LAST        (1)                 // a note's last page
+#define FAT_LAST        (1)                 // 笔记的最后一页
 #define FAT_FREE        (3)
 #define PAKS_DIR        "/savestates/paks"
 #define BACKUP_DIR      "/cpak_saves"
@@ -52,17 +52,17 @@
 enum { SIDE_VIRTUAL = 0, SIDE_REAL = 1 };
 
 typedef struct {
-    char name[40];      // the note as the Controller Pak manager shows it: NAME.EXT
-    char code[12];      // its game and publisher codes: NKTE.01
+    char name[40];      // 手柄记忆卡管理器显示该笔记的方式：NAME.EXT
+    char code[12];      // 其游戏和发行商代码：NKTE.01
     int pages;
-    int slot;           // its entry in the note table
-    uint16_t start;     // its first page
+    int slot;           // 在笔记表中的条目
+    uint16_t start;     // 其第一页
 } note_t;
 
 typedef struct {
     uint8_t img[PAK_LEN] __attribute__((aligned(16)));
-    bool ok;            // an image is loaded
-    bool fs;            // and it holds a pak file system
+    bool ok;            // 已加载镜像
+    bool fs;            // 且包含记忆卡文件系统
     int banks;
     note_t notes[PAK_NOTES];
     int n;
@@ -71,7 +71,7 @@ typedef struct {
 typedef struct {
     char file[24];      // <check code>.pak
     char label[LABEL_LEN];
-    int notes;          // -1: the file could not be read
+    int notes;          // -1：文件无法读取
 } pak_t;
 
 static pak_t *paks = NULL;
@@ -79,40 +79,40 @@ static int paks_n = 0;
 static int paks_cap = 0;
 static int list_sel = 0;
 static int list_top = 0;
-static int list_hidden = 0;         // unnamed empty paks left out of the list
-static char list_keep[24];          // the pak to stay on across a rebuild
+static int list_hidden = 0;         // 未命名空记忆卡不列入列表
+static char list_keep[24];          // 重建列表后要保持选中的记忆卡
 static bool list_screen = true;
 
 static side_t sides[2] __attribute__((aligned(16)));
 static char vpath[160];
 static char vlabel[LABEL_LEN];
-static uint64_t vcode = 0;          // the game's check code, for a fresh image
+static uint64_t vcode = 0;          // 游戏的校验码，用于新建镜像
 
-static int port = -1;               // the port whose real pak is shown (0..3), or none
+static int port = -1;               // 显示真实记忆卡的端口（0..3），或没有
 static bool pak_in[4];
-static bool real_backed_up = false; // this visit's first write to the real pak saved its contents
+static bool real_backed_up = false; // 本次访问首次写入真实记忆卡前已保存其内容
 static char backup_name[192];
 
-static int col = SIDE_REAL;         // the column the cursor is in
-static int cur[2];                  // the highlighted note per column
-static int top[2];                  // the first note shown per column
+static int col = SIDE_REAL;         // 光标所在列
+static int cur[2];                  // 每列高亮的笔记
+static int top[2];                  // 每列显示的第一条笔记
 
 enum { ASK_NONE, ASK_COPY, ASK_REPLACE, ASK_DELETE_NOTE, ASK_CLONE_TO_VIRTUAL, ASK_CLONE_TO_REAL, ASK_CLONE_TO_REAL_SURE, ASK_DELETE_PAK };
 enum { DO_NONE, DO_LIST, DO_READ_REAL, DO_COPY, DO_DELETE_NOTE, DO_CLONE_TO_VIRTUAL, DO_CLONE_TO_REAL, DO_DELETE_PAK };
 
 static int ask = ASK_NONE;
 static int todo = DO_NONE;
-static int op_side = 0;             // the side of the note an operation is about
-static int op_slot = 0;             // its entry
-static int op_replace = -1;         // the destination's entry a copy replaces, or none
+static int op_side = 0;             // 操作所针对的笔记所在侧
+static int op_slot = 0;             // 其条目
+static int op_replace = -1;         // 复制时替换的目标条目，或没有
 static char op_name[40];
 static char message[320];
 static bool message_on = false;
 static bool leave_after_message = false;
 
 
-// The pak's ID block, kept in four copies (0x20, 0x60, 0x80, 0xC0): one with both
-// checksums right means a formatted pak, and says how many banks it has.
+// 记忆卡的 ID 块保留四份拷贝（0x20、0x60、0x80、0xC0）：其中一份的两个
+// 校验和都正确即表示记忆卡已格式化，并给出其存储体数量。
 static bool pak_id_read (const uint8_t *img, int *banks) {
     static const int at[4] = { 0x20, 0x60, 0x80, 0xC0 };
     for (int k = 0; k < 4; k++) {
@@ -141,8 +141,8 @@ static void fat_set (uint8_t *img, int page, uint16_t v) {
     img[FAT_OFF + (2 * page) + 1] = (uint8_t) v;
 }
 
-// the page table's checksum byte (the sum of the data pages' entries, as libultra keeps
-// it) and its mirror on the next page
+// 页表的校验和字节（各数据页条目的总和，libultra 的算法）
+// 以及下一页中的镜像
 static void fat_seal (uint8_t *img) {
     uint32_t sum = 0;
     for (int p = FIRST_DATA_PAGE; p < 128; p++) {
@@ -153,7 +153,7 @@ static void fat_seal (uint8_t *img) {
     memcpy(img + FAT_MIRROR_OFF, img + FAT_OFF, PAGE_LEN);
 }
 
-// a note's pages in order; -1 when the chain does not end where it should
+// 按顺序列出笔记的数据页；如果链的结束位置不符合预期则返回 -1
 static int chain_read (const uint8_t *img, uint16_t start, uint8_t *pages) {
     int n = 0;
     uint32_t p = start;
@@ -192,11 +192,11 @@ static int slot_free (const uint8_t *img) {
     return -1;
 }
 
-// A byte outside the pak's character set (0x0F to 0x94, zero as the end) in a note's name or
-// extension makes libdragon's path formatter assert, and libdragon only replaces such bytes
-// when it mounts a pak itself. A game or a tool can write one, and one did: the view crashed
-// on the real pak as soon as it opened. The set's '?' keeps the note visible; the copies use
-// the raw entry, so nothing on a pak changes.
+// 笔记名或扩展名中出现记忆卡字符集之外的字节（0x0F 到 0x94，0 表示结束）
+// 会使 libdragon 的路径格式化器触发断言，而 libdragon 只有在它自己挂载记忆卡时
+// 才会替换此类字节。游戏或工具可能写入这样的字节，而且确实发生过：视图一打开
+// 真实记忆卡就崩溃了。字符集中的 '?' 可让笔记保持可见；复制操作使用
+// 原始条目，因此记忆卡上的内容不会改变。
 static void name_clean (uint8_t *s, int len) {
     for (int i = 0; i < len; i++) {
         if ((s[i] != 0) && ((s[i] < 0x0F) || (s[i] > 0x94))) {
@@ -205,9 +205,9 @@ static void name_clean (uint8_t *s, int len) {
     }
 }
 
-// The note table: 16 entries of 32 bytes, at page 3 of a one-bank pak (after the page
-// tables of every bank and their mirrors on a bigger one). Each used entry names the
-// game, the publisher, the note and its first page; the page table chains the rest.
+// 笔记表：16 个条目，每个 32 字节，位于单存储体记忆卡的第 3 页（更大的记忆卡上
+// 则在每个存储体的页表及其镜像之后）。每个已用条目记录游戏、发行商、笔记名及其
+// 第一页；页表串联其余页。
 static int notes_read (const uint8_t *img, int banks, note_t *out) {
     int n = 0;
     if ((banks < 1) || (banks > 8)) {
@@ -270,7 +270,7 @@ static void side_parse (side_t *s) {
     }
 }
 
-// the note in a table entry with the same game, publisher, name and extension as `entry`
+// 与 `entry` 具有相同游戏、发行商、名称和扩展名的表条目中的笔记
 static int slot_same (const side_t *s, const uint8_t *entry) {
     for (int i = 0; i < s->n; i++) {
         const uint8_t *e = s->img + DIR_OFF + (32 * s->notes[i].slot);
@@ -281,9 +281,9 @@ static int slot_same (const side_t *s, const uint8_t *entry) {
     return -1;
 }
 
-// The note in `src`'s entry `slot` copied into `dst`: its pages into free pages (the lowest
-// first), its entry into a free slot with the new first page, the page table resealed.
-// `changed` marks the pages written, for the pak.
+// 将 `src` 的条目 `slot` 中的笔记复制到 `dst`：其数据页复制到空闲页（从最低页
+// 开始），其条目放入空闲槽位并更新新的第一页，然后重新封签页表。
+// `changed` 标记已写入的页，用于写回记忆卡。
 static bool note_copy (const side_t *src, int slot, uint8_t *dst, bool *changed, char *why, size_t len) {
     const uint8_t *e = src->img + DIR_OFF + (32 * slot);
     uint8_t chain[PAK_PAGES];
@@ -325,7 +325,7 @@ static bool note_copy (const side_t *src, int slot, uint8_t *dst, bool *changed,
     return true;
 }
 
-// a note's pages freed and its entry cleared, the page table resealed
+// 释放笔记的数据页并清除其条目，然后重新封签页表
 static void note_remove (uint8_t *img, int slot, bool *changed) {
     uint8_t *e = img + DIR_OFF + (32 * slot);
     uint8_t chain[PAK_PAGES];
@@ -348,7 +348,7 @@ static void label_path (const char *pak_path, char *out, size_t len) {
     }
 }
 
-// the game's file name for a pak, from the text file beside it; false when there is none
+// 从旁边的文本文件获取记忆卡对应的游戏文件名；没有则返回 false
 static bool label_load (const char *pak_path, char *out, size_t len) {
     char p[160];
     label_path(pak_path, p, sizeof(p));
@@ -365,7 +365,7 @@ static bool label_load (const char *pak_path, char *out, size_t len) {
     }
     char *dot = strrchr(out, '.');
     if (dot && (dot != out)) {
-        *dot = '\0';                        // the ROM's extension
+        *dot = '\0';                        // ROM 的扩展名
     }
     return out[0] != '\0';
 }
@@ -387,7 +387,7 @@ void sc64ss_vpak_label_store (const char *pak_path, const char *rom_name) {
             *nl = '\0';
         }
         if (strcmp(cur_name, rom_name) == 0) {
-            return;                         // the same name already
+            return;                         // 名称已经相同
         }
     }
     f = fopen(p, "wb");
@@ -401,7 +401,7 @@ static void paks_dir (menu_t *menu, char *out, size_t len) {
     snprintf(out, len, "%s%s", menu->storage_prefix, PAKS_DIR);
 }
 
-// paks with notes first, by name; the empty and unreadable ones after them
+// 有笔记的记忆卡排在前面，按名称排序；空的和无法读取的排在后面
 static int pak_compare (const void *a, const void *b) {
     const pak_t *pa = (const pak_t *) a;
     const pak_t *pb = (const pak_t *) b;
@@ -413,8 +413,8 @@ static int pak_compare (const void *a, const void *b) {
     return strcasecmp(pa->label, pb->label);
 }
 
-// every .pak in the paks folder, labelled by its game (else by its first note), sorted;
-// an empty pak without a game's name is left out, since nothing says whose it is
+// paks 文件夹中的每个 .pak，按其游戏命名（否则按其第一条笔记），并排序；
+// 没有游戏名的空记忆卡会被排除，因为无法判断它属于谁
 static void list_build (menu_t *menu) {
     static uint8_t head[0x500] __attribute__((aligned(16)));
     char dir[160];
@@ -493,7 +493,7 @@ static void virtual_load (void) {
     side_parse(vs);
 }
 
-// the virtual pak's image to its file (made, with the folders and the game's name, when new)
+// 将虚拟记忆卡的镜像写入其文件（新建时会连同文件夹和游戏名一起创建）
 static bool virtual_commit (menu_t *menu, char *why, size_t len) {
     bool existed = file_exists(vpath);
     if (!existed) {
@@ -552,8 +552,8 @@ static bool real_read (char *why, size_t len) {
     return true;
 }
 
-// the real pak's contents before this visit's first write to it: sd:/cpak_saves/CPAK_<time>.pak,
-// the Controller Pak manager's own naming, or a numbered file without a clock
+// 本次访问首次写入之前真实记忆卡的内容：sd:/cpak_saves/CPAK_<time>.pak，
+// 与手柄记忆卡管理器自身的命名方式相同；没有时钟时使用带编号的文件
 static bool real_backup (menu_t *menu, char *why, size_t len) {
     char dir[160];
     if (real_backed_up) {
@@ -591,8 +591,8 @@ static bool real_backup (menu_t *menu, char *why, size_t len) {
     return true;
 }
 
-// the changed pages of the real image written to the pak (the note table last for a copy,
-// first for a removal), then the whole bank read back and compared
+// 将真实镜像中已更改的页写入记忆卡（复制时笔记表最后写，
+// 删除时最先写），然后读回整个存储体并比对
 static bool real_commit (const bool *changed, bool dir_first, char *why, size_t len) {
     side_t *rs = &sides[SIDE_REAL];
     static uint8_t check[PAK_LEN] __attribute__((aligned(16)));
@@ -623,7 +623,7 @@ static const char *side_name (int side) {
     return (side == SIDE_REAL) ? "real pak" : "virtual pak";
 }
 
-// the real pak as a destination or a subject of a change: present, readable, one bank, formatted
+// 作为操作目标或变更对象的真实记忆卡：存在、可读、单存储体、已格式化
 static bool real_writable (char *why, size_t len) {
     if (!real_read(why, len)) {
         return false;
@@ -640,7 +640,7 @@ static bool real_writable (char *why, size_t len) {
     return true;
 }
 
-// a fresh virtual pak image for a game that has no file yet
+// 为尚无文件的游戏创建全新的虚拟记忆卡镜像
 static bool virtual_fresh (char *why, size_t len) {
     side_t *vs = &sides[SIDE_VIRTUAL];
     if (!vcode) {
@@ -660,7 +660,7 @@ static bool do_copy (menu_t *menu, char *why, size_t len) {
     side_t *dside = &sides[dst];
     memset(changed, 0, sizeof(changed));
     if (dst == SIDE_REAL) {
-        // the pak read again first: it may have been swapped since the columns were drawn
+        // 首先重新读取记忆卡：自绘制两列以来它可能已被更换
         if (!real_writable(why, len) || !real_backup(menu, why, len)) {
             return false;
         }
@@ -681,7 +681,7 @@ static bool do_copy (menu_t *menu, char *why, size_t len) {
     }
     if (!note_copy(src, op_slot, dside->img, changed, why, len)) {
         if (op_replace >= 0) {
-            // the removal stays undone: the image is reloaded from where it came
+            // 撤销删除：从来源处重新加载镜像
             if (dst == SIDE_REAL) {
                 real_read(why + strlen(why), 0);
             } else {
@@ -822,7 +822,7 @@ static void open_pak (menu_t *menu, int index) {
     snprintf(vlabel, sizeof(vlabel), "%s", paks[index].label);
     vcode = 0;
     if (strlen(paks[index].file) == 20) {
-        vcode = strtoull(paks[index].file, NULL, 16);   // <check code>.pak: the code, for a fresh image
+        vcode = strtoull(paks[index].file, NULL, 16);   // <check code>.pak：该代码，用于新建镜像
     }
     cur[0] = cur[1] = 0;
     top[0] = top[1] = 0;
@@ -831,7 +831,7 @@ static void open_pak (menu_t *menu, int index) {
     list_screen = false;
 }
 
-// the highlighted note of the active column, or NULL
+// 活动列中高亮的笔记，或 NULL
 static const note_t *note_at_cursor (void) {
     side_t *s = &sides[col];
     if ((s->n == 0) || (cur[col] >= s->n)) {
@@ -897,7 +897,7 @@ static component_context_menu_t options_menu = { .list = {
 }};
 
 static void process (menu_t *menu) {
-    // the real paks in the ports, as they come and go
+    // 各端口中的真实记忆卡，随插拔而变化
     for (int p = 0; p < 4; p++) {
         pak_in[p] = (joypad_get_accessory_type((joypad_port_t) p) == JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK);
     }
@@ -1024,7 +1024,7 @@ static void process (menu_t *menu) {
                 snprintf(list_keep, sizeof(list_keep), "%s", paks[list_sel].file);
             }
             list_screen = true;
-            todo = DO_LIST;                 // its name and count may have changed
+            todo = DO_LIST;                 // 其名称和数量可能已改变
         }
     }
     if (cur[col] < top[col]) {
@@ -1034,7 +1034,7 @@ static void process (menu_t *menu) {
     }
 }
 
-// a block of text in the main area, from x pixels in, width pixels wide (a column)
+// 主区域中的一段文本，从 x 像素处开始，宽度为 width 像素（一列）
 static void text_draw (int x, int width, menu_font_type_t style, rdpq_align_t align, const char *text) {
     rdpq_text_printn(
         &(rdpq_textparms_t) {
@@ -1103,7 +1103,7 @@ static void draw_list (menu_t *menu) {
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "A: Open\nB: Back");
 }
 
-// a column's note rows: the names with the cursor, and the codes with the page counts
+// 一列的笔记行：带光标的名称，以及带页数的代码
 static void column_notes (int side, char *names, size_t nsize, char *sizes, size_t ssize) {
     const side_t *s = &sides[side];
     size_t a = 0, b = 0;
@@ -1133,7 +1133,7 @@ static void draw_pak (menu_t *menu) {
 
     ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "%s\n", vlabel);
 
-    // the virtual pak: a header, a counts line, the notes
+    // 虚拟记忆卡：标题、计数行、笔记
     const side_t *vs = &sides[SIDE_VIRTUAL];
     if (vs->ok && vs->fs) {
         snprintf(counts, sizeof(counts), "\n\n\n%d note%s, %d of %d pages\n", vs->n, (vs->n == 1) ? "" : "s", PAK_PAGES - pages_free(vs->img), PAK_PAGES);
@@ -1154,7 +1154,7 @@ static void draw_pak (menu_t *menu) {
     snprintf(block, sizeof(block), "\n\n\n\n%s", sizes);
     text_draw(0, COLUMN_WIDTH - 12, STL_GRAY, ALIGN_RIGHT, block);
 
-    // the real pak in a port
+    // 端口中的真实记忆卡
     const side_t *rs = &sides[SIDE_REAL];
     menu_font_type_t head_style = (col == SIDE_REAL) ? STL_GREEN : STL_DEFAULT;
     sizes[0] = '\0';
@@ -1357,7 +1357,7 @@ void view_virtual_pak_init (menu_t *menu) {
         if (dot && (dot != vlabel)) {
             *dot = '\0';
         }
-        col = SIDE_REAL;                    // the usual errand here: a save from the real pak into the game's
+        col = SIDE_REAL;                    // 这里常见的用途：把真实记忆卡中的存档复制到游戏中
         virtual_load();
         list_screen = false;
         todo = DO_NONE;

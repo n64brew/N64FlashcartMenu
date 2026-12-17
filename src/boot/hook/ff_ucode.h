@@ -1,5 +1,5 @@
-/* generated from the analyzer's microcode tables: the display-list encodings the frozen frame
- * walks, one family per table; edit the Python, never this file */
+/* 由分析器的微码表生成：冻结帧遍历的显示列表编码，
+ * 每个表对应一族；请编辑 Python，切勿编辑此文件 */
 #ifndef FROZEN_UCODE_H
 #define FROZEN_UCODE_H
 

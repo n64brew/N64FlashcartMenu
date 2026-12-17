@@ -1,4 +1,4 @@
-﻿#include <libdragon.h>
+#include <libdragon.h>
 
 #include "boot_io.h"
 #include "boot.h"
@@ -9,10 +9,10 @@
 #include "../flashcart/sc64/sc64_ll.h"
 
 /**
- * Selects the base IO address for the configured boot device.
+ * 为已配置的启动设备选择基础 IO 地址。
  *
- * @param params Boot parameters whose `device_type` determines the base.
- * @returns Pointer to the boot device base IO registers corresponding to `params->device_type` (e.g., `ROM_CART` or `ROM_DDIPL`).
+ * @param params 启动参数，其 `device_type` 决定基础地址。
+ * @returns 指向与 `params->device_type` 对应的启动设备基础 IO 寄存器的指针（例如 `ROM_CART` 或 `ROM_DDIPL`）。
  */
 static io32_t *boot_get_device_base (boot_params_t *params) {
     io32_t *device_base_address = ROM_CART;
@@ -34,7 +34,7 @@ static cic_type_t boot_detect_cic (boot_params_t *params) {
     return cic_detect(ipl3);
 }
 
-// SC64SS: libdragon's IPL3 carries a 16-byte aligned banner inside the boot code
+// SC64SS：libdragon 的 IPL3 在引导代码中包含一个 16 字节对齐的横幅
 static bool boot_ipl3_is_libdragon (io32_t *base) {
     for (uint32_t off = 0x40; off < 0x1000; off += 16) {
         if ((io_read((uint32_t) (base) + off) == 0x204C6962UL) && (io_read((uint32_t) (base) + off + 4) == 0x64726167UL)) {
@@ -44,9 +44,9 @@ static bool boot_ipl3_is_libdragon (io32_t *base) {
     return false;
 }
 
-// SC64SS: the ROM offset of the hand-off in libdragon's IPL3 stage three: a `jr a0` whose
-// delay slot sets the stack pointer, between the boot code and the ELF header. 0 unless it
-// is found exactly once.
+// SC64SS：libdragon 的 IPL3 第三阶段中移交点的 ROM 偏移量：一条 `jr a0`，其
+// 延迟槽设置栈指针，位于引导代码和 ELF 头之间。若不能
+// 恰好找到一次，则为 0。
 static uint32_t boot_libdragon_handoff (io32_t *base) {
     uint32_t elf = 0;
     for (uint32_t off = 0x1000; off < 0x20000; off += 0x100) {
@@ -72,16 +72,16 @@ static uint32_t boot_libdragon_handoff (io32_t *base) {
     return (n == 1) ? found : 0;
 }
 
-// SC64SS: everything the stub restores goes to the cart now, while the patcher and the
-// engine's temporary copy are still in RAM; then the hand-off is pointed at the stub.
+// SC64SS：桩恢复的所有内容现在都写入卡带，而补丁程序和
+// 引擎的临时副本仍在 RAM 中；随后将移交点指向该桩。
 static void boot_libdragon_stage (io32_t *base, uint32_t handoff) {
-    // the menu locked the cart's registers and disabled ROM writes on its way out
+    // 菜单在退出时锁定了卡带的寄存器并禁用了 ROM 写入
     io_write(0x1FFF0010UL, 0);
     io_write(0x1FFF0010UL, 0x5F554E4CUL);
     io_write(0x1FFF0010UL, 0x4F434B5FUL);
     sc64_ll_set_config(CFG_ID_ROM_WRITE_ENABLE, true);
-    // (uncached reads: the emitters wrote their caches back, and the rest of each 4 KiB
-    // is whatever RAM held, never run)
+    // （非缓存读取：生成器已回写其缓存，而每个 4 KiB 的其余部分
+    // 是 RAM 中原有的内容，永远不会被执行）
     const volatile uint32_t *patcher = (const volatile uint32_t *) (0xA0000000UL | (SC64SS_LDBOOT_PATCHER_RAM & 0x1FFFFFFFUL));
     const volatile uint32_t *engine = (const volatile uint32_t *) (0xA0000000UL | (SC64SS_LDBOOT_ENGINE_RAM & 0x1FFFFFFFUL));
     for (uint32_t i = 0; i < SC64SS_LDBOOT_REGION_WORDS; i++) {
@@ -94,23 +94,23 @@ static void boot_libdragon_stage (io32_t *base, uint32_t handoff) {
         io_write(SC64SS_LDBOOT_PI + (4 * i), stub[i]);
     }
     io_write((uint32_t) (base) + handoff, I_J(0xB0000000UL | SC64SS_LDBOOT_PI));
-    // breadcrumbs in the cart's block RAM, for a PC to read: the hand-off's offset, a tag
+    // 卡带块 RAM 中供 PC 读取的线索：移交点的偏移量、一个标记
     io_write(0x1FFE0FF0UL, handoff);
     io_write(0x1FFE0FF4UL, 0x4C444254UL);
 }
 
 /**
- * Prepare system hardware, load reboot code and IPL3, install cheats, and transfer control to the reboot routine using the provided boot parameters.
+ * 准备系统硬件，加载重启代码和 IPL3，安装作弊码，并使用提供的启动参数将控制权移交给重启例程。
  *
- * This performs CIC detection (and optionally populates the CIC seed), normalizes passthrough TV type, configures and resets CPU/SP/PI/VI/AI state, programs PI DOM timing from the boot device, copies the reboot routine into SP IMEM and IPL3 into SP DMEM, installs cheats, arranges boot-time registers, and jumps to the in-memory reboot entry. If control returns, the function loops indefinitely.
+ * 此函数执行 CIC 检测（并可选地填充 CIC 种子），规范化直通 TV 类型，配置并复位 CPU/SP/PI/VI/AI 状态，根据启动设备编程 PI DOM 时序，将重启例程复制到 SP IMEM、IPL3 复制到 SP DMEM，安装作弊码，安排启动时寄存器，并跳转到内存中的重启入口。如果控制权返回，该函数将无限循环。
  *
- * @param params Boot configuration and state. Fields read include device_type, tv_type, detect_cic_seed, and cheat_list. On return this function may modify params->tv_type (when passthrough normalization is applied) and params->cic_seed (when detect_cic_seed is true).
+ * @param params 启动配置和状态。读取的字段包括 device_type、tv_type、detect_cic_seed 和 cheat_list。返回时此函数可能修改 params->tv_type（应用直通规范化时）和 params->cic_seed（detect_cic_seed 为 true 时）。
  */
 void boot (boot_params_t *params) {
     cic_type_t cic_type = boot_detect_cic(params);
-    // SC64SS: whether the ROM boots with libdragon's boot code, read here (the CIC detection
-    // reads the ROM the same way), not after the PI reset below: read there, the console hung
-    // on every game.
+    // SC64SS：该 ROM 是否使用 libdragon 的引导代码启动，在此处读取（CIC 检测
+    // 也以同样方式读取 ROM），而不是在下面的 PI 复位之后：在那里读取会导致主机
+    // 在每个游戏上都卡死。
     bool libdragon = boot_ipl3_is_libdragon(boot_get_device_base(params));
 
     if (params->detect_cic_seed) {
@@ -158,32 +158,32 @@ void boot (boot_params_t *params) {
 
     cpu_io_write(&PI->SR, PI_SR_CLR_INTR | PI_SR_RESET);
 
-    // Wait for the VI to finish its current frame before proceeding. 
-    // This ensures that the VI is not actively reading from RDRAM, 
-    // which could lead to data corruption when we clear RDRAM.
+    // 在继续之前等待 VI 完成当前帧。 
+    // 这确保 VI 不会正在读取 RDRAM， 
+    // 从而避免在清空 RDRAM 时导致数据损坏。
     while ((cpu_io_read(&VI->CURR_LINE) & ~(VI_CURR_LINE_FIELD)) != 0);
 
-    /* Fully re-Initialize Audio registers (all booted ROMs should do their own initialization) */
+    /* 完全重新初始化音频寄存器（所有被引导的 ROM 都应自行初始化） */
     cpu_io_write(&AI->MADDR, 0);
     cpu_io_write(&AI->LEN, 0);
 
-    /* Fully re-Initialize VI registers (all booted ROMs should do their own initialization) */
-    cpu_io_write(&VI->V_INTR, 0x3FF); /*< Vertical Interrupt. */
-    cpu_io_write(&VI->H_LIMITS, 0); /*< Horizontal Limits. */
-    cpu_io_write(&VI->CURR_LINE, 0); /*< Current Scanline. */
-    // SC64SS: not for a ROM with libdragon's boot code.
+    /* 完全重新初始化 VI 寄存器（所有被引导的 ROM 都应自行初始化） */
+    cpu_io_write(&VI->V_INTR, 0x3FF); /*< 垂直中断。 */
+    cpu_io_write(&VI->H_LIMITS, 0); /*< 水平限制。 */
+    cpu_io_write(&VI->CURR_LINE, 0); /*< 当前扫描线。 */
+    // SC64SS：不适用于使用 libdragon 引导代码的 ROM。
     if (!libdragon) {
-    cpu_io_write(&VI->CR, 0); /**< Control: the VI off (SC64SS). */
-    cpu_io_write(&VI->MADDR, 0); /**< Memory Address. */
-    cpu_io_write(&VI->H_WIDTH, 0); /**< Horizontal Width. */
-    cpu_io_write(&VI->TIMING, 0); /**< Timings. */
-    cpu_io_write(&VI->V_SYNC, 0); /**< Vertical Sync. */
-    cpu_io_write(&VI->H_SYNC, 0); /**< Horizontal Sync. (this one is particularly important for RD RAM init) */
-    cpu_io_write(&VI->H_SYNC_LEAP, 0); /**< Horizontal Sync Leap. */
-    cpu_io_write(&VI->V_LIMITS, 0); /**< Vertical Limits. */
-    cpu_io_write(&VI->COLOR_BURST, 0); /**< Color Burst. */
-    cpu_io_write(&VI->H_SCALE, 0); /**< Horizontal Scale. */
-    cpu_io_write(&VI->V_SCALE, 0); /**< Vertical Scale. */
+    cpu_io_write(&VI->CR, 0); /**< 控制：关闭 VI（SC64SS）。 */
+    cpu_io_write(&VI->MADDR, 0); /**< 内存地址。 */
+    cpu_io_write(&VI->H_WIDTH, 0); /**< 水平宽度。 */
+    cpu_io_write(&VI->TIMING, 0); /**< 时序。 */
+    cpu_io_write(&VI->V_SYNC, 0); /**< 垂直同步。 */
+    cpu_io_write(&VI->H_SYNC, 0); /**< 水平同步。（此参数对 RD RAM 初始化尤为重要） */
+    cpu_io_write(&VI->H_SYNC_LEAP, 0); /**< 水平同步跳跃。 */
+    cpu_io_write(&VI->V_LIMITS, 0); /**< 垂直限制。 */
+    cpu_io_write(&VI->COLOR_BURST, 0); /**< 色同步。 */
+    cpu_io_write(&VI->H_SCALE, 0); /**< 水平缩放。 */
+    cpu_io_write(&VI->V_SCALE, 0); /**< 垂直缩放。 */
     }
 
     while (cpu_io_read(&SP->SR) & SP_SR_DMA_BUSY);
@@ -220,14 +220,14 @@ void boot (boot_params_t *params) {
         cpu_io_write(&ipl3_dst[i], io_read((uint32_t) (&ipl3_src[i])));
     }
 
-    // SC64SS: a ROM with libdragon's IPL3 gets the engine through a stub on the cart
-    // (cheats.h): nothing parked in RAM survives that boot code, and its hand-off to the
-    // game runs from the cart, where the menu can point it at the stub.
+    // SC64SS：使用 libdragon IPL3 的 ROM 通过卡带上的桩获取引擎
+    // （cheats.h）：驻留在 RAM 中的任何内容都无法在该引导代码下幸存，而它向
+    // 游戏的移交从卡带运行，菜单可以在那里将其指向该桩。
     uint32_t handoff = libdragon ? boot_libdragon_handoff(base) : 0;
 
-    // SC64SS: libdragon's boot code without the hand-off (a boot code newer than this finder
-    // knows): nothing is installed, the retail way would patch boot code that is not the
-    // retail one's, and the game runs as it always did (the menu keeps the routine out too)
+    // SC64SS：没有移交点的 libdragon 引导代码（比此查找器更新的引导代码
+    // 会如此识别）：不安装任何内容，零售方式会修补非零售版的
+    // 引导代码，游戏则照常运行（菜单也会让该例程不介入）
     bool cheats_installed = (libdragon && (handoff == 0)) ? false :
         cheats_install(cic_type, params->cheat_list, params->hook_blob, params->hook_size, params->boot_patches, params->boot_patch_count, params->hook_borrowed, params->watch_reads, libdragon, params->hook_staging_pi, params->hook_monitor_pi, params->hook_lp_alt);
 
@@ -243,12 +243,12 @@ void boot (boot_params_t *params) {
     register uint32_t cic_seed asm ("s6");
     register uint32_t version asm ("s7");
 
-    // SC64SS: the per-ROM "clear RDRAM" option keeps working with cheats or
-    // save states installed. The clear covers the lower 4 MiB only; the patcher
-    // and the engine's temporary copy sit at 0x80700000 and 0x80710000 and the
-    // hook is fetched from the cart afterwards, so nothing of ours is lost.
+    // SC64SS：即使安装了作弊码或存档状态，每个 ROM 的“清除 RDRAM”选项
+    // 仍然有效。清除仅覆盖低 4 MiB；补丁程序
+    // 和引擎的临时副本位于 0x80700000 和 0x80710000，
+    // 之后 hook 从卡带获取，因此我们的任何内容都不会丢失。
     clear_rdram = params->clear_rdram;
-    // (a libdragon ROM's engine waits on the cart, so its RAM can be reset as usual)
+    // （libdragon ROM 的引擎在卡带上等待，因此其 RAM 可以照常复位）
     skip_rdram_reset = cheats_installed && !libdragon;
     boot_device = (params->device_type & 0x01);
     tv_type = (params->tv_type & 0x03);

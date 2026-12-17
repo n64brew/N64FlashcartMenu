@@ -1,6 +1,6 @@
 /**
  * @file sc64_ll.c
- * @brief Low-level functions for SummerCart64
+ * @brief SummerCart64 底层函数
  * @ingroup flashcart
  */
 
@@ -9,12 +9,12 @@
 #include "../flashcart_utils.h"
 #include "sc64_ll.h"
 
-/** @brief SummerCart64 Registers Structure. */
+/** @brief SummerCart64 寄存器结构体。 */
 typedef struct {
-    uint32_t SR_CMD; /**< Command Status Register. */
-    uint32_t DATA[2]; /**< Data Registers. */
-    uint32_t IDENTIFIER; /**< Identifier Register. */
-    uint32_t KEY; /**< Key Register. */
+    uint32_t SR_CMD; /**< 命令状态寄存器。 */
+    uint32_t DATA[2]; /**< 数据寄存器。 */
+    uint32_t IDENTIFIER; /**< 标识符寄存器。 */
+    uint32_t KEY; /**< 密钥寄存器。 */
 } sc64_regs_t;
 
 #define SC64_REGS_BASE          (0x1FFF0000UL)
@@ -23,12 +23,12 @@ typedef struct {
 #define SC64_SR_CMD_ERROR       (1 << 30)
 #define SC64_SR_CPU_BUSY        (1 << 31)
 
-/** @brief Upper bound on busy polls before a command is reported as timed out. */
+/** @brief 命令报告超时之前忙轮询次数的上限。 */
 #define SC64_BUSY_POLL_LIMIT    (0x1000000UL)
 
 #define SC64_KEY_LOCK           (0xFFFFFFFFUL)
 
-/** @brief SummerCart64 Command IDs. */
+/** @brief SummerCart64 命令 ID。 */
 typedef enum {
     CMD_ID_VERSION_GET          = 'V',
     CMD_ID_CONFIG_GET           = 'c',
@@ -41,18 +41,18 @@ typedef enum {
     CMD_ID_DIAGNOSTIC_GET       = '%',
 } sc64_cmd_id_t;
 
-/** @brief SummerCart64 Commands Structure. */
+/** @brief SummerCart64 命令结构体。 */
 typedef struct {
-    sc64_cmd_id_t id; /**< Command ID. */
-    uint32_t arg[2]; /**< Command arguments. */
-    uint32_t rsp[2]; /**< Command response. */
+    sc64_cmd_id_t id; /**< 命令 ID。 */
+    uint32_t arg[2]; /**< 命令参数。 */
+    uint32_t rsp[2]; /**< 命令响应。 */
 } sc64_cmd_t;
 
 /**
- * @brief Execute a command on the SummerCart64.
+ * @brief 在 SummerCart64 上执行命令。
  * 
- * @param cmd Pointer to the command structure.
- * @return sc64_error_t Error code.
+ * @param cmd 命令结构体指针。
+ * @return sc64_error_t 错误码。
  */
 static sc64_error_t sc64_ll_execute_cmd (sc64_cmd_t *cmd) {
     io_write((uint32_t) (&SC64_REGS->DATA[0]), cmd->arg[0]);
@@ -80,19 +80,19 @@ static sc64_error_t sc64_ll_execute_cmd (sc64_cmd_t *cmd) {
 }
 
 /**
- * @brief Lock the SummerCart64.
+ * @brief 锁定 SummerCart64。
  */
 void sc64_ll_lock (void) {
     io_write((uint32_t) (&SC64_REGS->KEY), SC64_KEY_LOCK);
 }
 
 /**
- * @brief Get the firmware version of the SummerCart64.
+ * @brief 获取 SummerCart64 的固件版本。
  * 
- * @param major Pointer to store the major version.
- * @param minor Pointer to store the minor version.
- * @param revision Pointer to store the revision number.
- * @return sc64_error_t Error code.
+ * @param major 用于存储主版本号的指针。
+ * @param minor 用于存储次版本号的指针。
+ * @param revision 用于存储修订号的指针。
+ * @return sc64_error_t 错误码。
  */
 sc64_error_t sc64_ll_get_version (uint16_t *major, uint16_t *minor, uint32_t *revision) {
     sc64_cmd_t cmd = {
@@ -106,11 +106,11 @@ sc64_error_t sc64_ll_get_version (uint16_t *major, uint16_t *minor, uint32_t *re
 }
 
 /**
- * @brief Get a configuration value from the SummerCart64.
+ * @brief 从 SummerCart64 获取配置值。
  * 
- * @param id Configuration ID.
- * @param value Pointer to store the configuration value.
- * @return sc64_error_t Error code.
+ * @param id 配置 ID。
+ * @param value 用于存储配置值的指针。
+ * @return sc64_error_t 错误码。
  */
 sc64_error_t sc64_ll_get_config (sc64_cfg_id_t id, uint32_t *value) {
     sc64_cmd_t cmd = {
@@ -123,11 +123,11 @@ sc64_error_t sc64_ll_get_config (sc64_cfg_id_t id, uint32_t *value) {
 }
 
 /**
- * @brief Set a configuration value on the SummerCart64.
+ * @brief 在 SummerCart64 上设置配置值。
  * 
- * @param id Configuration ID.
- * @param value Configuration value.
- * @return sc64_error_t Error code.
+ * @param id 配置 ID。
+ * @param value 配置值。
+ * @return sc64_error_t 错误码。
  */
 sc64_error_t sc64_ll_set_config (sc64_cfg_id_t id, uint32_t value) {
     sc64_cmd_t cmd = {
@@ -138,10 +138,10 @@ sc64_error_t sc64_ll_set_config (sc64_cfg_id_t id, uint32_t value) {
 }
 
 /**
- * @brief Set the disk mapping on the SummerCart64.
+ * @brief 在 SummerCart64 上设置磁盘映射。
  * 
- * @param disk_mapping Pointer to the disk mapping structure.
- * @return sc64_error_t Error code.
+ * @param disk_mapping 磁盘映射结构体指针。
+ * @return sc64_error_t 错误码。
  */
 sc64_error_t sc64_ll_set_disk_mapping (sc64_disk_mapping_t *disk_mapping) {
     int disk_count = disk_mapping->count;
@@ -170,10 +170,10 @@ sc64_error_t sc64_ll_set_disk_mapping (sc64_disk_mapping_t *disk_mapping) {
 }
 
 /**
- * @brief Check if there are pending writebacks on the SummerCart64.
+ * @brief 检查 SummerCart64 上是否有待处理的写回。
  * 
- * @param pending Pointer to store the pending status.
- * @return sc64_error_t Error code.
+ * @param pending 用于存储待处理状态的指针。
+ * @return sc64_error_t 错误码。
  */
 sc64_error_t sc64_ll_writeback_pending (bool *pending) {
     sc64_cmd_t cmd = {
@@ -185,10 +185,10 @@ sc64_error_t sc64_ll_writeback_pending (bool *pending) {
 }
 
 /**
- * @brief Enable writeback on the SummerCart64.
+ * @brief 在 SummerCart64 上启用写回。
  * 
- * @param address Address to enable writeback.
- * @return sc64_error_t Error code.
+ * @param address 要启用写回的地址。
+ * @return sc64_error_t 错误码。
  */
 sc64_error_t sc64_ll_writeback_enable (void *address) {
     sc64_cmd_t cmd = {
@@ -199,9 +199,9 @@ sc64_error_t sc64_ll_writeback_enable (void *address) {
 }
 
 /**
- * @brief Wait for the flash to become idle on the SummerCart64.
+ * @brief 等待 SummerCart64 上的闪存进入空闲状态。
  * 
- * @return sc64_error_t Error code.
+ * @return sc64_error_t 错误码。
  */
 sc64_error_t sc64_ll_flash_wait_busy (void) {
     sc64_cmd_t cmd = {
@@ -212,10 +212,10 @@ sc64_error_t sc64_ll_flash_wait_busy (void) {
 }
 
 /**
- * @brief Get the flash erase block size on the SummerCart64.
+ * @brief 获取 SummerCart64 上的闪存擦除块大小。
  * 
- * @param erase_block_size Pointer to store the erase block size.
- * @return sc64_error_t Error code.
+ * @param erase_block_size 用于存储擦除块大小的指针。
+ * @return sc64_error_t 错误码。
  */
 sc64_error_t sc64_ll_flash_get_erase_block_size (size_t *erase_block_size) {
     sc64_cmd_t cmd = {
@@ -228,10 +228,10 @@ sc64_error_t sc64_ll_flash_get_erase_block_size (size_t *erase_block_size) {
 }
 
 /**
- * @brief Erase a flash block on the SummerCart64.
+ * @brief 擦除 SummerCart64 上的一个闪存块。
  * 
- * @param address Address of the block to erase.
- * @return sc64_error_t Error code.
+ * @param address 要擦除的块的地址。
+ * @return sc64_error_t 错误码。
  */
 sc64_error_t sc64_ll_flash_erase_block (void *address) {
     sc64_cmd_t cmd = {
@@ -242,11 +242,11 @@ sc64_error_t sc64_ll_flash_erase_block (void *address) {
 }
 
 /**
- * @brief Get diagnostic value from the SummerCart64.
+ * @brief 从 SummerCart64 获取诊断值。
  *
- * @param id Diagnostic ID.
- * @param value Pointer to store diagnostic value.
- * @return sc64_error_t Error code.
+ * @param id 诊断 ID。
+ * @param value 用于存储诊断值的指针。
+ * @return sc64_error_t 错误码。
  */
 sc64_error_t sc64_ll_get_diagnostic (sc64_diagnostic_id_t id, uint32_t *value) {
     sc64_cmd_t cmd = {

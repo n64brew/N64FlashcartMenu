@@ -1,6 +1,6 @@
 /**
  * @file sc64.c
- * @brief SummerCart64 functions implementation
+ * @brief SummerCart64 函数实现
  * @ingroup flashcart
  */
 
@@ -81,14 +81,14 @@ static const uint8_t vzone_to_pzone[DISK_TYPES][DISK_ZONES] = {
 static const uint8_t rom_zones[DISK_TYPES] = { 5, 7, 9, 11, 13, 15, 16 };
 
 /**
- * @brief Load data to flash memory.
+ * @brief 将数据加载到闪存。
  * 
- * @param fil Pointer to the file object.
- * @param address Address to load data to.
- * @param size Size of the data to load.
- * @param br Pointer to store the number of bytes read.
- * @param progress Progress callback function.
- * @return flashcart_err_t Error code.
+ * @param fil 文件对象指针。
+ * @param address 要加载数据到的地址。
+ * @param size 要加载的数据大小。
+ * @param br 用于存储已读取字节数的指针。
+ * @param progress 进度回调函数。
+ * @return flashcart_err_t 错误码。
  */
 static flashcart_err_t load_to_flash (FIL *fil, void *address, size_t size, UINT *br, flashcart_progress_callback_t *progress) {
     size_t erase_block_size;
@@ -123,12 +123,12 @@ static flashcart_err_t load_to_flash (FIL *fil, void *address, size_t size, UINT
 }
 
 /**
- * @brief Check if a disk zone track is bad.
+ * @brief 检查磁盘区域中的磁道是否损坏。
  * 
- * @param zone Zone number.
- * @param track Track number.
- * @param disk_parameters Pointer to the disk parameters.
- * @return true if the track is bad, false otherwise.
+ * @param zone 区域号。
+ * @param track 磁道号。
+ * @param disk_parameters 磁盘参数指针。
+ * @return 如果磁道损坏则为 true，否则为 false。
  */
 static bool disk_zone_track_is_bad (uint8_t zone, uint8_t track, flashcart_disk_parameters_t *disk_parameters) {
     for (int i = 0; i < DISK_BAD_TRACKS_PER_ZONE; i++) {
@@ -141,11 +141,11 @@ static bool disk_zone_track_is_bad (uint8_t zone, uint8_t track, flashcart_disk_
 }
 
 /**
- * @brief Check if a system LBA is bad.
+ * @brief 检查系统 LBA 是否损坏。
  * 
- * @param lba Logical block address.
- * @param disk_parameters Pointer to the disk parameters.
- * @return true if the LBA is bad, false otherwise.
+ * @param lba 逻辑块地址。
+ * @param disk_parameters 磁盘参数指针。
+ * @return 如果 LBA 损坏则为 true，否则为 false。
  */
 static bool disk_system_lba_is_bad (uint16_t lba, flashcart_disk_parameters_t *disk_parameters) {
     if (lba < DISK_SYSTEM_LBA_COUNT) {
@@ -156,15 +156,15 @@ static bool disk_system_lba_is_bad (uint16_t lba, flashcart_disk_parameters_t *d
 }
 
 /**
- * @brief Set the THB mapping for a disk.
+ * @brief 设置磁盘的 THB 映射。
  * 
- * @param offset Offset for the THB mapping.
- * @param track Track number.
- * @param head Head number.
- * @param block Block number.
- * @param valid Valid flag.
- * @param writable Writable flag.
- * @param file_offset File offset.
+ * @param offset THB 映射的偏移。
+ * @param track 磁道号。
+ * @param head 磁头号。
+ * @param block 块号。
+ * @param valid 有效标志。
+ * @param writable 可写标志。
+ * @param file_offset 文件偏移。
  */
 static void disk_set_thb_mapping (uint32_t offset, uint16_t track, uint8_t head, uint8_t block, bool valid, bool writable, int file_offset) {
     uint32_t index = (track << 2) | (head << 1) | (block);
@@ -174,11 +174,11 @@ static void disk_set_thb_mapping (uint32_t offset, uint16_t track, uint8_t head,
 }
 
 /**
- * @brief Load the THB table for a disk.
+ * @brief 加载磁盘的 THB 表。
  * 
- * @param disk_parameters Pointer to the disk parameters.
- * @param thb_table_offset Pointer to store the THB table offset.
- * @param current_offset Pointer to the current offset.
+ * @param disk_parameters 磁盘参数指针。
+ * @param thb_table_offset 用于存储 THB 表偏移的指针。
+ * @param current_offset 当前偏移的指针。
  */
 static void disk_load_thb_table (flashcart_disk_parameters_t *disk_parameters, uint32_t *thb_table_offset, uint32_t *current_offset) {
     int file_offset = 0;
@@ -224,12 +224,12 @@ static void disk_load_thb_table (flashcart_disk_parameters_t *disk_parameters, u
 }
 
 /**
- * @brief Load the sector table for a disk.
+ * @brief 加载磁盘的扇区表。
  * 
- * @param path Path to the disk file.
- * @param sector_table_offset Pointer to store the sector table offset.
- * @param current_offset Pointer to the current offset.
- * @return true if an error occurred, false otherwise.
+ * @param path 磁盘文件的路径。
+ * @param sector_table_offset 用于存储扇区表偏移的指针。
+ * @param current_offset 当前偏移的指针。
+ * @return 如果发生错误则为 true，否则为 false。
  */
 static bool disk_load_sector_table (char *path, uint32_t *sector_table_offset, uint32_t *current_offset) {
     if (fatfs_get_file_sectors(path, (uint32_t *) (ROM_ADDRESS + *current_offset), ADDRESS_TYPE_PI, DISK_MAX_SECTORS)) {
@@ -243,9 +243,9 @@ static bool disk_load_sector_table (char *path, uint32_t *sector_table_offset, u
 }
 
 /**
- * @brief Get the firmware version of the SummerCart64.
+ * @brief 获取 SummerCart64 的固件版本。
  * 
- * @return flashcart_firmware_version_t The firmware version.
+ * @return flashcart_firmware_version_t 固件版本。
  */
 static flashcart_firmware_version_t sc64_get_firmware_version (void) {
     flashcart_firmware_version_t version_info;
@@ -256,9 +256,9 @@ static flashcart_firmware_version_t sc64_get_firmware_version (void) {
 }
 
 /**
- * @brief Initialize the SummerCart64.
+ * @brief 初始化 SummerCart64。
  * 
- * @return flashcart_err_t Error code.
+ * @return flashcart_err_t 错误码。
  */
 static flashcart_err_t sc64_init (void) {
     uint16_t major;
@@ -321,9 +321,9 @@ static flashcart_err_t sc64_init (void) {
 }
 
 /**
- * @brief Deinitialize the SummerCart64.
+ * @brief 反初始化 SummerCart64。
  * 
- * @return flashcart_err_t Error code.
+ * @return flashcart_err_t 错误码。
  */
 static flashcart_err_t sc64_deinit (void) {
     sc64_ll_set_config(CFG_ID_ROM_WRITE_ENABLE, false);
@@ -334,10 +334,10 @@ static flashcart_err_t sc64_deinit (void) {
 }
 
 /**
- * @brief Check if the SummerCart64 has a specific feature.
+ * @brief 检查 SummerCart64 是否具有特定功能。
  * 
- * @param feature The feature to check.
- * @return true if the feature is supported, false otherwise.
+ * @param feature 要检查的功能。
+ * @return 如果支持该功能则为 true，否则为 false。
  */
 static bool sc64_has_feature (flashcart_features_t feature) {
     switch (feature) {
@@ -354,11 +354,11 @@ static bool sc64_has_feature (flashcart_features_t feature) {
 }
 
 /**
- * @brief Load a ROM into the SummerCart64.
+ * @brief 将 ROM 加载到 SummerCart64。
  * 
- * @param rom_path Path to the ROM file.
- * @param progress Progress callback function.
- * @return flashcart_err_t Error code.
+ * @param rom_path ROM 文件的路径。
+ * @param progress 进度回调函数。
+ * @return flashcart_err_t 错误码。
  */
 static flashcart_err_t sc64_load_rom (char *rom_path, flashcart_progress_callback_t *progress) {
     FIL fil;
@@ -442,12 +442,12 @@ static flashcart_err_t sc64_load_rom (char *rom_path, flashcart_progress_callbac
 }
 
 /**
- * @brief Load a file into the SummerCart64.
+ * @brief 将文件加载到 SummerCart64。
  * 
- * @param file_path Path to the file.
- * @param rom_offset ROM offset.
- * @param file_offset File offset.
- * @return flashcart_err_t Error code.
+ * @param file_path 文件的路径。
+ * @param rom_offset ROM 偏移。
+ * @param file_offset 文件偏移。
+ * @return flashcart_err_t 错误码。
  */
 static flashcart_err_t sc64_load_file (char *file_path, uint32_t rom_offset, uint32_t file_offset) {
     FIL fil;
@@ -603,10 +603,10 @@ static flashcart_err_t sc64_load_64dd_disk (char *disk_path, flashcart_disk_para
         uint32_t value;
     } config[] = {
         { CFG_ID_DD_MODE, DD_MODE_FULL },
-        { CFG_ID_DD_SD_ENABLE, true }, // Use the SD card, rather than USB.
+        { CFG_ID_DD_SD_ENABLE, true }, // 使用 SD 卡，而不是 USB。
         { CFG_ID_DD_DRIVE_TYPE, drive_type },
         { CFG_ID_DD_DISK_STATE, DISK_STATE_INSERTED },
-        { CFG_ID_BUTTON_MODE, BUTTON_MODE_NONE }, // No disk swapping when only one disk is used.
+        { CFG_ID_BUTTON_MODE, BUTTON_MODE_NONE }, // 仅使用一张磁盘时不进行换盘。
     };
 
     for (unsigned int i = 0; i < sizeof(config) / sizeof(config[0]); i++) {
@@ -623,7 +623,7 @@ static flashcart_err_t sc64_load_64dd_disks (char *disk_path, flashcart_disk_par
     uint32_t mapping_offset = DISK_MAPPING_ROM_OFFSET;
     sc64_drive_type_t drive_type = (disk_parameters->development_drive ? DRIVE_TYPE_DEVELOPMENT : DRIVE_TYPE_RETAIL);
 
-    // Load primary disk
+    // 加载主磁盘
     mapping.count = 0;
 
     disk_load_thb_table(disk_parameters, &mapping.disks[mapping.count].thb_table, &mapping_offset);
@@ -633,13 +633,13 @@ static flashcart_err_t sc64_load_64dd_disks (char *disk_path, flashcart_disk_par
     }
     mapping.count++;
 
-    // Load swap disks from passed parameters
+    // 从传入参数加载交换磁盘
     for (int i = 0; i < swap_disk_count; i++) {
         if (mapping.count >= 4) {
             break;
         }
         if (swap_disk_paths[i] != NULL) {
-            // Use same disk parameters for swap disks (same physical disk type)
+            // 交换磁盘使用相同的磁盘参数（相同的物理磁盘类型）
             disk_load_thb_table(disk_parameters, &mapping.disks[mapping.count].thb_table, &mapping_offset);
 
             if (disk_load_sector_table(swap_disk_paths[i], &mapping.disks[mapping.count].sector_table, &mapping_offset)) {
@@ -662,11 +662,11 @@ static flashcart_err_t sc64_load_64dd_disks (char *disk_path, flashcart_disk_par
         uint32_t value;
     } config[] = {
         { CFG_ID_DD_MODE, DD_MODE_FULL },
-        { CFG_ID_TV_TYPE, TV_TYPE_PASSTHROUGH }, // Use passthrough TV type for 64DD disks to ensure proper display, even on PAL consoles.
-        { CFG_ID_DD_SD_ENABLE, true }, // Use the SD card, rather than USB.
+        { CFG_ID_TV_TYPE, TV_TYPE_PASSTHROUGH }, // 64DD 磁盘使用直通电视制式，以确保即使在 PAL 主机上也能正常显示。
+        { CFG_ID_DD_SD_ENABLE, true }, // 使用 SD 卡，而不是 USB。
         { CFG_ID_DD_DRIVE_TYPE, drive_type },
         { CFG_ID_DD_DISK_STATE, DISK_STATE_INSERTED },
-        { CFG_ID_BUTTON_MODE, BUTTON_MODE_DD_DISK_SWAP }, // Button mode for disk swapping when multiple disks are used.
+        { CFG_ID_BUTTON_MODE, BUTTON_MODE_DD_DISK_SWAP }, // 使用多张磁盘时用于换盘的按键模式。
     };
 
     for (unsigned int i = 0; i < sizeof(config) / sizeof(config[0]); i++) {

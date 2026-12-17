@@ -1,9 +1,9 @@
 #include "../bookkeeping.h"
-// SC64SS diagnostics: Perfect Dark boot probe (set by build_ce.sh from SC64SS_PDPROBE)
+// SC64SS 诊断：Perfect Dark 启动探测（由 build_ce.sh 根据 SC64SS_PDPROBE 设置）
 #ifndef SC64SS_PDPROBE
 #define SC64SS_PDPROBE 0
-// SC64SS diagnostics (build_ce.sh): Indiana Jones' vector chain copy patched to read
-// the relocated words at 0x120 (a bisect against the engine's read watch)
+// SC64SS 诊断（build_ce.sh）：修补 Indiana Jones 的向量链复制操作，使其读取
+// 0x120 处已重定位的字（用于二分排查引擎的读监视点）
 #endif
 #include "../cart_load.h"
 #include "../datel_codes.h"
@@ -19,8 +19,8 @@
 #include "../../flashcart/flashcart.h"
 #include "../../flashcart/flashcart_utils.h"
 #include "../../../libdragon/src/joybus/joybus_rtc.h"
-// SC64SS card-direct: the cart driver's flash and config calls (sc64_ll.h itself clashes with
-// rom_info.h's save type names, so the three are declared here; their enums are ints)
+// SC64SS 卡带直连：卡带驱动的闪存和配置调用（sc64_ll.h 本身与
+// rom_info.h 的存档类型名称冲突，因此在这里声明这三项；它们的枚举为 int）
 extern int sc64_ll_flash_erase_block (void *address);
 extern int sc64_ll_flash_wait_busy (void);
 extern int sc64_ll_set_config (int cfg, uint32_t value);
@@ -33,17 +33,17 @@ extern int sc64_ll_set_config (int cfg, uint32_t value);
 #include <string.h>
 
 
-// SC64SS: one file per card slot on the SD card (sd:/savestates/<checkcode>.stN, 8 MiB,
-// allocated once with a fresh-file marker in its first sector; the state's header lives
-// there too, format v2). The list of files is the game's slot list, with no fixed count:
-// see sc64ss_prepare_state_files below.
+// SC64SS：SD 卡上每个卡槽对应一个文件（sd:/savestates/<checkcode>.stN，8 MiB，
+// 一次分配完成，其首个扇区带有新文件标记；状态头也位于
+// 此处，格式为 v2）。文件列表即游戏的存档槽列表，数量不固定：
+// 参见下方的 sc64ss_prepare_state_files。
 #define SC64SS_STATE_FILE_SIZE  (8 * 1024 * 1024)
-#define SC64SS_STATE_FILE_SIZE_B (SC64SS_STATE_IMAGE_OFF + SC64SS_STATE_IMAGE_LEN_B + 0x2000)   /* borrowed mode: head + all 8 MiB + the RSP's memories (hook v10) */
+#define SC64SS_STATE_FILE_SIZE_B (SC64SS_STATE_IMAGE_OFF + SC64SS_STATE_IMAGE_LEN_B + 0x2000)   /* 借用模式：头部 + 全部 8 MiB + RSP 的存储器（hook v10） */
 #define SC64SS_STATE_SECTORS    (SC64SS_SD_FILE_SECTORS)
 #define SC64SS_STATE_MARKER     (0x53544652UL)   /* "STFR" */
 #define SC64SS_STATE_MAGIC      (0x53543634UL)   /* "ST64" */
 
-// SC64SS: the marker sector (STFR, ROM check code, slot) at the start of a state file.
+// SC64SS：状态文件起始处的标记扇区（STFR、ROM 检查码、槽位）。
 static void sc64ss_state_file_mark (char *fp, uint32_t crc1, uint32_t crc2, uint32_t slot) {
     FILE *f = fopen(fp, "r+b");
     if (f) {
@@ -60,8 +60,8 @@ static void sc64ss_state_file_mark (char *fp, uint32_t crc1, uint32_t crc2, uint
     }
 }
 
-// SC64SS: the file's sectors as a run table for the hook: SDR1, n, total, n x {sector,
-// file sector, count}. false when the file is missing or too fragmented (64 runs).
+// SC64SS：将文件的扇区生成为供 hook 使用的运行表：SDR1、n、total、n x {扇区、
+// 文件扇区、数量}。文件不存在或过于碎片化（64 个运行段）时返回 false。
 static bool sc64ss_state_file_runs (char *fp, uint32_t *table, uint32_t *total, uint32_t max_sectors) {
     uint32_t *secs = malloc(max_sectors * sizeof(uint32_t));
     uint32_t n = 0;
@@ -102,11 +102,11 @@ static bool sc64ss_state_file_runs (char *fp, uint32_t *table, uint32_t *total, 
     return true;
 }
 
-// SC64SS: the state slots live in cart SDRAM above the ROM, SC64SS_STATE_SLOT_LEN apart
-// (1 MiB aligned after the ROM), below the hook's staging copy; hook_blob.h carries the
-// layout the hook was built with. Returns the slot count (0: the ROM leaves no room).
-// A libdragon ROM keeps its slots below the last 8 MiB of the cart's memory: libdragon's USB
-// logging puts a game's prints there (usb.c, DEBUG_ADDRESS), inside the slot that reaches it.
+// SC64SS：状态槽位于 ROM 之上的卡带 SDRAM 中，彼此间隔 SC64SS_STATE_SLOT_LEN
+// （ROM 之后按 1 MiB 对齐），位于 hook 的暂存副本之下；hook_blob.h 定义了
+// 构建 hook 时采用的布局。返回槽数量（0 表示 ROM 没有留下空间）。
+// libdragon ROM 的槽位保留在卡带内存的最后 8 MiB 以下：libdragon 的 USB
+// 日志会把游戏的打印输出放在那里（usb.c，DEBUG_ADDRESS），正好落在覆盖该区域的槽内。
 #define SC64SS_LIBDRAGON_SLOT_TOP 0x13800000UL
 static uint32_t sc64ss_slot_table (int64_t rom_size, uint32_t *slots, uint32_t stride, bool libdragon) {
     uint64_t top = libdragon ? SC64SS_LIBDRAGON_SLOT_TOP : SC64SS_FRAME_STASH_PI;
@@ -115,26 +115,26 @@ static uint32_t sc64ss_slot_table (int64_t rom_size, uint32_t *slots, uint32_t s
         return 0;
     }
     uint64_t base = 0x10000000ULL + (((uint64_t) rom_size + 0xFFFFFULL) & ~0xFFFFFULL);
-    for (uint64_t a = base; ((a + stride) <= top) && (n < SC64SS_SLOTS_MAX); a += stride) {   // below the frame stash (hook.c), which sits below the staging
+    for (uint64_t a = base; ((a + stride) <= top) && (n < SC64SS_SLOTS_MAX); a += stride) {   // 位于帧暂存区（hook.c）之下，而帧暂存区又位于暂存副本之下
         slots[n++] = (uint32_t) a;
     }
     return n;
 }
 
-// SC64SS: the card slots (1.8). A game's slot list is its files on the card,
-// sd:/savestates/<checkcode>.st<n> for n from 0 with no fixed count; the cart slots
-// (above the ROM, by ROM size) are a cache of them, kept by the hook (hook.c "Card
-// slots"). At launch, here: the files 0..N-1 (missing ones re-made
-// fresh; at least `savestates_spare` empty ones beyond the last used slot; never fewer than
-// the cart slots; empty files past that trimmed), their sector maps packed at
-// SC64SS_SLOT_MAPS_PI ('SLM1', N, N offset words, then the maps), and the index at
-// SC64SS_SLOT_INDEX_PI ('SLX1', N, K, flags, lru; +0x40 the cart table {card slot + 1, lru}
-// per cart slot; +0x80 the card table {state, date, time} per card slot, state = the
-// header's flags | (cart slot + 1) << 8 for a state a cart slot still holds: a leftover in
-// the cart is trusted only when its 4 KiB header equals the file's). cfg[45] = N, cfg[46] =
-// the card slot (+1) to resume, cfg[47] = flags (bit 0 the card is full, bit 1 the list is
-// capped by the map region).
-#ifndef SC64SS_SLOT_INDEX_PI                  // (a hook blob from before the card slots)
+// SC64SS：卡槽（1.8）。游戏的槽列表就是它在卡上的文件，
+// 即 sd:/savestates/<checkcode>.st<n>，n 从 0 开始且数量不固定；卡带槽
+// （位于 ROM 之上，取决于 ROM 大小）是这些文件的缓存，由 hook 维护（hook.c 的“Card
+// slots”）。启动时在此处：文件 0..N-1（缺失的会重新创建
+// 为空文件；最后一个已使用槽之后至少保留 `savestates_spare` 个空槽；总数绝不少于
+// 卡带槽数；超出部分为空的文件会被裁剪），它们的扇区映射打包在
+// SC64SS_SLOT_MAPS_PI（'SLM1'、N、N 个偏移字，然后是各映射表），索引位于
+// SC64SS_SLOT_INDEX_PI（'SLX1'、N、K、flags、lru；+0x40 处为每个卡带槽的卡带表 {卡槽 + 1, lru}
+// ；+0x80 处为每个卡槽的卡表 {state, date, time}，对于卡带槽仍保留的状态，
+// state = 头部的 flags | (卡带槽 + 1) << 8：只有卡带中的残余数据
+// 其 4 KiB 头部与文件一致时才可信）。cfg[45] = N，cfg[46] =
+// 要恢复的卡槽（+1），cfg[47] = 标志（第 0 位表示卡已满，第 1 位表示列表
+// 被映射区域截断）。
+#ifndef SC64SS_SLOT_INDEX_PI                  // （来自引入卡槽之前的 hook blob）
 #define SC64SS_SLOT_MAPS_PI     (0x13F82000UL)
 #define SC64SS_SLOT_MAPS_LEN    (0xE000UL)
 #define SC64SS_SLOT_INDEX_PI    (0x13F91000UL)
@@ -152,7 +152,7 @@ static void sc64ss_card_name (char *name, size_t len, uint32_t crc1, uint32_t cr
     snprintf(name, len, "%08lX%08lX.st%lu", (unsigned long) crc1, (unsigned long) crc2, (unsigned long) n);
 }
 
-// the first `bytes` of a slot file
+// 槽文件的前 `bytes` 字节
 static bool sc64ss_card_head (char *fp, uint32_t *head, size_t bytes) {
     FILE *f = fopen(fp, "rb");
     if (!f) {
@@ -163,10 +163,10 @@ static bool sc64ss_card_head (char *fp, uint32_t *head, size_t bytes) {
     return ok;
 }
 
-// slot file n, in one visit: made fresh when missing (size < 0) or short (the first release's
-// size), its first sector read into head, a stray file re-marked, and its cluster runs walked
-// into table (runs_ok says whether it fits the table). 0 none (no room), 1 empty (our marker),
-// 2 a state.
+// 一次处理槽文件 n：缺失（size < 0）或过短（首个发布版本的
+// 大小）时重新创建，将其首个扇区读入 head，为杂散文件重新加标记，并将其簇运行段写入
+// table（runs_ok 表示是否能装入表中）。0 表示无（无空间），1 表示空（我们的标记），
+// 2 表示状态。
 static int sc64ss_card_file (char *fp, uint32_t crc1, uint32_t crc2, uint32_t n, uint32_t *head, uint32_t file_size,
                              int64_t size, uint32_t *table, uint32_t *total, uint32_t max_sectors, bool *runs_ok) {
     FIL fil;
@@ -199,8 +199,8 @@ static int sc64ss_card_file (char *fp, uint32_t crc1, uint32_t crc2, uint32_t n,
     if (head[0] == SC64SS_STATE_MAGIC) {
         kind = 2;
     } else if (head[0] != SC64SS_STATE_MARKER) {
-        // a file from before format v2 (header at 7.75 MiB) or anything else that does
-        // not start with our marker or a state: mark it fresh
+        // 来自格式 v2 之前的文件（头部位于 7.75 MiB）或任何不以我们的标记
+        // 或状态开头的文件：将其重新标记为新文件
         f_close(&fil);
         sc64ss_state_file_mark(fp, crc1, crc2, n);
         debugf("SC64SS: state file %s re-marked\n", fp);
@@ -214,11 +214,11 @@ static int sc64ss_card_file (char *fp, uint32_t crc1, uint32_t crc2, uint32_t n,
     return kind;
 }
 
-// card slot i's map into the packed region (offset words first, the maps after them); a map
-// past the region's end caps the list at i
+// 将卡槽 i 的映射写入打包区域（先写偏移字，再写映射表）；映射超出
+// 区域末尾时，将列表截断到 i
 static void sc64ss_map_pack (uint32_t *maps, uint32_t i, const uint32_t *table, bool runs_ok, uint32_t *off, uint32_t *capped) {
     if (!runs_ok) {
-        debugf("SC64SS: no run table for state file %lu\n", (unsigned long) i);   // (the hook refuses that slot)
+        debugf("SC64SS: no run table for state file %lu\n", (unsigned long) i);   // （hook 会拒绝该槽）
         return;
     }
     uint32_t bytes = 12 + 12 * table[1];
@@ -233,29 +233,29 @@ static void sc64ss_map_pack (uint32_t *maps, uint32_t i, const uint32_t *table, 
     *off = (*off + bytes + 15) & ~15UL;
 }
 
-// SC64SS card-direct mode (a ROM that fills the cartridge's SDRAM, 64 MiB): the hook64 blob
-// with its config, the slot maps, the index, the screenshot file's run table and header and
-// the FreeCam scratch file's run table are composed into one 256 KiB image here, written to a
-// card file and programmed into the first two erase blocks of the cart's flash ("ROM extended",
-// PI 0x14000000), where the boot patcher and the routine read them. While the image is being
-// composed sc64ss_cd_stage points at it and the preparation functions copy their tables into
-// it instead of writing them to SDRAM.
+// SC64SS 卡带直连模式（占满卡带 SDRAM 的 ROM，64 MiB）：将 hook64 blob
+// 及其配置、槽映射、索引、截图文件的运行表和头部，以及
+// FreeCam 临时文件的运行表在此组合成一个 256 KiB 镜像，写入卡上的
+// 一个文件，并烧录到卡带闪存的前两个擦除块（"ROM extended"，
+// PI 0x14000000），供启动修补器和例程读取。在镜像组合期间，
+// sc64ss_cd_stage 指向它，准备函数会将表复制到
+// 其中，而不是写入 SDRAM。
 #ifndef SC64SS_HOOK64_PRESENT
 #define SC64SS_HOOK64_PRESENT 0
 #endif
 #ifndef SC64SS_HOOK64_CB_PRESENT
 #define SC64SS_HOOK64_CB_PRESENT 0
 #endif
-#define SC64SS_CD_STASH_SECTORS (256UL)   // the card-borrowed stash file: 128 KiB, one contiguous run
+#define SC64SS_CD_STASH_SECTORS (256UL)   // 从卡借用的暂存文件：128 KiB，单个连续运行段
 #define SC64SS_CD_STAGE_LEN     (0x40000UL)
 #define SC64SS_CD_BLOCK_LEN     (0x20000UL)
 #define SC64SS_CD_STAGE_FILE    "/menu/sc64ss_stage.bin"
 #define SC64SS_CD_OFF(pi)       ((pi) - SC64SS_CD_STAGING_PI)
 static uint8_t *sc64ss_cd_stage = NULL;
 
-// a ROM the card-direct mode is for: it reaches the engine's furniture on the cart, it is no
-// bigger than the cartridge's 64 MiB (the part of a bigger ROM goes to the flash area the mode
-// stages into), and it is a retail ROM (a libdragon ROM's boot goes another way)
+// 适合卡带直连模式的 ROM：它会触及卡带上的引擎基础设施，大小不超过
+// 卡带的 64 MiB（更大 ROM 的超出的部分会进入该模式暂存所用的闪存区域），
+// 并且是零售 ROM（libdragon ROM 的启动方式不同）
 static bool sc64ss_card_direct_rom (menu_t *menu, int64_t rom_size) {
     return SC64SS_HOOK64_PRESENT && (rom_size > (int64_t) (SC64SS_FRAME_STASH_PI - 0x10000000UL)) &&
            (rom_size <= (int64_t) (64UL * 1024UL * 1024UL)) && !menu->load.rom_info.libdragon;
@@ -267,7 +267,7 @@ static bool sc64ss_cd_program (menu_t *menu) {
     char *fp = path_get(p);
     bool ok = false;
     long t0 = (long) TIMER_MICROS(get_ticks());
-    // the image to its file (kept from launch to launch, rewritten in place when it has the size)
+    // 将镜像写入其文件（在每次启动之间保留，若大小一致则就地重写）
     int64_t have = file_exists(fp) ? file_get_size(fp) : -1;
     FILE *f = fopen(fp, (have == (int64_t) SC64SS_CD_STAGE_LEN) ? "r+b" : "wb");
     if (f) {
@@ -279,8 +279,8 @@ static bool sc64ss_cd_program (menu_t *menu) {
         path_free(p);
         return false;
     }
-    // then into the flash: erase a block, the file's sectors straight into the flash window
-    // (the SD read programs them, as the menu loads a big ROM's extended part), wait
+    // 然后写入闪存：擦除一个块，将文件的扇区直接写入闪存窗口
+    // （由 SD 读取进行编程，就如同菜单加载大 ROM 的扩展部分），等待
     FIL fil;
     UINT br = 0;
     ok = false;
@@ -314,9 +314,9 @@ static bool sc64ss_cd_program (menu_t *menu) {
 }
 #endif
 
-// SC64SS: a second bar under Loading ROM while the game's save-state files are checked, one by
-// one at every launch (about a tenth of a second a file: a game with many states starts some
-// seconds later, and this says why)
+// SC64SS：在“Loading ROM”下显示第二条进度条，同时检查游戏的存档状态文件，
+// 每次启动逐一检查（每个文件约十分之一秒：拥有许多状态的游戏会晚几秒
+// 启动，这会说明原因）
 static void draw_states_progress (float progress) {
     surface_t *d = (progress >= 1.0f) ? display_get() : display_try_get();
 
@@ -348,7 +348,7 @@ static void draw_states_progress (float progress) {
 }
 
 static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_cart, bool borrowed, void (*progress)(float)) {
-    (void) borrowed;   // one slot layout and one file size for both placements (Slow motion switches freely)
+    (void) borrowed;   // 两种布局使用同一种槽布局和同一种文件大小（Slow motion 可自由切换）
     static uint32_t maps[SC64SS_SLOT_MAPS_LEN / 4] __attribute__((aligned(16)));
     static uint32_t index[1024] __attribute__((aligned(16)));
     static uint32_t table[4 + 3 * SC64SS_SD_RUNS_MAX] __attribute__((aligned(16)));
@@ -361,16 +361,16 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
     uint64_t check_code = (uint64_t) menu->load.rom_info.check_code;
     uint32_t crc1 = (uint32_t) (check_code >> 32), crc2 = (uint32_t) (check_code & 0xFFFFFFFFULL);
     uint32_t spare = menu->load.rom_info.settings.savestates_spare, flags = 0, resume = 0, N = 0, total = 0;
-    uint32_t off = (8 + 4 * SC64SS_CARD_SLOTS_MAX + 15) & ~15UL;   // the maps after the offset words
+    uint32_t off = (8 + 4 * SC64SS_CARD_SLOTS_MAX + 15) & ~15UL;   // 映射表位于偏移字之后
     uint32_t capped = SC64SS_CARD_SLOTS_MAX;
     int last_used = -1, max_n = -1;
     bool runs_ok = false;
     char name[48], prefix[24];
 
     for (uint32_t i = 0; i < SC64SS_SLOTS_MAX; i++) {
-        cfg[16 + i] = 0;               // (1.4 to 1.7 kept a run table per cart slot: none now)
+        cfg[16 + i] = 0;               // （1.4 到 1.7 为每个卡带槽保留运行表：现在没有了）
     }
-    cfg[27] &= ~0xF00UL;               // hook_cfg.spare bits 8..11: a resume pending (the slot itself is cfg[46])
+    cfg[27] &= ~0xF00UL;               // hook_cfg.spare 第 8..11 位：有待恢复的状态（槽本身位于 cfg[46]）
     cfg[45] = 0;
     cfg[46] = 0;
     cfg[47] = 0;
@@ -384,11 +384,11 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
     for (uint32_t i = 0; i < SC64SS_CARD_SLOTS_MAX; i++) {
         sizes[i] = -1;
     }
-    path_t *dir = path_init(menu->storage_prefix, "/savestates");   // the state files at the top of it, the paks in paks/
+    path_t *dir = path_init(menu->storage_prefix, "/savestates");   // 状态文件位于其顶层，pak 文件位于 paks/
     if (!directory_exists(path_get(dir))) {
         directory_create(path_get(dir));
     }
-    // the files there: their numbers and sizes, from one walk of the folder
+    // 其中的文件：通过一次遍历文件夹获取其编号和大小
     snprintf(prefix, sizeof(prefix), "%08lX%08lX.st", (unsigned long) crc1, (unsigned long) crc2);
     {
         dir_t entry;
@@ -407,12 +407,12 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
             r = dir_findnext(path_get(dir), &entry);
         }
     }
-    // the bar: the files there, then at most `spare` made fresh
+    // 进度条：先处理已有文件，然后最多新建 `spare` 个新文件
     uint32_t steps = (uint32_t) (max_n + 1) + spare;
     if (progress) {
         progress(0.0f);
     }
-    // each of them as it is: a state (its entry from the header), empty, or re-marked; its map packed
+    // 按其当前状态处理每个文件：状态（条目取自头部）、空文件或重新标记；并打包其映射
     for (int i = 0; i <= max_n; i++) {
         if (progress) {
             progress((float) i / (float) steps);
@@ -424,7 +424,7 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
         path_free(file);
         if (k == 0) {
             if (sizes[i] < 0) {
-                flags |= SC64SS_CARD_FULL;         // a missing file could not be re-made: no room
+                flags |= SC64SS_CARD_FULL;         // 缺失的文件无法重新创建：没有空间
             }
             continue;
         }
@@ -432,15 +432,15 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
         if (k == 2) {
             occ[i] = 1;
             last_used = i;
-            index[32 + 3 * i] = (head[2] & 0xFF) | ((head[3] < SC64SS_STATE_IMAGE_LEN_B) ? 0x10000UL : 0);   // the header's flags; bit 16: saved with Slow motion on (a 7.75 MiB image)
-            index[33 + 3 * i] = head[7];           // stamp (date)
-            index[34 + 3 * i] = head[17];          // stamp_time
+            index[32 + 3 * i] = (head[2] & 0xFF) | ((head[3] < SC64SS_STATE_IMAGE_LEN_B) ? 0x10000UL : 0);   // 头部的标志；第 16 位：在开启 Slow motion 时保存（7.75 MiB 镜像）
+            index[33 + 3 * i] = head[7];           // 时间戳（日期）
+            index[34 + 3 * i] = head[17];          // 时间戳（时间）
             if (!resume && (head[2] & 4)) {
-                resume = (uint32_t) i + 1;         // a suspended state: the hook loads it once the game is up
+                resume = (uint32_t) i + 1;         // 挂起的状态：游戏启动后由 hook 加载它
             }
         }
     }
-    // the count: at least the cart slots, and `spare` empty slots beyond the last used one
+    // 数量：至少为卡带槽数，并在最后一个已用槽之后有 `spare` 个空槽
     uint32_t want = (uint32_t) (last_used + 1) + spare;
     if (want < n_cart) {
         want = n_cart;
@@ -448,7 +448,7 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
     if (want > SC64SS_CARD_SLOTS_MAX) {
         want = SC64SS_CARD_SLOTS_MAX;
     }
-    for (int i = (int) want; i <= max_n; i++) {   // empty files past that give their space back
+    for (int i = (int) want; i <= max_n; i++) {   // 超出部分的空文件会归还其空间
         if (!occ[i] && (sizes[i] >= 0)) {
             sc64ss_card_name(name, sizeof(name), crc1, crc2, (uint32_t) i);
             path_t *file = path_clone(dir);
@@ -459,7 +459,7 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
         }
     }
     N = ((uint32_t) (max_n + 1) < want) ? (uint32_t) (max_n + 1) : want;
-    for (; N < want; N++) {                        // the empties ahead, made fresh, their maps packed
+    for (; N < want; N++) {                        // 前面的空文件新建为初始状态，并打包其映射
         if (progress) {
             progress((float) ((N < steps) ? N : steps) / (float) steps);
         }
@@ -469,7 +469,7 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
         int k = sc64ss_card_file(path_get(file), crc1, crc2, N, head, file_size, -1, table, &total, file_sectors, &runs_ok);
         path_free(file);
         if (k == 0) {
-            flags |= SC64SS_CARD_FULL;             // no room: the list ends here
+            flags |= SC64SS_CARD_FULL;             // 没有空间：列表到此结束
             break;
         }
         sc64ss_map_pack(maps, N, table, runs_ok, &off, &capped);
@@ -477,7 +477,7 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
     if (progress) {
         progress(1.0f);
     }
-    if (N > capped) {                              // the map region is full: the list stops there
+    if (N > capped) {                              // 映射区域已满：列表到此截断
         N = capped;
         flags |= SC64SS_CARD_CAPPED;
     }
@@ -485,7 +485,7 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
     if (resume > N) {
         resume = 0;
     }
-    // the index: the cart slots' leftovers mapped to their files by header equality
+    // 索引：通过头部相等性将卡带槽的残余数据映射到其文件
     index[0] = SC64SS_SLX_MAGIC;
     index[1] = N;
     index[2] = n_cart;
@@ -500,7 +500,7 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
         if ((chdr[0] != SC64SS_STATE_MAGIC) || (chdr[1] < 2) || (chdr[5] != crc1) || (chdr[6] != crc2)) {
             continue;
         }
-        uint32_t cand = chdr[0x7C / 4];            // the card slot + 1 it went into (0 before 1.8: a search by stamp)
+        uint32_t cand = chdr[0x7C / 4];            // 它写入的卡槽 + 1（1.8 之前为 0：按时间戳查找）
         for (uint32_t i = 0; i < N; i++) {
             if (!occ[i] || (index[32 + 3 * i] & 0xFF00)) {
                 continue;
@@ -522,15 +522,15 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
             break;
         }
     }
-    for (uint32_t i = N; i < SC64SS_CARD_SLOTS_MAX; i++) {   // entries past the list: none
+    for (uint32_t i = N; i < SC64SS_CARD_SLOTS_MAX; i++) {   // 列表之后的条目：无
         index[32 + 3 * i] = 0;
         index[33 + 3 * i] = 0;
         index[34 + 3 * i] = 0;
     }
     if (sc64ss_cd_stage) {
-        // card-direct: the tables into the staging image, and the FreeCam scratch file
-        // (<checkcode>.stx, a state file that is nobody's slot: its marker names slot
-        // SC64SS_CD_SCRATCH_N) with its run table
+        // 卡带直连：将各表写入暂存镜像，以及 FreeCam 临时文件
+        // （<checkcode>.stx，一个不属于任何槽的状态文件：其标记将其命名为槽
+        // SC64SS_CD_SCRATCH_N）及其运行表
         memcpy(sc64ss_cd_stage + SC64SS_CD_OFF(SC64SS_CD_MAPS_PI), maps, sizeof(maps));
         memcpy(sc64ss_cd_stage + SC64SS_CD_OFF(SC64SS_CD_INDEX_PI), index, sizeof(index));
         snprintf(name, sizeof(name), "%08lX%08lX.stx", (unsigned long) crc1, (unsigned long) crc2);
@@ -545,8 +545,8 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
             debugf("SC64SS: card-direct: no scratch file (%s): no FreeCam on the live game\n", path_get(file));
         }
         path_free(file);
-        // the card-borrowed placement's stash file: 128 KiB in one run (a file twice that is
-        // allocated and its first run of the size taken; the FAT hands out runs as it likes)
+        // 从卡借用布局的暂存文件：128 KiB 的单个运行段（会分配两倍大小的文件，
+        // 并占用其第一个达到该大小的运行段；FAT 按自己的方式分配运行段）
         snprintf(name, sizeof(name), "%08lX%08lX.stash", (unsigned long) crc1, (unsigned long) crc2);
         file = path_clone(dir);
         path_push(file, name);
@@ -566,7 +566,7 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
                 }
             }
             if (!stash_sec) {
-                remove(path_get(file));   // in too many pieces: made again (the FAT may place it elsewhere)
+                remove(path_get(file));   // 碎片过多：重新创建（FAT 可能将其放在别处）
             }
         }
         {
@@ -593,19 +593,19 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
     path_free(dir);
 }
 
-// SC64SS: screenshots. A game appends each one as a PNG to sd:/screenshots/pending.bin, a
-// file the menu keeps allocated (the routine in the game can write into a file but not
-// create one): its run table on the cart at SC64SS_SHOT_TABLE_PI and its 4 KiB header
-// block at SC64SS_SHOT_HDR_PI (magic, the ROM's check code, the count, the capacity, the
-// fill point, an entry {first sector, length} per shot, the launching ROM's file name at
-// SC64SS_SHOTS_OWNER_OFF), which the routine keeps up to date and copies to the file's
-// first sectors after every shot. When the menu starts again, sc64ss_shots_finish copies
-// the shots out to sd:/screenshots/<the ROM's file name>/, named after the time stamp the
-// routine put in them, and empties the file.
+// SC64SS：截图。游戏将每张截图以 PNG 追加到 sd:/screenshots/pending.bin，这是
+// 菜单保持已分配状态的文件（游戏中的例程可以写入文件，但不能
+// 创建文件）：其运行表位于卡带的 SC64SS_SHOT_TABLE_PI，4 KiB 头部
+// 块位于 SC64SS_SHOT_HDR_PI（魔数、ROM 的检查码、数量、容量、
+// 填充点、每张截图一个条目 {first sector, length}、启动 ROM 的文件名位于
+// SC64SS_SHOTS_OWNER_OFF），例程会保持其最新，并在每次截图后
+// 将其复制到文件的前几个扇区。当菜单再次启动时，sc64ss_shots_finish 会将
+// 截图复制到 sd:/screenshots/<ROM 的文件名>/，以例程写入其中的
+// 时间戳命名，并清空该文件。
 #define SC64SS_SHOTS_DIR      "/screenshots"
 #define SC64SS_SHOTS_FILE     "pending.bin"
-#define SC64SS_SHOTS_OLD_DIR  "pending"       // (an earlier layout: a few files; cleared away)
-#ifndef SC64SS_SHOT_HDR_PI                    // (a hook blob from before screenshots: no file)
+#define SC64SS_SHOTS_OLD_DIR  "pending"       // （早期布局：若干文件；会被清除）
+#ifndef SC64SS_SHOT_HDR_PI                    // （来自截图功能之前的 hook blob：没有文件）
 #define SC64SS_SHOT_TABLE_PI    (0x13F80000UL)
 #define SC64SS_SHOT_HDR_PI      (0x13F81000UL)
 #define SC64SS_SHOT_HDR_SECTORS (8UL)
@@ -616,12 +616,12 @@ static void sc64ss_prepare_state_files (menu_t *menu, uint32_t *cfg, uint32_t n_
 #define SC64SS_SHOTS_SIZE_MIN  (4UL * 1024 * 1024)
 #define SC64SS_SHOTS_OWNER_OFF (2048)
 
-// a file's cluster runs as a run table for the hook (SDR1, n, total, n x {sector, file
-// sector, count}) from an open file, without a list of every sector: a seek to the second
-// sector of each cluster names the cluster, and being sector-aligned it costs the file system
-// no data read (a seek into a sector's middle read that sector: 256 reads per slot file,
-// 2048 for the screenshot file, a third of a second each launch per slot). A large file fits
-// only when it lies in SC64SS_SD_RUNS_MAX pieces or fewer: false when more fragmented.
+// 从已打开的文件生成供 hook 使用的运行表（SDR1、n、total、n x {扇区、文件
+// 扇区、数量}），无需列出每个扇区：定位到每个簇的第二个
+// 扇区即可确定该簇，而且由于按扇区对齐，不会让文件系统
+// 读取任何数据（定位到扇区中部会读取该扇区：每个槽文件 256 次读取，
+// 截图文件 2048 次，每次启动每个槽耗时约三分之一秒）。大文件只有在
+// 不超过 SC64SS_SD_RUNS_MAX 个片段时才能容纳：更碎片化时返回 false。
 static bool sc64ss_fil_runs (FIL *fil, uint32_t *table, uint32_t *total, uint32_t max_sectors) {
     uint32_t n = 0;
     bool ok = true;
@@ -633,7 +633,7 @@ static bool sc64ss_fil_runs (FIL *fil, uint32_t *table, uint32_t *total, uint32_
         sectors = max_sectors;
     }
     if (csize < 2) {
-        return false;                             // (a one-sector cluster has no second sector to name it by)
+        return false;                             // （单扇区簇没有第二个扇区可用于定位它）
     }
     for (uint32_t fsec = 0; fsec < sectors; fsec += csize) {
         if (f_lseek(fil, ((FSIZE_t) fsec * 512) + 512) != FR_OK) {
@@ -670,7 +670,7 @@ static bool sc64ss_fil_runs (FIL *fil, uint32_t *table, uint32_t *total, uint32_
     return true;
 }
 
-// the same for a file by path; false when it is missing too
+// 对按路径指定的文件执行相同操作；文件缺失时同样返回 false
 static bool sc64ss_file_runs (char *fp, uint32_t *table, uint32_t *total, uint32_t max_sectors) {
     FIL fil;
     if (f_open(&fil, strip_fs_prefix(fp), FA_READ) != FR_OK) {
@@ -682,7 +682,7 @@ static bool sc64ss_file_runs (char *fp, uint32_t *table, uint32_t *total, uint32
     return ok;
 }
 
-// the header block as the menu writes it at launch: no shots, the fill point after the block
+// 菜单启动时写入的头部块：没有截图，填充点位于块之后
 static void sc64ss_shot_header_init (uint32_t *hdr, uint32_t crc1, uint32_t crc2, uint32_t sectors, const char *owner) {
     memset(hdr, 0, 4096);
     hdr[0] = SC64SS_SD_MAGIC_SHOT;
@@ -694,9 +694,9 @@ static void sc64ss_shot_header_init (uint32_t *hdr, uint32_t crc1, uint32_t crc2
     snprintf((char *) hdr + SC64SS_SHOTS_OWNER_OFF, 256, "%s", owner);
 }
 
-// the screenshot file ready for the routine (allocated when missing, its run table and
-// header block on the cart, hook_cfg's fill point and count at their starts); returns
-// its size in sectors, 0 when there is none
+// 为例程准备好截图文件（缺失时分配，将其运行表和
+// 头部块写入卡带，并在起始处设置 hook_cfg 的填充点和数量）；返回
+// 其以扇区为单位的大小，不存在时返回 0
 static uint32_t __attribute__((unused)) sc64ss_prepare_shot_file (menu_t *menu, uint32_t *cfg) {
     static uint32_t table[4 + 3 * SC64SS_SD_RUNS_MAX] __attribute__((aligned(16)));
     static uint32_t hdr[1024] __attribute__((aligned(16)));
@@ -706,13 +706,13 @@ static uint32_t __attribute__((unused)) sc64ss_prepare_shot_file (menu_t *menu, 
     uint32_t sectors = 0, total = 0;
     char owner[256];
 
-    sc64ss_shots_finish(menu->storage_prefix);   // (nothing of the last game's is left inside)
+    sc64ss_shots_finish(menu->storage_prefix);   // （其中不残留上一款游戏的任何内容）
 
     path_t *dir = path_init(menu->storage_prefix, SC64SS_SHOTS_DIR);
     if (!directory_exists(path_get(dir)) && directory_create(path_get(dir))) {
         debugf("SC64SS: could not create %s (%d)\n", path_get(dir), errno);
     }
-    path_t *old = path_clone(dir);                // the earlier layout's files, if any
+    path_t *old = path_clone(dir);                // 早期布局的文件（如果有）
     path_push(old, SC64SS_SHOTS_OLD_DIR);
     if (directory_exists(path_get(old))) {
         for (uint32_t i = 0; i < 8; i++) {
@@ -751,7 +751,7 @@ static uint32_t __attribute__((unused)) sc64ss_prepare_shot_file (menu_t *menu, 
         remove(fp);
     }
     for (uint32_t size = SC64SS_SHOTS_SIZE_MAX; !sectors && (size >= SC64SS_SHOTS_SIZE_MIN); size /= 2) {
-        if (file_allocate(fp, size)) {            // no room for one this big
+        if (file_allocate(fp, size)) {            // 没有空间容纳这么大的文件
             remove(fp);
             continue;
         }
@@ -759,7 +759,7 @@ static uint32_t __attribute__((unused)) sc64ss_prepare_shot_file (menu_t *menu, 
         if (sc64ss_file_runs(fp, table, &total, size / 512)) {
             sectors = total;
         } else {
-            remove(fp);                           // in too many pieces for the run table: smaller
+            remove(fp);                           // 片段过多，无法放入运行表：缩小文件
         }
     }
     if (sectors) {
@@ -775,7 +775,7 @@ static uint32_t __attribute__((unused)) sc64ss_prepare_shot_file (menu_t *menu, 
         }
     }
     if (sectors) {
-        if (sc64ss_cd_stage) {                    // card-direct: into the staging image
+        if (sc64ss_cd_stage) {                    // 卡带直连：写入暂存镜像
             memcpy(sc64ss_cd_stage + SC64SS_CD_OFF(SC64SS_CD_SHOT_TABLE_PI), table, sizeof(table));
             memcpy(sc64ss_cd_stage + SC64SS_CD_OFF(SC64SS_CD_SHOT_HDR_PI), hdr, sizeof(hdr));
         } else {
@@ -795,7 +795,7 @@ static uint32_t __attribute__((unused)) sc64ss_prepare_shot_file (menu_t *menu, 
     return sectors;
 }
 
-// the last game's screenshots out of the pending file, into the game's folder
+// 将上一款游戏的截图从待处理文件移出，放入该游戏的文件夹
 void sc64ss_shots_finish (const char *storage_prefix) {
     static uint32_t hdr[1024] __attribute__((aligned(16)));
     char owner[80];
@@ -845,7 +845,7 @@ void sc64ss_shots_finish (const char *storage_prefix) {
             (memcmp(ch, "\x89PNG\r\n\x1a\n", 8) != 0)) {
             continue;
         }
-        for (int k = 0; k < 64; k++) {    // the chunks up to IEND: the time stamp
+        for (int k = 0; k < 64; k++) {    // 直到 IEND 的各数据块：时间戳
             uint32_t clen;
             if (fread(ch, 1, 8, f) != 8) {
                 break;
@@ -887,7 +887,7 @@ void sc64ss_shots_finish (const char *storage_prefix) {
         }
         path_t *dst = path_clone(gdir);
         path_push(dst, fname);
-        for (uint32_t k = 2; file_exists(path_get(dst)) && (k < 100); k++) {   // the same second twice: a suffix
+        for (uint32_t k = 2; file_exists(path_get(dst)) && (k < 100); k++) {   // 同一秒出现两次：添加后缀
             path_pop(dst);
             if (stamp[0]) {
                 snprintf(fname, sizeof(fname), "%s %s (%lu).png", owner, stamp, (unsigned long) k);
@@ -916,7 +916,7 @@ void sc64ss_shots_finish (const char *storage_prefix) {
     }
     free(buf);
     path_free(gdir);
-    hdr[3] = 0;                                   // the file empty again
+    hdr[3] = 0;                                   // 再次清空文件
     hdr[5] = SC64SS_SHOT_HDR_SECTORS;
     memset(&hdr[8], 0, (SC64SS_SHOTS_OWNER_OFF / 4 - 8) * 4);
     if (fseek(f, 0, SEEK_SET) == 0) {
@@ -926,11 +926,11 @@ void sc64ss_shots_finish (const char *storage_prefix) {
     path_free(file);
 }
 
-// SC64SS: a freshly formatted Controller Pak image (one bank), laid out the way
-// libdragon's cpakfs_format writes a real one: the ID block at 0x20/0x60/0x80/0xC0
-// (serial, device id 1, one bank, two checksums), the FAT at 0x100 with a backup at
-// 0x200 (five reserved pages, the rest free, a checksum byte in entry 0), an empty
-// note table at 0x300.
+// SC64SS：新格式化的 Controller Pak 镜像（单 bank），其布局与
+// libdragon 的 cpakfs_format 写入真实镜像的方式一致：ID 块位于 0x20/0x60/0x80/0xC0
+// （序列号、设备 ID 1、单 bank、两个校验和），FAT 位于 0x100，备份位于
+// 0x200（五个保留页，其余空闲，条目 0 中有一个校验和字节），空的
+// 便签表位于 0x300。
 void sc64ss_pak_format (uint8_t *img, uint32_t crc1, uint32_t crc2) {
     uint8_t id[32];
     uint32_t seed = crc1 ^ (crc2 * 2654435761u) ^ (uint32_t) get_ticks();
@@ -942,8 +942,8 @@ void sc64ss_pak_format (uint8_t *img, uint32_t crc1, uint32_t crc2) {
         id[i] = (uint8_t) (seed >> 24);
     }
     memcpy(id + 16, "SC64SS", 6);
-    id[24] = 0x00; id[25] = 0x01;      // device id
-    id[26] = 0x01; id[27] = 0x00;      // one bank
+    id[24] = 0x00; id[25] = 0x01;      // 设备 ID
+    id[26] = 0x01; id[27] = 0x00;      // 单 bank
     for (int i = 0; i < 28; i += 2) {
         sum += (uint32_t) ((id[i] << 8) | id[i + 1]);
     }
@@ -969,9 +969,9 @@ void sc64ss_pak_format (uint8_t *img, uint32_t crc1, uint32_t crc2) {
     memcpy(img + 0x200, fat, 256);
 }
 
-// SC64SS: the accessory data CRC (polynomial 0x85) of a 32-byte block, as the controller
-// answers it; the borrowed-mode server answers a read with the block's bytes and this
-// word from a table on the cart (hook/monitor.S mp_read), its write path keeps the table
+// SC64SS：32 字节块的配件数据 CRC（多项式 0x85），与控制器
+// 应答的一致；借用模式服务器以该块的字节和来自卡带表的这个
+// 字来应答读取（hook/monitor.S 的 mp_read），其写入路径维护该表
 static uint8_t sc64ss_pak_data_crc (const uint8_t *d) {
     uint32_t crc = 0;
     for (int i = 0; i < 32; i++) {
@@ -989,10 +989,10 @@ static uint8_t sc64ss_pak_data_crc (const uint8_t *d) {
     return (uint8_t) (crc & 0xFF);
 }
 
-// SC64SS: the game's virtual Controller Pak: sd:/savestates/paks/<checkcode>.pak (32 KiB, a
-// plain pak image the menu's Controller Pak tools can read), created formatted, loaded
-// into cart memory at SC64SS_VPAK_PI with its run table after it. true = the hook may
-// enable the pak (cfg spare bit 2).
+// SC64SS：游戏的虚拟 Controller Pak：sd:/savestates/paks/<checkcode>.pak（32 KiB，
+// 菜单的 Controller Pak 工具可读取的普通 pak 镜像），以已格式化状态创建，加载
+// 到卡带内存的 SC64SS_VPAK_PI，其后紧跟其运行表。true = hook 可以
+// 启用该 pak（cfg 的 spare 第 2 位）。
 static bool sc64ss_prepare_pak (menu_t *menu) {
     static uint8_t img[SC64SS_VPAK_LEN] __attribute__((aligned(16)));
     static uint32_t table[4 + 3 * SC64SS_SD_RUNS_MAX] __attribute__((aligned(16)));
@@ -1020,8 +1020,8 @@ static bool sc64ss_prepare_pak (menu_t *menu) {
         long size = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1L;
         rewind(f);
         if ((size != 0) && (size != (long) SC64SS_VPAK_LEN)) {
-            // not a plain one-bank image but a file copied here by hand: never overwritten (the
-            // launch refuses before this); an empty one, a power cut while it was made, is remade
+            // 不是普通的单 bank 镜像，而是手动复制到这里的文件：绝不被覆盖（
+            // 启动会在执行到此前拒绝）；空文件（创建时断电所致）会重新创建
             foreign = true;
         } else {
             size_t got = fread(img, 1, SC64SS_VPAK_LEN, f);
@@ -1039,7 +1039,7 @@ static bool sc64ss_prepare_pak (menu_t *menu) {
         debugf("SC64SS: pak file %s %s\n", fp, ok ? "created" : "NOT created");
     }
     if (ok) {
-        sc64ss_vpak_label_store(fp, path_last_get(menu->load.rom_path));   // the game's name for the paks view
+        sc64ss_vpak_label_store(fp, path_last_get(menu->load.rom_path));   // 用于 pak 视图的游戏名称
         memset(table, 0, sizeof(table));
         ok = sc64ss_state_file_runs(fp, table, &total, SC64SS_VPAK_LEN / 512);
         if (ok && (total >= SC64SS_VPAK_LEN / 512)) {
@@ -1047,21 +1047,21 @@ static bool sc64ss_prepare_pak (menu_t *menu) {
             dma_write(img, SC64SS_VPAK_PI, sizeof(img));
             data_cache_hit_writeback(table, sizeof(table));
             dma_write(table, SC64SS_VPAK_PI + SC64SS_VPAK_LEN, sizeof(table));
-            // the block CRCs, a word a block, for the borrowed-mode server's reads
+            // 各块 CRC，每块一个字，供借用模式服务器的读取使用
             static uint32_t crcs[SC64SS_VPAK_LEN / 32] __attribute__((aligned(16)));
             for (uint32_t b = 0; b < SC64SS_VPAK_LEN / 32; b++) {
                 crcs[b] = sc64ss_pak_data_crc(img + b * 32);
             }
             data_cache_hit_writeback(crcs, sizeof(crcs));
             dma_write(crcs, SC64SS_VPAK_CRC_PI, sizeof(crcs));
-            // borrowed mode: the pak's control block starts clean ('VPK1', state 0: the
-            // hook installs the game's handler patch in a service borrow, the monitor's
-            // server keeps its dirty stamp and bank byte here)
+            // 借用模式：pak 的控制块以干净状态开始（'VPK1'，状态 0：
+            // hook 在服务借用中安装游戏的处理程序补丁，监视器的
+            // 服务器在此保留其脏标记和 bank 字节）
             static uint32_t ctl[16] __attribute__((aligned(16)));
             memset(ctl, 0, sizeof(ctl));
             ctl[0] = 0x56504B31UL;
-            // +0x38 the live word (hook.c PAK_LIVE_*): the port's channel, inserted; the
-            // panel changes it in the game
+            // +0x38 实时字（hook.c 的 PAK_LIVE_*）：该端口的通道，表示已插入；
+            // 面板会在游戏中修改它
             ctl[14] = (uint32_t) ((menu->load.rom_info.settings.vpak_port - 1) & 3) | 0x10;
             data_cache_hit_writeback(ctl, sizeof(ctl));
             dma_write(ctl, SC64SS_VPAK_CTL_PI, sizeof(ctl));
@@ -1076,8 +1076,8 @@ static bool sc64ss_prepare_pak (menu_t *menu) {
     return ok;
 }
 
-// SC64SS: the size of this game's virtual pak file on the card, -1 with no file, and its
-// name (<checkcode>.pak) for a message
+// SC64SS：卡上此游戏虚拟 pak 文件的大小，无文件时为 -1，以及其
+// 名称（<checkcode>.pak），用于消息显示
 static long sc64ss_pak_file_size (menu_t *menu, char *name, size_t name_len) {
     uint64_t check_code = (uint64_t) menu->load.rom_info.check_code;
     snprintf(name, name_len, "%08lX%08lX.pak", (unsigned long) (check_code >> 32), (unsigned long) (check_code & 0xFFFFFFFFULL));
@@ -1097,7 +1097,7 @@ static char vpak_file_text[320];
 static bool show_extra_info_message = false;
 static bool show_advanced_info_message = false;
 static bool show_expansion_pak_warning = false;
-static bool show_autoload_message = false;          // SC64SS: the box after Set ROM to autoload
+static bool show_autoload_message = false;          // SC64SS：“Set ROM to autoload”之后的框
 static component_boxart_t *boxart;
 static char *rom_filename = NULL;
 
@@ -1121,17 +1121,17 @@ static void scan_metadata_images(menu_t *menu) {
         return;
     }
 
-    path_t *path = path_init(menu->storage_prefix, "menu/metadata"); // should be METADATA_BASE_DIRECTORY
+    path_t *path = path_init(menu->storage_prefix, "menu/metadata"); // 应为 METADATA_BASE_DIRECTORY
     char game_code_path[50];
 
     if (menu->load.rom_info.game_code[1] == 'E' && menu->load.rom_info.game_code[2] == 'D') {
-        // This is using a homebrew ROM ID, use the title for the file name instead.
-        // Create a null-terminated copy of the title for safe string operations
-        char safe_title[21];  // 20 chars + null terminator
+        // 这里使用的是自制 ROM ID，因此改用标题作为文件名。
+        // 创建标题的以空字符结尾的副本，以便安全地进行字符串操作
+        char safe_title[21];  // 20 个字符 + 空终止符
         memcpy(safe_title, menu->load.rom_info.title, 20);
         safe_title[20] = '\0';
         
-        snprintf(game_code_path, sizeof(game_code_path), "homebrew/%s", safe_title); // should be HOMEBREW_ID_SUBDIRECTORY
+        snprintf(game_code_path, sizeof(game_code_path), "homebrew/%s", safe_title); // 应为 HOMEBREW_ID_SUBDIRECTORY
         path_push(path, game_code_path);
     }
     else {
@@ -1142,7 +1142,7 @@ static void scan_metadata_images(menu_t *menu) {
             menu->load.rom_info.game_code[3]);
         path_push(path, game_code_path);
 
-        if (!directory_exists(path_get(path))) { // Allow boxart to not specify the region code.
+        if (!directory_exists(path_get(path))) { // 允许封面图不指定区域代码。
             path_pop(path);
         }
     }
@@ -1150,9 +1150,9 @@ static void scan_metadata_images(menu_t *menu) {
     bool dir_exists = directory_exists(path_get(path));
 
     if (dir_exists) {
-        // Filenames array matches metadata_image_filename_cache order for indexed access
-        // Note: This mapping is also present in boxart.c but duplicated here
-        // for efficient scanning without calling into the component layer
+        // 文件名数组与 metadata_image_filename_cache 的顺序一致，以便按索引访问
+        // 注意：此映射也存在于 boxart.c 中，但在这里重复一份
+        // 以便高效扫描，而无需调用组件层
         char *filenames[] = {
             "boxart_front.png",
             "boxart_back.png",
@@ -1170,7 +1170,7 @@ static void scan_metadata_images(menu_t *menu) {
             path_pop(path);
         }
     } else {
-        // No directory exists, mark all images as unavailable
+        // 目录不存在，将所有图像标记为不可用
         for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
             metadata_image_available[i] = false;
         }
@@ -1222,10 +1222,10 @@ static const char *format_rom_media_type (rom_category_type_t media_type) {
 }
 
 static const char *format_rom_destination_market (rom_destination_type_t market_type) {
-    // TODO: These are all assumptions and should be corrected if required.
+    // TODO: 这些都只是假设，如有需要应予以纠正。
     // From http://n64devkit.square7.ch/info/submission/pal/01-01.html
     switch (market_type) {
-        case MARKET_JAPANESE_MULTI: return "Japanese & English"; // 1080 Snowboarding JPN
+        case MARKET_JAPANESE_MULTI: return "Japanese & English"; // 1080 单板滑雪 日版
         case MARKET_BRAZILIAN: return "Brazilian (Portuguese)";
         case MARKET_CHINESE: return "Chinese";
         case MARKET_GERMAN: return "German";
@@ -1241,8 +1241,8 @@ static const char *format_rom_destination_market (rom_destination_type_t market_
         case MARKET_SCANDINAVIAN: return "Scandinavian";
         case MARKET_GATEWAY64_NTSC: return "LodgeNet/Gateway (NTSC)";
         case MARKET_GATEWAY64_PAL: return "LodgeNet/Gateway (PAL)";
-        case MARKET_EUROPEAN_BASIC: return "PAL (includes English)"; // Mostly EU but is used on some Australian ROMs
-        case MARKET_OTHER_X: return "Regional (non specific)"; // FIXME: AUS HSV Racing ROM's and Asia Top Gear Rally use this so not only EUR
+        case MARKET_EUROPEAN_BASIC: return "PAL (includes English)"; // 主要为欧版，但也用于部分澳大利亚 ROM
+        case MARKET_OTHER_X: return "Regional (non specific)"; // FIXME: 澳大利亚版 HSV Racing ROM 和亚洲版 Top Gear Rally 也使用它，因此不只是欧版
         case MARKET_OTHER_Y: return "European (non specific)";
         case MARKET_OTHER_Z: return "Regional (unknown)";
         default: return "Unknown";
@@ -1336,7 +1336,7 @@ static inline const char *format_boolean_type (bool bool_value) {
     return bool_value ? "On" : "Off";
 }
 
-// Forward declarations for default selection helpers (defined after context menu structs)
+// 默认选择辅助函数的前向声明（定义位于上下文菜单结构体之后）
 static int get_rom_cic_override_current_selection (menu_t *menu);
 static int get_rom_save_override_current_selection (menu_t *menu);
 static int get_rom_tv_override_current_selection (menu_t *menu);
@@ -1375,12 +1375,12 @@ static void set_tv_type (menu_t *menu, void *arg) {
 }
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
 static void set_autoload_type (menu_t *menu, void *arg) {
-    // SC64SS: the ROM this screen shows, wherever the screen was opened from. The browser's
-    // folder and highlighted entry are that ROM only when it was opened from the browser;
-    // from the history or the favourites they can be any other file. The path is rebuilt
-    // from the storage prefix first: bookkeeping loads its paths with path_create(), whose
-    // root is the start of the string, so path_pop() on a ROM in the root folder would
-    // leave "sd:".
+    // SC64SS：此界面显示的 ROM，无论界面是从何处打开的。仅当从浏览器打开时，
+    // 浏览器的文件夹和高亮条目才是该 ROM；从历史记录或收藏夹打开时，
+    // 它们可能是任何其他文件。路径先根据存储前缀重建：
+    // bookkeeping 使用 path_create() 加载路径，其根为字符串开头，
+    // 因此对根文件夹中的 ROM 调用 path_pop() 会
+    // 留下 "sd:"。
     path_t *rom = path_init(menu->storage_prefix, strip_fs_prefix(path_get(menu->load.rom_path)));
     free(menu->settings.rom_autoload_filename);
     menu->settings.rom_autoload_filename = strdup(path_last_get(rom));
@@ -1391,14 +1391,14 @@ static void set_autoload_type (menu_t *menu, void *arg) {
     menu->settings.rom_autoload_enabled = true;
     settings_save(&menu->settings);
     menu->browser.reload = true;
-    show_autoload_message = true;   // SC64SS: say so, the screen shows no other sign of it
+    show_autoload_message = true;   // SC64SS：明确说明，界面没有其他迹象表明这一点
 }
 #endif
 
 static void set_cheat_option(menu_t *menu, void *arg) {
     debugf("Load Rom: setting cheat option to %d\n", (int)arg);
     if (!is_memory_expanded()) {
-        // If the Expansion pak is not installed, we cannot use cheats, and force it to off (just incase).
+        // 如果未安装扩展 pak，则无法使用金手指，强制将其关闭（以防万一）。
         rom_config_setting_set_cheats(menu->load.rom_path, &menu->load.rom_info, false);
         menu_show_error(menu, "Datel Cheats require an Expansion Pak");
         menu->browser.reload = true;
@@ -1410,8 +1410,8 @@ static void set_cheat_option(menu_t *menu, void *arg) {
     }
 }
 
-// SC64SS: save states need the Expansion Pak (the hook lives in its top 64 KiB) and
-// room for at least one slot in cart SDRAM above the ROM.
+// SC64SS：存档状态需要扩展 pak（hook 位于其顶部 64 KiB）并且
+// 需要在 ROM 之上的卡带 SDRAM 中至少有一个槽的空间。
 static void set_savestate_option (menu_t *menu, void *arg) {
     bool enabled = (bool)arg;
     if (enabled && !is_memory_expanded()) {
@@ -1435,14 +1435,14 @@ static void set_savestate_option (menu_t *menu, void *arg) {
     menu->browser.reload = true;
 }
 
-// SC64SS: the virtual Controller Pak rides on the same engine as save states (in
-// borrowed mode the monitor serves it from the cart). The choice is the port it sits in
-// at launch (1..4: a controller must be in that port when the game boots, since a game
-// only talks to the ports it found then) or off; the panel's Game page can take it out
-// and put it back in any port while the game runs.
-// SC64SS: a real Controller Pak in a port (1..4), as the joypad subsystem sees it this frame.
-// The virtual pak in that port answers the game first, and the game's writes would land in
-// the real pak as well: such a port is refused, in the port list and at launch.
+// SC64SS：虚拟 Controller Pak 使用与存档状态相同的引擎（在
+// 借用模式下，监视器从卡带提供它）。该选项决定它启动时所处的端口
+// （1..4：游戏启动时该端口必须有控制器，因为游戏只会与
+// 启动时发现的端口通信）或关闭；面板的 Game 页面可以在游戏运行时将其移除
+// 并放入任意端口。
+// SC64SS：某一端口（1..4）中的真实 Controller Pak，以手柄子系统本帧所见为准。
+// 该端口中的虚拟 pak 会先应答游戏，而游戏的写入也会落到真实
+// pak 中：因此该端口会被拒绝，在端口列表和启动时均如此。
 static bool vpak_port_holds_pak (int port) {
     joypad_port_t p = (joypad_port_t) (port - 1);
     return (port >= 1) && (port <= 4) && joypad_is_connected(p) && (joypad_get_accessory_type(p) == JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK);
@@ -1472,7 +1472,7 @@ static void set_vpak_option (menu_t *menu, void *arg) {
     menu->browser.reload = true;
 }
 
-// SC64SS: the virtual pak in the ROM's info text: "Off", or the port it starts in
+// SC64SS：ROM 信息文本中的虚拟 pak："Off" 或它起始所在的端口
 static const char *format_vpak_info (rom_info_t *rom_info) {
     static char text[12];
     if (!rom_info->settings.vpak_enabled) {
@@ -1482,25 +1482,25 @@ static const char *format_vpak_info (rom_info_t *rom_info) {
     return text;
 }
 
-// SC64SS: Slow motion (the panel's Game page: 1/2, 1/4, 1/8, frame step, the sound
-// slowed to match) needs the routine resident at the top of RAM, where it can hold the
-// game between frames; the cartridge-side engine cannot. The option is the placement:
-// on = the resident hook (hook_borrowed=0), off = the borrowed engine, the default.
-// Slots and files have one layout for both, so switching loses no state; a state saved
-// with it on holds the RAM below the routine (7.75 MiB) and loads either way. Games
-// that use all of the Expansion Pak (Donkey Kong 64, Perfect Dark, Indiana Jones, Rush
-// 2049) never boot with it on, since the routine's home at the top of RAM is theirs,
-// and Resident Evil 2's cutscenes keep their data there (the console died in one):
-// the option is refused for them, and a launch keeps the borrowed engine for them
-// whatever an old ini says.
+// SC64SS：慢动作（面板的 Game 页面：1/2、1/4、1/8、逐帧，声音
+// 同步放慢）需要例程常驻于 RAM 顶部，以便在帧间暂停
+// 游戏；卡带侧的引擎无法做到。该选项决定布局：
+// 开 = 常驻 hook（hook_borrowed=0），关 = 借用引擎（默认）。
+// 槽和文件在两种布局下使用同一种格式，因此切换不会丢失状态；开启时保存的状态
+// 会保存例程下方的 RAM（7.75 MiB），两种方式均可加载。使用全部
+// 扩展 pak 的游戏（Donkey Kong 64、Perfect Dark、Indiana Jones、Rush
+// 2049）在开启时永远无法启动，因为例程位于 RAM 顶部的位置属于它们，
+// 且 Resident Evil 2 的过场动画会将数据保存在那里（曾导致主机死机）：
+// 对这些游戏会拒绝该选项，启动时无论旧 ini 怎么写，
+// 都会为它们保留借用引擎。
 static bool sc64ss_full_ram_title (const rom_info_t *rom_info) {
     static const char codes[][3] = {
-        { 'N', 'P', 'D' },      // Perfect Dark
-        { 'N', 'D', 'O' },      // Donkey Kong 64
-        { 'N', 'I', 'J' },      // Indiana Jones and the Infernal Machine
-        { 'N', 'R', 'U' },      // San Francisco Rush 2049
-        { 'N', '3', 'T' },      // Tony Hawk's Pro Skater 3 (its high-resolution mode)
-        { 'N', 'R', 'E' },      // Resident Evil 2 (its cutscenes)
+        { 'N', 'P', 'D' },      // 完美黑暗
+        { 'N', 'D', 'O' },      // 大金刚 64
+        { 'N', 'I', 'J' },      // 印第安纳琼斯与恶魔机器
+        { 'N', 'R', 'U' },      // 旧金山狂飙 2049
+        { 'N', '3', 'T' },      // 托尼霍克职业滑板 3（其高分辨率模式）
+        { 'N', 'R', 'E' },      // 生化危机 2（其过场动画）
     };
     for (uint32_t k = 0; k < sizeof(codes) / sizeof(codes[0]); k++) {
         if (memcmp(rom_info->game_code, codes[k], 3) == 0) {
@@ -1510,9 +1510,9 @@ static bool sc64ss_full_ram_title (const rom_info_t *rom_info) {
     return false;
 }
 
-// SC64SS: this ROM's own hotkeys and its screenshot button
-// SC64SS: a page opened from the options menu brings the menu back on its return, at the
-// row it was opened from
+// SC64SS：此 ROM 自身的快捷键及其截图键
+// SC64SS：从选项菜单打开的页面在返回时会带回菜单，并回到
+// 打开它时所在的行
 static bool options_reopen = false;
 static int options_last_row = 0;
 
@@ -1523,7 +1523,7 @@ static void open_hotkeys (menu_t *menu, void *arg) {
     menu->next_mode = MENU_MODE_HOTKEYS;
 }
 
-// SC64SS: this game's virtual pak beside a real Controller Pak, for copies either way
+// SC64SS：此游戏的虚拟 pak 与真实 Controller Pak 并列，支持双向复制
 static void open_vpak_copy (menu_t *menu, void *arg) {
     options_reopen = true;
     (void)arg;
@@ -1532,8 +1532,8 @@ static void open_vpak_copy (menu_t *menu, void *arg) {
     menu->next_mode = MENU_MODE_VIRTUAL_PAK;
 }
 
-// SC64SS: the buttons a launch hands the routine: the ROM's own setting when it reads as
-// buttons, else the menu's, else the built-in one
+// SC64SS：启动时交给例程的按键：若 ROM 自身的设置可解析为
+// 按键则使用它，否则使用菜单设置，再否则使用内置按键
 static uint16_t sc64ss_key_effective (const char *rom_text, const char *menu_text, const char *builtin) {
     uint16_t m = sc64ss_keys_parse(rom_text);
     if (!m) {
@@ -1545,8 +1545,8 @@ static uint16_t sc64ss_key_effective (const char *rom_text, const char *menu_tex
     return m;
 }
 
-// SC64SS: a game's own hotkey text when it counts (set no earlier than the menu's last set of
-// that hotkey for every game), else empty; k = 0 save, 1 load, 2 panel, 3 step, 4 screenshot
+// SC64SS：当游戏自身的快捷键文本有效时使用它（设置时间不早于菜单对所有游戏最近一次设置
+// 该快捷键的时间），否则为空；k = 0 保存、1 加载、2 面板、3 逐帧、4 截图
 static const char *sc64ss_rom_key (menu_t *menu, int k) {
     const char *t;
     int menu_set;
@@ -1588,7 +1588,7 @@ static void set_clear_rdram_option(menu_t *menu, void *arg) {
 }
 
 static void add_favorite (menu_t *menu, void *arg) {
-    // SC64SS: a new favorite goes to the end of the list, which holds FAVORITES_COUNT
+    // SC64SS：新收藏项会放到列表末尾，列表容量为 FAVORITES_COUNT
     if (bookkeeping_favorite_add(&menu->bookkeeping, menu->load.rom_path, NULL, BOOKKEEPING_TYPE_ROM) == BOOKKEEPING_FAVORITE_FULL) {
         menu_show_error(menu, "Favorites are full: remove one first");
     }
@@ -1599,20 +1599,20 @@ static void iterate_metadata_image(menu_t *menu, int direction) {
     bool low_memory_mode = !is_memory_expanded();
     int16_t previous_metadata_image_index = current_metadata_image_index;
 
-    // Transverse to next/previous available image based on direction (1 = next, -1 = previous)
+    // 根据方向切换到下一个/上一个可用图像（1 = 下一个，-1 = 上一个）
     int16_t start_metadata_image_index = current_metadata_image_index;
     int16_t new_metadata_image_index = (current_metadata_image_index + direction + metadata_image_filename_cache_length) % metadata_image_filename_cache_length;
 
-    // Find next available image from our cached list
+    // 从缓存的列表中查找下一个可用图像
     while (new_metadata_image_index != start_metadata_image_index) {
         if (metadata_image_available[new_metadata_image_index]) {
             if (low_memory_mode && boxart != NULL) {
-                // On Jumper Pak, avoid holding old and new boxart textures at once.
+                // 在使用 Jumper Pak 时，避免同时持有新旧封面纹理。
                 ui_components_boxart_free(boxart);
                 boxart = NULL;
             }
 
-            // ui_components_boxart_init returns NULL if PNG decoder is busy
+            // 如果 PNG 解码器正忙，ui_components_boxart_init 返回 NULL
             component_boxart_t *new_boxart = ui_components_boxart_init(
                 menu->storage_prefix,
                 menu->load.rom_info.game_code,
@@ -1621,7 +1621,7 @@ static void iterate_metadata_image(menu_t *menu, int direction) {
             );
 
             if (new_boxart != NULL) {
-                // Only free old boxart after successful new allocation
+                // 仅在新分配成功后才释放旧封面
                 if (!low_memory_mode) {
                     ui_components_boxart_free(boxart);
                 }
@@ -1630,7 +1630,7 @@ static void iterate_metadata_image(menu_t *menu, int direction) {
                 sound_play_effect(SFX_SETTING);
                 break;
             } else if (low_memory_mode) {
-                // Best effort restore of previous image after a failed low-memory swap.
+                // 低内存交换失败后尽力恢复先前的图像。
                 if (metadata_image_available[previous_metadata_image_index]) {
                     boxart = ui_components_boxart_init(
                         menu->storage_prefix,
@@ -1693,8 +1693,8 @@ static component_context_menu_t set_tv_type_context_menu = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
-// SC64SS: empty slots kept ahead of the last used one (the list of slot files grows as they
-// fill; savestates_spare in the ROM's ini, 6 unless set)
+// SC64SS：在最后一个已用槽之前保留的空槽（槽文件列表会随着填充而增长；
+// ROM ini 中的 savestates_spare，未设置时为 6）
 static int get_rom_savestate_spare_current_selection (menu_t *menu);
 static void set_savestate_spare_option (menu_t *menu, void *arg) {
     rom_config_setting_set_savestates_spare(menu->load.rom_path, &menu->load.rom_info, (int) (uintptr_t) arg);
@@ -1719,8 +1719,8 @@ static component_context_menu_t set_savestate_options_menu = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
-// SC64SS: the port entries' texts carry what is plugged into each port (vpak_ports_refresh,
-// every frame the view runs, so a pak pulled out or put in shows at once)
+// SC64SS：端口条目的文本显示每个端口中插入了什么（vpak_ports_refresh，
+// 视图运行的每一帧都会调用，因此拔出或插入 pak 会立即显示）
 static char vpak_port_text[4][40] = { "Port 1", "Port 2", "Port 3", "Port 4" };
 
 static component_context_menu_t set_vpak_options_menu = {
@@ -1735,11 +1735,11 @@ static component_context_menu_t set_vpak_options_menu = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
-// SC64SS: the engine's default placement is borrowed: no resident hook; the vector-page
-// gate and the cart monitor borrow the top of the Expansion Pak for the length of each
-// action, so games that use all 8 MiB work too. The Slow motion option puts the hook
-// resident at the top of RAM instead (hook_borrowed=0 in the ROM's ini). Codes (Use
-// Cheats with a .datel) keep the classic placement: the engine at the top of RAM.
+// SC64SS：引擎的默认布局为借用：没有常驻 hook；向量页
+// 门控和卡带监视器在每次操作期间借用扩展 pak 顶部，
+// 因此使用全部 8 MiB 的游戏也能运行。Slow motion 选项则将 hook
+// 常驻在 RAM 顶部（ROM ini 中 hook_borrowed=0）。金手指（使用带 .datel 的
+// 金手指）保留经典布局：引擎位于 RAM 顶部。
 
 static component_context_menu_t set_cheat_options_menu = {
     .get_default_selection = get_rom_cheat_override_current_selection,
@@ -1774,7 +1774,7 @@ static component_context_menu_t options_context_menu = { .list = {
     { .text = "Set Save Type", .submenu = &set_save_type_context_menu },
     { .text = "Set TV Type", .submenu = &set_tv_type_context_menu },
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-    { .text = "Set ROM to autoload", .action = set_autoload_type },   // SC64SS: its box takes over
+    { .text = "Set ROM to autoload", .action = set_autoload_type },   // SC64SS：由它的框接管
 #endif
     { .text = "Save States", .submenu = &set_savestate_options_menu },
     { .text = "Virtual Controller Pak", .submenu = &set_vpak_options_menu },
@@ -1789,18 +1789,18 @@ static component_context_menu_t options_context_menu = { .list = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
-// Generic helper: search context menu for item matching a target argument value.
-// Returns the index of the first matching item, or 0 if not found (default to first).
+// 通用辅助函数：在上下文菜单中搜索与目标参数值匹配的条目。
+// 返回第一个匹配条目的索引，未找到时返回 0（默认为第一项）。
 static int find_menu_item_index_by_arg (const component_context_menu_t *menu, void *target_arg) {
     for (int i = 0; menu->list[i].text != NULL; i++) {
         if (menu->list[i].arg == target_arg) {
             return i;
         }
     }
-    return 0; // Not found; default to first item
+    return 0; // 未找到；默认为第一项
 }
 
-// Default selection helpers: find the menu item matching the current override value
+// 默认选择辅助函数：查找与当前覆盖值匹配的菜单项
 static int get_rom_cic_override_current_selection (menu_t *menu) {
     if (!menu->load.rom_info.boot_override.cic) {
         return 0;
@@ -1867,11 +1867,11 @@ static bool rom_requires_missing_expansion_pak (menu_t *menu) {
     return (menu->load.rom_info.features.expansion_pak == EXPANSION_PAK_REQUIRED) && !is_memory_expanded();
 }
 
-// SC64SS: what each port holds, beside its entry in the Virtual Controller Pak list. A real
-// Controller Pak grays the port (and its choice is refused); a Rumble Pak or Transfer Pak is
-// noted only, since the virtual pak in that port is the panel's pull-out use (Beetle Adventure
-// Racing wants the Rumble Pak at other times); an empty port is noted because a port other
-// than 1 needs a controller in it when the game boots.
+// SC64SS：每个端口中插入了什么，显示在虚拟 Controller Pak 列表对应条目旁。真实的
+// Controller Pak 会将端口置灰（其选择会被拒绝）；Rumble Pak 或 Transfer Pak 仅
+// 作提示，因为该端口中的虚拟 pak 是面板的“拔出”用法（Beetle Adventure
+// Racing 在其他时候需要 Rumble Pak）；空端口也会提示，因为非 1 号端口
+// 需要在游戏启动时有控制器插入。
 static void vpak_ports_refresh (void) {
     for (int p = 0; p < 4; p++) {
         const char *note = "";
@@ -1894,13 +1894,13 @@ static void vpak_ports_refresh (void) {
 static void process (menu_t *menu) {
     vpak_ports_refresh();
     if (options_context_menu.row_selected >= 0) {
-        options_last_row = options_context_menu.row_selected;   // SC64SS: where a page's return reopens it
+        options_last_row = options_context_menu.row_selected;   // SC64SS：页面返回时重新打开它的位置
     }
     if (ui_components_context_menu_process(menu, &options_context_menu)) {
         return;
     }
 
-    if (show_autoload_message) {                    // SC64SS: A or B closes the autoload box
+    if (show_autoload_message) {                    // SC64SS：A 或 B 关闭自动加载框
         if (menu->actions.enter || menu->actions.back) {
             show_autoload_message = false;
             sound_play_effect(SFX_EXIT);
@@ -1939,7 +1939,7 @@ static void process (menu_t *menu) {
             show_extra_info_message = true;
         }
         sound_play_effect(SFX_SETTING);
-    } else if (menu->actions.settings) { // TODO: change to go_right/go_left when those are implemented
+    } else if (menu->actions.settings) { // TODO: 实现 go_right/go_left 后改为使用它们
         if (show_advanced_info_message) {
             show_advanced_info_message = false;
         } else {
@@ -2185,15 +2185,15 @@ static void load (menu_t *menu) {
         default: menu->boot_params->tv_type = BOOT_TV_TYPE_PASSTHROUGH; break;
     }
 
-    // SC64SS: the Datel engine boots when cheats are enabled (codes) or save states
-    // are enabled (the engine's exception path carries the resident hook); both need
-    // the Expansion Pak. With codes the engine sits at its classic 0x807C5C00; with
-    // save states alone it fits the exception-vector page (cheats.c).
+    // SC64SS：当启用金手指（代码）或启用存档状态时，会启动 Datel 引擎
+    // （引擎的异常路径带有常驻 hook）；两者都需要
+    // 扩展 pak。有代码时，引擎位于经典的 0x807C5C00；
+    // 仅存档状态时，它可放入异常向量页（cheats.c）。
     bool ce_cheats = is_memory_expanded() && menu->load.rom_info.settings.cheats_enabled;
     bool ce_states = is_memory_expanded() && menu->load.rom_info.settings.savestates_enabled;
     bool ce_vpak = is_memory_expanded() && menu->load.rom_info.settings.vpak_enabled;
-    // SC64SS: the hotkeys (the ROM's own, else the menu's, else built in) and the screenshot
-    // button; a screenshot button alone arms the routine as save states do
+    // SC64SS：快捷键（ROM 自身设置，否则菜单设置，否则内置）和截图
+    // 键；仅设置截图键也会像存档状态那样启用该例程
     uint16_t ce_key_save = sc64ss_key_effective(sc64ss_rom_key(menu, 0), menu->settings.ss_key_save, SC64SS_KEY_DEFAULT_SAVE);
     uint16_t ce_key_load = sc64ss_key_effective(sc64ss_rom_key(menu, 1), menu->settings.ss_key_load, SC64SS_KEY_DEFAULT_LOAD);
     uint16_t ce_key_panel = sc64ss_key_effective(sc64ss_rom_key(menu, 2), menu->settings.ss_key_panel, SC64SS_KEY_DEFAULT_PANEL);
@@ -2201,31 +2201,31 @@ static void load (menu_t *menu) {
     uint16_t ce_key_shot = sc64ss_key_effective(sc64ss_rom_key(menu, 4), menu->settings.ss_key_shot, "");
     bool ce_shots = is_memory_expanded() && (ce_key_shot != 0);
     if (menu->load.rom_info.libdragon_old && (ce_states || ce_vpak || ce_shots)) {
-        // SC64SS: libdragon's entry code from before its own boot code copies the game's
-        // exception vectors in over the routine's way in; the game never came up with the
-        // routine installed (a black screen). It stays out: states, pak and screenshots off.
+        // SC64SS：早于其自带启动代码的 libdragon 入口代码会将游戏的
+        // 异常向量复制到例程的通道上；安装该例程后游戏无法启动
+        // （黑屏）。因此保持不安装：存档状态、pak 和截图全部关闭。
         debugf("SC64SS: libdragon entry code from before its own boot code: the routine stays out\n");
         ce_states = false;
         ce_vpak = false;
         ce_shots = false;
     }
     if (menu->load.rom_info.libdragon && !menu->load.rom_info.libdragon_handoff && (ce_states || ce_vpak || ce_shots)) {
-        // SC64SS: libdragon's boot code, but not the hand-off the routine rides in on (a
-        // boot code newer than this menu knows): the routine stays out, the game runs as it
-        // always did (boot.c guards the same way)
+        // SC64SS：是 libdragon 启动代码，但没有例程所依赖的交接入口（启动代码
+        // 比此菜单所知的更新）：例程不安装，游戏照常运行
+        // （boot.c 采用相同的防护方式）
         debugf("SC64SS: libdragon boot code without the hand-off the routine knows: the routine stays out\n");
         ce_states = false;
         ce_vpak = false;
         ce_shots = false;
     }
-    // SC64SS: the codes first. With codes the engine sits at its classic place at the top
-    // of RAM and the hook with it (resident, as before borrowed mode); without codes the
-    // release's one placement is borrowed.
+    // SC64SS：先处理代码。有代码时，引擎位于 RAM 顶部的经典位置，
+    // hook 也随之常驻（像借用模式之前一样）；没有代码时，
+    // 此版本的唯一布局是借用。
     uint32_t tmp_cheats[MAX_CHEAT_CODE_ARRAYLIST_SIZE];
     size_t cheat_item_count = 0;
     if (ce_cheats) {
-        // SC64SS: load the ROM's .datel file here if nothing is loaded yet, so
-        // booting with cheats does not depend on visiting the Datel Code Editor.
+        // SC64SS：若尚未加载任何内容，则在此加载 ROM 的 .datel 文件，这样
+        // 启用金手指启动就不依赖于先访问 Datel 代码编辑器。
         cheat_file_code_t *loaded_codes = get_cheat_codes();
         if ((loaded_codes[0].address == 0) && (loaded_codes[0].value == 0)) {
             path_t *datel_path = path_clone(menu->load.rom_path);
@@ -2239,40 +2239,40 @@ static void load (menu_t *menu) {
         cheat_item_count = generate_enabled_cheats_array(get_cheat_codes(), tmp_cheats);
     }
     if (cheat_item_count < 2) {
-        // no codes: the list is just its terminator (the engine still boots for the hook)
+        // 无代码：列表只有其终止符（引擎仍会为 hook 而启动）
         tmp_cheats[0] = 0;
         tmp_cheats[1] = 0;
         cheat_item_count = 2;
     }
     bool ce_codes = (cheat_item_count > 2);
-    // SC64SS: a built-in list of titles the menu treats specially, by game code (the player
-    // sees one placement and no switch). Two things a title can need:
-    //  - the watchpoint on writes only. The engine's watchpoint covers reads of the
-    //    exception vector at 0x180 as well as writes (Indiana Jones copies the vector's
-    //    words and chains to the copy; the watch handler hands it the words it wrote
-    //    itself). Rare's Banjo-Kazooie and GoldenEye 007 die at boot with the read watch
-    //    on, in either placement: the last Watch exception is libultra's first store to
-    //    the vector (the engine's own trigger) and the store is then retried against an
-    //    unmapped address, so the relocation goes wrong in a way not understood
-    //    yet. With the watch on writes only, as in the first release, both boot.
-    //    watch_reads=0 in a ROM's ini does the same for a title not on the list.
-    //  - the monitor's register scratch at 0x2A8 instead of 0x010 (the cart monitor parks
-    //    ten registers in the vector page on every entry). GoldenEye 007 keeps its own TLB
-    //    refill handler at 0x000..0x07F and died at boot with the scratch over it; the
-    //    words after the IPL3 epilogue are free in its page. The virtual pak's stub would
-    //    sit at 0x060, in the same handler, so such a title gets no virtual pak.
-    //  - the resident hook instead of the borrowed engine (no title needs it any more;
-    //    the Slow motion option is the player's way to it).
-    //  - the alternate vector-page layout (lp_alt; cheats.c, lowpage.S SC64SS_LP_ALT): a title whose
-    //    boot clears the page below 0x300 after its first interrupts. Pokemon Stadium 2 wiped the
-    //    engine, the exits, the helper, the data words and the gate a few frames in (black screen);
-    //    with the engine at 0x360 it boots, and the cart installer puts the rest back after the
-    //    clear. Card-borrowed placement only (the resident hook's engine at 0x090 would go too).
-    // (a '*' for the region letter matches every region's code)
+    // SC64SS：菜单按游戏代码特殊处理的内置标题列表（玩家
+    // 只会看到一种布局，没有开关）。标题可能需要以下处理：
+    //  - 监视点仅监视写入。引擎的监视点同时覆盖对
+    //    0x180 处异常向量的读取和写入（Indiana Jones 会复制该向量的
+    //    字并跳转到副本；监视处理程序会把游戏自己写入的字交给它）。
+    //    Rare 的 Banjo-Kazooie 和 GoldenEye 007 在开启读监视时无论哪种布局
+    //    都会在启动时崩溃：最后一个 Watch 异常是 libultra 首次写入该向量
+    //    （引擎自身的触发点），随后该写入会针对未映射地址重试，
+    //    因此重定位以某种尚未理解的方式出错。像首个发布版本
+    //    那样仅监视写入时，两者都能启动。对不在列表中的标题，
+    //    在 ROM 的 ini 中设置 watch_reads=0 也有相同效果。
+    //  - 监视器的寄存器暂存区使用 0x2A8 而非 0x010（卡带监视器每次进入时
+    //    会在向量页停放十个寄存器）。GoldenEye 007 在 0x000..0x07F 保留自己的 TLB
+    //    重填处理程序，若暂存区覆盖到它会在启动时崩溃；其页面中
+    //    IPL3 尾声之后的字是空闲的。虚拟 pak 的存根会位于
+    //    0x060，正好在同一个处理程序内，因此此类标题不会获得虚拟 pak。
+    //  - 使用常驻 hook 而非借用引擎（已没有标题需要它；
+    //    Slow motion 选项是玩家启用它的方式）。
+    //  - 备用向量页布局（lp_alt；cheats.c、lowpage.S 的 SC64SS_LP_ALT）：适用于在其首次
+    //    中断后清除 0x300 以下页面的标题。Pokemon Stadium 2 在几帧后清除了
+    //    引擎、出口、辅助程序、数据字和门控（导致黑屏）；
+    //    将引擎放在 0x360 时它可启动，卡带安装程序会在清除后将其余
+    //    内容放回。仅适用于从卡借用布局（常驻 hook 位于 0x090 的引擎也会被清除）。
+    // （区域字母为 '*' 时匹配所有区域的代码）
     static const struct { char code[4]; bool watch_reads; bool resident; bool scratch_hi; bool lp_alt; } sc64ss_titles[] = {
-        { {'N', 'B', 'K', 'E'}, false, false, false, false },     // Banjo-Kazooie
-        { {'N', 'G', 'E', 'E'}, false, false, true, false },      // GoldenEye 007
-        { {'N', 'P', '3', '*'}, true, false, false, true },       // Pokemon Stadium 2
+        { {'N', 'B', 'K', 'E'}, false, false, false, false },     // 班卓熊大冒险
+        { {'N', 'G', 'E', 'E'}, false, false, true, false },      // 黄金眼 007
+        { {'N', 'P', '3', '*'}, true, false, false, true },       // 宝可梦竞技场 2
     };
     bool ce_watch_reads = menu->load.rom_info.settings.watch_reads;
     bool ce_resident_title = false;
@@ -2300,11 +2300,11 @@ static void load (menu_t *menu) {
         }
     }
     if (ce_scratch_hi && ce_vpak) {
-        ce_vpak = false;                      // the pak stub's home (0x060) is inside the game's own handler
+        ce_vpak = false;                      // pak 存根的地址（0x060）位于游戏自身的处理程序内
     }
     if (ce_lp_alt && ce_codes && (ce_states || ce_vpak || ce_shots)) {
-        // the codes need the resident placement, and the alternate layout is the borrowed engine's
-        // only (the resident engine's page is what this game clears at boot): the codes alone
+        // 代码需要使用常驻布局，而备用布局仅属于借用引擎
+        // （此游戏在启动时清除的正是常驻引擎所在的页面）：因此仅启用代码
         debugf("SC64SS: %.4s with codes: the codes alone, no save states, screenshots or pak\n", menu->load.rom_info.game_code);
         ce_states = false;
         ce_vpak = false;
@@ -2313,9 +2313,9 @@ static void load (menu_t *menu) {
     if (!menu->load.rom_info.settings.watch_reads) {
         debugf("SC64SS: watch_reads=0 in the ini, the watchpoint covers writes only\n");
     }
-    // SC64SS: this game's pak file on the card must be a plain one-bank image. A file of another
-    // size was copied there by hand (a multi-bank image, a dump with a header) and the launch
-    // stops rather than have it replaced, or misread by the game
+    // SC64SS：此游戏在卡上的 pak 文件必须是普通的单 bank 镜像。大小不同的
+    // 文件是手动复制过去的（多 bank 镜像、带转储头的数据），此时启动会
+    // 停止，而不是替换它或让游戏误读
     if (ce_vpak) {
         char pak_name[48];
         long pak_size = sc64ss_pak_file_size(menu, pak_name, sizeof(pak_name));
@@ -2327,8 +2327,8 @@ static void load (menu_t *menu) {
             return;
         }
     }
-    // SC64SS: a real Controller Pak in the virtual pak's port would take the game's writes as
-    // well as the virtual one: the launch waits until it is out, or the pak set elsewhere
+    // SC64SS：虚拟 pak 所在端口的真实 Controller Pak 会与虚拟 pak 一同接收
+    // 游戏的写入：启动会等待它拔出，或将 pak 设置到别处
     if (ce_vpak && vpak_port_holds_pak(menu->load.rom_info.settings.vpak_port)) {
         snprintf(vpak_conflict_text, sizeof(vpak_conflict_text),
                  "A Controller Pak is plugged into port %d, where this game's virtual pak goes. The game's writes would land in it.\nTake it out, or set the virtual pak to another port or Off in the ROM's options.",
@@ -2337,18 +2337,18 @@ static void load (menu_t *menu) {
         return;
     }
     menu->boot_params->watch_reads = ce_watch_reads;
-    // SC64SS borrowed-RAM mode: no resident hook; the vector-page gate and the cart
-    // monitor borrow the hook's home per action, for states and for the virtual pak alike
-    // (the monitor serves the pak from the cart). Codes need the classic placement.
-    // The Slow motion option (hook_borrowed=0 in the ROM's ini) keeps the resident hook.
+    // SC64SS 借用 RAM 模式：无常驻 hook；向量页门控和卡带
+    // 监视器按每次操作借用 hook 的位置，存档状态和虚拟 pak 均如此
+    // （监视器从卡带提供 pak）。代码需要经典布局。
+    // Slow motion 选项（ROM ini 中的 hook_borrowed=0）会保留常驻 hook。
     bool ce_borrowed = (ce_states || ce_vpak || ce_shots) && menu->load.rom_info.settings.hook_borrowed && !ce_codes && !ce_resident_title;
     if (!ce_borrowed && (ce_states || ce_vpak || ce_shots) && !ce_codes && !ce_resident_title && sc64ss_full_ram_title(&menu->load.rom_info)) {
-        ce_borrowed = true;                   // the resident hook's home is this game's RAM: the borrowed engine, whatever an old ini says
+        ce_borrowed = true;                   // 常驻 hook 的位置属于此游戏的 RAM：因此使用借用引擎，无论旧 ini 怎么写
         debugf("SC64SS: %.4s uses all of the Expansion Pak: the borrowed engine, whatever the ini says\n", menu->load.rom_info.game_code);
     }
     if (ce_borrowed && menu->load.rom_info.libdragon) {
-        ce_borrowed = false;                  // a libdragon ROM keeps the resident hook: its boot code clears all of
-        debugf("SC64SS: libdragon ROM, resident placement\n");   // RAM and the borrowed placement is not settled for it yet
+        ce_borrowed = false;                  // libdragon ROM 保留常驻 hook：其启动代码会清除全部
+        debugf("SC64SS: libdragon ROM, resident placement\n");   // RAM，且借用布局对它尚未确定
     }
     menu->boot_params->hook_borrowed = ce_borrowed;
     uint32_t ce_slots[SC64SS_SLOTS_MAX];
@@ -2359,14 +2359,14 @@ static void load (menu_t *menu) {
     menu->boot_params->hook_size = 0;
     menu->boot_params->boot_patches = NULL;
     menu->boot_params->boot_patch_count = 0;
-    bool ce_direct = false;                   // SC64SS card-direct mode: the hook64 blob, staged in the cart's flash
+    bool ce_direct = false;                   // SC64SS 卡带直连模式：hook64 blob，暂存在卡带闪存中
     if (ce_states || ce_vpak || ce_shots) {
-        // SC64SS: the engine's furniture on the cart (the frame stash, the hook staging,
-        // the virtual pak, the monitor, the stash) sits from SC64SS_FRAME_STASH_PI up; a
-        // ROM that reaches it (64 MiB: Conker, Resident Evil 2, Pokemon Stadium 2) gets the
-        // card-direct hook when this menu carries it: resident placement, the staging copy
-        // and the launch tables in the cart's flash, states and screenshots streamed to the
-        // card through the data buffer, no virtual pak. Otherwise it boots without the engine.
+        // SC64SS：卡带上的引擎基础设施（帧暂存区、hook 暂存、
+        // 虚拟 pak、监视器、暂存文件）从 SC64SS_FRAME_STASH_PI 起向上分布；
+        // 触及该区域的 ROM（64 MiB：Conker、Resident Evil 2、Pokemon Stadium 2）在此菜单
+        // 包含 card-direct hook 时会获得它：常驻布局、暂存副本
+        // 和启动表位于卡带闪存中，状态与截图通过数据缓冲区流式写入
+        // 卡中，没有虚拟 pak。否则在没有引擎的情况下启动。
         rom_size = file_get_size(path_get(menu->load.rom_path));
         if ((rom_size <= 0) || (rom_size > (int64_t) (SC64SS_FRAME_STASH_PI - 0x10000000UL))) {
             if (sc64ss_card_direct_rom(menu, rom_size) && (ce_states || ce_shots) && (sc64ss_hook64_blob_size <= SC64SS_HOOK_STAGING_LEN)) {
@@ -2375,13 +2375,13 @@ static void load (menu_t *menu) {
                     debugf("SC64SS: card-direct mode: the virtual pak is off for a %lld byte ROM\n", rom_size);
                 }
                 ce_vpak = false;
-                // the placement as for any game: borrowed unless the Slow motion option keeps
-                // the hook resident (or codes want the classic engine); the borrowed monitor
-                // then runs from the cart's flash with its stash on the card
+                // 布局与任何游戏相同：除非 Slow motion 选项让 hook 常驻
+                // （或代码需要经典引擎），否则为借用；此时借用监视器
+                // 从卡带闪存运行，其暂存文件位于卡上
                 ce_borrowed = (menu->load.rom_info.settings.hook_borrowed || sc64ss_full_ram_title(&menu->load.rom_info)) &&
-                              !ce_codes && !ce_resident_title && SC64SS_HOOK64_CB_PRESENT;   // (a refused title: borrowed whatever an old ini says)
+                              !ce_codes && !ce_resident_title && SC64SS_HOOK64_CB_PRESENT;   // （被拒绝的标题：无论旧 ini 怎么写都使用借用模式）
                 if (ce_lp_alt && SC64SS_HOOK64_ALT_PRESENT && !ce_codes && !ce_borrowed) {
-                    ce_borrowed = true;               // the alternate layout needs the cart monitor: the borrowed engine, whatever the ini says
+                    ce_borrowed = true;               // 备用布局需要卡带监视器：因此使用借用引擎，无论 ini 怎么写
                     debugf("SC64SS: %.4s: the alternate layout takes the borrowed engine, whatever the ini says\n", menu->load.rom_info.game_code);
                 }
                 menu->boot_params->hook_borrowed = ce_borrowed;
@@ -2398,7 +2398,7 @@ static void load (menu_t *menu) {
     uint32_t ce_blob_size = ce_direct ? sc64ss_hook64_blob_size : sc64ss_hook_blob_size;
     uint32_t ce_cfg_off = ce_direct ? SC64SS_HOOK64_CFG_OFFSET : SC64SS_HOOK_CFG_OFFSET;
     if (ce_states && !ce_direct) {
-        ce_slots_n = sc64ss_slot_table(rom_size, ce_slots, SC64SS_STATE_SLOT_LEN_B, menu->load.rom_info.libdragon);   // one layout for both placements
+        ce_slots_n = sc64ss_slot_table(rom_size, ce_slots, SC64SS_STATE_SLOT_LEN_B, menu->load.rom_info.libdragon);   // 两种布局使用同一种格式
         if (ce_slots_n == 0) {
             debugf("SC64SS: no room for a state slot above a %lld byte ROM, save states off\n", rom_size);
             ce_states = false;
@@ -2428,10 +2428,10 @@ static void load (menu_t *menu) {
                     menu->boot_params->hook_size = ce_blob_size;
                     menu->boot_params->hook_staging_pi = ce_direct ? SC64SS_CD_STAGING_PI : SC64SS_HOOK_STAGING_PI;
                     menu->boot_params->hook_monitor_pi = (ce_direct && ce_borrowed) ? SC64SS_CD_MONITOR_PI : 0;
-                    menu->boot_params->hook_lp_alt = ce_direct && ce_borrowed && ce_lp_alt && SC64SS_HOOK64_ALT_PRESENT;   // the alternate vector-page layout (the cart monitor's alt build goes with it)
+                    menu->boot_params->hook_lp_alt = ce_direct && ce_borrowed && ce_lp_alt && SC64SS_HOOK64_ALT_PRESENT;   // 备用向量页布局（卡带监视器的备用构建随之使用）
                     if (ce_direct) {
-                        // SC64SS card-direct: the staging image is composed in RAM and programmed
-                        // into the cart's flash once everything is in it (sc64ss_cd_program)
+                        // SC64SS 卡带直连：暂存镜像在 RAM 中组合，待所有内容就绪后
+                        // 烧录到卡带闪存中（sc64ss_cd_program）
                         sc64ss_cd_stage = malloc(SC64SS_CD_STAGE_LEN);
                         if (sc64ss_cd_stage) {
                             memset(sc64ss_cd_stage, 0xFF, SC64SS_CD_STAGE_LEN);
@@ -2443,15 +2443,15 @@ static void load (menu_t *menu) {
                             ce_shots = false;
                         }
                     } else {
-                        // SC64SS: stage the hook in cart SDRAM (SC64SS_HOOK_STAGING_PI); the boot
-                        // patcher copies it into RDRAM after IPL3 has run, and the reinstall stub
-                        // copies it again if the game's boot-time RAM sweep wipes it.
+                        // SC64SS：将 hook 暂存到卡带 SDRAM（SC64SS_HOOK_STAGING_PI）；启动
+                        // 修补器在 IPL3 运行后将其复制到 RDRAM，若游戏启动时的 RAM 清理将其
+                        // 清除，重装存根会再次复制它。
                         data_cache_hit_writeback((void *) ce_blob, ce_blob_size);
                         dma_write(ce_blob, SC64SS_HOOK_STAGING_PI, ((ce_blob_size + 1) & ~1));
                     }
                     debugf("SC64SS hook armed, %lu bytes, %lu slots for a %lld byte ROM%s\n", ce_blob_size, ce_slots_n, rom_size, ce_direct ? " (card-direct)" : "");
-                    // SC64SS: patch the hook's config block in the staged copy with the slot
-                    // table (the boot patcher copies that copy into RDRAM).
+                    // SC64SS：用槽表修补暂存副本中的 hook 配置块
+                    // （启动修补器会将该副本复制到 RDRAM）。
                     if ((menu->boot_params->hook_blob != NULL) && (ce_cfg_off + SC64SS_HOOK_CFG_WORDS * 4 <= ce_blob_size)) {
                         static uint32_t sc64ss_cfg[SC64SS_HOOK_CFG_WORDS] __attribute__((aligned(16)));
                         memcpy(sc64ss_cfg, &ce_blob[ce_cfg_off / 4], sizeof(sc64ss_cfg));
@@ -2469,27 +2469,27 @@ static void load (menu_t *menu) {
                             sc64ss_cfg[41] = ce_key_shot;     // hook_cfg.combo_shot
                             sc64ss_cfg[42] = ce_shots ? sc64ss_prepare_shot_file(menu, sc64ss_cfg) : 0;   // hook_cfg.shot_sectors (+ shot_fill, shot_count)
 #endif
-                            // Always capture the full 8 MiB. The 4 MiB "half the
-                            // freeze" shortcut trusted rom_info's Expansion Pak
-                            // flag, but that database is incomplete: Banjo-Tooie
-                            // (and any Pak game the DB does not list) fell through
-                            // to EXPANSION_PAK_NONE, so its states caught only the
-                            // lower half of RAM and the game drifted into a crash a
-                            // few seconds after a load. Correctness over 0.7 s.
+                            // 始终捕获完整的 8 MiB。4 MiB 的“冻结一半”
+                            // 快捷方式曾信任 rom_info 的扩展 pak
+                            // 标志，但该数据库不完整：Banjo-Tooie
+                            // （以及数据库未列出的任何 pak 游戏）会落入
+                            // EXPANSION_PAK_NONE，因此其状态只捕获了
+                            // RAM 的下半部分，游戏会在加载几秒后
+                            // 逐渐崩溃。宁可牺牲 0.7 秒也要保证正确性。
                             sc64ss_cfg[25] = 0;
                             if (ce_borrowed) {
-                                sc64ss_cfg[25] = SC64SS_STATE_IMAGE_LEN_B;   // hook_cfg.image_len: all 8 MiB
-                                sc64ss_cfg[27] |= 0x20;                      // hook_cfg.spare bit 5: borrowed
+                                sc64ss_cfg[25] = SC64SS_STATE_IMAGE_LEN_B;   // hook_cfg.image_len：全部 8 MiB
+                                sc64ss_cfg[27] |= 0x20;                      // hook_cfg.spare 第 5 位：借用
                             }
-                            // hook_cfg.spare bit 22 with bits 20..21: the console's own TV type, as this menu
-                            // was booted with it. The game gets its ROM's (or the TV type option's), so Exit
-                            // to menu takes this one back to the bootloader: a PAL game on an NTSC console
-                            // left the menu in PAL, a rolling picture on an NTSC TV
+                            // hook_cfg.spare 第 22 位以及第 20..21 位：主机自身的电视制式，即
+                            // 此菜单启动时的制式。游戏使用其 ROM 的制式（或电视制式选项的制式），因此“退出
+                            // 到菜单”会将此制式带回引导加载程序：NTSC 主机上的 PAL 游戏
+                            // 会使菜单停留在 PAL，导致 NTSC 电视画面滚动
                             sc64ss_cfg[27] = (sc64ss_cfg[27] & ~0x700000UL) | 0x400000UL | (((uint32_t) get_tv_type() & 3) << 20);
                             if (ce_direct) {
-                                sc64ss_cfg[27] |= 0x10000;                   // hook_cfg.spare bit 16: card-direct (for the PC tools; the blob knows)
+                                sc64ss_cfg[27] |= 0x10000;                   // hook_cfg.spare 第 16 位：卡带直连（供 PC 工具使用；blob 已知）
                                 if (menu->boot_params->hook_lp_alt) {
-                                    sc64ss_cfg[27] |= 0x20000;               // hook_cfg.spare bit 17: the alternate vector-page layout (the hook keeps its boot words by it)
+                                    sc64ss_cfg[27] |= 0x20000;               // hook_cfg.spare 第 17 位：备用向量页布局（hook 据此保留其启动字）
                                 }
                             }
                             if (ce_states) {
@@ -2502,15 +2502,15 @@ static void load (menu_t *menu) {
                                 );
                             }
                             if (ce_vpak && sc64ss_prepare_pak(menu)) {
-                                sc64ss_cfg[27] |= 4;       // hook_cfg.spare bit 2: the virtual pak is in
-                                sc64ss_cfg[27] |= (uint32_t) ((menu->load.rom_info.settings.vpak_port - 1) & 3) << 12;   // bits 12..13: its port at launch
+                                sc64ss_cfg[27] |= 4;       // hook_cfg.spare 第 2 位：已启用虚拟 pak
+                                sc64ss_cfg[27] |= (uint32_t) ((menu->load.rom_info.settings.vpak_port - 1) & 3) << 12;   // 第 12..13 位：启动时所在端口
                             }
                             if (ce_direct) {
 #if SC64SS_HOOK64_PRESENT
                                 memcpy(sc64ss_cd_stage + ce_cfg_off, sc64ss_cfg, sizeof(sc64ss_cfg));
 #if SC64SS_HOOK64_CB_PRESENT
-                                if (ce_borrowed) {   // the monitor into the flash tables' block
-                                    memcpy(sc64ss_cd_stage + SC64SS_CD_OFF(SC64SS_CD_MONITOR_PI), menu->boot_params->hook_lp_alt ? sc64ss_monitor64b_blob : sc64ss_monitor64_blob, menu->boot_params->hook_lp_alt ? sc64ss_monitor64b_blob_size : sc64ss_monitor64_blob_size);   // the alt layout's monitor carries the installer's alt version
+                                if (ce_borrowed) {   // 将监视器写入闪存表的块
+                                    memcpy(sc64ss_cd_stage + SC64SS_CD_OFF(SC64SS_CD_MONITOR_PI), menu->boot_params->hook_lp_alt ? sc64ss_monitor64b_blob : sc64ss_monitor64_blob, menu->boot_params->hook_lp_alt ? sc64ss_monitor64b_blob_size : sc64ss_monitor64_blob_size);   // 备用布局的监视器带有安装程序的备用版本
                                 }
 #endif
                                 if (!sc64ss_cd_program(menu)) {
@@ -2518,10 +2518,10 @@ static void load (menu_t *menu) {
                                     menu->boot_params->hook_blob = NULL;
                                     menu->boot_params->hook_size = 0;
                                 } else {
-                                    // the cfg's mirror in the data buffer (the truth between borrows) and the
-                                    // monitor's flags word zeroed: after the flash step, whose SD reads into the
-                                    // flash window bounce through the buffer's first 4 KiB (measured: a mirror
-                                    // written before it read back as the staging image's 0xFF padding)
+                                    // 数据缓冲区中 cfg 的镜像（借用期间的权威数据）以及
+                                    // 监视器的标志字清零：放在闪存步骤之后，因为该步骤从 SD 读入
+                                    // 闪存窗口的数据会经由缓冲区的前 4 KiB 中转（实测：之前写入的镜像
+                                    // 读回时会变成暂存镜像的 0xFF 填充值）
                                     static uint32_t sc64ss_mirror[64] __attribute__((aligned(16)));
                                     memset(sc64ss_mirror, 0, sizeof(sc64ss_mirror));
                                     memcpy(sc64ss_mirror, sc64ss_cfg, sizeof(sc64ss_cfg));
@@ -2536,9 +2536,9 @@ static void load (menu_t *menu) {
                                 dma_write(sc64ss_cfg, SC64SS_HOOK_STAGING_PI + SC64SS_HOOK_CFG_OFFSET, sizeof(sc64ss_cfg));
                             }
                             if (menu->load.rom_info.check_code_from_content) {
-                                // the hook tells a ROM by the check code words of its header. A ROM
-                                // whose header has none gets the computed one written there (nothing
-                                // of the ROM's reads those words), so its states and files agree.
+                                // hook 通过头部的检查码字识别 ROM。头部没有检查码的 ROM
+                                // 会在那里写入计算得到的检查码（ROM 自身不会读取这些字），
+                                // 以便其状态和文件保持一致。
                                 static uint32_t sc64ss_ident[4] __attribute__((aligned(16)));
                                 sc64ss_ident[0] = (uint32_t) (menu->load.rom_info.check_code >> 32);
                                 sc64ss_ident[1] = (uint32_t) (menu->load.rom_info.check_code & 0xFFFFFFFFULL);
@@ -2546,12 +2546,12 @@ static void load (menu_t *menu) {
                                 dma_write(sc64ss_ident, 0x10000010, 8);
                             }
                             if (ce_borrowed && !ce_direct) {
-                                // the monitor, run in place from the cart by the vector-page gate
+                                // 监视器，由向量页门控从卡带就地运行
                                 const uint32_t *mon = sc64ss_monitor_blob;
                                 static uint32_t sc64ss_monitor_copy[SC64SS_MONITOR_LEN / 4] __attribute__((aligned(16)));
                                 if (ce_scratch_hi) {
-                                    // the same code with its register scratch at 0x2A8: the words that
-                                    // differ, applied to a copy (hook_blob.c, from build.sh)
+                                    // 相同的代码，但寄存器暂存区位于 0x2A8：将不同的字
+                                    // 应用到副本上（hook_blob.c，由 build.sh 生成）
                                     memcpy(sc64ss_monitor_copy, sc64ss_monitor_blob, sc64ss_monitor_blob_size);
                                     for (uint32_t i = 0; i < sc64ss_monitor_hi_patch_pairs; i++) {
                                         sc64ss_monitor_copy[sc64ss_monitor_hi_patch[2 * i]] = sc64ss_monitor_hi_patch[2 * i + 1];
@@ -2561,8 +2561,8 @@ static void load (menu_t *menu) {
                                 data_cache_hit_writeback((void *) mon, sc64ss_monitor_blob_size);
                                 dma_write(mon, SC64SS_MONITOR_PI, ((sc64ss_monitor_blob_size + 1) & ~1));
                                 debugf("SC64SS: borrowed-RAM mode, monitor %lu bytes at 0x%08lX%s\n", (unsigned long) sc64ss_monitor_blob_size, (unsigned long) SC64SS_MONITOR_PI, ce_scratch_hi ? " (scratch at 0x2A8)" : "");
-                                {   // the frame-buffer history the monitor keeps in the data buffer (monitor.S VIHIST):
-                                    // a stale one from an earlier game cleared (the card-direct launch's mirror write covers it)
+                                {   // 监视器保存在数据缓冲区中的帧缓冲历史（monitor.S VIHIST）：
+                                    // 来自上一款游戏的陈旧数据会被清除（卡带直连启动时的镜像写入会覆盖它）
                                     static uint32_t sc64ss_vihist[4] __attribute__((aligned(16)));
                                     memset(sc64ss_vihist, 0, sizeof(sc64ss_vihist));
                                     data_cache_hit_writeback(sc64ss_vihist, sizeof(sc64ss_vihist));
@@ -2572,14 +2572,14 @@ static void load (menu_t *menu) {
                         }
                     }
                 }
-                // SC64SS: libultra 2.0K+ (Smash Bros, Paper Mario, Pokemon Stadium,
-                // Turok 2, Resident Evil 2, Diddy Kong Racing...) writes CP0 WatchLo
-                // in __osInitialize_common, which disarms the engine's watchpoint
-                // before the game installs its exception handler: neither codes nor
-                // the hook then ever run. Find every `mtc0 rt, $18` in the boot segment
-                // (the 1 MiB IPL3 copies from ROM 0x1000 to the entry point) and have
-                // the boot patcher NOP it after that copy. Nothing else in a game writes
-                // WatchLo.
+                // SC64SS：libultra 2.0K+（Smash Bros、Paper Mario、Pokemon Stadium、
+                // Turok 2、Resident Evil 2、Diddy Kong Racing……）会在
+                // __osInitialize_common 中写入 CP0 WatchLo，从而在游戏安装异常
+                // 处理程序之前解除引擎的监视点：此后代码和 hook 都永远不会
+                // 运行。查找启动段中所有 `mtc0 rt, $18`
+                // （1 MiB 的 IPL3 从 ROM 0x1000 复制到入口点），并让
+                // 启动修补器在该复制后将其 NOP 掉。游戏中没有其他内容会写入
+                // WatchLo。
                 {
                     static uint32_t sc64ss_boot_patches[2 * 192];
                     uint32_t n_patches = 0;
@@ -2601,22 +2601,22 @@ static void load (menu_t *menu) {
                         }
                         free(raw);
                     }
-                    // SC64SS: games that inflate their libultra at boot (Mario Tennis, Excitebike
-                    // 64) write WatchLo from code the scan above cannot see, and the engine's
-                    // watchpoint is gone before their vectors go in (README, "The compressed-code
-                    // scrub"). For those a 20-word stub at 0x2A8 (the 6105 IPL3's window: these
-                    // are 6102/6103 titles) scans the inflated program for `mtc0 rt, $18`, NOPs
-                    // every hit (written back, dropped from the I-cache) and goes on where the boot
-                    // code was going, hooked where that code leaves its decompressor: Mario Tennis
-                    // at its `j 0x80031000`, Excitebike after its four-segment inflate loop (a `jal`;
-                    // the stub ends with a `j` to the same routine, ra is the jal's). The site's
-                    // word is checked in the ROM first. Not at 0x200: the IPL3 leaves its epilogue
-                    // at 0x200..0x2A7 (the routine it runs from RAM once it is done with the RSP's
-                    // memories; the menu's patcher hooks its last jump), and Excitebike 64 checks
-                    // that its first word is still 0xAC290000: with the stub over it the game set
-                    // its cheat-device flag (0x800C3960) and spun a busy loop that grew by 100
-                    // iterations every pass, the intro down from 30 to 3 frames a second in two
-                    // minutes. 0x2A8..0x2FF is free, and the stub fits when it uses t0..t4.
+                    // SC64SS：在启动时解压其 libultra 的游戏（Mario Tennis、Excitebike
+                    // 64）会从上述扫描无法看到的代码中写入 WatchLo，导致引擎的
+                    // 监视点在写入向量之前就消失了（见 README 的“压缩代码
+                    // 清理”）。对此，在 0x2A8 放置一个 20 字的存根（6105 IPL3 的窗口：这些
+                    // 是 6102/6103 标题），在解压后的程序中扫描 `mtc0 rt, $18`，将每个命中
+                    // 都 NOP 掉（写回并逐出 I-cache），然后继续执行启动代码原本
+                    // 要去的地方，挂钩在该代码离开解压器的位置：Mario Tennis
+                    // 在其 `j 0x80031000` 处，Excitebike 在其四段解压循环之后（一个 `jal`；
+                    // 存根以 `j` 跳转到同一例程结尾，ra 为 jal 的返回地址）。首先在 ROM 中
+                    // 检查该位置的指令字。不放在 0x200：IPL3 将其尾声留在
+                    // 0x200..0x2A7（它用完 RSP 存储器后从 RAM 运行的例程；
+                    // 菜单的修补器挂钩其最后一次跳转），并且 Excitebike 64 会检查
+                    // 其第一个字是否仍为 0xAC290000：若被存根覆盖，游戏会设置
+                    // 其金手指设备标志（0x800C3960）并进入忙循环，每轮迭代增加 100 次，
+                    // 两分钟内片头从每秒 30 帧降到每秒 3 帧。0x2A8..0x2FF 是空闲的，
+                    // 只要使用 t0..t4，存根就能容纳。
                     {
                         static const struct { char code[4]; uint32_t site, word, hook, start, end, next; } scrubs[] = {
                             { "NM8E", 0x80300070, 0x0800C400, 0x080000AA, 0x80031000, 0x80200000, 0x0800C400 },
@@ -2636,12 +2636,12 @@ static void load (menu_t *menu) {
                                 debugf("SC64SS: scrub site 0x%08lX holds %08lX, not %08lX: no scrub\n", (unsigned long) s->site, (unsigned long) found, (unsigned long) s->word);
                                 continue;
                             }
-                            // t0..t4: caller-saved, so both sites allow them (Excitebike's site is
-                            // a jal to a C function that sets its own arguments; Mario Tennis' is a
-                            // jump into the inflated entry with its arguments in a0..a2), and an
-                            // interrupt handler saves them, unlike k0/k1 (the exception scratch: a
-                            // first stage that runs with interrupts on, Excitebike's, wrecked the
-                            // walk's pointers until the stub ran with Status cleared; no need now).
+                            // t0..t4：调用者保存，因此两处位置都允许使用（Excitebike 的位置是
+                            // 跳转到一个自行设置参数的 C 函数；Mario Tennis 的位置是
+                            // 跳转到解压后的入口，参数位于 a0..a2），而且中断处理程序
+                            // 会保存它们，不像 k0/k1（异常暂存：一个在中断开启时运行的
+                            // 第一阶段，即 Excitebike 的，会破坏遍历的指针，直到存根在 Status
+                            // 清除的情况下运行；现在不需要了）。
                             const uint32_t stub[20] = {
                                 0x3C080000 | (s->start >> 16),          // 0x2A8 lui  t0, hi(start)
                                 0x35080000 | (s->start & 0xFFFF),       // 0x2AC ori  t0, t0, lo(start)
@@ -2676,16 +2676,16 @@ static void load (menu_t *menu) {
                             break;
                         }
                     }
-                    // A boot patch can also plant a probe in a game's own code (a generator script
-                    // emits such a list: Indiana Jones' page-in handler dumping its registers to the
-                    // cart buffer). Nothing of that stays in the build.
+                    // 启动补丁还可以在游戏自身的代码中植入探针（生成脚本
+                    // 会输出这样的列表：Indiana Jones 的页面调入处理程序将其寄存器转储到
+                    // 卡带缓冲区）。这些内容不会保留在构建中。
 #if SC64SS_PDPROBE
-                    // SC64SS diagnostics (SC64SS_PDPROBE, build_ce.sh): Perfect Dark boot probe.
-                    // A stub at RAM 0x200 (the 6105 IPL3 window; PD reads only its word 0x2E8)
-                    // calls osInitialize in PD's place and then writes 'INI2', Cause and Status
-                    // to the cart buffer +0x1FD0 through the vector-page PIO writer at 0x130
-                    // (borrowed mode), both reached through PD's TLB alias 0x70000000; the
-                    // call at 0x8000182C in PD's boot segment is redirected to the stub.
+                    // SC64SS 诊断（SC64SS_PDPROBE、build_ce.sh）：Perfect Dark 启动探测。
+                    // 位于 RAM 0x200 的存根（6105 IPL3 窗口；PD 只读取其 0x2E8 处的字）
+                    // 代替 PD 调用 osInitialize，然后通过 0x130 处的向量页 PIO 写入器
+                    // 将 'INI2'、Cause 和 Status 写入卡带缓冲区 +0x1FD0
+                    // （借用模式），两者都通过 PD 的 TLB 别名 0x70000000 访问；PD 启动段中
+                    // 0x8000182C 处的调用被重定向到该存根。
                     if (memcmp(menu->load.rom_info.game_code, "NPDE", 4) == 0) {
                         static const uint32_t pdprobe_stub[] = {
                             0x27BDFFE0, 0xAFBF001C, 0x0C0016D8, 0x00000000, 0x3C04BFFF, 0x24840010,
@@ -2710,7 +2710,7 @@ static void load (menu_t *menu) {
                             sc64ss_boot_patches[2 * n_patches + 1] = pdprobe_stub2[i];
                             n_patches++;
                         }
-                        sc64ss_boot_patches[2 * n_patches] = 0x80001878;    // the main thread's entry -> stub 2 (addiu a2, a2, 0x0280)
+                        sc64ss_boot_patches[2 * n_patches] = 0x80001878;    // 主线程入口 -> 存根 2（addiu a2, a2, 0x0280）
                         sc64ss_boot_patches[2 * n_patches + 1] = 0x24C60280;
                         n_patches++;
                         sc64ss_boot_patches[2 * n_patches] = 0x8000182C;
@@ -2732,9 +2732,9 @@ static void load (menu_t *menu) {
 
     menu->boot_params->clear_rdram = menu->load.rom_info.settings.clear_rdram_enabled;
 
-    // SC64SS: the reset button set to restart the game (Menu settings): the menu that comes up
-    // after a reset launches this ROM again (view_startup_init). A launch that stopped with a
-    // message is not noted.
+    // SC64SS：将复位键设置为重启游戏（菜单设置）：复位后出现的菜单
+    // 会再次启动此 ROM（view_startup_init）。因消息而停止的启动
+    // 不会被记录。
     if (menu->settings.reset_restarts_rom && (menu->next_mode == MENU_MODE_BOOT)) {
         free(menu->settings.reset_rom_path);
         menu->settings.reset_rom_path = strdup(path_get(menu->load.rom_path));
@@ -2748,17 +2748,17 @@ static void deinit (void) {
     current_metadata_image_index = 0;
     metadata_images_scanned = false;
 
-    // Clear availability cache
+    // 清除可用性缓存
     for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
         metadata_image_available[i] = false;
     }
 }
 
 
-// SC64SS: a ROM chosen over USB (usb_comm.c "load-rom"): the view takes the path as its
-// own and boots it without the A press, the way the autoload feature does at startup.
-// Leaving the current mode first makes the main loop run this view's init again even
-// when the menu already sits on a ROM's page.
+// SC64SS：通过 USB 选择的 ROM（usb_comm.c 的 "load-rom"）：视图将路径作为
+// 自己的路径，并在无需按 A 的情况下启动它，就像自动加载功能在启动时那样。
+// 先离开当前模式可让主循环再次运行此视图的初始化，即使
+// 菜单已经位于某个 ROM 页面。
 static bool usb_preset = false;
 
 void view_load_rom_preset (menu_t *menu, path_t *path) {
@@ -2779,12 +2779,12 @@ void view_load_rom_preset (menu_t *menu, path_t *path) {
 
 void view_load_rom_init (menu_t *menu) {
     if (usb_preset) {
-        usb_preset = false;                 // SC64SS: the path is the view's already
+        usb_preset = false;                 // SC64SS：路径已经是视图自己的了
         rom_filename = path_last_get(menu->load.rom_path);
     } else
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-    // SC64SS: only the startup autoload arrives with a load pending and its path set; an
-    // autoload set in this session must not keep an earlier ROM's path for later details.
+    // SC64SS：只有启动时的自动加载会带着待加载状态和已设置的路径到达；
+    // 本次会话中设置的自动加载不得为后续详情保留先前 ROM 的路径。
     if (!menu->load_pending.rom_file)
 #endif
     {
@@ -2820,11 +2820,11 @@ void view_load_rom_init (menu_t *menu) {
         rom_info_free_meta(&menu->load.rom_info);
         path_free(menu->load.rom_path);
         menu->load.rom_path = NULL;
-        menu->load_pending.rom_file = false;    // SC64SS: a failed autoload must not carry into the next details screen
-        //disable the attempt at loading the favorite / history
+        menu->load_pending.rom_file = false;    // SC64SS：失败的自动加载不得影响到下一个详情界面
+        //禁用加载收藏/历史记录的尝试
         menu->load.load_history_id = -1;
         menu->load.load_favorite_id = -1;
-        // FIXME: use bookkeeping_favorite_remove() here instead of just showing an error and leaving the broken favorite / history item in place
+        // FIXME: 这里应使用 bookkeeping_favorite_remove()，而不是仅显示错误并保留损坏的收藏/历史条目
         menu_show_error(menu, convert_error_message(err));
         return;
     }
@@ -2840,14 +2840,14 @@ void view_load_rom_init (menu_t *menu) {
     }
 
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-    // SC64SS: the same rule as above: the box art and the options menu are set up for every
-    // details screen except the startup autoload's, which boots at once.
+    // SC64SS：与上述相同的规则：除启动自动加载（它会立即启动）外，每个
+    // 详情界面都会设置封面图和选项菜单。
     if (!menu->load_pending.rom_file) {
 #endif
         current_metadata_image_index = 0;
         boxart = ui_components_boxart_init(menu->storage_prefix, menu->load.rom_info.game_code, menu->load.rom_info.title, IMAGE_BOXART_FRONT);
         ui_components_context_menu_init(&options_context_menu);
-        if (options_reopen) {   // SC64SS: back from a page the options menu opened: the menu again, at that row
+        if (options_reopen) {   // SC64SS：从选项菜单打开的页面返回：再次显示菜单并定位到该行
             options_reopen = false;
             ui_components_context_menu_show(&options_context_menu);
             options_context_menu.row_selected = options_last_row;
@@ -2869,8 +2869,8 @@ void view_load_rom_display (menu_t *menu, surface_t *display) {
     }
 
     if (menu->next_mode != MENU_MODE_LOAD_ROM && menu->next_mode != MENU_MODE_DATEL_CODE_EDITOR) {
-        if (menu->next_mode != MENU_MODE_HOTKEYS) {   // SC64SS: the hotkeys page comes back to this ROM,
-            menu->load.load_history_id = -1;          // wherever it was opened from
+        if (menu->next_mode != MENU_MODE_HOTKEYS) {   // SC64SS：快捷键页面会返回到此 ROM，
+            menu->load.load_history_id = -1;          // 无论它从何处打开
             menu->load.load_favorite_id = -1;
         }
         deinit();

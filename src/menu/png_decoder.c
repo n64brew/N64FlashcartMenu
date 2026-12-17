@@ -1,6 +1,6 @@
 /**
  * @file png_decoder.c
- * @brief PNG Decoder component implementation
+ * @brief PNG 解码器组件实现
  * @ingroup ui_components
  */
 
@@ -10,27 +10,27 @@
 #include "png_decoder.h"
 #include "utils/fs.h"
 
-/** @brief PNG File Information Structure. */
+/** @brief PNG 文件信息结构体。 */
 typedef struct {
-    FILE *f; /**< File pointer */
-    uint8_t *mem_buf; /**< Heap buffer for in-memory decode (freed on deinit) */
-    size_t mem_buf_size; /**< Size of mem_buf */
-    spng_ctx *ctx; /**< SPNG context */
-    struct spng_ihdr ihdr; /**< SPNG image header */
-    surface_t *image; /**< Image surface */
-    uint8_t *row_buffer; /**< Row buffer */
-    int dst_w, dst_h; /**< Output dimensions (may be scaled down) */
-    int decoded_rows; /**< Number of decoded rows */
-    png_callback_t *callback; /**< Callback function */
-    void *callback_data; /**< Callback data */
+    FILE *f; /**< 文件指针 */
+    uint8_t *mem_buf; /**< 用于内存内解码的堆缓冲区（反初始化时释放） */
+    size_t mem_buf_size; /**< mem_buf 的大小 */
+    spng_ctx *ctx; /**< SPNG 上下文 */
+    struct spng_ihdr ihdr; /**< SPNG 图像头 */
+    surface_t *image; /**< 图像表面 */
+    uint8_t *row_buffer; /**< 行缓冲区 */
+    int dst_w, dst_h; /**< 输出尺寸（可能被缩小） */
+    int decoded_rows; /**< 已解码的行数 */
+    png_callback_t *callback; /**< 回调函数 */
+    void *callback_data; /**< 回调数据 */
 } png_decoder_t;
 
 static png_decoder_t *decoder;
 
 /**
- * @brief Deinitialize the PNG decoder.
+ * @brief 反初始化 PNG 解码器。
  * 
- * @param free_image Flag indicating whether to free the image.
+ * @param free_image 指示是否释放图像的标志。
  */
 static void png_decoder_deinit (bool free_image) {
     if (decoder != NULL) {
@@ -51,16 +51,16 @@ static void png_decoder_deinit (bool free_image) {
     }
 }
 
-/** Shared setup after the PNG source has been configured.
- *  Parses the header, picks output dimensions, allocates the surface. */
+/** 配置完 PNG 源后的共享设置。
+ *  解析头部，选择输出尺寸，并分配表面。 */
 static png_err_t png_decoder_setup (int max_width, int max_height) {
     if (spng_set_crc_action(decoder->ctx, SPNG_CRC_USE, SPNG_CRC_USE) != SPNG_OK) {
         png_decoder_deinit(false);
         return PNG_ERR_INT;
     }
 
-    /* Allow large source PNGs — we scale down to fit available memory.
-     * Cap at 4096 to reject corrupt headers without blocking real images. */
+    /* 允许较大的源 PNG——我们会缩小以适应可用内存。
+     * 上限为 4096，以拒绝损坏的头部而不会阻止真实图像。 */
     if (spng_set_image_limits(decoder->ctx, 4096, 4096) != SPNG_OK) {
         png_decoder_deinit(false);
         return PNG_ERR_INT;
@@ -95,14 +95,14 @@ static png_err_t png_decoder_setup (int max_width, int max_height) {
         return PNG_ERR_BAD_FILE;
     }
 
-    /* Start at caller's max dimensions (or source size if smaller),
-     * then scale down by powers of 2 until it fits in available memory. */
+    /* 从调用者的最大尺寸开始（若源尺寸更小则用源尺寸），
+     * 然后按 2 的幂次缩小，直到能放入可用内存。 */
     int src_w = decoder->ihdr.width;
     int src_h = decoder->ihdr.height;
     decoder->dst_w = (src_w < max_width) ? src_w : max_width;
     decoder->dst_h = (src_h < max_height) ? src_h : max_height;
 
-    /* Preserve aspect ratio */
+    /* 保持宽高比 */
     if (src_w * decoder->dst_h > src_h * decoder->dst_w) {
         decoder->dst_h = (src_h * decoder->dst_w) / src_w;
     } else {
@@ -190,16 +190,16 @@ png_err_t png_decoder_start_mem (void *buf, size_t buf_size, int max_width, int 
 }
 
 /**
- * @brief Abort the PNG decoding process.
+ * @brief 中止 PNG 解码过程。
  */
 void png_decoder_abort (void) {
     png_decoder_deinit(true);
 }
 
 /**
- * @brief Get the progress of the PNG decoding process.
+ * @brief 获取 PNG 解码过程的进度。
  * 
- * @return float Progress as a percentage.
+ * @return float 以百分比表示的进度。
  */
 float png_decoder_get_progress (void) {
     if (!decoder) {
@@ -209,7 +209,7 @@ float png_decoder_get_progress (void) {
     return (float) (decoder->decoded_rows) / (decoder->ihdr.height);
 }
 
-/* SC64SS: one row; false once the decode has ended (the callback has run) */
+/* SC64SS：一行；解码结束后（回调已运行）为 false */
 static bool png_decoder_row (void) {
     if (!decoder) {
         return false;
@@ -262,9 +262,9 @@ static bool png_decoder_row (void) {
 }
 
 /**
- * @brief Poll the PNG decoder: rows for up to nine milliseconds of this frame.
- * SC64SS: one row a frame made a 320x240 picture take four seconds to appear and a
- * 640x480 one eight; the budget keeps the menu drawing meanwhile.
+ * @brief 轮询 PNG 解码器：本帧最多用九毫秒处理行。
+ * SC64SS：每帧一行会让 320x240 的图片需要四秒才能显示，640x480 的则需要八秒；
+ * 该预算可让菜单在此期间继续绘制。
  */
 void png_decoder_poll (void) {
     if (!decoder) {

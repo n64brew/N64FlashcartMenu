@@ -375,59 +375,59 @@ void view_extract_file_init(menu_t *menu);
 void view_extract_file_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief SC64SS: initialize the save state hotkeys view.
+ * @brief SC64SS：初始化存档状态快捷键视图。
  *
- * @param menu Pointer to the menu structure.
+ * @param menu 菜单主结构体指针。
  */
 void view_hotkeys_init(menu_t *menu);
 
 /**
- * @brief SC64SS: display the save state hotkeys view.
+ * @brief SC64SS：绘制存档状态快捷键视图。
  *
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
+ * @param menu 菜单主结构体指针。
+ * @param display 画面缓冲区指针。
  */
 void view_hotkeys_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief SC64SS: initialize the virtual Controller Paks view.
+ * @brief SC64SS：初始化虚拟手柄记忆卡视图。
  *
- * @param menu Pointer to the menu structure.
+ * @param menu 菜单主结构体指针。
  */
 void view_virtual_pak_init(menu_t *menu);
 
 /**
- * @brief SC64SS: display the virtual Controller Paks view.
+ * @brief SC64SS：绘制虚拟手柄记忆卡视图。
  *
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
+ * @param menu 菜单主结构体指针。
+ * @param display 画面缓冲区指针。
  */
 void view_virtual_pak_display(menu_t *menu, surface_t *display);
 
 /**
- * @brief SC64SS: the game's file name kept beside its virtual pak, so the paks view can name it.
+ * @brief SC64SS：保存在虚拟记忆卡旁边的游戏文件名，供记忆卡视图显示其名称。
  *
- * @param pak_path The pak file (sd:/savestates/paks/<check code>.pak).
- * @param rom_name The ROM's file name.
+ * @param pak_path 记忆卡文件（sd:/savestates/paks/<check code>.pak）。
+ * @param rom_name ROM 的文件名。
  */
 void sc64ss_vpak_label_store(const char *pak_path, const char *rom_name);
 
 /**
- * @brief SC64SS: a freshly formatted one-bank Controller Pak image, as a game's virtual pak starts.
+ * @brief SC64SS：一个新格式化的单存储体手柄记忆卡镜像，即游戏虚拟记忆卡的初始状态。
  *
- * @param img The 32 KiB buffer to fill.
- * @param crc1 The ROM's check code, high word (seeds the pak's serial).
- * @param crc2 The ROM's check code, low word.
+ * @param img 要填充的 32 KiB 缓冲区。
+ * @param crc1 ROM 校验码的高位字（用作记忆卡序列号的种子）。
+ * @param crc2 ROM 校验码的低位字。
  */
 void sc64ss_pak_format(uint8_t *img, uint32_t crc1, uint32_t crc2);
 
 /**
- * @brief SC64SS: screenshots a game left in the pending folder, moved to the game's own.
+ * @brief SC64SS：将游戏留在待处理文件夹中的截图移动到该游戏自己的文件夹。
  *
- * @param storage_prefix The storage prefix ("sd:").
+ * @param storage_prefix 存储前缀（"sd:"）。
  */
 void sc64ss_shots_finish(const char *storage_prefix);
-void ui_components_file_list_set_width(int width);   // SC64SS: 0 = the full width (a preview beside the list otherwise)
+void ui_components_file_list_set_width(int width);   // SC64SS：0 = 全宽（否则列表旁会显示预览）
 
 /**
  * @brief 在菜单中弹出错误提示

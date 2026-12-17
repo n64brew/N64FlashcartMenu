@@ -31,7 +31,7 @@
 #define ROM_METADATA_INI_MAX_SIZE (64u * 1024u)
 
 
-/** @brief ROM File Information Structure. */
+/** @brief ROM 文件信息结构体。 */
 typedef struct  __attribute__((packed)) {
     uint32_t pi_dom1_config;
     uint32_t clock_rate;
@@ -69,18 +69,18 @@ typedef enum {
 
 /** @brief ROM 功能特性枚举 */
 typedef enum {
-    FEAT_NONE = 0, /**< No features supported */
-    FEAT_CPAK = (1 << 0), /**< Controller Pak */
-    FEAT_RPAK = (1 << 1), /**< Rumble Pak */
-    FEAT_TPAK = (1 << 2), /**< Transfer Pak */
-    FEAT_VRU = (1 << 3), /**< Voice Recognition Unit */
-    FEAT_RTC = (1 << 4), /**< Real Time Clock */
-    FEAT_EXP_PAK_REQUIRED = (1 << 5), /**< Expansion Pak required */
-    FEAT_EXP_PAK_RECOMMENDED = (1 << 6), /**< Expansion Pak recommended */
-    FEAT_EXP_PAK_UNUSED = (1 << 7), /**< Expansion Pak unused */
-    FEAT_EXP_PAK_BROKEN = (1 << 8), /**< Expansion Pak broken */
-    FEAT_64DD_CONVERSION = (1 << 9), /**< 64DD disk to ROM conversion */
-    FEAT_64DD_ENHANCED = (1 << 10) /**< Combo ROM + Disk games */
+    FEAT_NONE = 0, /**< 不支持任何特性 */
+    FEAT_CPAK = (1 << 0), /**< 控制器记忆卡 */
+    FEAT_RPAK = (1 << 1), /**< 震动包 */
+    FEAT_TPAK = (1 << 2), /**< 传输包 */
+    FEAT_VRU = (1 << 3), /**< 语音识别单元 */
+    FEAT_RTC = (1 << 4), /**< 实时时钟 */
+    FEAT_EXP_PAK_REQUIRED = (1 << 5), /**< 需要扩展卡 */
+    FEAT_EXP_PAK_RECOMMENDED = (1 << 6), /**< 建议使用扩展卡 */
+    FEAT_EXP_PAK_UNUSED = (1 << 7), /**< 不使用扩展卡 */
+    FEAT_EXP_PAK_BROKEN = (1 << 8), /**< 扩展卡损坏 */
+    FEAT_64DD_CONVERSION = (1 << 9), /**< 64DD 磁盘转 ROM 转换 */
+    FEAT_64DD_ENHANCED = (1 << 10) /**< ROM + 磁盘组合游戏 */
 } feat_t;
 
 /** @brief ROM 匹配规则结构体 */
@@ -108,9 +108,9 @@ typedef struct {
 
 // 游戏数据库来源：https://github.com/ares-emulator/ares/blob/master/mia/medium/nintendo-64.cpp
 static const match_t database[] = {
-    MATCH_HOMEBREW_HEADER("ED"),                                                                                // Homebrew header (ED)
+    MATCH_HOMEBREW_HEADER("ED"),                                                                                // 自制程序头（ED）
 
-    MATCH_CHECK_CODE(0x000000004CBC3B56, SAVE_TYPE_SRAM_256KBIT, FEAT_EXP_PAK_REQUIRED | FEAT_64DD_CONVERSION), // DMTJ 64DD cartridge conversion
+    MATCH_CHECK_CODE(0x000000004CBC3B56, SAVE_TYPE_SRAM_256KBIT, FEAT_EXP_PAK_REQUIRED | FEAT_64DD_CONVERSION), // DMTJ 64DD 卡带转换
 
     MATCH_CHECK_CODE(0x0DD4ABABB5A2A91E, SAVE_TYPE_EEPROM_16KBIT, FEAT_EXP_PAK_REQUIRED),                       // DK Retail kiosk demo
     MATCH_CHECK_CODE(0xEB85EBC9596682AF, SAVE_TYPE_FLASHRAM_1MBIT, FEAT_NONE),                                  // Doubutsu Banchou
@@ -159,7 +159,7 @@ static const match_t database[] = {
     MATCH_ID_REGION("NWTJ", SAVE_TYPE_EEPROM_4KBIT, FEAT_NONE),                                                 // Wetrix
     MATCH_ID("NWT", SAVE_TYPE_NONE, FEAT_CPAK),                                                                 // Wetrix
 
-    // Aleck64 conversions
+    // Aleck64 转换版
     MATCH_ID("ZSE", SAVE_TYPE_NONE, FEAT_EXP_PAK_REQUIRED),                                                     // Super Real Mahjong VS (Aleck64 conversion)
     MATCH_ID("ZSA", SAVE_TYPE_NONE, FEAT_EXP_PAK_REQUIRED),                                                     // Vivid Dolls (Aleck64 conversion)
 
@@ -292,7 +292,7 @@ static const match_t database[] = {
     MATCH_ID("NA2", SAVE_TYPE_SRAM_256KBIT, FEAT_CPAK | FEAT_RPAK),                                             // Virtual Pro Wrestling 2
     MATCH_ID("NAL", SAVE_TYPE_SRAM_256KBIT, FEAT_RPAK),                                                         // Super Smash Bros. [Nintendo All-Star! Dairantou Smash Brothers (J)]
     MATCH_ID("NB5", SAVE_TYPE_SRAM_256KBIT, FEAT_RPAK),                                                         // Biohazard 2 (J)
-    MATCH_ID("NDD", SAVE_TYPE_SRAM_256KBIT, FEAT_EXP_PAK_REQUIRED | FEAT_64DD_CONVERSION),                      // 64DD Conversion Rom
+    MATCH_ID("NDD", SAVE_TYPE_SRAM_256KBIT, FEAT_EXP_PAK_REQUIRED | FEAT_64DD_CONVERSION),                      // 64DD 转换 ROM
     MATCH_ID("NFZ", SAVE_TYPE_SRAM_256KBIT, FEAT_RPAK),                                                         // F-Zero X (U + E)
     MATCH_ID("NG6", SAVE_TYPE_SRAM_256KBIT, FEAT_RPAK),                                                         // Ganmare Goemon: Dero Dero Douchuu Obake Tenkomori
     MATCH_ID("NGP", SAVE_TYPE_SRAM_256KBIT, FEAT_CPAK),                                                         // Goemon: Mononoke Sugoroku
@@ -351,7 +351,7 @@ static const match_t database[] = {
 
     MATCH_ID("NP3", SAVE_TYPE_FLASHRAM_PKST2, FEAT_TPAK),                                                       // Pokemon Stadium 2 [Pocket Monsters Stadium - Kin Gin (J)]
 
-    // CONTROLLER PAK / NONE
+    // 控制器记忆卡 / 无
     MATCH_ID("N22", SAVE_TYPE_NONE, FEAT_CPAK | FEAT_RPAK),                                                     // Ready 2 Rumble Boxing - Round 2
     MATCH_ID("N2M", SAVE_TYPE_NONE, FEAT_CPAK | FEAT_RPAK),                                                     // Madden Football 2002
     MATCH_ID("N2P", SAVE_TYPE_NONE, FEAT_CPAK | FEAT_RPAK),                                                     // Rampage 2 - Universal Tour
@@ -822,7 +822,7 @@ static uint32_t fix_boot_address(rom_cic_type_t cic_type, uint32_t boot_address)
 }
 
 static rom_tv_type_t determine_tv_type (rom_destination_type_t rom_destination_code) {
-        // check the market type from the ROM destination_code and return best guess!
+        // 根据 ROM 的 destination_code 检查市场类型并返回最佳猜测！
         switch (rom_destination_code) {
             case MARKET_NORTH_AMERICA:
             case MARKET_CANADIAN:
@@ -842,13 +842,13 @@ static rom_tv_type_t determine_tv_type (rom_destination_type_t rom_destination_c
             case MARKET_SPANISH:
             case MARKET_GATEWAY64_PAL:
             case MARKET_EUROPEAN_BASIC:
-            // FIXME: There might be some interesting errors with OTHER_X and OTHER_Y (e.g. TGR Asia).
-            // But they are mainly PAL regions.
+            // FIXME: OTHER_X 和 OTHER_Y 可能有一些值得注意的错误（例如 TGR Asia）。
+            // 但它们主要是 PAL 区域。
             case MARKET_OTHER_X:
             case MARKET_OTHER_Y:
                 return ROM_TV_TYPE_PAL;
-            // FIXME: We cannot be sure on these markets, so just return the default for the moment!
-            case MARKET_CHINESE: // (China is a PAL region, but the N64 ROM patch may be NTSC, so we cannot be sure!)
+            // FIXME: 我们无法确定这些市场，所以暂时只返回默认值！
+            case MARKET_CHINESE: // （中国属于 PAL 区域，但 N64 ROM 补丁可能是 NTSC，所以无法确定！）
             case MARKET_OTHER_Z:
             default:
                 return ROM_TV_TYPE_UNKNOWN;
@@ -930,15 +930,15 @@ static void extract_rom_info(match_t *match, rom_header_t *rom_header, rom_info_
     rom_info->settings.cheats_enabled = false;
     rom_info->settings.savestates_enabled = false;
     rom_info->settings.savestates_spare = 6;
-    // SC64SS: the virtual Controller Pak is on by default for the games the database marks as
-    // Controller Pak users and off for the rest: a game with no pak use gains
-    // nothing from one, a Rumble Pak in port 1 keeps working, and a game that probes the
-    // port for a Rumble Pak every few frames when a pak answers (Ocarina of Time) is not
-    // slowed by it. The per-ROM option switches it either way.
+    // SC64SS: 对于数据库标记为使用控制器记忆卡的游戏，虚拟控制器记忆卡默认开启，
+    // 其余游戏则默认关闭：不使用记忆包的游戏从中得不到任何好处，
+    // 1 号端口的震动包仍可正常工作，而像《时之笛》这样当有记忆包应答时每几帧就探测端口
+    // 会每几帧探测端口是否有震动包，也不会因此变慢。
+    // 每个 ROM 的选项可在两种状态间切换。
     rom_info->settings.vpak_enabled = rom_info->features.controller_pak;
     rom_info->settings.vpak_port = 1;
-    rom_info->settings.hook_borrowed = true;     // SC64SS: the default placement (Slow motion off)
-    rom_info->settings.watch_reads = true;       // SC64SS: the vector's reads watched too (Indiana Jones needs it)
+    rom_info->settings.hook_borrowed = true;     // SC64SS: 默认放置位置（慢动作关闭）
+    rom_info->settings.watch_reads = true;       // SC64SS: 同时也监视向量的读取（《夺宝奇兵》需要此项）
     rom_info->settings.patches_enabled = false;
     rom_info->settings.clear_rdram_enabled = false;
     rom_info->settings.hotkey_save[0] = 0;
@@ -963,14 +963,14 @@ static bool replace_owned_string(char **dst, const char *src) {
 }
 
 /**
- * @brief Load boxart, cartart, and screenshot metadata image filenames from a parsed ini.
+ * @brief 从已解析的 ini 中加载封面图、卡带图和截图元数据的图像文件名。
  *
- * Replaces any previously loaded screenshot filenames before re-parsing the comma-separated
- * "screenshots" list.
+ * 在重新解析逗号分隔的
+ * "screenshots" 列表之前，替换之前加载的所有截图文件名。
  *
- * @param ini Parsed metadata ini (e.g. from a `metadata.ini` inside a ZIP or a flat `.meta` file).
- * @param rom_info Output: art filenames loaded into rom_info->meta.
- * @return true if all fields were set successfully, false if any allocation failed (OOM).
+ * @param ini 已解析的元数据 ini（例如来自 ZIP 内的 `metadata.ini` 或扁平的 `.meta` 文件）。
+ * @param rom_info 输出：加载到 rom_info->meta 中的图像文件名。
+ * @return 如果所有字段都设置成功则返回 true，如果任一分配失败（OOM）则返回 false。
  */
 static bool load_meta_art_fields (ini_t *ini, rom_info_t *rom_info) {
     bool ok = true;
@@ -1027,9 +1027,9 @@ path_t *rom_info_resolve_metadata_directory (const char *storage_prefix, const c
     }
 
     if (game_code[1] == 'E' && game_code[2] == 'D') {
-        // This is using a homebrew ROM ID, use the title for the directory name instead.
-        // Create a null-terminated copy of the title for safe string operations.
-        char safe_title[21]; // 20 chars + null terminator
+        // 这里使用的是自制 ROM ID，因此改用标题作为目录名。
+        // 创建以空字符结尾的标题副本，以便安全地进行字符串操作。
+        char safe_title[21]; // 20 个字符 + 空字符终止符
         memcpy(safe_title, rom_title, 20);
         safe_title[20] = '\0';
 
@@ -1041,7 +1041,7 @@ path_t *rom_info_resolve_metadata_directory (const char *storage_prefix, const c
         snprintf(subdir, sizeof(subdir), "%c/%c/%c/%c", game_code[0], game_code[1], game_code[2], game_code[3]);
         path_push(path, subdir);
 
-        if (!directory_exists(path_get(path))) { // Allow metadata to not specify the region code.
+        if (!directory_exists(path_get(path))) { // 允许元数据不指定区域代码。
             path_pop(path);
         } else if (used_region_code) {
             *used_region_code = true;
@@ -1052,14 +1052,14 @@ path_t *rom_info_resolve_metadata_directory (const char *storage_prefix, const c
 }
 
 /**
- * @brief Try to load metadata from a ZIP file path (e.g., .meta file)
+ * @brief 尝试从 ZIP 文件路径（例如 .meta 文件）加载元数据
  * 
- * Opens a ZIP file and extracts metadata.ini from it, parsing the content
- * directly from memory without writing to disk.
+ * 打开 ZIP 文件并从中提取 metadata.ini，直接在内存中解析内容，
+ * 不写入磁盘。
  * 
- * @param zip_path Path to ZIP file
- * @param rom_info Output: metadata loaded into rom_info->meta
- * @return true if metadata was found and loaded, false otherwise
+ * @param zip_path ZIP 文件路径
+ * @param rom_info 输出：加载到 rom_info->meta 中的元数据
+ * @return 如果找到并加载了元数据则返回 true，否则返回 false
  */
 static bool load_metadata_from_zip_file (const char *zip_path, rom_info_t *rom_info) {
     debugf("[META] load_metadata_from_zip_file: path='%s'\n", zip_path);
@@ -1076,7 +1076,7 @@ static bool load_metadata_from_zip_file (const char *zip_path, rom_info_t *rom_i
     }
     debugf("[META] load_metadata_from_zip_file: ZIP opened successfully\n");
     
-    // Look for metadata.ini entry
+    // 查找 metadata.ini 条目
     mz_uint file_index = mz_zip_reader_locate_file(&zip, "metadata.ini", NULL, MZ_ZIP_FLAG_CASE_SENSITIVE);
     if (file_index == MZ_UINT32_MAX) {
         debugf("[META] load_metadata_from_zip_file: metadata.ini not found in ZIP\n");
@@ -1085,7 +1085,7 @@ static bool load_metadata_from_zip_file (const char *zip_path, rom_info_t *rom_i
     }
     debugf("[META] load_metadata_from_zip_file: metadata.ini found (index=%lu)\n", (unsigned long)file_index);
     
-    // Get file stats
+    // 获取文件信息
     mz_zip_archive_file_stat file_stat;
     if (!mz_zip_reader_file_stat(&zip, file_index, &file_stat)) {
         debugf("[META] load_metadata_from_zip_file: mz_zip_reader_file_stat failed\n");
@@ -1093,7 +1093,7 @@ static bool load_metadata_from_zip_file (const char *zip_path, rom_info_t *rom_i
         return false;
     }
     
-    // Extract to memory
+    // 提取到内存
     if (file_stat.m_uncomp_size > (uint64_t)(SIZE_MAX - 1)) {
         debugf("[META] load_metadata_from_zip_file: metadata.ini too large (%llu)\n", (unsigned long long)file_stat.m_uncomp_size);
         mz_zip_reader_end(&zip);
@@ -1138,7 +1138,7 @@ static bool load_metadata_from_zip_file (const char *zip_path, rom_info_t *rom_i
     metadata_content[uncomp_size] = '\0';
     mz_zip_reader_end(&zip);
     
-    // Parse from buffer using ini parser (no disk I/O)
+    // 使用 ini 解析器从缓冲区解析（无磁盘 I/O）
     ini_t *meta_ini = ini_parse_buffer(metadata_content, uncomp_size);
     if (used_scratch) {
         scratch_free(metadata_content);
@@ -1173,27 +1173,27 @@ static bool load_metadata_from_zip_file (const char *zip_path, rom_info_t *rom_i
 }
 
 /**
- * @brief Try to load metadata from embedded ZIP in ROM file
+ * @brief 尝试从 ROM 文件中嵌入的 ZIP 加载元数据
  * 
- * If the ROM has the metadata flag set (header byte 0x38 bit 0),
- * this function extracts metadata.ini from the embedded ZIP appended
- * to the ROM and parses it.
+ * 如果 ROM 设置了元数据标志（头部字节 0x38 的第 0 位），
+ * 此函数会从附加到 ROM 末尾的嵌入 ZIP 中提取 metadata.ini
+ * 并解析它。
  * 
- * @param rom_path Path to the ROM file
- * @param rom_header ROM header to check for metadata flag
- * @param rom_info Output: metadata loaded into rom_info->meta
- * @return true if embedded metadata was found and loaded, false otherwise
+ * @param rom_path ROM 文件路径
+ * @param rom_header 用于检查元数据标志的 ROM 头
+ * @param rom_info 输出：加载到 rom_info->meta 中的元数据
+ * @return 如果找到并加载了嵌入的元数据则返回 true，否则返回 false
  */
 static bool load_rom_meta_from_embedded_zip (const char *rom_path, rom_header_t *rom_header, rom_info_t *rom_info) {
     debugf("[META] load_rom_meta_from_embedded_zip: path='%s'\n", rom_path);
     
-    // Check if ROM has embedded metadata flag (byte 0x38 bit 0)
+    // 检查 ROM 是否具有嵌入元数据标志（字节 0x38 第 0 位）
     uint8_t *raw = (uint8_t *)rom_header;
     uint8_t flag_byte = raw[0x38];
     debugf("[META] load_rom_meta_from_embedded_zip: header[0x38]=0x%02x, flag=%d\n", flag_byte, (flag_byte & 1));
     
     if ((flag_byte & 1) == 0) {
-        // No embedded metadata flag
+        // 没有嵌入元数据标志
         debugf("[META] load_rom_meta_from_embedded_zip: no metadata flag set\n");
         return false;
     }
@@ -1204,7 +1204,7 @@ static bool load_rom_meta_from_embedded_zip (const char *rom_path, rom_header_t 
         return false;
     }
     
-    // Get file size
+    // 获取文件大小
     fseek(rom_file, 0, SEEK_END);
     long file_size = ftell(rom_file);
     rewind(rom_file);
@@ -1224,7 +1224,7 @@ static bool load_rom_meta_from_embedded_zip (const char *rom_path, rom_header_t 
     }
     debugf("[META] load_rom_meta_from_embedded_zip: ZIP initialized\n");
     
-    // Look for metadata.ini entry
+    // 查找 metadata.ini 条目
     mz_uint file_index = mz_zip_reader_locate_file(&zip, "metadata.ini", NULL, MZ_ZIP_FLAG_CASE_SENSITIVE);
     if (file_index == MZ_UINT32_MAX) {
         debugf("[META] load_rom_meta_from_embedded_zip: metadata.ini not found in embedded ZIP\n");
@@ -1234,7 +1234,7 @@ static bool load_rom_meta_from_embedded_zip (const char *rom_path, rom_header_t 
     }
     debugf("[META] load_rom_meta_from_embedded_zip: metadata.ini found (index=%lu)\n", (unsigned long)file_index);
     
-    // Extract metadata.ini to memory
+    // 将 metadata.ini 提取到内存
     mz_zip_archive_file_stat file_stat;
     if (!mz_zip_reader_file_stat(&zip, file_index, &file_stat)) {
         debugf("[META] load_rom_meta_from_embedded_zip: mz_zip_reader_file_stat failed\n");
@@ -1292,7 +1292,7 @@ static bool load_rom_meta_from_embedded_zip (const char *rom_path, rom_header_t 
     mz_zip_reader_end(&zip);
     fclose(rom_file);
     
-    // Parse from buffer using ini parser (no disk I/O needed)
+    // 使用 ini 解析器从缓冲区解析（无需磁盘 I/O）
     ini_t *meta_ini = ini_parse_buffer(metadata_content, uncomp_size);
     if (used_scratch) {
         scratch_free(metadata_content);
@@ -1335,25 +1335,25 @@ static void load_rom_meta_from_file (path_t *path, rom_info_t *rom_info) {
     const char *meta_path_str = path_get(rom_info_meta_path);
     debugf("[META] load_rom_meta_from_file: looking for '%s'\n", meta_path_str);
     
-    // Try to load as ZIP file first (handles .meta files that are ZIP archives)
+    // 先尝试作为 ZIP 文件加载（处理作为 ZIP 归档的 .meta 文件）
     if (load_metadata_from_zip_file(meta_path_str, rom_info)) {
         debugf("[META] load_rom_meta_from_file: loaded as ZIP file\n");
         path_free(rom_info_meta_path);
         return;
     }
     
-    // Fall back to flat INI format
+    // 回退到扁平 INI 格式
     debugf("[META] load_rom_meta_from_file: trying flat INI format\n");
-    // check for ROM metadata INI file by replacing the current path's ROM extension with metadata.ini
+    // 通过将当前路径的 ROM 扩展名替换为 metadata.ini 来查找 ROM 元数据 INI 文件
     path_ext_replace(rom_info_meta_path, "metadata.ini");
     meta_path_str = path_get(rom_info_meta_path);
 
     if (!file_exists(path_get(rom_info_meta_path))) {
         debugf("[META] load_rom_meta_from_file: metadata.ini not found at '%s'\n", meta_path_str);
-        // If that file does not exist, fall back to the shared metadata database using the
-        // game code (or homebrew title), matching how boxart/metadata images are resolved.
-        // FIXME: should use menu->storage_prefix, but this function doesn't have access to
-        // menu_t; "sd:/" matches the storage prefix used for SD-card-backed flashcarts.
+        // 如果该文件不存在，则回退到共享元数据数据库，使用
+        // 游戏代码（或自制程序标题），与封面图/元数据图像的解析方式一致。
+        // FIXME: 应使用 menu->storage_prefix，但此函数无法访问
+        // menu_t；"sd:/" 与使用 SD 卡的烧录卡所用的存储前缀一致。
         path_t *fallback_meta_path = rom_info_resolve_metadata_directory(
             "sd:/", METADATA_BASE_DIRECTORY, rom_info->game_code, rom_info->title, NULL);
 
@@ -1478,7 +1478,7 @@ bool rom_info_metadata_images_supported(const rom_info_t *rom_info,
 #define ROMPAK_TOC_MAX_ENTRY_SIZE    (1024)
 #define ROMPAK_VERSION_ENTRY_MAX     (4096)
 
-/** @brief ROM-Pak table of contents header, as embedded by libdragon's toolchain. */
+/** @brief ROM-Pak 目录头，由 libdragon 工具链嵌入。 */
 typedef struct __attribute__((packed)) {
     uint32_t magic;
     uint32_t cookie;
@@ -1492,14 +1492,14 @@ static void safe_copy_field (char *dst, size_t dst_size, const char *src) {
 }
 
 /**
- * @brief Parse libdragon's minimal JSON-like "libdragon.version" format.
+ * @brief 解析 libdragon 极简的类 JSON "libdragon.version" 格式。
  *
- * Mirrors libdragon's own rompak_version_parse() (src/rompak.c): a flat object with
- * string values for "branch", "hash", "commit-date", and "dirty".
+ * 与 libdragon 自身的 rompak_version_parse()（src/rompak.c）一致：一个扁平对象，
+ * 其 "branch"、"hash"、"commit-date" 和 "dirty" 的值为字符串。
  *
- * @param data Buffer containing the version entry's contents (mutated in place).
- * @param size Size of the buffer in bytes.
- * @param version Output: populated with any recognized fields found.
+ * @param data 包含版本条目内容的缓冲区（原地修改）。
+ * @param size 缓冲区大小（字节）。
+ * @param version 输出：填入找到的任何可识别字段。
  */
 static void parse_libdragon_version_json (char *data, size_t size, rom_libdragon_version_t *version) {
     char *p = data, *end = data + size;
@@ -1568,10 +1568,10 @@ bool rom_info_read_libdragon_version (path_t *rom_path, rom_libdragon_version_t 
         return false;
     }
 
-    // Libdragon's ROM-Pak table of contents is normally located right after IPL3, at file
-    // offset 0x1000, but search a small range of 16-byte-aligned positions to tolerate
-    // IPL3 variants that don't load at the usual offset (mirrors libdragon's own lenient
-    // search in rompak_get_header(), src/rompak.c).
+    // libdragon 的 ROM-Pak 目录通常位于 IPL3 之后，在文件中
+    // 偏移 0x1000 处，但会搜索一小段 16 字节对齐的位置，以兼容
+    // 不在常规偏移处加载的 IPL3 变体（与 libdragon 自身的宽松
+    // 搜索 rompak_get_header()（src/rompak.c）一致）。
     long toc_offset = -1;
     for (int i = 0; i < ROMPAK_TOC_SEARCH_STEPS; i++) {
         long candidate = ROMPAK_TOC_SEARCH_START + ((long)i * ROMPAK_TOC_SEARCH_STEP_SIZE);
@@ -1587,7 +1587,7 @@ bool rom_info_read_libdragon_version (path_t *rom_path, rom_libdragon_version_t 
 
     if (toc_offset < 0) {
         fclose(f);
-        return true; // File readable; this ROM just doesn't have a ROM-Pak.
+        return true; // 文件可读；只是此 ROM 没有 ROM-Pak。
     }
 
     rompak_toc_header_t header;
@@ -1721,17 +1721,17 @@ static void load_rom_config_from_file(path_t *path, rom_info_t *rom_info) {
     rom_info->boot_override.tv = false;
 
     if (rom_config_ini) {
-        // general
+        // 通用
         rom_info->settings.cheats_enabled = ini_get_bool(rom_config_ini, "", "cheats_enabled", false);
         rom_info->settings.savestates_enabled = ini_get_bool(rom_config_ini, "", "savestates_enabled", false);
-        int spare = ini_get_int(rom_config_ini, "", "savestates_spare", 6);   // SC64SS: empty slots kept ahead on the card
+        int spare = ini_get_int(rom_config_ini, "", "savestates_spare", 6);   // SC64SS: 在卡上预留的空槽位
         rom_info->settings.savestates_spare = ((spare >= 1) && (spare <= 64)) ? spare : 6;
-        rom_info->settings.vpak_enabled = ini_get_bool(rom_config_ini, "", "vpak_enabled", rom_info->features.controller_pak);   // SC64SS: the database's word unless the ini says
-        int vpak_port = ini_get_int(rom_config_ini, "", "vpak_port", 1);   // SC64SS: the port the virtual pak sits in at launch
+        rom_info->settings.vpak_enabled = ini_get_bool(rom_config_ini, "", "vpak_enabled", rom_info->features.controller_pak);   // SC64SS: 除非 ini 另有说明，否则以数据库为准
+        int vpak_port = ini_get_int(rom_config_ini, "", "vpak_port", 1);   // SC64SS: 启动时虚拟记忆包所在的端口
         rom_info->settings.vpak_port = ((vpak_port >= 1) && (vpak_port <= 4)) ? vpak_port : 1;
-        rom_info->settings.hook_borrowed = true;   // Slow motion removed: always use the borrowed engine
+        rom_info->settings.hook_borrowed = true;   // 已移除慢动作：始终使用借用的引擎
         rom_info->settings.watch_reads = ini_get_bool(rom_config_ini, "", "watch_reads", true);
-        // SC64SS: the ROM's own hotkeys and screenshot button (empty: none set here)
+        // SC64SS: ROM 自身的快捷键和截图按键（留空：此处未设置）
         snprintf(rom_info->settings.hotkey_save, sizeof(rom_info->settings.hotkey_save), "%s", ini_get_string(rom_config_ini, "", "hotkey_save", ""));
         snprintf(rom_info->settings.hotkey_load, sizeof(rom_info->settings.hotkey_load), "%s", ini_get_string(rom_config_ini, "", "hotkey_load", ""));
         snprintf(rom_info->settings.hotkey_panel, sizeof(rom_info->settings.hotkey_panel), "%s", ini_get_string(rom_config_ini, "", "hotkey_panel", ""));
@@ -1745,7 +1745,7 @@ static void load_rom_config_from_file(path_t *path, rom_info_t *rom_info) {
         rom_info->settings.patches_enabled = ini_get_bool(rom_config_ini, "", "patches_enabled", false);
         rom_info->settings.clear_rdram_enabled = ini_get_bool(rom_config_ini, "", "clear_rdram_enabled", false);
         
-        // overrides
+        // 覆盖项
         rom_info->boot_override.cic_type = ini_get_int(rom_config_ini, "custom_boot", "cic_type", ROM_CIC_TYPE_AUTOMATIC);
         if (rom_info->boot_override.cic_type != ROM_CIC_TYPE_AUTOMATIC) {
             rom_info->boot_override.cic = true;
@@ -1898,15 +1898,15 @@ rom_err_t rom_config_setting_set_savestates_spare (path_t *path, rom_info_t *rom
         spare = 6;
     }
     rom_info->settings.savestates_spare = spare;
-    // SC64SS: 6 is the default, so the key goes with it
+    // SC64SS: 6 是默认值，因此该键随之省略
     return save_rom_config_setting_to_file(path, "", "savestates_spare", spare, 6);
 }
 
 rom_err_t rom_config_setting_set_vpak (path_t *path, rom_info_t *rom_info, bool enabled) {
     rom_info->settings.vpak_enabled = enabled;
-    // SC64SS: the key goes when the choice is the database's own (the loader's default), so
-    // switching the pak off for a game the database marks as a pak user is kept as
-    // vpak_enabled = 0 (with a default of false here, "off" was deleted and came back "on")
+    // SC64SS: 当选项为数据库自身的值（加载器的默认值）时省略该键，因此
+    // 对数据库标记为使用记忆包的游戏关闭记忆包会保留为
+    // vpak_enabled = 0（此处默认值为 false，若不保留，"关闭"会被删除并变回"开启"）
     return save_rom_config_setting_to_file(path, "", "vpak_enabled", enabled, rom_info->features.controller_pak);
 }
 
@@ -1915,15 +1915,15 @@ rom_err_t rom_config_setting_set_vpak_port (path_t *path, rom_info_t *rom_info, 
         port = 1;
     }
     rom_info->settings.vpak_port = port;
-    // SC64SS: port 1 is the default, so the key goes with it
+    // SC64SS: 端口 1 是默认值，因此该键随之省略
     return save_rom_config_setting_to_file(path, "", "vpak_port", port, 1);
 }
 
 rom_err_t rom_config_setting_set_hook_borrowed (path_t *path, rom_info_t *rom_info, bool enabled) {
     rom_info->settings.hook_borrowed = enabled;
-    // SC64SS: the loader's default is true (Slow motion off): the key is written when the
-    // option is on (hook_borrowed = 0) and deleted when it is off (with a default of false
-    // here, "on" was deleted and the option never stuck)
+    // SC64SS: 加载器的默认值为 true（慢动作关闭）：当选项开启时写入该键
+    // （hook_borrowed = 0），关闭时删除该键（若此处默认值为 false，
+    // "开启"会被删除，选项就永远无法保持）
     return save_rom_config_setting_to_file(path, "", "hook_borrowed", enabled, true);
 }
 
@@ -1955,7 +1955,7 @@ rom_err_t rom_config_setting_set_text (path_t *path, const char *id, const char 
     return ROM_OK;
 }
 
-// SC64SS: the buttons by name, the way the ini and the menu spell them
+// SC64SS: 按键按名称表示，采用 ini 和菜单中的拼写方式
 static const struct { const char *name; uint16_t bit; } sc64ss_key_names[] = {
     { "L", 0x0020 }, { "R", 0x0010 }, { "Z", 0x2000 }, { "A", 0x8000 }, { "B", 0x4000 }, { "Start", 0x1000 },
     { "Up", 0x0800 }, { "Down", 0x0400 }, { "Left", 0x0200 }, { "Right", 0x0100 },
@@ -1980,7 +1980,7 @@ uint16_t sc64ss_keys_parse (const char *text) {
         }
         size_t n = (size_t) (text - start);
         if ((n > 2) && ((start[0] == 'D') || (start[0] == 'd')) && (start[1] == '-')) {
-            start += 2;                   // "D-Up" reads as "Up"
+            start += 2;                   // "D-Up" 按 "Up" 处理
             n -= 2;
         }
         bool found = false;
@@ -1992,7 +1992,7 @@ uint16_t sc64ss_keys_parse (const char *text) {
             }
         }
         if (!found) {
-            return 0;                     // a word that is no button: the setting stands for nothing
+            return 0;                     // 不是按键的词：该设置不表示任何内容
         }
     }
     return mask;
@@ -2024,9 +2024,9 @@ rom_err_t rom_config_setting_set_patches (path_t *path, rom_info_t *rom_info, bo
 }
 #endif
 
-// SC64SS: a check code for a ROM whose header has none: a CRC of the 64 KiB after the
-// boot code (the ELF header and the start of the program for a libdragon ROM) and the
-// file size in the low word. Stable for the file, different between builds.
+// SC64SS: 为头部没有校验码的 ROM 生成校验码：对启动代码之后的 64 KiB
+// （对于 libdragon ROM 是 ELF 头和程序开头）计算 CRC，并将文件大小的
+// 低字作为一部分。对同一文件保持稳定，不同构建之间则不同。
 static uint64_t rom_content_check_code (path_t *path) {
     static uint8_t buf[4096] __attribute__((aligned(16)));
     FILE *f = fopen(path_get(path), "rb");
@@ -2054,11 +2054,11 @@ static uint64_t rom_content_check_code (path_t *path) {
     return (((uint64_t) (uint32_t) (crc)) << 32) | ((uint64_t) (uint32_t) (size));
 }
 
-// SC64SS: libdragon's entry code from before it had its own boot code (2010 to early 2023)
-// began, for all those years, with the stack set from the memory-size word the retail boot
-// code leaves at 0x80000318: lui t0,0x8000; lw t0,0x318(t0); lui t1,0x7FFF; ori t1,t1,0xFFF0;
-// addu sp,t0,t1. Such a game then copies its own exception vectors over the routine's way in
-// and never comes up with it installed, so the routine stays out for it.
+// SC64SS: libdragon 在拥有自己的启动代码之前的入口代码（2010 年至 2023 年初）
+// 多年来一直以栈指针开始，该栈指针由零售版启动代码留在 0x80000318 处的
+// 内存大小字设置：lui t0,0x8000; lw t0,0x318(t0); lui t1,0x7FFF; ori t1,t1,0xFFF0;
+// addu sp,t0,t1。这样的游戏随后会将自己的异常向量复制到该例程的入口路径上，
+// 并且永远不会带着该例程启动，因此对该游戏保持不启用该例程。
 static bool rom_old_libdragon_entry (path_t *path) {
     static uint32_t code[64] __attribute__((aligned(16)));
     static const uint32_t stack_words[5] = { 0x3C088000, 0x8D080318, 0x3C097FFF, 0x3529FFF0, 0x0109E821 };
@@ -2080,12 +2080,12 @@ static bool rom_old_libdragon_entry (path_t *path) {
     return false;
 }
 
-// SC64SS: libdragon's boot code hands the game over with a `jr a0` whose delay slot sets the
-// stack pointer, between the boot code and the ELF header (the menu's boot code points that
-// jump at the routine's stub). The same search as boot.c's, on the file: the ELF header at a
-// 256-byte boundary within the first 128 KiB, the pair exactly once before it. A boot code
-// newer than this (nothing found, or more than one) keeps the routine out, so the game runs
-// as it always did.
+// SC64SS: libdragon 的启动代码通过 `jr a0` 将控制权交给游戏，其延迟槽设置
+// 栈指针，位于启动代码与 ELF 头之间（菜单的启动代码将该跳转指向
+// 该例程的桩代码）。与前文 boot.c 相同的搜索方式，不过是针对文件：ELF 头位于
+// 前 128 KiB 内的 256 字节边界处，且该组合在其之前恰好出现一次。比这更新的启动代码
+// （找不到或找到不止一个）将不启用该例程，使游戏照常
+// 运行。
 static bool rom_libdragon_handoff (path_t *path) {
     static uint32_t buf[1024] __attribute__((aligned(16)));
     FILE *f = fopen(path_get(path), "rb");
@@ -2161,9 +2161,9 @@ rom_err_t rom_config_load (path_t *path, rom_info_t *rom_info) {
     rom_info->libdragon_handoff = rom_info->libdragon && rom_libdragon_handoff(path);
     rom_info->check_code_from_content = false;
     if (rom_info->check_code == 0) {
-        // SC64SS: a ROM built without a header check code (libdragon's tools leave it
-        // zero) gets one from its contents, so its states and its virtual pak have a
-        // name of their own on the card.
+        // SC64SS: 构建时头部没有校验码的 ROM（libdragon 的工具将其留为
+        // 零）会根据自身内容生成一个校验码，使其存档状态和虚拟记忆包在卡上
+        // 拥有自己的名称。
         rom_info->check_code = rom_content_check_code(path);
         rom_info->check_code_from_content = true;
     }
@@ -2173,11 +2173,11 @@ rom_err_t rom_config_load (path_t *path, rom_info_t *rom_info) {
 
     load_rom_config_from_file(path, rom_info);
 
-    // Try to load metadata from external .meta file first, then from embedded ZIP
+    // 先尝试从外部 .meta 文件加载元数据，再尝试从嵌入的 ZIP 加载
     load_rom_meta_from_file(path, rom_info);
     debugf("[META] rom_config_load: after load_rom_meta_from_file, name='%s'\\n", rom_info->meta.name);
     
-    // If external .meta load found nothing (name is still empty), try embedded metadata
+    // 如果外部 .meta 加载未找到任何内容（名称仍为空），则尝试嵌入的元数据
     if (rom_info->meta.name && strlen(rom_info->meta.name) == 0) {
         debugf("[META] rom_config_load: name is empty, trying embedded metadata\\n");
         load_rom_meta_from_embedded_zip(path_get(path), &rom_header, rom_info);

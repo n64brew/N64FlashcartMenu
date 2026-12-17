@@ -1,6 +1,6 @@
 /**
  * @file flashcart.c
- * @brief Flashcart functions implementation
+ * @brief 烧录卡功能实现
  * @ingroup flashcart
  */
 
@@ -18,7 +18,7 @@
 #include "64drive/64drive.h"
 #include "sc64/sc64.h"
 
-/** @brief Save sizes for different flashcart save types. */
+/** @brief 不同烧录卡存档类型的存档大小。 */
 static const size_t SAVE_SIZE[__FLASHCART_SAVE_TYPE_END] = {
     0,
     512,
@@ -31,19 +31,19 @@ static const size_t SAVE_SIZE[__FLASHCART_SAVE_TYPE_END] = {
 };
 
 /**
- * @brief Dummy initialization function for flashcart.
+ * @brief 用于烧录卡的虚拟初始化函数。
  * 
- * @return flashcart_err_t Error code.
+ * @return flashcart_err_t 错误码。
  */
 static flashcart_err_t dummy_init (void) {
     return FLASHCART_OK;
 }
 
 /**
- * @brief Dummy function to check if a feature is supported by the flashcart.
+ * @brief 用于检查烧录卡是否支持某项功能的虚拟函数。
  * 
- * @param feature The feature to check.
- * @return true if the feature is supported, false otherwise.
+ * @param feature 要检查的功能。
+ * @return true 表示支持该功能，否则为 false。
  */
 static bool dummy_has_feature (flashcart_features_t feature) {
     switch (feature) {
@@ -53,49 +53,49 @@ static bool dummy_has_feature (flashcart_features_t feature) {
 }
 
 /**
- * @brief Dummy function to load a ROM into the flashcart.
+ * @brief 将 ROM 加载到烧录卡的虚拟函数。
  * 
- * @param rom_path Path to the ROM file.
- * @param progress Progress callback function.
- * @return flashcart_err_t Error code.
+ * @param rom_path ROM 文件路径。
+ * @param progress 进度回调函数。
+ * @return flashcart_err_t 错误码。
  */
 static flashcart_err_t dummy_load_rom (char *rom_path, flashcart_progress_callback_t *progress) {
     return FLASHCART_OK;
 }
 
 /**
- * @brief Dummy function to load a file into the flashcart.
+ * @brief 将文件加载到烧录卡的虚拟函数。
  * 
- * @param file_path Path to the file.
- * @param rom_offset ROM offset.
- * @param file_offset File offset.
- * @return flashcart_err_t Error code.
+ * @param file_path 文件路径。
+ * @param rom_offset ROM 偏移。
+ * @param file_offset 文件偏移。
+ * @return flashcart_err_t 错误码。
  */
 static flashcart_err_t dummy_load_file (char *file_path, uint32_t rom_offset, uint32_t file_offset) {
     return FLASHCART_OK;
 }
 
 /**
- * @brief Dummy function to load a save file into the flashcart.
+ * @brief 将存档文件加载到烧录卡的虚拟函数。
  * 
- * @param save_path Path to the save file.
- * @return flashcart_err_t Error code.
+ * @param save_path 存档文件路径。
+ * @return flashcart_err_t 错误码。
  */
 static flashcart_err_t dummy_load_save (char *save_path) {
     return FLASHCART_OK;
 }
 
 /**
- * @brief Dummy function to set the save type for the flashcart.
+ * @brief 设置烧录卡存档类型的虚拟函数。
  * 
- * @param save_type The save type.
- * @return flashcart_err_t Error code.
+ * @param save_type 存档类型。
+ * @return flashcart_err_t 错误码。
  */
 static flashcart_err_t dummy_set_save_type (flashcart_save_type_t save_type) {
     return FLASHCART_OK;
 }
 
-/** @brief Flashcart structure with dummy functions. */
+/** @brief 包含虚拟函数的烧录卡结构体。 */
 static flashcart_t *flashcart = &((flashcart_t) {
     .init = dummy_init,
     .deinit = NULL,
@@ -114,17 +114,17 @@ static flashcart_t *flashcart = &((flashcart_t) {
 });
 
 #ifdef NDEBUG
-    // HACK: libdragon mocks every debug function if NDEBUG flag is enabled.
-    //       Code below reverts that and point to real function instead.
+    // HACK: 如果启用了 NDEBUG 标志，libdragon 会模拟所有调试函数。
+    //       下面的代码会撤销这一行为，改为指向真实函数。
     #undef debug_init_sdfs
     bool debug_init_sdfs (const char *prefix, int npart);
 #endif
 
 /**
- * @brief Convert a flashcart error code to a human-readable message.
+ * @brief 将烧录卡错误码转换为人类可读的消息。
  * 
- * @param err The flashcart error code.
- * @return char* The error message.
+ * @param err 烧录卡错误码。
+ * @return char* 错误消息。
  */
 char *flashcart_convert_error_message (flashcart_err_t err) {
     switch (err) {
@@ -141,16 +141,16 @@ char *flashcart_convert_error_message (flashcart_err_t err) {
 }
 
 /**
- * @brief Initialize the flashcart.
+ * @brief 初始化烧录卡。
  * 
- * @param storage_prefix Pointer to the storage prefix.
- * @return flashcart_err_t Error code.
+ * @param storage_prefix 指向存储前缀的指针。
+ * @return flashcart_err_t 错误码。
  */
 flashcart_err_t flashcart_init (const char **storage_prefix) {
     flashcart_err_t err;
 
     if (sys_bbplayer()) {
-        // TODO: Add iQue callbacks
+        // TODO: 添加 iQue 回调
         *storage_prefix = "bbfs:/";
         if (bbfs_init()) {
             return FLASHCART_ERR_BBFS;
@@ -166,11 +166,11 @@ flashcart_err_t flashcart_init (const char **storage_prefix) {
             flashcart = d64_get_flashcart();
             break;
 
-        case CART_EDX:  // Official EverDrive 64 Series X 
+        case CART_EDX:  // 官方 EverDrive 64 Series X
             flashcart = ed64_xseries_get_flashcart();
             break;
 
-        case CART_ED:   // Series V EverDrive-64 or clone
+        case CART_ED:   // Series V EverDrive-64 或克隆
             flashcart = ed64_vseries_get_flashcart();
             break;
 
@@ -178,14 +178,14 @@ flashcart_err_t flashcart_init (const char **storage_prefix) {
             flashcart = sc64_get_flashcart();
             break;
 
-        default:        // Probably emulator
+        default:        // 可能是模拟器
             *storage_prefix = "rom:/";
             debug_init_isviewer();
             break;
     }
 
 #ifndef NDEBUG
-    // NOTE: Some flashcarts doesn't have USB port, can't throw error here
+    // NOTE: 某些烧录卡没有 USB 端口，因此不能在这里抛出错误
     debug_init_usblog();
 #endif
 
@@ -201,9 +201,9 @@ flashcart_err_t flashcart_init (const char **storage_prefix) {
 }
 
 /**
- * @brief Deinitialize the flashcart.
+ * @brief 反初始化烧录卡。
  * 
- * @return flashcart_err_t Error code.
+ * @return flashcart_err_t 错误码。
  */
 flashcart_err_t flashcart_deinit (void) {
     if (flashcart->deinit) {
@@ -214,19 +214,19 @@ flashcart_err_t flashcart_deinit (void) {
 }
 
 /**
- * @brief Check if the flashcart has a specific feature.
+ * @brief 检查烧录卡是否具有特定功能。
  * 
- * @param feature The feature to check.
- * @return true if the feature is supported, false otherwise.
+ * @param feature 要检查的功能。
+ * @return true 表示支持该功能，否则为 false。
  */
 bool flashcart_has_feature (flashcart_features_t feature) {
     return flashcart->has_feature(feature);
 }
 
 /**
- * @brief Get the firmware version of the flashcart.
+ * @brief 获取烧录卡的固件版本。
  * 
- * @return flashcart_firmware_version_t The firmware version.
+ * @return flashcart_firmware_version_t 固件版本。
  */
 flashcart_firmware_version_t flashcart_get_firmware_version (void) {
     if (flashcart->get_firmware_version == NULL) {
@@ -237,12 +237,12 @@ flashcart_firmware_version_t flashcart_get_firmware_version (void) {
 }
 
 /**
- * @brief Load a ROM into the flashcart.
+ * @brief 将 ROM 加载到烧录卡。
  * 
- * @param rom_path Path to the ROM file.
- * @param byte_swap Flag indicating whether to byte swap the ROM.
- * @param progress Progress callback function.
- * @return flashcart_err_t Error code.
+ * @param rom_path ROM 文件路径。
+ * @param byte_swap 指示是否对 ROM 进行字节交换的标志。
+ * @param progress 进度回调函数。
+ * @return flashcart_err_t 错误码。
  */
 flashcart_err_t flashcart_load_rom (char *rom_path, bool byte_swap, flashcart_progress_callback_t *progress) {
     flashcart_err_t err;
@@ -259,12 +259,12 @@ flashcart_err_t flashcart_load_rom (char *rom_path, bool byte_swap, flashcart_pr
 }
 
 /**
- * @brief Load a file into the flashcart.
+ * @brief 将文件加载到烧录卡。
  * 
- * @param file_path Path to the file.
- * @param rom_offset ROM offset.
- * @param file_offset File offset.
- * @return flashcart_err_t Error code.
+ * @param file_path 文件路径。
+ * @param rom_offset ROM 偏移。
+ * @param file_offset 文件偏移。
+ * @return flashcart_err_t 错误码。
  */
 flashcart_err_t flashcart_load_file (char *file_path, uint32_t rom_offset, uint32_t file_offset) {
     if ((file_path == NULL) || ((file_offset % FS_SECTOR_SIZE) != 0) || (rom_offset >= 0x04000000)) {
@@ -275,11 +275,11 @@ flashcart_err_t flashcart_load_file (char *file_path, uint32_t rom_offset, uint3
 }
 
 /**
- * @brief Load a save file into the flashcart.
+ * @brief 将存档文件加载到烧录卡。
  * 
- * @param save_path Path to the save file.
- * @param save_type The save type.
- * @return flashcart_err_t Error code.
+ * @param save_path 存档文件路径。
+ * @param save_type 存档类型。
+ * @return flashcart_err_t 错误码。
  */
 flashcart_err_t flashcart_load_save (char *save_path, flashcart_save_type_t save_type) {
     flashcart_err_t err;
@@ -321,11 +321,11 @@ flashcart_err_t flashcart_load_save (char *save_path, flashcart_save_type_t save
 }
 
 /**
- * @brief Load the 64DD IPL into the flashcart.
+ * @brief 将 64DD IPL 加载到烧录卡。
  * 
- * @param ipl_path Path to the IPL file.
- * @param progress Progress callback function.
- * @return flashcart_err_t Error code.
+ * @param ipl_path IPL 文件路径。
+ * @param progress 进度回调函数。
+ * @return flashcart_err_t 错误码。
  */
 flashcart_err_t flashcart_load_64dd_ipl (char *ipl_path, flashcart_progress_callback_t *progress) {
     if (!flashcart->load_64dd_ipl) {
@@ -340,11 +340,11 @@ flashcart_err_t flashcart_load_64dd_ipl (char *ipl_path, flashcart_progress_call
 }
 
 /**
- * @brief Load a 64DD disk into the flashcart.
+ * @brief 将 64DD 磁盘加载到烧录卡。
  * 
- * @param disk_path Path to the disk file.
- * @param disk_parameters Pointer to the disk parameters.
- * @return flashcart_err_t Error code.
+ * @param disk_path 磁盘文件路径。
+ * @param disk_parameters 指向磁盘参数的指针。
+ * @return flashcart_err_t 错误码。
  */
 flashcart_err_t flashcart_load_64dd_disk (char *disk_path, flashcart_disk_parameters_t *disk_parameters) {
     if (!flashcart->load_64dd_disk) {
@@ -359,13 +359,13 @@ flashcart_err_t flashcart_load_64dd_disk (char *disk_path, flashcart_disk_parame
 }
 
 /**
- * @brief Load 64DD disks into the flashcart.
+ * @brief 将多个 64DD 磁盘加载到烧录卡。
  *
- * @param disk_path Path to the primary disk file.
- * @param disk_parameters Pointer to the disk parameters.
- * @param swap_disk_paths Array of paths to swap disk files.
- * @param swap_disk_count Number of swap disks.
- * @return flashcart_err_t Error code.
+ * @param disk_path 主磁盘文件路径。
+ * @param disk_parameters 指向磁盘参数的指针。
+ * @param swap_disk_paths 用于交换磁盘文件的路径数组。
+ * @param swap_disk_count 交换磁盘的数量。
+ * @return flashcart_err_t 错误码。
  */
 flashcart_err_t flashcart_load_64dd_disks (char *disk_path, flashcart_disk_parameters_t *disk_parameters, char **swap_disk_paths, int swap_disk_count) {
     if (!flashcart->load_64dd_disks) {
@@ -381,19 +381,19 @@ flashcart_err_t flashcart_load_64dd_disks (char *disk_path, flashcart_disk_param
 }
 
 /**
- * @brief Check whether hardware button state query is supported.
+ * @brief 检查是否支持硬件按键状态查询。
  *
- * @return bool True if supported.
+ * @return bool 支持时为 true。
  */
 bool flashcart_has_button_state (void) {
     return (flashcart->get_button_state != NULL);
 }
 
 /**
- * @brief Get realtime hardware button state.
+ * @brief 获取实时硬件按键状态。
  *
- * @param pressed Output pointer for button state.
- * @return flashcart_err_t Result code.
+ * @param pressed 用于输出按键状态的指针。
+ * @return flashcart_err_t 结果码。
  */
 flashcart_err_t flashcart_get_button_state (bool *pressed) {
     if (pressed == NULL) {
@@ -408,20 +408,20 @@ flashcart_err_t flashcart_get_button_state (bool *pressed) {
 }
 
 /**
- * @brief Check whether voltage/temperature diagnostics are supported.
+ * @brief 检查是否支持电压/温度诊断。
  *
- * @return bool True if supported.
+ * @return bool 支持时为 true。
  */
 bool flashcart_has_voltage_temperature (void) {
     return (flashcart->get_voltage_temperature != NULL);
 }
 
 /**
- * @brief Get realtime voltage and temperature diagnostics.
+ * @brief 获取实时电压和温度诊断。
  *
- * @param voltage_mv Output voltage in millivolts.
- * @param temperature_deci_c Output temperature in deci-degrees Celsius.
- * @return flashcart_err_t Result code.
+ * @param voltage_mv 输出电压，单位为毫伏。
+ * @param temperature_deci_c 输出温度，单位为 0.1 摄氏度。
+ * @return flashcart_err_t 结果码。
  */
 flashcart_err_t flashcart_get_voltage_temperature (uint16_t *voltage_mv, int16_t *temperature_deci_c) {
     if ((voltage_mv == NULL) || (temperature_deci_c == NULL)) {
@@ -436,10 +436,10 @@ flashcart_err_t flashcart_get_voltage_temperature (uint16_t *voltage_mv, int16_t
 }
 
 /**
- * @brief Set the next boot mode for the flashcart.
+ * @brief 设置烧录卡的下次启动模式。
  * 
- * @param boot_mode The boot mode to set.
- * @return flashcart_err_t Error code.
+ * @param boot_mode 要设置的启动模式。
+ * @return flashcart_err_t 错误码。
  */
 flashcart_err_t flashcart_set_next_boot_mode (flashcart_reboot_mode_t boot_mode) {
     if (!flashcart->set_next_boot_mode) {

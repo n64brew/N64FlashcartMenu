@@ -44,13 +44,13 @@ static settings_t init = {
     .rumble_enabled = false,               // 是否启用震动反馈
     .wrap_file_list_scrolling = false,
     .show_full_rom_descriptions = false,
-    /* SC64SS: the save state hotkeys */
+    /* SC64SS: 存档状态快捷键 */
     .ss_key_save = "L+R+Up",
     .ss_key_load = "L+R+Down",
     .ss_key_panel = "R+Z+Start",
     .ss_key_step = "L",
     .ss_key_shot = "",
-    /* SC64SS: the reset button */
+    /* SC64SS: 重置按钮 */
     .reset_restarts_rom = false,
     .reset_rom_path = "",
 };
@@ -157,7 +157,7 @@ void settings_load (settings_t *settings) {
     settings->show_full_rom_descriptions =
         ini_get_bool(ini, "menu", "show_full_rom_descriptions", init.show_full_rom_descriptions);
 
-    /* SC64SS: the save state hotkeys */
+    /* SC64SS: 存档状态快捷键 */
     free(settings->ss_key_save);
     settings->ss_key_save = strdup(ini_get_string(ini, "savestates", "hotkey_save", init.ss_key_save));
     free(settings->ss_key_load);
@@ -174,7 +174,7 @@ void settings_load (settings_t *settings) {
     settings->ss_key_shot = strdup(ini_get_string(ini, "savestates", "screenshot_button", init.ss_key_shot));
     settings->ss_key_set_shot = ini_get_int(ini, "savestates", "screenshot_button_set", 0);
 
-    /* SC64SS: the reset button */
+    /* SC64SS: 重置按钮 */
     settings->reset_restarts_rom = ini_get_bool(ini, "menu", "reset_restarts_rom", init.reset_restarts_rom);
     free(settings->reset_rom_path);
     settings->reset_rom_path = strdup(ini_get_string(ini, "reset", "rom_path", init.reset_rom_path));
@@ -226,7 +226,7 @@ void settings_save (settings_t *settings) {
     ini_set_bool(ini, "menu", "show_full_rom_descriptions", settings->show_full_rom_descriptions);
     // ini_set_bool(ini, "menu_beta_flag", "rumble_enabled", settings->rumble_enabled);
 
-    /* SC64SS: the save state hotkeys */
+    /* SC64SS: 存档状态快捷键 */
     ini_set_string(ini, "savestates", "hotkey_save", settings->ss_key_save);
     ini_set_string(ini, "savestates", "hotkey_load", settings->ss_key_load);
     ini_set_string(ini, "savestates", "hotkey_panel", settings->ss_key_panel);
@@ -234,7 +234,7 @@ void settings_save (settings_t *settings) {
     ini_set_int(ini, "savestates", "hotkey_save_set", settings->ss_key_set_save);
     ini_set_int(ini, "savestates", "hotkey_load_set", settings->ss_key_set_load);
     ini_set_int(ini, "savestates", "hotkey_panel_set", settings->ss_key_set_panel);
-    ini_set_bool(ini, "menu", "reset_restarts_rom", settings->reset_restarts_rom);   /* SC64SS: the reset button */
+    ini_set_bool(ini, "menu", "reset_restarts_rom", settings->reset_restarts_rom);   /* SC64SS: 重置按钮 */
     ini_set_string(ini, "reset", "rom_path", settings->reset_rom_path);
     ini_set_int(ini, "savestates", "hotkey_step_set", settings->ss_key_set_step);
     ini_set_string(ini, "savestates", "screenshot_button", settings->ss_key_shot);

@@ -1,6 +1,6 @@
 #include "lang.h"
 
-/* ========== English ========== */
+/* ========== 英语 ========== */
 const char* table_en_us[] = {
     [STR_MENU_CONTROLLER_PAK]  = "Controller Pak Manager",
     [STR_MENU_SETTINGS]        = "Menu Settings",
@@ -313,7 +313,7 @@ const char* table_en_us[] = {
     [STR_CPAK_NOTE_DUMP_ERR_WRITE]         = "Failed to write destination file!",
     [STR_CPAK_NOTE_DUMP_SUCCESS]           = "Controller %d save restored successfully!",
 
-    /* Datel Cheat Code Editor */
+    /* Datel 作弊码编辑器 */
     [STR_DATEL_TITLE]            = "Datel Cheat Editor",
     [STR_DATEL_NO_CODES]         = "^%02X** No Cheats Found **",
     [STR_DATEL_STATUS_ENABLED]    = "Enabled",
@@ -333,10 +333,10 @@ const char* table_en_us[] = {
     [STR_DATEL_ACT_SAVE]         = "L|Z: Save Changes\n  R: Options",
     [STR_DATEL_ACT_OPTIONS]      = "R: Options",
 
-    /* Error Screen */
+    /* 错误界面 */
     [STR_ERROR_UNKNOWN]  = "An unknown error occurred",
 
-    /* ZIP Extraction Screen */
+    /* ZIP 解压界面 */
     [STR_EXTRACT_ERR_EXISTS]   = "File already exists",
     [STR_EXTRACT_ERR_MKDIR]    = "Failed to create directory",
     [STR_EXTRACT_ERR_EXTRACT]  = "Failed to extract file",
@@ -347,17 +347,17 @@ const char* table_en_us[] = {
     [STR_EXTRACT_ACT_EXTRACT]  = "A: Extract\nB: Exit",
     [STR_EXTRACT_ACT_EXIT]     = "\nB: Exit",
 
-    /* Fatal Error Screen */
+    /* 致命错误界面 */
     [STR_FAULT_TITLE]          = "⚠ FATAL ERROR ⚠\n\n%s\n\n%s",
     [STR_FAULT_FIRMWARE_MSG]   = "Minimum supported firmware:\n64Drive: 2.05+\nEverDrive-64: ???+\nSummerCart64: 2.17.0+",
 
-    /* File Info Viewer */
+    /* 文件信息查看器 */
     [STR_FILE_INFO_ERR_STAT]        = "Failed to get file info",
     [STR_FILE_INFO_ACT_RESTORE_FULL]= "A: Restore to Controller Pak\nB: Back",
     [STR_FILE_INFO_ACT_RESTORE_NOTE]= "A: Restore Save to Controller Pak\nB: Back",
     [STR_FILE_INFO_ACT_EXIT]        = "\nB: Exit",
 
-    /* Flashcart Info Screen */
+    /* 烧录卡信息界面 */
     [STR_FLASHCART_TITLE]                     = "Flashcart Info",
     [STR_FLASHCART_TYPE] = "Type:\n  %s\n\nFirmware:\n  Version: %s\n\nFeatures:\n"
                            "  Virtual 64DD:     %s\n"
@@ -381,12 +381,12 @@ const char* table_en_us[] = {
     [STR_FLASHCART_BTN_PRESSED]  = "Pressed",
     [STR_FLASHCART_BTN_RELEASED] = "Released",
 
-    /* Favorites & History Screen */
+    /* 收藏与历史记录界面 */
     [STR_BOOKKEEPING_ACT_LOAD]      = "A: Load Game\n\n",
     [STR_BOOKKEEPING_ACT_REMOVE]    = "R: Remove Entry\n\n",
     [STR_BOOKKEEPING_ACT_SWITCH_TAB]= "◀ Switch Tab ▶\n\n",
 
-    /* PNG Image Viewer */
+    /* PNG 图片查看器 */
     [STR_IMAGE_ERR_INTERNAL]   = "PNG decoder internal error",
     [STR_IMAGE_ERR_BUSY]       = "PNG decode in progress",
     [STR_IMAGE_ERR_OOM]        = "Out of memory to decode PNG",
@@ -397,7 +397,7 @@ const char* table_en_us[] = {
     [STR_IMAGE_SET_BG_CONFIRM] = "Set %s as background image?\n\nA: Yes    B: Cancel",
     [STR_IMAGE_SET_BG_PREPARING]= "Preparing background image...",
 
-    /* 64DD Disk Load Screen */
+    /* 64DD 磁盘加载界面 */
     [STR_LOAD_DISK_ERR_IO]              = "I/O error loading 64DD disk info",
     [STR_LOAD_DISK_ERR_NO_FILE]         = "Failed to open 64DD disk file",
     [STR_LOAD_DISK_ERR_INVALID]         = "Invalid 64DD disk file",
@@ -427,7 +427,7 @@ const char* table_en_us[] = {
     [STR_LOAD_DISK_EMPTY_SLOT]      = "Empty",
     [STR_LOAD_DISK_WITH_ROM_LABEL]  = "Using Game Pak:\t",
 
-    /* Emulator ROM Load Screen */
+    /* 模拟器 ROM 加载界面 */
     [STR_LOAD_EMU_NAME_NES]        = "Nintendo Famicom (NES)",
     [STR_LOAD_EMU_NAME_SNES]       = "Super Nintendo (SNES)",
     [STR_LOAD_EMU_NAME_GB]         = "Nintendo Game Boy",
@@ -445,7 +445,7 @@ const char* table_en_us[] = {
     [STR_LOAD_EMU_PROGRESS]        = "Loading emulator ROM...",
     [STR_LOAD_EMU_ERR_UNSUPPORTED] = "Unsupported ROM type",
 
-    /* MP3 / FLAC Music Player */
+    /* MP3 / FLAC 音乐播放器 */
     [STR_MUSIC_ERR_OOM]             = "Out of memory",
     [STR_MUSIC_ERR_IO]              = "I/O error",
     [STR_MUSIC_ERR_NO_FILE]         = "No audio file loaded",
@@ -464,7 +464,7 @@ const char* table_en_us[] = {
     [STR_MUSIC_PLAYBACK_SHUFFLE]    = "Shuffle",
     [STR_MUSIC_PLAYBACK_PARTY]      = "Party Mode",
 
-    /* RTC Settings Screen */
+    /* RTC 设置界面 */
     [STR_RTC_DAY_SUN]    = "Sunday",
     [STR_RTC_DAY_MON]    = "Monday",
     [STR_RTC_DAY_TUE]    = "Tuesday",
@@ -493,7 +493,7 @@ const char* table_en_us[] = {
     [STR_RTC_ERR_SET_FAILED]    = "Failed to set RTC time",
     [STR_RTC_ERR_NOT_WRITABLE]  = "RTC is not writable",
 
-    /* N64 System Info Screen */
+    /* N64 系统信息界面 */
     [STR_SYS_INFO_TITLE]                  = "N64 System Info",
     [STR_SYS_INFO_EXP_PAK_INSTALLED]      = "Installed",
     [STR_SYS_INFO_EXP_PAK_NOT_INSTALLED]  = "Not Installed",
@@ -513,7 +513,7 @@ const char* table_en_us[] = {
     [STR_SYS_INFO_ACT_BACK]               = "\nB: Exit",
     [STR_SYS_INFO_BODY]                   = "\n\n4MB Expansion Pak: %s\nTV System: %s\n\nPort 1: %s %s\nPort 2: %s %s\nPort 3: %s %s\nPort 4: %s %s\n\nPhysical Drive: %s\n",
 
-    /* Text Viewer */
+    /* 文本查看器 */
     [STR_TEXT_ERR_ALLOC]      = "Failed to allocate memory for text file",
     [STR_TEXT_ERR_OPEN]       = "Failed to open text file",
     [STR_TEXT_ERR_STAT]       = "Failed to get text file size",
@@ -525,7 +525,7 @@ const char* table_en_us[] = {
     [STR_TEXT_ACT_SCROLL_HINT]= "↑↓: Scroll Text",
     [STR_TEXT_ACT_BACK]       = "B: Back",
 
-    /* Video Player */
+    /* 视频播放器 */
     [STR_VIDEO_CS_BT601_TV]    = "BT.601 TV Standard",
     [STR_VIDEO_CS_BT601_FULL]  = "BT.601 Full Range",
     [STR_VIDEO_CS_BT709_TV]    = "BT.709 TV Standard",
@@ -537,7 +537,7 @@ const char* table_en_us[] = {
     [STR_VIDEO_INFO_COLORSPACE]= "%s",
     [STR_VIDEO_ERR_RESOLUTION] = "Unsupported video: max 320x240, width a multiple of 32, height a multiple of 16",
 
-    /* File Info Component */
+    /* 文件信息组件 */
     [STR_FILE_TYPE_DIR]          = " Type: Directory\n",
     [STR_FILE_TYPE_N64_ROM]      = " Type: N64 Game ROM\n",
     [STR_FILE_TYPE_TEXT]         = " Type: Text File\n",
@@ -562,7 +562,7 @@ const char* table_en_us[] = {
     [STR_FILE_INFO_DIR_DETAIL]  = "\n\n\n\n Attributes: %s %s\n%s Modified: %s",
     [STR_FILE_INFO_FILE_DETAIL] = "\n\n\n\n Size: %llu bytes\n Attributes: %s %s\n%s Modified: %s",
 
-    /* File List Component */
+    /* 文件列表组件 */
     [STR_FILE_LIST_EMPTY]       = "\n^%02X** Empty Directory **",
     [STR_FILE_LIST_DIR_ICON]    = "[DIR] ",
     [STR_FILE_LIST_SIZE_UNKNOWN]= "Unknown",
@@ -572,7 +572,7 @@ const char* table_en_us[] = {
     [STR_FILE_LIST_SIZE_MB]     = "%lld MB",
     [STR_FILE_LIST_SIZE_GB]     = "%lld GB",
 
-    /* Tab Component */
+    /* 标签页组件 */
     [STR_TAB_FILES]      = "Files",
     [STR_TAB_HISTORY]    = "History",
     [STR_TAB_FAVORITES]  = "Favorites",
@@ -592,7 +592,7 @@ const char* table_en_us[] = {
     [STR_ABOUT_ACT_OSS]             = "L|Z: View OSS Libraries",
 };
 
-/* ========== 日本語 ========== */
+/* ========== 日语 ========== */
 const char* table_ja_jp[] = {
     [STR_MENU_CONTROLLER_PAK]  = "コントローラパック管理",
     [STR_MENU_SETTINGS]        = "メニュー設定",
@@ -905,7 +905,7 @@ const char* table_ja_jp[] = {
     [STR_CPAK_NOTE_DUMP_ERR_WRITE]         = "出力ファイルの書き込みに失敗しました！",
     [STR_CPAK_NOTE_DUMP_SUCCESS]           = "コントローラ %d のセーブが復元されました！",
 
-    /* Datel チートエディタ */
+    /* Datel 作弊码编辑器 */
     [STR_DATEL_TITLE]            = "Datel チートエディタ",
     [STR_DATEL_NO_CODES]         = "^%02X** チートが見つかりません **",
     [STR_DATEL_STATUS_ENABLED]    = "有効",
@@ -925,10 +925,10 @@ const char* table_ja_jp[] = {
     [STR_DATEL_ACT_SAVE]         = "L｜Z：変更を保存\n  R：オプション",
     [STR_DATEL_ACT_OPTIONS]      = "R：オプション",
 
-    /* エラー画面 */
+    /* 错误界面 */
     [STR_ERROR_UNKNOWN]  = "不明なエラーが発生しました",
 
-    /* ZIP展開画面 */
+    /* ZIP 解压界面 */
     [STR_EXTRACT_ERR_EXISTS]   = "ファイルは既に存在します",
     [STR_EXTRACT_ERR_MKDIR]    = "ディレクトリを作成できません",
     [STR_EXTRACT_ERR_EXTRACT]  = "ファイルの展開に失敗しました",
@@ -939,17 +939,17 @@ const char* table_ja_jp[] = {
     [STR_EXTRACT_ACT_EXTRACT]  = "A：展開\nB：終了",
     [STR_EXTRACT_ACT_EXIT]     = "\nB：終了",
 
-    /* 致命的エラー画面 */
+    /* 致命错误界面 */
     [STR_FAULT_TITLE]          = "⚠ 致命的なエラー ⚠\n\n%s\n\n%s",
     [STR_FAULT_FIRMWARE_MSG]   = "サポートされる最小ファームウェア：\n64Drive：2.05以降\nEverDrive-64：???以降\nSummerCart64：2.17.0以降",
 
-    /* ファイル情報ビューア */
+    /* 文件信息查看器 */
     [STR_FILE_INFO_ERR_STAT]        = "ファイル情報を取得できません",
     [STR_FILE_INFO_ACT_RESTORE_FULL]= "A：コントローラパックに復元\nB：戻る",
     [STR_FILE_INFO_ACT_RESTORE_NOTE]= "A：セーブをコントローラパックに復元\nB：戻る",
     [STR_FILE_INFO_ACT_EXIT]        = "\nB：終了",
 
-    /* フラッシュカート情報画面 */
+    /* 烧录卡信息界面 */
     [STR_FLASHCART_TITLE]                     = "フラッシュカート情報",
     [STR_FLASHCART_TYPE] = "タイプ：\n  %s\n\nファームウェア：\n  バージョン：%s\n\n機能：\n"
                            "  バーチャル64DD： %s\n"
@@ -973,12 +973,12 @@ const char* table_ja_jp[] = {
     [STR_FLASHCART_BTN_PRESSED]  = "押された",
     [STR_FLASHCART_BTN_RELEASED] = "離された",
 
-    /* お気に入り＆履歴画面 */
+    /* 收藏与历史记录界面 */
     [STR_BOOKKEEPING_ACT_LOAD]      = "A：ゲームをロード\n\n",
     [STR_BOOKKEEPING_ACT_REMOVE]    = "R：項目を削除\n\n",
     [STR_BOOKKEEPING_ACT_SWITCH_TAB]= "◀ タブ切替 ▶\n\n",
 
-    /* PNG画像ビューア */
+    /* PNG 图片查看器 */
     [STR_IMAGE_ERR_INTERNAL]   = "PNGデコーダ内部エラー",
     [STR_IMAGE_ERR_BUSY]       = "PNGデコード処理中です",
     [STR_IMAGE_ERR_OOM]        = "PNGデコードに必要なメモリが不足しています",
@@ -989,7 +989,7 @@ const char* table_ja_jp[] = {
     [STR_IMAGE_SET_BG_CONFIRM] = "%s を背景画像に設定しますか？\n\nA：はい    B：キャンセル",
     [STR_IMAGE_SET_BG_PREPARING]= "背景画像を準備中...",
 
-    /* 64DDディスクロード画面 */
+    /* 64DD 磁盘加载界面 */
     [STR_LOAD_DISK_ERR_IO]              = "64DDディスク情報の読み込み中にI/Oエラーが発生しました",
     [STR_LOAD_DISK_ERR_NO_FILE]         = "64DDディスクファイルを開けません",
     [STR_LOAD_DISK_ERR_INVALID]         = "無効な64DDディスクファイルです",
@@ -1019,7 +1019,7 @@ const char* table_ja_jp[] = {
     [STR_LOAD_DISK_EMPTY_SLOT]      = "空",
     [STR_LOAD_DISK_WITH_ROM_LABEL]  = "Game Pak使用：\t",
 
-    /* エミュレータROMロード画面 */
+    /* 模拟器 ROM 加载界面 */
     [STR_LOAD_EMU_NAME_NES]        = "ファミコン（NES）",
     [STR_LOAD_EMU_NAME_SNES]       = "スーパーファミコン（SNES）",
     [STR_LOAD_EMU_NAME_GB]         = "ゲームボーイ",
@@ -1037,7 +1037,7 @@ const char* table_ja_jp[] = {
     [STR_LOAD_EMU_PROGRESS]        = "エミュレータROMをロード中...",
     [STR_LOAD_EMU_ERR_UNSUPPORTED] = "未対応のROMタイプです",
 
-    /* MP3 / FLAC 音楽プレイヤー */
+    /* MP3 / FLAC 音乐播放器 */
     [STR_MUSIC_ERR_OOM]             = "メモリ不足",
     [STR_MUSIC_ERR_IO]              = "I/Oエラー",
     [STR_MUSIC_ERR_NO_FILE]         = "オーディオファイルがロードされていません",
@@ -1056,7 +1056,7 @@ const char* table_ja_jp[] = {
     [STR_MUSIC_PLAYBACK_SHUFFLE]    = "シャッフル",
     [STR_MUSIC_PLAYBACK_PARTY]      = "パーティーモード",
 
-    /* RTC設定画面 */
+    /* RTC 设置界面 */
     [STR_RTC_DAY_SUN]    = "日曜日",
     [STR_RTC_DAY_MON]    = "月曜日",
     [STR_RTC_DAY_TUE]    = "火曜日",
@@ -1085,7 +1085,7 @@ const char* table_ja_jp[] = {
     [STR_RTC_ERR_SET_FAILED]    = "RTCの設定に失敗しました",
     [STR_RTC_ERR_NOT_WRITABLE]  = "RTCは書き込み不可です",
 
-    /* N64システム情報画面 */
+    /* N64 系统信息界面 */
     [STR_SYS_INFO_TITLE]                  = "N64 システム情報",
     [STR_SYS_INFO_EXP_PAK_INSTALLED]      = "装着済み",
     [STR_SYS_INFO_EXP_PAK_NOT_INSTALLED]  = "未装着",
@@ -1105,7 +1105,7 @@ const char* table_ja_jp[] = {
     [STR_SYS_INFO_ACT_BACK]               = "\nB：終了",
     [STR_SYS_INFO_BODY]                   = "\n\n4MB エクスパンションパック：%s\nTVシステム：%s\n\nポート1：%s %s\nポート2：%s %s\nポート3：%s %s\nポート4：%s %s\n\n物理ドライブ：%s\n",
 
-    /* テキストビューア */
+    /* 文本查看器 */
     [STR_TEXT_ERR_ALLOC]      = "テキストファイル用のメモリ確保に失敗しました",
     [STR_TEXT_ERR_OPEN]       = "テキストファイルを開けません",
     [STR_TEXT_ERR_STAT]       = "テキストファイルのサイズを取得できません",
@@ -1117,7 +1117,7 @@ const char* table_ja_jp[] = {
     [STR_TEXT_ACT_SCROLL_HINT]= "↑↓：スクロール",
     [STR_TEXT_ACT_BACK]       = "B：戻る",
 
-    /* 動画プレイヤー */
+    /* 视频播放器 */
     [STR_VIDEO_CS_BT601_TV]    = "BT.601 TV 標準",
     [STR_VIDEO_CS_BT601_FULL]  = "BT.601 フルレンジ",
     [STR_VIDEO_CS_BT709_TV]    = "BT.709 TV 標準",
@@ -1129,7 +1129,7 @@ const char* table_ja_jp[] = {
     [STR_VIDEO_INFO_COLORSPACE]= "%s",
     [STR_VIDEO_ERR_RESOLUTION] = "動画の規格に非対応：320x240 以下、幅は32の倍数、高さは16の倍数",
 
-    /* ファイル情報コンポーネント */
+    /* 文件信息组件 */
     [STR_FILE_TYPE_DIR]          = " 種類：ディレクトリ\n",
     [STR_FILE_TYPE_N64_ROM]      = " 種類：N64 ゲーム ROM\n",
     [STR_FILE_TYPE_TEXT]         = " 種類：テキストファイル\n",
@@ -1154,7 +1154,7 @@ const char* table_ja_jp[] = {
     [STR_FILE_INFO_DIR_DETAIL]  = "\n\n\n\n 属性：%s %s\n%s 更新日時：%s",
     [STR_FILE_INFO_FILE_DETAIL] = "\n\n\n\n サイズ：%llu バイト\n 属性：%s %s\n%s 更新日時：%s",
 
-    /* ファイルリストコンポーネント */
+    /* 文件列表组件 */
     [STR_FILE_LIST_EMPTY]       = "\n^%02X** 空のディレクトリ **",
     [STR_FILE_LIST_DIR_ICON]    = "[DIR] ",
     [STR_FILE_LIST_SIZE_UNKNOWN]= "不明",
@@ -1164,7 +1164,7 @@ const char* table_ja_jp[] = {
     [STR_FILE_LIST_SIZE_MB]     = "%lld MB",
     [STR_FILE_LIST_SIZE_GB]     = "%lld GB",
 
-    /* タブコンポーネント */
+    /* 标签页组件 */
     [STR_TAB_FILES]      = "ファイル",
     [STR_TAB_HISTORY]    = "履歴",
     [STR_TAB_FAVORITES]  = "お気に入り",
@@ -1184,7 +1184,7 @@ const char* table_ja_jp[] = {
     [STR_ABOUT_ACT_OSS]             = "L｜Z：OSSライブラリを表示",
 };
 
-/* ========== Deutsch ========== */
+/* ========== 德语 ========== */
 const char* table_de_de[] = {
     [STR_MENU_CONTROLLER_PAK]  = "Controller Pak Verwaltung",
     [STR_MENU_SETTINGS]        = "Menü-Einstellungen",
@@ -1497,7 +1497,7 @@ const char* table_de_de[] = {
     [STR_CPAK_NOTE_DUMP_ERR_WRITE]         = "Schreiben der Zieldatei fehlgeschlagen!",
     [STR_CPAK_NOTE_DUMP_SUCCESS]           = "Spielstand von Controller %d erfolgreich wiederhergestellt!",
 
-    /* Datel Cheat-Editor */
+    /* Datel 作弊码编辑器 */
     [STR_DATEL_TITLE]            = "Datel Cheat Editor",
     [STR_DATEL_NO_CODES]         = "^%02X** Keine Cheats gefunden **",
     [STR_DATEL_STATUS_ENABLED]    = "Aktiviert",
@@ -1517,10 +1517,10 @@ const char* table_de_de[] = {
     [STR_DATEL_ACT_SAVE]         = "L|Z: Änderungen speichern\n  R: Optionen",
     [STR_DATEL_ACT_OPTIONS]      = "R: Optionen",
 
-    /* Fehlerbildschirm */
+    /* 错误界面 */
     [STR_ERROR_UNKNOWN]  = "Ein unbekannter Fehler ist aufgetreten",
 
-    /* ZIP-Entpacken Bildschirm */
+    /* ZIP 解压界面 */
     [STR_EXTRACT_ERR_EXISTS]   = "Datei existiert bereits",
     [STR_EXTRACT_ERR_MKDIR]    = "Verzeichnis konnte nicht erstellt werden",
     [STR_EXTRACT_ERR_EXTRACT]  = "Datei konnte nicht entpackt werden",
@@ -1531,17 +1531,17 @@ const char* table_de_de[] = {
     [STR_EXTRACT_ACT_EXTRACT]  = "A: Entpacken\nB: Beenden",
     [STR_EXTRACT_ACT_EXIT]     = "\nB: Beenden",
 
-    /* Fataler Fehler Bildschirm */
+    /* 致命错误界面 */
     [STR_FAULT_TITLE]          = "⚠ FATALER FEHLER ⚠\n\n%s\n\n%s",
     [STR_FAULT_FIRMWARE_MSG]   = "Mindestens unterstützte Firmware:\n64Drive: 2.05+\nEverDrive-64: ???+\nSummerCart64: 2.17.0+",
 
-    /* Dateiinfo-Betrachter */
+    /* 文件信息查看器 */
     [STR_FILE_INFO_ERR_STAT]        = "Dateiinformationen konnten nicht abgerufen werden",
     [STR_FILE_INFO_ACT_RESTORE_FULL]= "A: Auf Controller Pak wiederherstellen\nB: Zurück",
     [STR_FILE_INFO_ACT_RESTORE_NOTE]= "A: Spielstand auf Controller Pak wiederherstellen\nB: Zurück",
     [STR_FILE_INFO_ACT_EXIT]        = "\nB: Beenden",
 
-    /* Flashcart-Info Bildschirm */
+    /* 烧录卡信息界面 */
     [STR_FLASHCART_TITLE]                     = "Flashcart-Info",
     [STR_FLASHCART_TYPE] = "Typ:\n  %s\n\nFirmware:\n  Version: %s\n\nFunktionen:\n"
                            "  Virtuelles 64DD:    %s\n"
@@ -1565,12 +1565,12 @@ const char* table_de_de[] = {
     [STR_FLASHCART_BTN_PRESSED]  = "Gedrückt",
     [STR_FLASHCART_BTN_RELEASED] = "Losgelassen",
 
-    /* Favoriten & Verlauf Bildschirm */
+    /* 收藏与历史记录界面 */
     [STR_BOOKKEEPING_ACT_LOAD]      = "A: Spiel laden\n\n",
     [STR_BOOKKEEPING_ACT_REMOVE]    = "R: Eintrag entfernen\n\n",
     [STR_BOOKKEEPING_ACT_SWITCH_TAB]= "◀ Tab wechseln ▶\n\n",
 
-    /* PNG-Bildbetrachter */
+    /* PNG 图片查看器 */
     [STR_IMAGE_ERR_INTERNAL]   = "Interner PNG-Dekodierungsfehler",
     [STR_IMAGE_ERR_BUSY]       = "PNG-Dekodierung läuft",
     [STR_IMAGE_ERR_OOM]        = "Nicht genug Speicher zum Dekodieren der PNG",
@@ -1581,7 +1581,7 @@ const char* table_de_de[] = {
     [STR_IMAGE_SET_BG_CONFIRM] = "%s als Hintergrundbild festlegen?\n\nA: Ja    B: Abbrechen",
     [STR_IMAGE_SET_BG_PREPARING]= "Hintergrundbild wird vorbereitet...",
 
-    /* 64DD Disk-Ladebildschirm */
+    /* 64DD 磁盘加载界面 */
     [STR_LOAD_DISK_ERR_IO]              = "I/O-Fehler beim Laden der 64DD-Disk-Informationen",
     [STR_LOAD_DISK_ERR_NO_FILE]         = "64DD-Disk-Datei konnte nicht geöffnet werden",
     [STR_LOAD_DISK_ERR_INVALID]         = "Ungültige 64DD-Disk-Datei",
@@ -1611,7 +1611,7 @@ const char* table_de_de[] = {
     [STR_LOAD_DISK_EMPTY_SLOT]      = "Leer",
     [STR_LOAD_DISK_WITH_ROM_LABEL]  = "Game Pak verwenden:\t",
 
-    /* Emulator-ROM Ladebildschirm */
+    /* 模拟器 ROM 加载界面 */
     [STR_LOAD_EMU_NAME_NES]        = "Nintendo Famicom (NES)",
     [STR_LOAD_EMU_NAME_SNES]       = "Super Nintendo (SNES)",
     [STR_LOAD_EMU_NAME_GB]         = "Nintendo Game Boy",
@@ -1629,7 +1629,7 @@ const char* table_de_de[] = {
     [STR_LOAD_EMU_PROGRESS]        = "Emulator-ROM wird geladen...",
     [STR_LOAD_EMU_ERR_UNSUPPORTED] = "Nicht unterstützter ROM-Typ",
 
-    /* MP3 / FLAC Musikplayer */
+    /* MP3 / FLAC 音乐播放器 */
     [STR_MUSIC_ERR_OOM]             = "Nicht genug Speicher",
     [STR_MUSIC_ERR_IO]              = "I/O-Fehler",
     [STR_MUSIC_ERR_NO_FILE]         = "Keine Audiodatei geladen",
@@ -1648,7 +1648,7 @@ const char* table_de_de[] = {
     [STR_MUSIC_PLAYBACK_SHUFFLE]    = "Zufallswiedergabe",
     [STR_MUSIC_PLAYBACK_PARTY]      = "Party-Modus",
 
-    /* RTC-Einstellungen Bildschirm */
+    /* RTC 设置界面 */
     [STR_RTC_DAY_SUN]    = "Sonntag",
     [STR_RTC_DAY_MON]    = "Montag",
     [STR_RTC_DAY_TUE]    = "Dienstag",
@@ -1677,7 +1677,7 @@ const char* table_de_de[] = {
     [STR_RTC_ERR_SET_FAILED]    = "RTC-Zeit konnte nicht eingestellt werden",
     [STR_RTC_ERR_NOT_WRITABLE]  = "RTC ist nicht beschreibbar",
 
-    /* N64 Systeminfo Bildschirm */
+    /* N64 系统信息界面 */
     [STR_SYS_INFO_TITLE]                  = "N64 Systeminfo",
     [STR_SYS_INFO_EXP_PAK_INSTALLED]      = "Installiert",
     [STR_SYS_INFO_EXP_PAK_NOT_INSTALLED]  = "Nicht installiert",
@@ -1697,7 +1697,7 @@ const char* table_de_de[] = {
     [STR_SYS_INFO_ACT_BACK]               = "\nB: Beenden",
     [STR_SYS_INFO_BODY]                   = "\n\n4MB Expansion Pak: %s\nTV-System: %s\n\nPort 1: %s %s\nPort 2: %s %s\nPort 3: %s %s\nPort 4: %s %s\n\nPhysisches Laufwerk: %s\n",
 
-    /* Textbetrachter */
+    /* 文本查看器 */
     [STR_TEXT_ERR_ALLOC]      = "Speicher für Textdatei konnte nicht zugewiesen werden",
     [STR_TEXT_ERR_OPEN]       = "Textdatei konnte nicht geöffnet werden",
     [STR_TEXT_ERR_STAT]       = "Größe der Textdatei konnte nicht abgerufen werden",
@@ -1709,7 +1709,7 @@ const char* table_de_de[] = {
     [STR_TEXT_ACT_SCROLL_HINT]= "↑↓: Text scrollen",
     [STR_TEXT_ACT_BACK]       = "B: Zurück",
 
-    /* Videoplayer */
+    /* 视频播放器 */
     [STR_VIDEO_CS_BT601_TV]    = "BT.601 TV-Standard",
     [STR_VIDEO_CS_BT601_FULL]  = "BT.601 Vollbereich",
     [STR_VIDEO_CS_BT709_TV]    = "BT.709 TV-Standard",
@@ -1721,7 +1721,7 @@ const char* table_de_de[] = {
     [STR_VIDEO_INFO_COLORSPACE]= "%s",
     [STR_VIDEO_ERR_RESOLUTION] = "Video nicht unterstuetzt: max. 320x240, Breite Vielfaches von 32, Hoehe Vielfaches von 16",
 
-    /* Dateiinfo-Komponente */
+    /* 文件信息组件 */
     [STR_FILE_TYPE_DIR]          = " Typ: Verzeichnis\n",
     [STR_FILE_TYPE_N64_ROM]      = " Typ: N64 Spiel-ROM\n",
     [STR_FILE_TYPE_TEXT]         = " Typ: Textdatei\n",
@@ -1746,7 +1746,7 @@ const char* table_de_de[] = {
     [STR_FILE_INFO_DIR_DETAIL]  = "\n\n\n\n Attribute: %s %s\n%s Änderungsdatum: %s",
     [STR_FILE_INFO_FILE_DETAIL] = "\n\n\n\n Größe: %llu Bytes\n Attribute: %s %s\n%s Änderungsdatum: %s",
 
-    /* Dateilisten-Komponente */
+    /* 文件列表组件 */
     [STR_FILE_LIST_EMPTY]       = "\n^%02X** Leeres Verzeichnis **",
     [STR_FILE_LIST_DIR_ICON]    = "[DIR] ",
     [STR_FILE_LIST_SIZE_UNKNOWN]= "Unbekannt",
@@ -1756,7 +1756,7 @@ const char* table_de_de[] = {
     [STR_FILE_LIST_SIZE_MB]     = "%lld MB",
     [STR_FILE_LIST_SIZE_GB]     = "%lld GB",
 
-    /* Tab-Komponente */
+    /* 标签页组件 */
     [STR_TAB_FILES]      = "Dateien",
     [STR_TAB_HISTORY]    = "Verlauf",
     [STR_TAB_FAVORITES]  = "Favoriten",
@@ -1776,7 +1776,7 @@ const char* table_de_de[] = {
     [STR_ABOUT_ACT_OSS]             = "L|Z: OSS-Bibliotheken anzeigen",
 };
 
-/* ========== Français ========== */
+/* ========== 法语 ========== */
 const char* table_fr_fr[] = {
     [STR_MENU_CONTROLLER_PAK]  = "Gestion du Controller Pak",
     [STR_MENU_SETTINGS]        = "Paramètres du menu",
@@ -2089,7 +2089,7 @@ const char* table_fr_fr[] = {
     [STR_CPAK_NOTE_DUMP_ERR_WRITE]         = "Échec de l'écriture dans le fichier de destination !",
     [STR_CPAK_NOTE_DUMP_SUCCESS]           = "Sauvegarde du contrôleur %d restaurée avec succès !",
 
-    /* Éditeur de cheats Datel */
+    /* Datel 作弊码编辑器 */
     [STR_DATEL_TITLE]            = "Éditeur de cheats Datel",
     [STR_DATEL_NO_CODES]         = "^%02X** Aucun cheat trouvé **",
     [STR_DATEL_STATUS_ENABLED]    = "Activé",
@@ -2109,10 +2109,10 @@ const char* table_fr_fr[] = {
     [STR_DATEL_ACT_SAVE]         = "L|Z : Enregistrer les modifications\n  R : Options",
     [STR_DATEL_ACT_OPTIONS]      = "R : Options",
 
-    /* Écran d'erreur */
+    /* 错误界面 */
     [STR_ERROR_UNKNOWN]  = "Une erreur inconnue s'est produite",
 
-    /* Écran d'extraction ZIP */
+    /* ZIP 解压界面 */
     [STR_EXTRACT_ERR_EXISTS]   = "Le fichier existe déjà",
     [STR_EXTRACT_ERR_MKDIR]    = "Impossible de créer le répertoire",
     [STR_EXTRACT_ERR_EXTRACT]  = "Échec de l'extraction du fichier",
@@ -2123,17 +2123,17 @@ const char* table_fr_fr[] = {
     [STR_EXTRACT_ACT_EXTRACT]  = "A : Extraire\nB : Quitter",
     [STR_EXTRACT_ACT_EXIT]     = "\nB : Quitter",
 
-    /* Écran d'erreur fatale */
+    /* 致命错误界面 */
     [STR_FAULT_TITLE]          = "⚠ ERREUR FATALE ⚠\n\n%s\n\n%s",
     [STR_FAULT_FIRMWARE_MSG]   = "Micrologiciel minimum pris en charge :\n64Drive : 2.05+\nEverDrive-64 : ???+\nSummerCart64 : 2.17.0+",
 
-    /* Visualiseur d'informations de fichier */
+    /* 文件信息查看器 */
     [STR_FILE_INFO_ERR_STAT]        = "Impossible d'obtenir les informations du fichier",
     [STR_FILE_INFO_ACT_RESTORE_FULL]= "A : Restaurer sur le Controller Pak\nB : Retour",
     [STR_FILE_INFO_ACT_RESTORE_NOTE]= "A : Restaurer la sauvegarde sur le Controller Pak\nB : Retour",
     [STR_FILE_INFO_ACT_EXIT]        = "\nB : Quitter",
 
-    /* Écran d'informations de la flashcart */
+    /* 烧录卡信息界面 */
     [STR_FLASHCART_TITLE]                     = "Infos flashcart",
     [STR_FLASHCART_TYPE] = "Type :\n  %s\n\nMicrologiciel :\n  Version : %s\n\nFonctionnalités :\n"
                            "  64DD virtuel :     %s\n"
@@ -2157,12 +2157,12 @@ const char* table_fr_fr[] = {
     [STR_FLASHCART_BTN_PRESSED]  = "Enfoncé",
     [STR_FLASHCART_BTN_RELEASED] = "Relâché",
 
-    /* Écran des favoris et de l'historique */
+    /* 收藏与历史记录界面 */
     [STR_BOOKKEEPING_ACT_LOAD]      = "A : Lancer le jeu\n\n",
     [STR_BOOKKEEPING_ACT_REMOVE]    = "R : Supprimer l'élément\n\n",
     [STR_BOOKKEEPING_ACT_SWITCH_TAB]= "◀ Changer d'onglet ▶\n\n",
 
-    /* Visionneuse d'images PNG */
+    /* PNG 图片查看器 */
     [STR_IMAGE_ERR_INTERNAL]   = "Erreur interne du décodeur PNG",
     [STR_IMAGE_ERR_BUSY]       = "Décodage PNG en cours",
     [STR_IMAGE_ERR_OOM]        = "Mémoire insuffisante pour décoder le PNG",
@@ -2173,7 +2173,7 @@ const char* table_fr_fr[] = {
     [STR_IMAGE_SET_BG_CONFIRM] = "Définir %s comme image d'arrière-plan ?\n\nA : Oui    B : Annuler",
     [STR_IMAGE_SET_BG_PREPARING]= "Préparation de l'image d'arrière-plan...",
 
-    /* Écran de chargement du disque 64DD */
+    /* 64DD 磁盘加载界面 */
     [STR_LOAD_DISK_ERR_IO]              = "Erreur d'entrée/sortie lors du chargement des infos du disque 64DD",
     [STR_LOAD_DISK_ERR_NO_FILE]         = "Impossible d'ouvrir le fichier disque 64DD",
     [STR_LOAD_DISK_ERR_INVALID]         = "Fichier disque 64DD invalide",
@@ -2203,7 +2203,7 @@ const char* table_fr_fr[] = {
     [STR_LOAD_DISK_EMPTY_SLOT]      = "Vide",
     [STR_LOAD_DISK_WITH_ROM_LABEL]  = "Utiliser le Game Pak :\t",
 
-    /* Écran de chargement ROM émulateur */
+    /* 模拟器 ROM 加载界面 */
     [STR_LOAD_EMU_NAME_NES]        = "Nintendo Famicom (NES)",
     [STR_LOAD_EMU_NAME_SNES]       = "Super Nintendo (SNES)",
     [STR_LOAD_EMU_NAME_GB]         = "Nintendo Game Boy",
@@ -2221,7 +2221,7 @@ const char* table_fr_fr[] = {
     [STR_LOAD_EMU_PROGRESS]        = "Chargement du ROM émulateur...",
     [STR_LOAD_EMU_ERR_UNSUPPORTED] = "Type de ROM non pris en charge",
 
-    /* Lecteur audio MP3 / FLAC */
+    /* MP3 / FLAC 音乐播放器 */
     [STR_MUSIC_ERR_OOM]             = "Mémoire insuffisante",
     [STR_MUSIC_ERR_IO]              = "Erreur d'entrée/sortie",
     [STR_MUSIC_ERR_NO_FILE]         = "Aucun fichier audio chargé",
@@ -2240,7 +2240,7 @@ const char* table_fr_fr[] = {
     [STR_MUSIC_PLAYBACK_SHUFFLE]    = "Aléatoire",
     [STR_MUSIC_PLAYBACK_PARTY]      = "Mode fête",
 
-    /* Écran des paramètres RTC */
+    /* RTC 设置界面 */
     [STR_RTC_DAY_SUN]    = "Dimanche",
     [STR_RTC_DAY_MON]    = "Lundi",
     [STR_RTC_DAY_TUE]    = "Mardi",
@@ -2269,7 +2269,7 @@ const char* table_fr_fr[] = {
     [STR_RTC_ERR_SET_FAILED]    = "Échec du réglage de l'heure RTC",
     [STR_RTC_ERR_NOT_WRITABLE]  = "Le RTC n'est pas accessible en écriture",
 
-    /* Écran des infos système N64 */
+    /* N64 系统信息界面 */
     [STR_SYS_INFO_TITLE]                  = "Infos système N64",
     [STR_SYS_INFO_EXP_PAK_INSTALLED]      = "Installé",
     [STR_SYS_INFO_EXP_PAK_NOT_INSTALLED]  = "Non installé",
@@ -2289,7 +2289,7 @@ const char* table_fr_fr[] = {
     [STR_SYS_INFO_ACT_BACK]               = "\nB : Quitter",
     [STR_SYS_INFO_BODY]                   = "\n\nExpansion Pak 4 Mo : %s\nSystème TV : %s\n\nPort 1 : %s %s\nPort 2 : %s %s\nPort 3 : %s %s\nPort 4 : %s %s\n\nLecteur physique : %s\n",
 
-    /* Visualiseur de texte */
+    /* 文本查看器 */
     [STR_TEXT_ERR_ALLOC]      = "Échec de l'allocation mémoire pour le fichier texte",
     [STR_TEXT_ERR_OPEN]       = "Impossible d'ouvrir le fichier texte",
     [STR_TEXT_ERR_STAT]       = "Impossible d'obtenir la taille du fichier texte",
@@ -2301,7 +2301,7 @@ const char* table_fr_fr[] = {
     [STR_TEXT_ACT_SCROLL_HINT]= "↑↓ : Faire défiler",
     [STR_TEXT_ACT_BACK]       = "B : Retour",
 
-    /* Lecteur vidéo */
+    /* 视频播放器 */
     [STR_VIDEO_CS_BT601_TV]    = "BT.601 standard TV",
     [STR_VIDEO_CS_BT601_FULL]  = "BT.601 pleine plage",
     [STR_VIDEO_CS_BT709_TV]    = "BT.709 standard TV",
@@ -2313,7 +2313,7 @@ const char* table_fr_fr[] = {
     [STR_VIDEO_INFO_COLORSPACE]= "%s",
     [STR_VIDEO_ERR_RESOLUTION] = "Video non pris en charge : max 320x240, largeur multiple de 32, hauteur multiple de 16",
 
-    /* Composant d'informations de fichier */
+    /* 文件信息组件 */
     [STR_FILE_TYPE_DIR]          = " Type : Répertoire\n",
     [STR_FILE_TYPE_N64_ROM]      = " Type : ROM de jeu N64\n",
     [STR_FILE_TYPE_TEXT]         = " Type : Fichier texte\n",
@@ -2338,7 +2338,7 @@ const char* table_fr_fr[] = {
     [STR_FILE_INFO_DIR_DETAIL]  = "\n\n\n\n Attributs : %s %s\n%s Date de modif. : %s",
     [STR_FILE_INFO_FILE_DETAIL] = "\n\n\n\n Taille : %llu octets\n Attributs : %s %s\n%s Date de modif. : %s",
 
-    /* Composant de liste de fichiers */
+    /* 文件列表组件 */
     [STR_FILE_LIST_EMPTY]       = "\n^%02X** Répertoire vide **",
     [STR_FILE_LIST_DIR_ICON]    = "[REP] ",
     [STR_FILE_LIST_SIZE_UNKNOWN]= "Inconnu",
@@ -2348,7 +2348,7 @@ const char* table_fr_fr[] = {
     [STR_FILE_LIST_SIZE_MB]     = "%lld Mo",
     [STR_FILE_LIST_SIZE_GB]     = "%lld Go",
 
-    /* Composant d'onglets */
+    /* 标签页组件 */
     [STR_TAB_FILES]      = "Fichiers",
     [STR_TAB_HISTORY]    = "Historique",
     [STR_TAB_FAVORITES]  = "Favoris",
