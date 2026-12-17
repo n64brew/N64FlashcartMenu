@@ -436,6 +436,54 @@ static component_boxart_t *ui_components_boxart_init_from_rom_path(char *Img_pat
 /* =========================
    涓€姝ュ姞杞斤細浼樺厛缂撳瓨 鈫?鏃犵紦瀛樻墠鍔犺浇
    ========================= */
+static component_boxart_t *browser_preview_from_a3d(menu_t *menu, entry_t *entry) {
+    char *label_name = entry->name;
+    bool is_disk = (entry->type == ENTRY_TYPE_DISK);
+    path_t *rom_path = path_clone_push(menu->browser.directory, label_name);
+    char label_png[1024] = {0};
+    component_boxart_t *boxart = NULL;
+
+    if (label_preview_find_png(menu->storage_prefix, label_name, is_disk, label_png, sizeof(label_png))) {
+        boxart = ui_components_boxart_init_from_rom_path(label_png);
+    } else if (entry->type == ENTRY_TYPE_ROM) {
+        surface_t *label_img = label_preview_load_labels_db(menu->storage_prefix, path_get(rom_path));
+        if (label_img) {
+            component_boxart_t *b = calloc(1, sizeof(component_boxart_t));
+            if (b) {
+                b->state = BOXART_STATE_COMPLETED;
+                b->image = label_img;
+                boxart = b;
+            } else {
+                surface_free(label_img);
+                free(label_img);
+            }
+        }
+    }
+    path_free(rom_path);
+    return boxart;
+}
+
+static component_boxart_t *browser_preview_from_boxart(menu_t *menu, entry_t *entry) {
+    char boxart_path[1024] = {0};
+    const char *dir = path_get(menu->browser.directory);
+    const char *name = entry->name;
+    size_t dir_len = strlen(dir);
+    const char *dot = strrchr(name, '.');
+    size_t base_name_len = dot ? (size_t)(dot - name) : strlen(name);
+    size_t total_len = dir_len + 8 + base_name_len + 4 + 1;
+    if (total_len >= sizeof(boxart_path)) return NULL;
+
+    char *ptr = boxart_path;
+    memcpy(ptr, dir, dir_len); ptr += dir_len;
+    memcpy(ptr, "/boxart/", 8); ptr += 8;
+    memcpy(ptr, name, base_name_len); ptr += base_name_len;
+    memcpy(ptr, ".png", 4); ptr += 4;
+    *ptr = '\0';
+
+    if (!file_exists(boxart_path)) return NULL;
+    return ui_components_boxart_init_from_rom_path(boxart_path);
+}
+
 static void browser_do_load_preview(menu_t *menu) {
     if (!pending_preview_entry) return;
     if (pending_preview_entry == current_preview_entry) return;
@@ -445,8 +493,7 @@ static void browser_do_load_preview(menu_t *menu) {
     // 鍙鐞?ROM/妯℃嫙鍣?
     bool previewable = pending_preview_entry->type == ENTRY_TYPE_ROM ||
                        pending_preview_entry->type == ENTRY_TYPE_EMULATOR ||
-                       (menu->settings.preview_type == 1 &&
-                        pending_preview_entry->type == ENTRY_TYPE_DISK);
+                       pending_preview_entry->type == ENTRY_TYPE_DISK;
     if (!previewable)
     {
         preview_change_time = now;
@@ -464,64 +511,19 @@ static void browser_do_load_preview(menu_t *menu) {
     pending_preview_entry = NULL;
     browser_entry_t = NULL;
 
-    if (menu->settings.preview_type == 1) {
-        browser_entry_t = &boxart_cache[0];
-        ui_components_boxart_free(browser_entry_t->boxart);
-        browser_entry_t->boxart = NULL;
-
-        char *label_name = menu->browser.entry->name;
-        bool is_disk = (menu->browser.entry->type == ENTRY_TYPE_DISK);
-        path_t *rom_path = path_clone_push(menu->browser.directory, label_name);
-        char label_png[1024] = {0};
-
-        if (label_preview_find_png(menu->storage_prefix, label_name, is_disk, label_png, sizeof(label_png))) {
-            browser_entry_t->boxart = ui_components_boxart_init_from_rom_path(label_png);
-        } else if (menu->browser.entry->type == ENTRY_TYPE_ROM) {
-            surface_t *label_img = label_preview_load_labels_db(menu->storage_prefix, path_get(rom_path));
-            if (label_img) {
-                component_boxart_t *b = calloc(1, sizeof(component_boxart_t));
-                if (b) {
-                    b->state = BOXART_STATE_COMPLETED;
-                    b->image = label_img;
-                    browser_entry_t->boxart = b;
-                } else {
-                    surface_free(label_img);
-                    free(label_img);
-                }
-            }
-        }
-        path_free(rom_path);
-        return;
-    }
-
-    char current_boxart_path[1024] = {0};
-    const char *dir = path_get(menu->browser.directory);
-    const char *name = menu->browser.entry->name;
-
-    // 优化：手动拼接路径，避免 snprintf 的格式化开销
-    size_t dir_len = strlen(dir);
-    size_t name_len = strlen(name);
-    
-    // 鏌ユ壘鍚庣紑 '.' 鐨勪綅缃?
-    const char *dot = strrchr(name, '.');
-    size_t base_name_len = dot ? (size_t)(dot - name) : name_len;
-
-    // 检查缓冲区是否足够: dir + "/boxart/" + base_name + ".png" + '\0'
-    size_t total_len = dir_len + 8 + base_name_len + 4 + 1; 
-    if (total_len >= sizeof(current_boxart_path)) return; // 防止溢出
-
-    // 高效内存拷贝拼接
-    char *ptr = current_boxart_path;
-    memcpy(ptr, dir, dir_len); ptr += dir_len;
-    memcpy(ptr, "/boxart/", 8); ptr += 8;
-    memcpy(ptr, name, base_name_len); ptr += base_name_len;
-    memcpy(ptr, ".png", 4); ptr += 4;
-    *ptr = '\0';
-
     browser_entry_t = &boxart_cache[0];
     ui_components_boxart_free(browser_entry_t->boxart);
-    // 仅当 isNew == true 时，才真正去初始化并加载 Boxart
-    browser_entry_t->boxart = ui_components_boxart_init_from_rom_path(current_boxart_path);
+    browser_entry_t->boxart = NULL;
+
+    component_boxart_t *preview = NULL;
+    if (menu->settings.preview_type == 1) {
+        preview = browser_preview_from_a3d(menu, menu->browser.entry);
+        if (!preview) preview = browser_preview_from_boxart(menu, menu->browser.entry);
+    } else {
+        preview = browser_preview_from_boxart(menu, menu->browser.entry);
+        if (!preview) preview = browser_preview_from_a3d(menu, menu->browser.entry);
+    }
+    browser_entry_t->boxart = preview;
 }
 
 
