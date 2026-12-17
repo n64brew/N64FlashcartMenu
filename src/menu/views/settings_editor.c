@@ -588,7 +588,7 @@ static void draw(menu_t *menu, surface_t *d) {
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
         "\n\n"
-        "  Default Directory : %s\n\n"
+        "  %s：\t%s\n\n"
         "%s：\n"
         "     %s：\t%s\n"
         "     %s：\t%s\n"
@@ -617,6 +617,7 @@ static void draw(menu_t *menu, surface_t *d) {
         "%s\n"
         "%s\n"
         "%s\n",
+        _T(STR_SETTING_DEFAULT_DIR),
         menu->settings.default_directory,
         _T(STR_ACT_ENTER),
         _T(STR_SETTING_SHOW_HIDDEN),

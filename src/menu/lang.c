@@ -55,6 +55,7 @@ const char* table_zh_cn[] = {
     [STR_PREVIEW_SOURCE_BOXART]       = "Boxart 优先",
     [STR_PREVIEW_SOURCE_A3D]          = "labels.db 优先",
     [STR_SETTING_WRAP_FILE_LIST] = "列表循环滚动",
+    [STR_SETTING_DEFAULT_DIR] = "默认目录",
     [STR_SETTING_SAVE_STATE_HOTKEYS] = "即时存档热键",
     [STR_SETTING_RESET_BUTTON] = "重置按钮",
     [STR_RESET_BUTTON_MENU] = "返回菜单",
