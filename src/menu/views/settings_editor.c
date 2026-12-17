@@ -601,8 +601,8 @@ static void draw(menu_t *menu, surface_t *d) {
         "     %s：\t%s\n"
         "     %s：\t%s\n"
         "     %s：\t%s\n"
-        "     Wrap File List    : %s\n"
-        "     Reset Button      : %s\n"
+        "     %s：\t%s\n"
+        "     %s：\t%s\n"
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
         "     %s：\t%s\n"
 #else
@@ -641,8 +641,10 @@ static void draw(menu_t *menu, surface_t *d) {
         format_switch(menu->settings.pal60_enabled),
         _T(STR_SETTING_JOYBUS_RTC),
         format_switch(menu->settings.joybus_rtc_enabled),
+        _T(STR_SETTING_WRAP_FILE_LIST),
         format_switch(menu->settings.wrap_file_list_scrolling),
-        menu->settings.reset_restarts_rom ? "Restart game" : "Menu",
+        _T(STR_SETTING_RESET_BUTTON),
+        _T(menu->settings.reset_restarts_rom ? STR_RESET_BUTTON_RESTART : STR_RESET_BUTTON_MENU),
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
         _T(STR_SETTING_LOADING_PROGRESS),
         format_switch(menu->settings.loading_progress_bar_enabled),
@@ -753,6 +755,10 @@ void view_settings_text_init(void) {
             strdup(_T(STR_SWITCH_ON));
         set_joybus_rtc_enabled_type_context_menu.list[1].text =
             strdup(_T(STR_SWITCH_OFF));
+        set_reset_button_context_menu.list[0].text =
+            strdup(_T(STR_RESET_BUTTON_MENU));
+        set_reset_button_context_menu.list[1].text =
+            strdup(_T(STR_RESET_BUTTON_RESTART));
         set_wrap_file_list_scrolling_context_menu.list[0].text =
             strdup(_T(STR_SWITCH_ON));
         set_wrap_file_list_scrolling_context_menu.list[1].text =
@@ -810,11 +816,11 @@ void view_settings_text_init(void) {
         options_context_menu.list[11].text =
             strdup(_T(STR_SETTING_LANGUAGE));
         options_context_menu.list[12].text =
-            strdup("Wrap File List");
+            strdup(_T(STR_SETTING_WRAP_FILE_LIST));
         options_context_menu.list[13].text =
-            strdup("Save State Hotkeys");
+            strdup(_T(STR_SETTING_SAVE_STATE_HOTKEYS));
         options_context_menu.list[14].text =
-            strdup("Reset Button");
+            strdup(_T(STR_SETTING_RESET_BUTTON));
 #ifndef FEATURE_AUTOLOAD_ROM_ENABLED
         options_context_menu.list[15].text =
             strdup(_T(STR_SETTING_FAST_REBOOT));
