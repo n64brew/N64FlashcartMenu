@@ -4,6 +4,7 @@
 #include "../actions.h"
 #include "../lang.h"
 #include <libdragon.h>
+#include <mpeg1.h>
 #include <string.h>
 #include <stdio.h>
 
@@ -158,6 +159,12 @@ static bool video_size_supported(int w, int h) {
 }
 
 void view_video_player_init(menu_t *menu) {
+    static bool codec_registered = false;
+    if (!codec_registered) {
+        video_register_codec(&mpeg1_codec);
+        codec_registered = true;
+    }
+
     if (!menu->browser.entry) {
         menu->next_mode = MENU_MODE_BROWSER;
         return;

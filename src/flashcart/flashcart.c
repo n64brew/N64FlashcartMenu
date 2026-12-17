@@ -448,3 +448,11 @@ flashcart_err_t flashcart_set_next_boot_mode (flashcart_reboot_mode_t boot_mode)
 
     return flashcart->set_next_boot_mode(boot_mode);
 }
+
+flashcart_err_t flashcart_set_rtc_enabled (bool enabled) {
+    if (!flashcart->set_rtc_enabled) {
+        return FLASHCART_ERR_FUNCTION_NOT_SUPPORTED;
+    }
+
+    return flashcart->set_rtc_enabled(enabled);
+}

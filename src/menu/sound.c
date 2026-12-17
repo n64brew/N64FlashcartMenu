@@ -43,6 +43,8 @@ static void sound_reconfigure (int frequency) {
 
         // Attempt to initialize wav64 compression level 1
         wav64_init_compression(1);
+        // Initialize ULC (level 2) so video audio tracks encoded as ULC .wav64 can be loaded
+        wav64_init_compression(2);
 
         // Ensure SFX channel can play standard 44.1 kHz effects even if the
         // global mixer/sample rate was reconfigured to a lower value for MP3.

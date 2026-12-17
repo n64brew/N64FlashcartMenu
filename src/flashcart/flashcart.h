@@ -106,6 +106,8 @@ typedef struct {
     flashcart_err_t (*set_save_writeback) (char *save_path);
     /** @brief The flashcart set boot mode function */
     flashcart_err_t (*set_next_boot_mode) (flashcart_reboot_mode_t boot_mode);
+    /** @brief The flashcart set RTC enabled function (hides the Joybus RTC from the N64 when disabled) */
+    flashcart_err_t (*set_rtc_enabled) (bool enabled);
 } flashcart_t;
 
 /**
@@ -242,5 +244,13 @@ flashcart_err_t flashcart_get_voltage_temperature (uint16_t *voltage_mv, int16_t
 * @return flashcart_err_t Error code.
 */
 flashcart_err_t flashcart_set_next_boot_mode (flashcart_reboot_mode_t boot_mode);
+
+/**
+ * @brief Enable or disable the RTC seen by the N64 (if supported by flashcart).
+ *
+ * @param enabled Whether the RTC should be visible to the N64.
+ * @return flashcart_err_t Error code (FLASHCART_ERR_FUNCTION_NOT_SUPPORTED if unsupported).
+ */
+flashcart_err_t flashcart_set_rtc_enabled (bool enabled);
 
 #endif /* FLASHCART_H__ */

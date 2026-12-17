@@ -1,7 +1,7 @@
-/**
+﻿/**
  * @file view_browser.c
- * @brief 文件浏览器视图（右侧原生Boxart预览图 + 视频播放支持）
- * @note 多语言版：所有 _T() 调用均在函数体内，菜单文本在 init 时 strdup 填充
+ * @brief 鏂囦欢娴忚鍣ㄨ鍥撅紙鍙充晶鍘熺敓Boxart棰勮鍥?+ 瑙嗛鎾斁鏀寔锛?
+ * @note 澶氳瑷€鐗堬細鎵€鏈?_T() 璋冪敤鍧囧湪鍑芥暟浣撳唴锛岃彍鍗曟枃鏈湪 init 鏃?strdup 濉厖
  */
 
 #include <errno.h>
@@ -14,6 +14,8 @@
 
 #include "../cart_load.h"
 #include "../fonts.h"
+#include "../png_decoder.h"
+#include "../ui_components/constants.h"
 #include "../zip_entry_count.h"
 #include "../rom_info.h"
 #include "utils/fs.h"
@@ -25,7 +27,7 @@
 #include "../lang.h"
 
 /* =========================
-   预览图：缓存 + 快速切换优化
+   棰勮鍥撅細缂撳瓨 + 蹇€熷垏鎹紭鍖?
    ========================= */
 #define BOXART_CACHE_MAX 1
 #define BOXART_DISPLAY_W  320
@@ -44,44 +46,44 @@ static entry_t *pending_preview_entry = NULL;
 static entry_t *current_preview_entry = NULL;
 static uint32_t preview_change_time = ~0;
 
-/** @brief 压缩包扩展名 */
+/** @brief 鍘嬬缉鍖呮墿灞曞悕 */
 static const char *archive_extensions[] = { "zip", NULL };
 
-/** @brief 金手指文件扩展名 */
+/** @brief 閲戞墜鎸囨枃浠舵墿灞曞悕 */
 static const char *cheat_extensions[] = {
     "cht", "cheats", "datel", "gameshark", NULL
 };
 
-/** @brief 64DD 磁盘镜像扩展名 */
+/** @brief 64DD 纾佺洏闀滃儚鎵╁睍鍚?*/
 static const char *disk_extensions[] = { "ndd", NULL };
 
-/** @brief 模拟器 ROM 扩展名 */
+/** @brief 妯℃嫙鍣?ROM 鎵╁睍鍚?*/
 static const char *emulator_extensions[] = {"nes","fc","sfc","smc","fig","swc","gb","gbc","sms","gg","sg","chf", "rzx", "mx1", "mx2", "emu", NULL };
 
-/** @brief 图片文件扩展名 */
+/** @brief 鍥剧墖鏂囦欢鎵╁睍鍚?*/
 static const char *image_extensions[] = { "png", NULL };
 
-/** @brief 音乐文件扩展名 */
+/** @brief 闊充箰鏂囦欢鎵╁睍鍚?*/
 static const char *music_extensions[] = { "mp3", NULL };
 
-/** @brief N64 ROM 扩展名 */
+/** @brief N64 ROM 鎵╁睍鍚?*/
 static const char *n64_rom_extensions[] = { "z64","n64","v64","rom", NULL };
 
-/** @brief 视频文件扩展名 */
+/** @brief 瑙嗛鏂囦欢鎵╁睍鍚?*/
 static const char *video_extensions[] = {
     "m1v", NULL
 };
 
-/** @brief 补丁文件扩展名 */
+/** @brief 琛ヤ竵鏂囦欢鎵╁睍鍚?*/
 static const char *patch_extensions[] = { "bps","ips","aps","ups","xdelta", NULL };
 
-/** @brief 存档文件扩展名 */
+/** @brief 瀛樻。鏂囦欢鎵╁睍鍚?*/
 static const char *save_extensions[] = { "sav","eep","sra","srm","fla", NULL };
 
-/** @brief 文本文件扩展名 */
+/** @brief 鏂囨湰鏂囦欢鎵╁睍鍚?*/
 static const char *text_extensions[] = { "txt","yml","yaml", NULL };
 
-/** @brief ROM 元数据文件扩展名 */
+/** @brief ROM 鍏冩暟鎹枃浠舵墿灞曞悕 */
 static const char *rom_meta_extensions[] = { "meta","metadata", NULL };
 
 #define ARCHIVE_MAX_ENTRIES_JUMPER_PAK 512
@@ -92,9 +94,152 @@ static bool archive_entry_limit_exceeded = false;
 static bool archive_entry_precheck_failed = false;
 static bool directory_entry_limit_exceeded = false;
 
-/* =========================
-   受保护 / 隐藏路径
-   ========================= */
+// SC64SS: a preview of the highlighted image, decoded in the background once the cursor has
+// rested on it for a moment and drawn beside the list (which draws narrower meanwhile): a
+// folder of screenshots can be looked through without opening each one.
+#define PREVIEW_W       256
+#define PREVIEW_H       192
+#define PREVIEW_X1      (LIST_SCROLLBAR_X - 8)
+#define PREVIEW_X0      (PREVIEW_X1 - PREVIEW_W)
+#define PREVIEW_Y0      ((VISIBLE_AREA_Y0 + TAB_HEIGHT + LAYOUT_ACTIONS_SEPARATOR_Y) / 2 - PREVIEW_H / 2)
+#define PREVIEW_Y1      (PREVIEW_Y0 + PREVIEW_H)
+#define PREVIEW_LIST_W  (PREVIEW_X0 - 8 - VISIBLE_AREA_X0)
+
+#define PREVIEW_CACHE   6                 // recent decodes kept: scrolling back over them is instant
+
+static surface_t *preview_image = NULL;   // the one drawn: a cache entry's surface, or none
+static int preview_shown = -1;            // the entry it belongs to
+static int preview_index = -1;            // the entry whose decode is in flight (-1: none)
+static bool preview_loading = false;
+static bool preview_slot = false;         // the highlighted entry is an image: the list leaves the room
+static int preview_rest_index = -1;       // the entry the cursor rests on ...
+static int preview_rest = 0;              // ... and for how many frames
+static int preview_failed = -1;           // an entry whose decode failed: not tried again
+static struct { int index; surface_t *img; } preview_cache[PREVIEW_CACHE];
+static int preview_cache_next = 0;        // the slot the next decode replaces (the oldest)
+
+static void preview_abort (void) {
+    if (preview_loading) {
+        png_decoder_abort();
+        preview_loading = false;
+    }
+    preview_index = -1;
+}
+
+// everything goes: the entries change under it, or the view ends (the decoder and the memory
+// are the image viewer's then)
+static void preview_drop (void) {
+    preview_abort();
+    for (int i = 0; i < PREVIEW_CACHE; i++) {
+        if (preview_cache[i].img) {
+            surface_free(preview_cache[i].img);
+            free(preview_cache[i].img);
+            preview_cache[i].img = NULL;
+        }
+        preview_cache[i].index = -1;
+    }
+    preview_cache_next = 0;
+    preview_image = NULL;
+    preview_shown = -1;
+    preview_failed = -1;
+}
+
+static surface_t *preview_cached (int index) {
+    for (int i = 0; i < PREVIEW_CACHE; i++) {
+        if (preview_cache[i].img && (preview_cache[i].index == index)) {
+            return preview_cache[i].img;
+        }
+    }
+    return NULL;
+}
+
+static void preview_callback (png_err_t err, surface_t *decoded_image, void *callback_data) {
+    (void) callback_data;
+    preview_loading = false;
+    if ((err != PNG_OK) || !decoded_image) {   // no preview for this entry; the one up is another's, so down it goes
+        preview_failed = preview_index;
+        preview_index = -1;
+        preview_image = NULL;
+        preview_shown = -1;
+        return;
+    }
+    int k = preview_cache_next;
+    preview_cache_next = (preview_cache_next + 1) % PREVIEW_CACHE;
+    if (preview_cache[k].img) {
+        surface_free(preview_cache[k].img);
+        free(preview_cache[k].img);
+    }
+    preview_cache[k].index = preview_index;
+    preview_cache[k].img = decoded_image;
+    preview_image = decoded_image;
+    preview_shown = preview_index;
+    preview_index = -1;
+}
+
+static void preview_follow (menu_t *menu) {
+    entry_t *e = menu->browser.entry;
+    int want = (menu->browser.valid && !menu->browser.archive && e && (e->type == ENTRY_TYPE_IMAGE)) ? menu->browser.selected : -1;
+    preview_slot = (want >= 0);
+    if (want < 0) {
+        preview_abort();
+        preview_image = NULL;
+        preview_shown = -1;
+        preview_rest = 0;
+        return;
+    }
+    if (preview_shown == want) {
+        if (preview_loading && (preview_index != want)) {
+            preview_abort();            // (a decode for an entry the cursor left)
+        }
+        return;
+    }
+    surface_t *cached = preview_cached(want);
+    if (cached) {
+        preview_abort();
+        preview_image = cached;
+        preview_shown = want;
+        return;
+    }
+    if (preview_loading && (preview_index == want)) {
+        return;                         // in flight: the last thumbnail stays up meanwhile
+    }
+    if (want == preview_failed) {
+        preview_image = NULL;
+        preview_shown = -1;
+        return;
+    }
+    if (preview_rest_index != want) {
+        preview_rest_index = want;
+        preview_rest = 0;
+    }
+    if (++preview_rest < 3) {
+        return;                         // the cursor has to rest a moment (a fast scroll)
+    }
+    preview_abort();                    // whatever else was in flight
+    path_t *path = path_clone_push(menu->browser.directory, e->name);
+    preview_index = want;
+    preview_loading = true;
+    if (png_decoder_start(path_get(path), PREVIEW_W, PREVIEW_H, preview_callback, menu) != PNG_OK) {
+        preview_loading = false;        // busy or out of memory: none for this one, this time
+        preview_index = -1;
+    }
+    path_free(path);
+}
+
+static void preview_draw (void) {
+    if (!preview_slot) {
+        return;
+    }
+    ui_components_box_draw(PREVIEW_X0 - 2, PREVIEW_Y0 - 2, PREVIEW_X1 + 2, PREVIEW_Y1 + 2, RGBA32(0x00, 0x00, 0x00, 0xC0));
+    ui_components_border_draw(PREVIEW_X0 - 2, PREVIEW_Y0 - 2, PREVIEW_X1 + 2, PREVIEW_Y1 + 2);
+    if (preview_image) {
+        int x = PREVIEW_X0 + (PREVIEW_W - preview_image->width) / 2;
+        int y = PREVIEW_Y0 + (PREVIEW_H - preview_image->height) / 2;
+        rdpq_set_mode_copy(false);
+        rdpq_tex_blit(preview_image, x, y, NULL);
+    }
+}
+
 static const char *hidden_root_paths[] = {
     "/menu.bin",
     "/menu",
@@ -176,7 +321,7 @@ static bool path_is_hidden (path_t *path) {
 
 
 /* =========================
-   预览清理
+   棰勮娓呯悊
    ========================= */
 static void preview_cleanup(void) {
     browser_entry_t = NULL;
@@ -185,7 +330,7 @@ static void preview_cleanup(void) {
 }
 
 /* =========================
-   标记待加载：快速切换直接覆盖，只保留最后一项
+   鏍囪寰呭姞杞斤細蹇€熷垏鎹㈢洿鎺ヨ鐩栵紝鍙繚鐣欐渶鍚庝竴椤?
    ========================= */
 static void browser_mark_preview_pending(menu_t *menu, entry_t *entry) {
     if (!menu->settings.preview_enabled || !entry) {
@@ -194,18 +339,18 @@ static void browser_mark_preview_pending(menu_t *menu, entry_t *entry) {
     }
     if (entry == current_preview_entry) return;
 
-    // 直接覆盖 → 快速切换只保留最后一个
+    // 鐩存帴瑕嗙洊 鈫?蹇€熷垏鎹㈠彧淇濈暀鏈€鍚庝竴涓?
     pending_preview_entry = entry;
 }
 
 /**
- * @brief PNG 解码完成后的回调函数
+ * @brief PNG 瑙ｇ爜瀹屾垚鍚庣殑鍥炶皟鍑芥暟
  *
- * 当 PNG 解码完成时，由解码器调用此函数。
+ * 褰?PNG 瑙ｇ爜瀹屾垚鏃讹紝鐢辫В鐮佸櫒璋冪敤姝ゅ嚱鏁般€?
  *
- * @param err 解码错误码
- * @param decoded_image 解码后的图像表面
- * @param callback_data 指向 boxart 组件的指针
+ * @param err 瑙ｇ爜閿欒鐮?
+ * @param decoded_image 瑙ｇ爜鍚庣殑鍥惧儚琛ㄩ潰
+ * @param callback_data 鎸囧悜 boxart 缁勪欢鐨勬寚閽?
  */
 static void decoder_callback(
     png_err_t err,
@@ -224,7 +369,7 @@ static void decoder_callback(
     }
 
     if(!isFind)
-    {//已被释放了
+    {//宸茶閲婃斁浜?
         if (decoded_image) 
         {
             surface_free(decoded_image);
@@ -240,7 +385,7 @@ static void decoder_callback(
     }
     else if(err == PNG_ERR_ABORTED)
     {
-        boxart->state = BOXART_STATE_ABORTED;//中断
+        boxart->state = BOXART_STATE_ABORTED;//涓柇
     }
     else
     {
@@ -249,24 +394,24 @@ static void decoder_callback(
 }
 
 /**
- * @brief 从指定图片路径初始化并加载游戏封面组件
+ * @brief 浠庢寚瀹氬浘鐗囪矾寰勫垵濮嬪寲骞跺姞杞芥父鎴忓皝闈㈢粍浠?
  * 
- * @param Img_path 封面图片的完整路径（.png）
- * @param current_image_view 需要加载的图片显示类型
- * @return component_boxart_t* 初始化完成的封面组件指针，失败返回 NULL
+ * @param Img_path 灏侀潰鍥剧墖鐨勫畬鏁磋矾寰勶紙.png锛?
+ * @param current_image_view 闇€瑕佸姞杞界殑鍥剧墖鏄剧ず绫诲瀷
+ * @return component_boxart_t* 鍒濆鍖栧畬鎴愮殑灏侀潰缁勪欢鎸囬拡锛屽け璐ヨ繑鍥?NULL
  */
 static component_boxart_t *ui_components_boxart_init_from_rom_path(char *Img_path)
 {
-    // 分配封面组件结构体内存
+    // 鍒嗛厤灏侀潰缁勪欢缁撴瀯浣撳唴瀛?
     component_boxart_t *b;
     if ((b = calloc(1, sizeof(component_boxart_t))) == NULL) {
         return NULL;
     }
 
-    // 标记封面正在加载状态
+    // 鏍囪灏侀潰姝ｅ湪鍔犺浇鐘舵€?
     b->state = BOXART_STATE_LOADING;
     b->image = NULL;
-    //debugf("自定义封面路径：%s\n", Img_path);
+    //debugf("鑷畾涔夊皝闈㈣矾寰勶細%s\n", Img_path);
 
     png_err_t err = png_decoder_start(
             Img_path,
@@ -275,20 +420,20 @@ static component_boxart_t *ui_components_boxart_init_from_rom_path(char *Img_pat
             decoder_callback,
             b);
     // ------------------------------
-    // 3. 启动异步加载
+    // 3. 鍚姩寮傛鍔犺浇
     // ------------------------------
     if (err != PNG_OK) 
     {
         b->state = BOXART_STATE_FAILED;
     }
 
-    // 加载失败，释放内存
+    // 鍔犺浇澶辫触锛岄噴鏀惧唴瀛?
     //free(boxart);
     return b;
 }
 
 /* =========================
-   一步加载：优先缓存 → 无缓存才加载
+   涓€姝ュ姞杞斤細浼樺厛缂撳瓨 鈫?鏃犵紦瀛樻墠鍔犺浇
    ========================= */
 static void browser_do_load_preview(menu_t *menu) {
     if (!pending_preview_entry) return;
@@ -296,7 +441,7 @@ static void browser_do_load_preview(menu_t *menu) {
 
     uint32_t now = get_ticks();
 
-    // 只处理 ROM/模拟器
+    // 鍙鐞?ROM/妯℃嫙鍣?
     if (pending_preview_entry->type != ENTRY_TYPE_ROM && pending_preview_entry->type != ENTRY_TYPE_EMULATOR)
     {
         preview_change_time = now;
@@ -318,19 +463,19 @@ static void browser_do_load_preview(menu_t *menu) {
     const char *dir = path_get(menu->browser.directory);
     const char *name = menu->browser.entry->name;
 
-    // 优化：手动拼接路径，避免 snprintf 的格式化开销
+    // 浼樺寲锛氭墜鍔ㄦ嫾鎺ヨ矾寰勶紝閬垮厤 snprintf 鐨勬牸寮忓寲寮€閿€
     size_t dir_len = strlen(dir);
     size_t name_len = strlen(name);
     
-    // 查找后缀 '.' 的位置
+    // 鏌ユ壘鍚庣紑 '.' 鐨勪綅缃?
     const char *dot = strrchr(name, '.');
     size_t base_name_len = dot ? (size_t)(dot - name) : name_len;
 
-    // 检查缓冲区是否足够: dir + "/boxart/" + base_name + ".png" + '\0'
+    // 妫€鏌ョ紦鍐插尯鏄惁瓒冲: dir + "/boxart/" + base_name + ".png" + '\0'
     size_t total_len = dir_len + 8 + base_name_len + 4 + 1; 
-    if (total_len >= sizeof(current_boxart_path)) return; // 防止溢出
+    if (total_len >= sizeof(current_boxart_path)) return; // 闃叉婧㈠嚭
 
-    // 高效内存拷贝拼接
+    // 楂樻晥鍐呭瓨鎷疯礉鎷兼帴
     char *ptr = current_boxart_path;
     memcpy(ptr, dir, dir_len); ptr += dir_len;
     memcpy(ptr, "/boxart/", 8); ptr += 8;
@@ -340,7 +485,7 @@ static void browser_do_load_preview(menu_t *menu) {
 
     browser_entry_t = &boxart_cache[0];
     ui_components_boxart_free(browser_entry_t->boxart);
-    // 仅当 isNew == true 时，才真正去初始化并加载 Boxart
+    // 浠呭綋 isNew == true 鏃讹紝鎵嶇湡姝ｅ幓鍒濆鍖栧苟鍔犺浇 Boxart
     browser_entry_t->boxart = ui_components_boxart_init_from_rom_path(current_boxart_path);
 }
 
@@ -521,6 +666,7 @@ static bool load_directory (menu_t *menu) {
     int result;
     dir_t info;
 
+    preview_drop();                     // SC64SS: the entries change under it
     browser_list_free(menu);
     directory_entry_limit_exceeded = false;
 
@@ -530,7 +676,7 @@ static bool load_directory (menu_t *menu) {
 
     while (result == 0) {
         bool hide = false;
-        const char *ext = NULL; // 移到循环内，每个文件单独获取扩展名
+        const char *ext = NULL; // 绉诲埌寰幆鍐咃紝姣忎釜鏂囦欢鍗曠嫭鑾峰彇鎵╁睍鍚?
 
         if (!menu->settings.show_protected_entries) {
             path_push(path, info.d_name);
@@ -538,26 +684,26 @@ static bool load_directory (menu_t *menu) {
             path_pop(path);
         }
 
-        // 只对文件获取扩展名，目录不需要
+        // 鍙鏂囦欢鑾峰彇鎵╁睍鍚嶏紝鐩綍涓嶉渶瑕?
         if (info.d_type != DT_DIR) {
             ext = file_get_extension(info.d_name);
         }
 
-        // 隐藏 saves 文件夹
+        // 闅愯棌 saves 鏂囦欢澶?
         if (!hide && !menu->settings.show_saves_folder) {
             if (strcmp(info.d_name, SAVE_DIRECTORY_NAME) == 0) {
                 hide = true;
             }
         }
 
-        // 隐藏存档文件
+        // 闅愯棌瀛樻。鏂囦欢
         if (!hide && !menu->settings.show_save_files) {
             if (ext && file_has_extensions_ex(ext, save_extensions)) {
                 hide = true;
             }
         }
 
-        // 隐藏金手指文件
+        // 闅愯棌閲戞墜鎸囨枃浠?
         if (!hide && !menu->settings.show_cheat_files) {
             if (ext && file_has_extensions_ex(ext, cheat_extensions)) {
                 hide = true;
@@ -746,13 +892,37 @@ static void set_default_directory (menu_t *menu, void *arg) {
     settings_save(&menu->settings);
 }
 
-static void set_menu_next_mode(menu_t *menu, void *a) {
-    menu->next_mode = (menu_mode_t)a;
+// SC64SS: Add to favorites from the file list, for a ROM; the footer says for two seconds what
+// it did (added at the end of the list, already there, or the list full)
+static char favorite_notice[64];
+static int favorite_notice_frames = 0;
+
+static void add_favorite (menu_t *menu, void *arg) {
+    (void) arg;
+    path_t *path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
+    bookkeeping_favorite_result_t result = bookkeeping_favorite_add(&menu->bookkeeping, path, NULL, BOOKKEEPING_TYPE_ROM);
+    int position = bookkeeping_favorite_find(&menu->bookkeeping, path, NULL, BOOKKEEPING_TYPE_ROM) + 1;
+    path_free(path);
+    if (result == BOOKKEEPING_FAVORITE_FULL) {
+        snprintf(favorite_notice, sizeof(favorite_notice), "Favorites are full (%d)", FAVORITES_COUNT);
+    } else if (result == BOOKKEEPING_FAVORITE_PRESENT) {
+        snprintf(favorite_notice, sizeof(favorite_notice), "Already in favorites, number %d", position);
+    } else {
+        snprintf(favorite_notice, sizeof(favorite_notice), "Added to favorites, number %d", position);
+    }
+    favorite_notice_frames = 120;
 }
 
-/* =========================
-   右键菜单定义（.text 全部 NULL，运行时填充）
-   ========================= */
+static component_context_menu_t rom_context_menu = {
+    .list = {
+        { .text = "Show entry properties", .action = show_properties },
+        { .text = "Add to favorites", .action = add_favorite },
+        { .text = "Delete selected entry", .action = delete_entry },
+        { .text = "Set current directory as default", .action = set_default_directory },
+        COMPONENT_CONTEXT_MENU_LIST_END,
+    }
+};
+
 static component_context_menu_t entry_context_menu = {
     .list = {
         { NULL, show_properties,       NULL },
@@ -770,24 +940,48 @@ static component_context_menu_t archive_context_menu = {
     }
 };
 
+// the R menu for the selected entry: an archive's, a ROM's (SC64SS: with Add to favorites) or any other file's
+static component_context_menu_t *entry_context_menu_get (menu_t *menu) {
+    if (menu->browser.archive) {
+        return &archive_context_menu;
+    }
+    if (menu->browser.entry && (menu->browser.entry->type == ENTRY_TYPE_ROM)) {
+        return &rom_context_menu;
+    }
+    return &entry_context_menu;
+}
+
+static void set_menu_next_mode (menu_t *menu, void *arg) {
+    menu_mode_t next_mode = (menu_mode_t) (arg);
+    menu->next_mode = next_mode;
+}
+
+// SC64SS: the virtual Controller Paks view, every game's pak
+static void open_virtual_paks (menu_t *menu, void *arg) {
+    (void) arg;
+    menu->vpak_view.check_code = 0;
+    menu->vpak_view.from_rom = false;
+    menu->next_mode = MENU_MODE_VIRTUAL_PAK;
+}
+
 static component_context_menu_t settings_context_menu = {
     .list = {
-        { NULL, set_menu_next_mode, (void*)MENU_MODE_CONTROLLER_PAKFS },
-        { NULL, set_menu_next_mode, (void*)MENU_MODE_SETTINGS_EDITOR },
-        { NULL, set_menu_next_mode, (void*)MENU_MODE_RTC },
-        { NULL, set_menu_next_mode, (void*)MENU_MODE_CREDITS },
-        { NULL, set_menu_next_mode, (void*)MENU_MODE_FLASHCART },
-        { NULL, set_menu_next_mode, (void*)MENU_MODE_SYSTEM_INFO },
+        { .text = "Controller Pak manager", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CONTROLLER_PAKFS) },
+        { .text = "Virtual Controller Paks", .action = open_virtual_paks },
+        { .text = "Menu settings", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_SETTINGS_EDITOR) },
+        { .text = "Time (RTC) settings", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_RTC) },
+        { .text = "Menu information", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CREDITS) },
+        { .text = "Flashcart information", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_FLASHCART) },
+        { .text = "N64 information", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_SYSTEM_INFO) },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
 
 /* =========================
-   输入处理
+   杈撳叆澶勭悊
    ========================= */
 static void process(menu_t *menu) {
-    if (ui_components_context_menu_process(menu,
-        menu->browser.archive ? &archive_context_menu : &entry_context_menu)) return;
+    if (ui_components_context_menu_process(menu, entry_context_menu_get(menu))) return;
     if (ui_components_context_menu_process(menu, &settings_context_menu)) return;
 
     int sp = menu->actions.go_fast ? 10 : 1;
@@ -874,7 +1068,7 @@ static void process(menu_t *menu) {
         }
         sound_play_effect(SFX_EXIT);
     } else if (menu->actions.options && menu->browser.entry) {
-        ui_components_context_menu_show(menu->browser.archive ? &archive_context_menu : &entry_context_menu);
+        ui_components_context_menu_show(entry_context_menu_get(menu));
         sound_play_effect(SFX_SETTING);
     } else if (menu->actions.settings) {
         ui_components_context_menu_show(&settings_context_menu);
@@ -886,10 +1080,12 @@ static void process(menu_t *menu) {
         menu->next_mode = MENU_MODE_FAVORITE;
         sound_play_effect(SFX_CURSOR);
     }
+
+    preview_follow(menu);               // SC64SS
 }
 
 /* =========================
-   绘制UI
+   缁樺埗UI
    ========================= */
 static const char* get_act_text(entry_type_t type) {
     switch (type) {
@@ -915,7 +1111,9 @@ static void draw(menu_t *menu, surface_t *d) {
 
     ui_components_layout_draw_tabbed();
 
+    ui_components_file_list_set_width(preview_slot ? PREVIEW_LIST_W : 0);   // SC64SS
     ui_components_file_list_draw(menu->browser.list, menu->browser.entries, menu->browser.selected);
+    preview_draw();                                                          // SC64SS
 
     const char *act = get_act_text(
         menu->browser.entry ? menu->browser.entry->type : 0);
@@ -933,7 +1131,16 @@ static void draw(menu_t *menu, surface_t *d) {
         menu->browser.entries == 0 ? STL_GRAY : STL_DEFAULT, _T(STR_BAR_SETTINGS),
         menu->browser.entries == 0 ? STL_GRAY : STL_DEFAULT, _T(STR_BAR_OPTIONS));
 
-    if (menu->current_time >= 0) {
+    if (favorite_notice_frames > 0) {
+        favorite_notice_frames--;
+        ui_components_actions_bar_text_draw(
+            STL_DEFAULT,
+            ALIGN_CENTER, VALIGN_TOP,
+            "%s\n"
+            "\n",
+            favorite_notice
+        );
+    } else if (menu->current_time >= 0) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP,
             "%s\n%s", _T(STR_BAR_SCROLL_TABS),
@@ -949,7 +1156,7 @@ static void draw(menu_t *menu, surface_t *d) {
         ui_components_boxart_draw_bottom_center(
             browser_entry_t->boxart, BOXART_X + 20, BOXART_Y + 120);
 
-    ui_components_context_menu_draw(menu->browser.archive ? &archive_context_menu : &entry_context_menu);
+    ui_components_context_menu_draw(entry_context_menu_get(menu));
 
     ui_components_context_menu_draw(&settings_context_menu);
 
@@ -965,19 +1172,21 @@ void view_browser_text_init(void) {
     archive_context_menu.list[1].text = strdup(_T(STR_CTX_EXTRACT));
 
     settings_context_menu.list[0].text = strdup(_T(STR_MENU_CONTROLLER_PAK));
-    settings_context_menu.list[1].text = strdup(_T(STR_MENU_SETTINGS));
-    settings_context_menu.list[2].text = strdup(_T(STR_MENU_RTC));
-    settings_context_menu.list[3].text = strdup(_T(STR_MENU_ABOUT));
-    settings_context_menu.list[4].text = strdup(_T(STR_MENU_FLASHCART));
-    settings_context_menu.list[5].text = strdup(_T(STR_MENU_SYSTEM_INFO));
+    settings_context_menu.list[1].text = strdup("Virtual Controller Paks");
+    settings_context_menu.list[2].text = strdup(_T(STR_MENU_SETTINGS));
+    settings_context_menu.list[3].text = strdup(_T(STR_MENU_RTC));
+    settings_context_menu.list[4].text = strdup(_T(STR_MENU_ABOUT));
+    settings_context_menu.list[5].text = strdup(_T(STR_MENU_FLASHCART));
+    settings_context_menu.list[6].text = strdup(_T(STR_MENU_SYSTEM_INFO));
 }
 
 /* =========================
-   视图初始化
+   瑙嗗浘鍒濆鍖?
    ========================= */
 void view_browser_init(menu_t *menu) {
     if (!menu->browser.valid) {
         ui_components_context_menu_init(&entry_context_menu);
+        ui_components_context_menu_init(&rom_context_menu);
         ui_components_context_menu_init(&archive_context_menu);
         ui_components_context_menu_init(&settings_context_menu);
         if (load_directory(menu)) {
@@ -1011,4 +1220,8 @@ void view_browser_display (menu_t *menu, surface_t *display) {
     process(menu);
 
     draw(menu, display);
+
+    if (menu->next_mode != MENU_MODE_BROWSER) {
+        preview_drop();                 // SC64SS: the decoder is free for the next view (the image viewer)
+    }
 }

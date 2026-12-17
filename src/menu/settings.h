@@ -90,6 +90,27 @@ typedef struct {
     /** @brief 启动 ROM 时保持 Joybus RTC 运行（仅运行时有效，不保存到配置文件） */
     bool joybus_rtc_enabled;
 
+    /** @brief SC64SS: the save state hotkeys every game gets unless its own ini says otherwise ("L+R+Up") */
+    char *ss_key_save;
+    char *ss_key_load;
+    char *ss_key_panel;
+    char *ss_key_step;
+    /** @brief SC64SS: how many times each of those was set for every game. A game's own key
+     *  set before the last such set of that key no longer counts (hotkey_*_set in its ini). */
+    int ss_key_set_save;
+    int ss_key_set_load;
+    int ss_key_set_panel;
+    int ss_key_set_step;
+    /** @brief SC64SS: the screenshot button every game gets (empty: none), and its count */
+    char *ss_key_shot;
+    int ss_key_set_shot;
+
+    /** @brief SC64SS: the reset button starts the game that was running again, instead of the menu */
+    bool reset_restarts_rom;
+
+    /** @brief SC64SS: the game a reset starts again (noted at each launch while the above is on, taken away at every start) */
+    char *reset_rom_path;
+
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     /** @brief 是否允许跳过菜单，在开机或按下 RESET 时直接加载 ROM */
     bool rom_autoload_enabled;

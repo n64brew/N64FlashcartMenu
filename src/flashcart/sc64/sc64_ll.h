@@ -53,7 +53,8 @@ typedef enum {
     CFG_ID_DD_DISK_STATE, /**< Disk Drive disk state config */
     CFG_ID_BUTTON_STATE, /**< Button state config */
     CFG_ID_BUTTON_MODE, /**< Button mode config */
-    CFG_ID_ROM_EXTENDED_ENABLE /**< ROM extended enable config */
+    CFG_ID_ROM_EXTENDED_ENABLE, /**< ROM extended enable config */
+    CFG_ID_RTC_DISABLE /**< RTC disable config (hides Joybus RTC from the N64) */
 } sc64_cfg_id_t;
 
 /** @brief The SC64 Disk Drive Mode Enumeration. */

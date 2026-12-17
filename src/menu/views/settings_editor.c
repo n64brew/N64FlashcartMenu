@@ -1,6 +1,6 @@
 /**
  * @file view_settings.c
- * @brief 菜单设置界面（含多语言选择，全 _T() 化）
+ * @brief 鑿滃崟璁剧疆鐣岄潰锛堝惈澶氳瑷€閫夋嫨锛屽叏 _T() 鍖栵級
  */
 
 #include <stdbool.h>
@@ -12,13 +12,13 @@
 #include "views.h"
 
 /* =========================
-   静态状态
+   闈欐€佺姸鎬?
    ========================= */
 
 static bool show_message_reset_settings = false;
 
 /* =========================
-   设置项回调
+   璁剧疆椤瑰洖璋?
    ========================= */
 
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
@@ -100,6 +100,24 @@ static void set_joybus_rtc_enabled_type(menu_t *menu, void *arg) {
     menu->settings.joybus_rtc_enabled = (bool)(uintptr_t)arg;
 }
 
+static void set_wrap_file_list_scrolling_type(menu_t *menu, void *arg) {
+    menu->settings.wrap_file_list_scrolling = (bool)(uintptr_t)arg;
+    settings_save(&menu->settings);
+}
+
+static int get_wrap_file_list_scrolling_current_selection(menu_t *menu) {
+    return menu->settings.wrap_file_list_scrolling ? 0 : 1;
+}
+
+static component_context_menu_t set_wrap_file_list_scrolling_context_menu = {
+    .get_default_selection = get_wrap_file_list_scrolling_current_selection,
+    .list = {
+        { NULL, set_wrap_file_list_scrolling_type, (void *)(uintptr_t)true },
+        { NULL, set_wrap_file_list_scrolling_type, (void *)(uintptr_t)false },
+        COMPONENT_CONTEXT_MENU_LIST_END,
+    }
+};
+
 #ifndef FEATURE_AUTOLOAD_ROM_ENABLED
 static void set_use_rom_fast_reboot_enabled_type(
     menu_t *menu, void *arg) {
@@ -134,6 +152,24 @@ static void set_rumble_enabled_type(
 
 #endif
 
+// SC64SS: the reset button: the menu (as the SummerCart64 does it), or the game that was
+// running started again (view_startup_init)
+static void set_reset_restarts_rom_type (menu_t *menu, void *arg) {
+    menu->settings.reset_restarts_rom = (bool)(uintptr_t)(arg);
+    if (!menu->settings.reset_restarts_rom) {
+        free(menu->settings.reset_rom_path);
+        menu->settings.reset_rom_path = strdup("");
+    }
+    settings_save(&menu->settings);
+}
+
+// SC64SS: the save state hotkeys every game gets (a ROM's own options can override them)
+static void open_hotkeys (menu_t *menu, void *arg) {
+    (void)arg;
+    menu->hotkeys_for_rom = false;
+    menu->next_mode = MENU_MODE_HOTKEYS;
+}
+
 static void remove_background_image (menu_t *menu, void *arg) {
     (void)arg;
     (void)menu;
@@ -141,7 +177,7 @@ static void remove_background_image (menu_t *menu, void *arg) {
 }
 
 /* =========================
-   语言切换回调
+   璇█鍒囨崲鍥炶皟
    ========================= */
 
 static void set_language_type(menu_t *menu, void *arg) {
@@ -151,7 +187,7 @@ static void set_language_type(menu_t *menu, void *arg) {
 }
 
 /* =========================
-   子菜单（.text 全部 NULL，运行时填充）
+   瀛愯彍鍗曪紙.text 鍏ㄩ儴 NULL锛岃繍琛屾椂濉厖锛?
    ========================= */
 
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
@@ -344,6 +380,18 @@ static component_context_menu_t set_joybus_rtc_enabled_type_context_menu = {
     }
 };
 
+static int get_reset_restarts_rom_current_selection (menu_t *menu) {
+    return menu->settings.reset_restarts_rom ? 1 : 0;
+}
+
+static component_context_menu_t set_reset_button_context_menu = {
+    .get_default_selection = get_reset_restarts_rom_current_selection,
+    .list = {
+        {.text = "Menu", .action = set_reset_restarts_rom_type, .arg = (void *)(uintptr_t)(false) },
+        {.text = "Restart game", .action = set_reset_restarts_rom_type, .arg = (void *)(uintptr_t)(true) },
+    COMPONENT_CONTEXT_MENU_LIST_END,
+}};
+
 #ifndef FEATURE_AUTOLOAD_ROM_ENABLED
 static int get_use_rom_fast_reboot_current_selection(
     menu_t *menu) {
@@ -420,10 +468,6 @@ set_rumble_enabled_type_context_menu = {
 };
 #endif
 
-/* =========================
-   语言选择子菜单
-   ========================= */
-
 static int get_language_current_selection(menu_t *menu) {
     return (int)menu->settings.language;
 }
@@ -440,40 +484,39 @@ static component_context_menu_t set_language_context_menu = {
     }
 };
 
-/* =========================
-   主设置菜单
-   ========================= */
-
 static component_context_menu_t options_context_menu = {
     .list = {
-        { NULL, .submenu = &set_protected_entries_type_context_menu },
-        { NULL, .submenu = &set_soundfx_enabled_type_context_menu },
-        { NULL, .submenu = &set_bgm_enabled_type_context_menu },
-        { NULL, .submenu = &set_preview_enabled_type_context_menu },
-        { NULL, .submenu = &set_use_saves_folder_type_context_menu },
-        { NULL, .submenu = &set_show_saves_folder_type_context_menu },
-        { NULL, .submenu = &set_show_save_files_type_context_menu },
-        { NULL, .submenu = &set_show_cheat_files_type_context_menu },
-        { NULL, .submenu = &set_pal60_type_context_menu },
-        { NULL, .submenu = &set_joybus_rtc_enabled_type_context_menu },
-        { NULL, .submenu = &set_language_context_menu },
+        { .text = "Show Hidden Files", .submenu = &set_protected_entries_type_context_menu },
+        { .text = "Sound Effects", .submenu = &set_soundfx_enabled_type_context_menu },
+        { .text = "Background Music", .submenu = &set_bgm_enabled_type_context_menu },
+        { .text = "Preview", .submenu = &set_preview_enabled_type_context_menu },
+        { .text = "Use Saves Folder", .submenu = &set_use_saves_folder_type_context_menu },
+        { .text = "Show Saves Folder", .submenu = &set_show_saves_folder_type_context_menu },
+        { .text = "Show Save Files", .submenu = &set_show_save_files_type_context_menu },
+        { .text = "Show Cheat Files", .submenu = &set_show_cheat_files_type_context_menu },
+        { .text = "PAL60 Mode", .submenu = &set_pal60_type_context_menu },
+        { .text = "Joybus RTC", .submenu = &set_joybus_rtc_enabled_type_context_menu },
+        { .text = "Language", .submenu = &set_language_context_menu },
+        { .text = "Wrap File List", .submenu = &set_wrap_file_list_scrolling_context_menu },
+        { .text = "Save State Hotkeys", .action = open_hotkeys },
+        { .text = "Reset Button", .submenu = &set_reset_button_context_menu },
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-        { NULL, .submenu = &set_loading_progress_bar_enabled_context_menu },
+        { .text = "ROM Loading Bar", .submenu = &set_loading_progress_bar_enabled_context_menu },
 #else
-        { NULL, .submenu = &set_use_rom_fast_reboot_context_menu },
+        { .text = "Fast Reboot ROM", .submenu = &set_use_rom_fast_reboot_context_menu },
 #endif
         { NULL, .action = remove_background_image },
 #ifdef BETA_SETTINGS
-        { NULL, .submenu = &set_show_browser_file_extensions_context_menu },
-        { NULL, .submenu = &set_show_browser_rom_tags_context_menu },
-        { NULL, .submenu = &set_rumble_enabled_type_context_menu },
+        { .text = "Hide ROM Extensions", .submenu = &set_show_browser_file_extensions_context_menu },
+        { .text = "Hide ROM Tags", .submenu = &set_show_browser_rom_tags_context_menu },
+        { .text = "Rumble", .submenu = &set_rumble_enabled_type_context_menu },
 #endif
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
 
 /* =========================
-   输入处理
+   杈撳叆澶勭悊
    ========================= */
 
 static void process(menu_t *menu) {
@@ -505,7 +548,7 @@ static void process(menu_t *menu) {
 }
 
 /* =========================
-   界面绘制
+   鐣岄潰缁樺埗
    ========================= */
 
 static void draw(menu_t *menu, surface_t *d) {
@@ -525,33 +568,35 @@ static void draw(menu_t *menu, surface_t *d) {
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
         "\n\n"
-        "  %s：%s\n\n"
-        "%s：\n"
-        "     %s：%s\n"
-        "     %s：%s\n"
-        "     %s：%s\n"
-        "     %s：%s\n"
-        "     %s：%s\n"
-        "     %s：%s\n"
-        "     %s：%s\n"
-        "     %s：%s\n"
-        "  *  %s：%s\n"
+        "  Default Directory : %s\n\n"
+        "%s锛歕n"
+        "     %s锛歕t%s\n"
+        "     %s锛歕t%s\n"
+        "     %s锛歕t%s\n"
+        "     %s锛歕t%s\n"
+        "     %s锛歕t%s\n"
+        "     %s锛歕t%s\n"
+        "     %s锛歕t%s\n"
+        "     %s锛歕t%s\n"
+        "     %s锛歕t%s\n"
+        "     %s锛歕t%s\n"
+        "     Wrap File List    : %s\n"
+        "     Reset Button      : %s\n"
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-        "     %s：%s\n"
-        "     %s：%s\n"
+        "     %s锛歕t%s\n"
 #else
-        "     %s：%s\n"
+        "     %s锛歕t%s\n"
 #endif
 #ifdef BETA_SETTINGS
-        "     %s：%s\n"
-        "     %s：%s\n"
-        "     %s：%s\n"
+        "     %s锛歕t%s\n"
+        "     %s锛歕t%s\n"
+        "     %s锛歕t%s\n"
 #endif
         "\n\n"
         "%s\n"
         "%s\n"
         "%s\n",
-        _T(STR_SETTING_SHOW_HIDDEN), menu->settings.default_directory,
+        menu->settings.default_directory,
         _T(STR_ACT_ENTER),
         _T(STR_SETTING_SHOW_HIDDEN),
         format_switch(menu->settings.show_protected_entries),
@@ -573,9 +618,9 @@ static void draw(menu_t *menu, surface_t *d) {
         format_switch(menu->settings.pal60_enabled),
         _T(STR_SETTING_JOYBUS_RTC),
         format_switch(menu->settings.joybus_rtc_enabled),
+        format_switch(menu->settings.wrap_file_list_scrolling),
+        menu->settings.reset_restarts_rom ? "Restart game" : "Menu",
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-        _T(STR_SETTING_AUTOLOAD_ROM),
-        format_switch(menu->settings.rom_autoload_enabled),
         _T(STR_SETTING_LOADING_PROGRESS),
         format_switch(menu->settings.loading_progress_bar_enabled),
 #else
@@ -605,7 +650,7 @@ static void draw(menu_t *menu, surface_t *d) {
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_RIGHT, VALIGN_TOP,
-        "R：%s\n\n",
+        "R锛?s\n\n",
         _T(STR_SETTINGS_RESET_CONFIRM)
     );
 
@@ -613,7 +658,7 @@ static void draw(menu_t *menu, surface_t *d) {
 
     if (show_message_reset_settings) {
         ui_components_messagebox_draw(
-            "%s\n\nA：%s    B：%s",
+            "%s\n\nA锛?s    B锛?s",
             _T(STR_SETTINGS_RESET_CONFIRM),
             _T(STR_SETTINGS_RESET_YES),
             _T(STR_SETTINGS_RESET_NO)
@@ -624,11 +669,11 @@ static void draw(menu_t *menu, surface_t *d) {
 }
 
 /* =========================
-   视图生命周期
+   瑙嗗浘鐢熷懡鍛ㄦ湡
    ========================= */
 
 void view_settings_text_init(void) {
-        /* 语言子菜单 */
+        /* 璇█瀛愯彍鍗?*/
         set_language_context_menu.list[0].text =
             strdup(_T(STR_LANG_ZH_CN));
         set_language_context_menu.list[1].text =
@@ -640,7 +685,7 @@ void view_settings_text_init(void) {
         set_language_context_menu.list[4].text =
             strdup(_T(STR_LANG_FR_FR));
 
-        /* 开关子菜单 */
+        /* 寮€鍏冲瓙鑿滃崟 */
         set_protected_entries_type_context_menu.list[0].text =
             strdup(_T(STR_SWITCH_ON));
         set_protected_entries_type_context_menu.list[1].text =
@@ -681,6 +726,10 @@ void view_settings_text_init(void) {
             strdup(_T(STR_SWITCH_ON));
         set_joybus_rtc_enabled_type_context_menu.list[1].text =
             strdup(_T(STR_SWITCH_OFF));
+        set_wrap_file_list_scrolling_context_menu.list[0].text =
+            strdup(_T(STR_SWITCH_ON));
+        set_wrap_file_list_scrolling_context_menu.list[1].text =
+            strdup(_T(STR_SWITCH_OFF));
 #ifndef FEATURE_AUTOLOAD_ROM_ENABLED
         set_use_rom_fast_reboot_context_menu.list[0].text =
             strdup(_T(STR_SWITCH_ON));
@@ -708,7 +757,7 @@ void view_settings_text_init(void) {
             strdup(_T(STR_SWITCH_OFF));
 #endif
 
-        /* 主设置菜单 */
+        /* 涓昏缃彍鍗?*/
         options_context_menu.list[0].text =
             strdup(_T(STR_SETTING_SHOW_HIDDEN));
         options_context_menu.list[1].text =
@@ -731,21 +780,27 @@ void view_settings_text_init(void) {
             strdup(_T(STR_SETTING_JOYBUS_RTC));
         options_context_menu.list[10].text =
             strdup(_T(STR_SETTING_LANGUAGE));
-#ifndef FEATURE_AUTOLOAD_ROM_ENABLED
         options_context_menu.list[11].text =
+            strdup("Wrap File List");
+        options_context_menu.list[12].text =
+            strdup("Save State Hotkeys");
+        options_context_menu.list[13].text =
+            strdup("Reset Button");
+#ifndef FEATURE_AUTOLOAD_ROM_ENABLED
+        options_context_menu.list[14].text =
             strdup(_T(STR_SETTING_FAST_REBOOT));
 #else
-        options_context_menu.list[11].text =
+        options_context_menu.list[14].text =
             strdup(_T(STR_SETTING_LOADING_PROGRESS));
 #endif
-        options_context_menu.list[12].text =
+        options_context_menu.list[15].text =
             strdup(_T(STR_SETTING_REMOVE_BACKGROUND));
 #ifdef BETA_SETTINGS
-        options_context_menu.list[13].text =
+        options_context_menu.list[16].text =
             strdup(_T(STR_SETTING_HIDE_EXTENSIONS));
-        options_context_menu.list[14].text =
+        options_context_menu.list[17].text =
             strdup(_T(STR_SETTING_HIDE_TAGS));
-        options_context_menu.list[15].text =
+        options_context_menu.list[18].text =
             strdup(_T(STR_SETTING_RUMBLE));
 #endif
 }

@@ -314,6 +314,9 @@ static flashcart_err_t sc64_init (void) {
         }
     }
 
+    /* 固件复位后 RTC 应答默认恢复；旧固件不支持该配置项，忽略错误 */
+    sc64_ll_set_config(CFG_ID_RTC_DISABLE, false);
+
     return FLASHCART_OK;
 }
 
@@ -730,6 +733,14 @@ static flashcart_err_t sc64_set_save_writeback (char *save_path) {
     return FLASHCART_OK;
 }
 
+static flashcart_err_t sc64_set_rtc_enabled (bool enabled) {
+    if (sc64_ll_set_config(CFG_ID_RTC_DISABLE, !enabled) != SC64_OK) {
+        return FLASHCART_ERR_INT;
+    }
+
+    return FLASHCART_OK;
+}
+
 static flashcart_err_t sc64_set_bootmode (flashcart_reboot_mode_t boot_mode) {
 
     sc64_boot_mode_t type = BOOT_MODE_MENU;
@@ -789,6 +800,7 @@ static flashcart_t flashcart_sc64 = {
     .set_save_type = sc64_set_save_type,
     .set_save_writeback = sc64_set_save_writeback,
     .set_next_boot_mode = sc64_set_bootmode,
+    .set_rtc_enabled = sc64_set_rtc_enabled,
 };
 
 

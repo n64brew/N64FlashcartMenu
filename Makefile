@@ -22,12 +22,16 @@ N64_ROM_REGIONFREE = 1
 N64_ROM_REGION = E
 N64_ROM_EXPANSIONPAK = recommended
 
+# SC64SS: ROM autoload compiled in, as on upstream's develop branch; the Fast Reboot setting goes with it
+FLAGS ?= -DFEATURE_AUTOLOAD_ROM_ENABLED
+
 N64_CFLAGS += -iquote $(SOURCE_DIR) -iquote $(ASSETS_DIR) -I $(SOURCE_DIR)/libs -isystem $(SOURCE_DIR)/libs/miniz -flto=auto $(FLAGS)
 
 SRCS = \
 	main.c \
 	boot/boot.c \
 	boot/cheats.c \
+	boot/hook_blob.c \
 	boot/cic.c \
 	boot/reboot.S \
 	flashcart/64drive/64drive_ll.c \
@@ -89,6 +93,8 @@ SRCS = \
 	menu/views/load_disk.c \
 	menu/views/load_emulator.c \
 	menu/views/load_rom.c \
+	menu/views/hotkeys.c \
+	menu/views/virtual_pak.c \
 	menu/views/music_player.c \
 	menu/views/view_video_player.c \
 	menu/views/startup.c \
@@ -119,34 +125,32 @@ SOUNDS_WAV = \
 
 SOUNDS_XM ?=
 
-SOUNDS_XM ?=
-
 OBJS = $(addprefix $(BUILD_DIR)/, $(addsuffix .o,$(basename $(SRCS))))
 MINIZ_OBJS = $(filter $(BUILD_DIR)/libs/miniz/%.o,$(OBJS))
 SPNG_OBJS = $(filter $(BUILD_DIR)/libs/libspng/%.o,$(OBJS))
 DEPS = $(OBJS:.o=.d)
 
 FILESYSTEM = \
-	$(FILESYSTEM_DIR)/default_4M.font64 \
+	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(FONTS:%.ttf=%.font64))) \
 	$(addprefix $(FILESYSTEM_DIR)/menu/sounds/, $(notdir $(SOUNDS_WAV:%.wav=%.wav64))) \
 	$(addprefix $(FILESYSTEM_DIR)/menu/sounds/, $(notdir $(SOUNDS_XM:%.xm=%.xm64))) \
 	$(addprefix $(FILESYSTEM_DIR)/menu/sprites/, $(notdir $(IMAGES:%.png=%.sprite)))
 
 $(MINIZ_OBJS): N64_CFLAGS+=-Wno-unused-function -fcompare-debug-second
 $(SPNG_OBJS): N64_CFLAGS+=-DSPNG_USE_MINIZ -fcompare-debug-second
-$(FILESYSTEM_DIR)/menu/fonts/Firple-Bold.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 15 --charset $(ASSETS_DIR)/fonts/charset.txt --ellipsis 2026,1
+#$(FILESYSTEM_DIR)/default_8M.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 13 --charset $(ASSETS_DIR)/fonts/cn_8M.txt --ellipsis 2026,1
 $(FILESYSTEM_DIR)/default_4M.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 13 --charset $(ASSETS_DIR)/fonts/cn_4M.txt --ellipsis 2026,1
-$(FILESYSTEM_DIR)/default_4M.font64: $(ASSETS_DIR)/fonts/default_4M.ttf
-	@echo " [FONT] $@"
-	@$(N64_MKFONT) $(MKFONT_FLAGS) -o $(dir $@) "$<"
+#$(FILESYSTEM_DIR)/SourceHanSansHWHC-VF.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 13 --charset $(ASSETS_DIR)/fonts/cn.txt --ellipsis 2026,1
+#$(FILESYSTEM_DIR)/WenQuanYi_12px.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 13 --charset $(ASSETS_DIR)/fonts/cn.txt --ellipsis 2026,1
+#$(FILESYSTEM_DIR)/WenQuanYi_15px.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 13 --charset $(ASSETS_DIR)/fonts/cn.txt --ellipsis 2026,1
+#$(FILESYSTEM_DIR)/hanyixiaosong.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 13 --charset $(ASSETS_DIR)/fonts/cn.txt --ellipsis 2026,1
 $(FILESYSTEM_DIR)/menu/sounds/%.wav64: AUDIOCONV_FLAGS=--wav-compress 1
 
 $(@info $(shell mkdir -p ./$(FILESYSTEM_DIR) &> /dev/null))
 
-$(FILESYSTEM_DIR)/menu/fonts/%.font64: $(ASSETS_DIR)/fonts/%.ttf
-	@echo " [FONT] $@"
-	@mkdir -p $(dir $@)
-	@$(N64_MKFONT) $(MKFONT_FLAGS) -o $(dir $@) "$<"
+$(FILESYSTEM_DIR)/%.font64: $(ASSETS_DIR)/fonts/%.ttf
+	@echo "    [FONT] $@"
+	@$(N64_MKFONT) $(MKFONT_FLAGS) -o $(FILESYSTEM_DIR) "$<"
 
 $(FILESYSTEM_DIR)/menu/sounds/%.wav64: $(ASSETS_DIR)/sounds/%.wav
 	@echo " [AUDIO WAV] $@"
@@ -167,6 +171,8 @@ $(BUILD_DIR)/$(PROJECT_NAME).dfs: $(FILESYSTEM)
 
 $(BUILD_DIR)/menu/views/credits.o: .FORCE
 $(BUILD_DIR)/menu/views/credits.o: FLAGS+=-DMENU_VERSION=\"$(MENU_VERSION)\" -DBUILD_TIMESTAMP=\"$(BUILD_TIMESTAMP)\"
+# SC64SS: the save states release and the base version for the Menu information screen, when the version carries them (a build without the -ss suffix, CI's, gets the screen's own fallback)
+$(BUILD_DIR)/menu/views/credits.o: FLAGS+=$(if $(findstring -ss,$(MENU_VERSION)),-DSC64SS_RELEASE=\"$(lastword $(subst -ss, ,$(MENU_VERSION)))\" -DSC64SS_BASE=\"$(firstword $(subst -ss, ,$(MENU_VERSION)))\",)
 
 $(BUILD_DIR)/$(PROJECT_NAME).elf: $(OBJS)
 
