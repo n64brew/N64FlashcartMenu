@@ -55,19 +55,19 @@ static const char *cheat_extensions[] = {
     "cht", "cheats", "datel", "gameshark", NULL
 };
 
-/** @brief 64DD 纾佺洏闀滃儚鎵╁睍鍚?*/
+/** @brief 64DD 磁盘镜像扩展名 */
 static const char *disk_extensions[] = { "ndd", NULL };
 
-/** @brief 妯℃嫙鍣?ROM 鎵╁睍鍚?*/
+/** @brief 模拟器 ROM 扩展名 */
 static const char *emulator_extensions[] = {"nes","fc","sfc","smc","fig","swc","gb","gbc","sms","gg","sg","chf", "rzx", "mx1", "mx2", "emu", NULL };
 
-/** @brief 鍥剧墖鏂囦欢鎵╁睍鍚?*/
+/** @brief 图片文件扩展名 */
 static const char *image_extensions[] = { "png", NULL };
 
-/** @brief 闊充箰鏂囦欢鎵╁睍鍚?*/
+/** @brief 音乐文件扩展名 */
 static const char *music_extensions[] = { "mp3", NULL };
 
-/** @brief N64 ROM 鎵╁睍鍚?*/
+/** @brief N64 ROM 扩展名 */
 static const char *n64_rom_extensions[] = { "z64","n64","v64","rom", NULL };
 
 /** @brief 视频文件扩展名 */
@@ -75,13 +75,13 @@ static const char *video_extensions[] = {
     "m1v", NULL
 };
 
-/** @brief 琛ヤ竵鏂囦欢鎵╁睍鍚?*/
+/** @brief 补丁文件扩展名 */
 static const char *patch_extensions[] = { "bps","ips","aps","ups","xdelta", NULL };
 
-/** @brief 瀛樻。鏂囦欢鎵╁睍鍚?*/
+/** @brief 存档文件扩展名 */
 static const char *save_extensions[] = { "sav","eep","sra","srm","fla", NULL };
 
-/** @brief 鏂囨湰鏂囦欢鎵╁睍鍚?*/
+/** @brief 文本文件扩展名 */
 static const char *text_extensions[] = { "txt","yml","yaml", NULL };
 
 /** @brief ROM 元数据文件扩展名 */
@@ -347,7 +347,7 @@ static void browser_mark_preview_pending(menu_t *menu, entry_t *entry) {
 /**
  * @brief PNG 解码完成后的回调函数
  *
- * 褰?PNG 瑙ｇ爜瀹屾垚鏃讹紝鐢辫В鐮佸櫒璋冪敤姝ゅ嚱鏁般€?
+ * 当 PNG 解码完成时，由解码器调用此函数。
  *
  * @param err 解码错误码
  * @param decoded_image 解码后的图像表面
@@ -718,7 +718,7 @@ static bool load_directory (menu_t *menu) {
             ext = file_get_extension(info.d_name);
         }
 
-        // 闅愯棌 saves 鏂囦欢澶?
+        // 隐藏 saves 文件夹
         if (!hide && !menu->settings.show_saves_folder) {
             if (strcmp(info.d_name, SAVE_DIRECTORY_NAME) == 0) {
                 hide = true;

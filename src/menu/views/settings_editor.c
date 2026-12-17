@@ -12,13 +12,13 @@
 #include "views.h"
 
 /* =========================
-   闈欐€佺姸鎬?
+   静态状态
    ========================= */
 
 static bool show_message_reset_settings = false;
 
 /* =========================
-   璁剧疆椤瑰洖璋?
+   设置项回调
    ========================= */
 
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
