@@ -55,6 +55,8 @@ void settings_init (char *path) {
 
 /** @brief 从 SD 卡加载设置到内存 */
 void settings_load (settings_t *settings) {
+    settings->joybus_rtc_enabled = true;
+
     /* 如果配置文件不存在，则创建并写入默认值 */
     if (!file_exists(settings_path)) {
         settings_save(&init);

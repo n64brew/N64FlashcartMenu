@@ -96,6 +96,10 @@ static void set_pal60_type(menu_t *menu, void *arg) {
     settings_save(&menu->settings);
 }
 
+static void set_joybus_rtc_enabled_type(menu_t *menu, void *arg) {
+    menu->settings.joybus_rtc_enabled = (bool)(uintptr_t)arg;
+}
+
 #ifndef FEATURE_AUTOLOAD_ROM_ENABLED
 static void set_use_rom_fast_reboot_enabled_type(
     menu_t *menu, void *arg) {
@@ -327,6 +331,19 @@ static component_context_menu_t set_pal60_type_context_menu = {
     }
 };
 
+static int get_joybus_rtc_current_selection(menu_t *menu) {
+    return menu->settings.joybus_rtc_enabled ? 0 : 1;
+}
+
+static component_context_menu_t set_joybus_rtc_enabled_type_context_menu = {
+    .get_default_selection = get_joybus_rtc_current_selection,
+    .list = {
+        { NULL, set_joybus_rtc_enabled_type, (void *)(uintptr_t)true },
+        { NULL, set_joybus_rtc_enabled_type, (void *)(uintptr_t)false },
+        COMPONENT_CONTEXT_MENU_LIST_END,
+    }
+};
+
 #ifndef FEATURE_AUTOLOAD_ROM_ENABLED
 static int get_use_rom_fast_reboot_current_selection(
     menu_t *menu) {
@@ -438,6 +455,7 @@ static component_context_menu_t options_context_menu = {
         { NULL, .submenu = &set_show_save_files_type_context_menu },
         { NULL, .submenu = &set_show_cheat_files_type_context_menu },
         { NULL, .submenu = &set_pal60_type_context_menu },
+        { NULL, .submenu = &set_joybus_rtc_enabled_type_context_menu },
         { NULL, .submenu = &set_language_context_menu },
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
         { NULL, .submenu = &set_loading_progress_bar_enabled_context_menu },
@@ -553,6 +571,8 @@ static void draw(menu_t *menu, surface_t *d) {
         format_switch(menu->settings.show_cheat_files),
         _T(STR_SETTING_PAL60),
         format_switch(menu->settings.pal60_enabled),
+        _T(STR_SETTING_JOYBUS_RTC),
+        format_switch(menu->settings.joybus_rtc_enabled),
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
         _T(STR_SETTING_AUTOLOAD_ROM),
         format_switch(menu->settings.rom_autoload_enabled),
@@ -657,6 +677,10 @@ void view_settings_text_init(void) {
             strdup(_T(STR_SWITCH_ON));
         set_pal60_type_context_menu.list[1].text =
             strdup(_T(STR_SWITCH_OFF));
+        set_joybus_rtc_enabled_type_context_menu.list[0].text =
+            strdup(_T(STR_SWITCH_ON));
+        set_joybus_rtc_enabled_type_context_menu.list[1].text =
+            strdup(_T(STR_SWITCH_OFF));
 #ifndef FEATURE_AUTOLOAD_ROM_ENABLED
         set_use_rom_fast_reboot_context_menu.list[0].text =
             strdup(_T(STR_SWITCH_ON));
@@ -704,22 +728,24 @@ void view_settings_text_init(void) {
         options_context_menu.list[8].text =
             strdup(_T(STR_SETTING_PAL60));
         options_context_menu.list[9].text =
+            strdup(_T(STR_SETTING_JOYBUS_RTC));
+        options_context_menu.list[10].text =
             strdup(_T(STR_SETTING_LANGUAGE));
 #ifndef FEATURE_AUTOLOAD_ROM_ENABLED
-        options_context_menu.list[10].text =
+        options_context_menu.list[11].text =
             strdup(_T(STR_SETTING_FAST_REBOOT));
 #else
-        options_context_menu.list[10].text =
+        options_context_menu.list[11].text =
             strdup(_T(STR_SETTING_LOADING_PROGRESS));
 #endif
-        options_context_menu.list[11].text =
+        options_context_menu.list[12].text =
             strdup(_T(STR_SETTING_REMOVE_BACKGROUND));
 #ifdef BETA_SETTINGS
-        options_context_menu.list[12].text =
-            strdup(_T(STR_SETTING_HIDE_EXTENSIONS));
         options_context_menu.list[13].text =
-            strdup(_T(STR_SETTING_HIDE_TAGS));
+            strdup(_T(STR_SETTING_HIDE_EXTENSIONS));
         options_context_menu.list[14].text =
+            strdup(_T(STR_SETTING_HIDE_TAGS));
+        options_context_menu.list[15].text =
             strdup(_T(STR_SETTING_RUMBLE));
 #endif
 }

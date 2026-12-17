@@ -729,8 +729,8 @@ static void load(menu_t *menu) {
         menu->load.rom_path, NULL, BOOKKEEPING_TYPE_ROM);
     menu->next_mode = MENU_MODE_BOOT;
 
-    /* 神游版《动物森林》（BAFC）：模拟 FLASHRAM + 内部 RTC，RTC 运行时启动游戏会卡死，启动前停止 Joybus RTC */
-    if (memcmp(menu->load.rom_info.game_code, "BAFC", 4) == 0 && rtc_get_source() == RTC_SOURCE_JOYBUS) {
+    /* 用户在设置中关闭 Joybus RTC 时，启动前停止 RTC（如《动物森林》神游版启动会卡死） */
+    if (!menu->settings.joybus_rtc_enabled && rtc_get_source() == RTC_SOURCE_JOYBUS) {
         joybus_rtc_set_stopped(true);
     }
 

@@ -56,6 +56,7 @@ const char* table_zh_cn[] = {
     [STR_SETTING_SHOW_SAVE_FILES]   = "显示存档文件",
     [STR_SETTING_SHOW_CHEAT_FILES]  = "显示金手指文件",
     [STR_SETTING_PAL60]             = "PAL60 模式",
+    [STR_SETTING_JOYBUS_RTC]        = "Joybus RTC（动物森林需关闭）",
     [STR_SETTING_LANGUAGE]          = "语言",
     [STR_SETTING_FAST_REBOOT]       = "快速重启 ROM",
     [STR_SETTING_LOADING_PROGRESS]  = "ROM 加载进度条",

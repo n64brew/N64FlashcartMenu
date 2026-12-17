@@ -87,6 +87,9 @@ typedef struct {
     /** @brief Enable viewing the full ROM description (when available) via a dedicated scrollable screen */
     bool show_full_rom_descriptions;
 
+    /** @brief 启动 ROM 时保持 Joybus RTC 运行（仅运行时有效，不保存到配置文件） */
+    bool joybus_rtc_enabled;
+
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     /** @brief 是否允许跳过菜单，在开机或按下 RESET 时直接加载 ROM */
     bool rom_autoload_enabled;
