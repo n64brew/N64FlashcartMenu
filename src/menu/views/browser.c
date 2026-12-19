@@ -30,6 +30,18 @@ static const char *rom_meta_extensions[] = { "meta", "metadata", NULL };
 // Fixed cap keeps memory use predictable on 4MB systems when scanning huge folders.
 #define DIRECTORY_MAX_ENTRIES_JUMPER_PAK 1024
 
+#define PREFIX_RAIL_ROWS (7)
+#define PREFIX_LABEL_BUFFER_SIZE (9) // Two UTF-8 characters plus NUL
+static uint64_t prefix_badge_deadline;
+
+static bool prefix_badge_active (void) {
+    return prefix_badge_deadline != 0 && get_ticks() < prefix_badge_deadline;
+}
+
+static void prefix_badge_reset (void) {
+    prefix_badge_deadline = get_ticks() + TICKS_PER_SECOND;
+}
+
 static bool archive_entry_limit_exceeded = false;
 static bool archive_entry_precheck_failed = false;
 static bool directory_entry_limit_exceeded = false;
@@ -560,6 +572,261 @@ static component_context_menu_t settings_context_menu = {
     }
 };
 
+static uint32_t browser_prefix_fold (uint32_t c) {
+    if (c >= 'A' && c <= 'Z') {
+        return c - 'A' + 'a';
+    }
+    return c;
+}
+
+static uint32_t browser_prefix_next_char (const char *name, size_t *offset) {
+    const unsigned char *bytes = (const unsigned char *)name + *offset;
+    unsigned char lead = bytes[0];
+    if (lead == '\0') {
+        return 0;
+    }
+    if (lead < 0x80) {
+        (*offset)++;
+        return lead;
+    }
+
+    size_t continuation_count;
+    uint32_t codepoint;
+    uint32_t minimum;
+    if ((lead & 0xE0) == 0xC0) {
+        codepoint = lead & 0x1F;
+        continuation_count = 1;
+        minimum = 0x80;
+    } else if ((lead & 0xF0) == 0xE0) {
+        codepoint = lead & 0x0F;
+        continuation_count = 2;
+        minimum = 0x800;
+    } else if ((lead & 0xF8) == 0xF0) {
+        codepoint = lead & 0x07;
+        continuation_count = 3;
+        minimum = 0x10000;
+    } else {
+        (*offset)++;
+        return 0xFFFD;
+    }
+
+    for (size_t i = 1; i <= continuation_count; i++) {
+        unsigned char byte = bytes[i];
+        if ((byte & 0xC0) != 0x80) {
+            (*offset)++;
+            return 0xFFFD;
+        }
+        codepoint = (codepoint << 6) | (byte & 0x3F);
+    }
+    if (codepoint < minimum || codepoint > 0x10FFFF ||
+        (codepoint >= 0xD800 && codepoint <= 0xDFFF)) {
+        (*offset)++;
+        return 0xFFFD;
+    }
+    *offset += continuation_count + 1;
+    return codepoint;
+}
+
+static bool browser_prefix_equal (const char *a, const char *b) {
+    size_t offset_a = 0;
+    size_t offset_b = 0;
+    for (int i = 0; i < 2; i++) {
+        uint32_t ca = browser_prefix_fold(browser_prefix_next_char(a, &offset_a));
+        uint32_t cb = browser_prefix_fold(browser_prefix_next_char(b, &offset_b));
+        if (ca != cb) {
+            return false;
+        }
+        if (ca == '\0') {
+            return true;
+        }
+    }
+    return true;
+}
+
+static int32_t browser_prefix_run_start(const entry_t *list, int32_t index) {
+    while (index > 0 && browser_prefix_equal(list[index].name, list[index - 1].name)) {
+        index--;
+    }
+    return index;
+}
+
+static int32_t browser_prefix_run_end(const entry_t *list, int32_t entries, int32_t index) {
+    while (index + 1 < entries && browser_prefix_equal(list[index].name, list[index + 1].name)) {
+        index++;
+    }
+    return index;
+}
+
+/** @brief Skip to the previous or next two-letter prefix group, rolodex style. */
+static int32_t browser_prefix_jump(const menu_t *menu, int direction) {
+    const entry_t *list = menu->browser.list;
+    int32_t entries = menu->browser.entries;
+    int32_t selected = menu->browser.selected;
+    if (selected < 0 || selected >= entries || entries < 2) {
+        return -1;
+    }
+
+    int32_t run_start = browser_prefix_run_start(list, selected);
+    int32_t run_end = browser_prefix_run_end(list, entries, selected);
+
+    if (direction > 0) {
+        if (run_end + 1 < entries) {
+            return run_end + 1;
+        }
+        if (!menu->settings.wrap_file_list_scrolling || run_start == 0) {
+            return -1;
+        }
+        return 0;
+    }
+
+    if (run_start > 0) {
+        return browser_prefix_run_start(list, run_start - 1);
+    }
+    if (!menu->settings.wrap_file_list_scrolling) {
+        return -1;
+    }
+    int32_t last_run_start = browser_prefix_run_start(list, entries - 1);
+    return last_run_start == run_start ? -1 : last_run_start;
+}
+
+static void browser_prefix_label(const char *name, char label[PREFIX_LABEL_BUFFER_SIZE]) {
+    size_t offset = 0;
+    size_t length = 0;
+    for (int i = 0; i < 2; i++) {
+        size_t start = offset;
+        uint32_t codepoint = browser_prefix_next_char(name, &offset);
+        if (codepoint == 0) {
+            break;
+        }
+        size_t char_length = offset - start;
+        if (codepoint == 0xFFFD && char_length == 1) {
+            label[length++] = '?';
+            continue;
+        }
+        if (codepoint >= 0x80) {
+            memcpy(label + length, name + start, char_length);
+            length += char_length;
+            continue;
+        }
+        char c = (char)codepoint;
+        if (codepoint < 0x20 || codepoint == 0x7F) {
+            c = '?';
+        } else if (codepoint >= 'a' && codepoint <= 'z') {
+            c = (char)(codepoint - 'a' + 'A');
+        }
+        if (c == '$' || c == '^') {
+            label[length++] = c;
+        }
+        label[length++] = c;
+    }
+    label[length] = '\0';
+}
+
+static void browser_prefix_badge_draw(const menu_t *menu) {
+    if (!prefix_badge_active() || menu->browser.selected < 0 ||
+        menu->browser.selected >= menu->browser.entries) {
+        return;
+    }
+
+    const entry_t *list = menu->browser.list;
+    int32_t entries = menu->browser.entries;
+    int32_t selected = menu->browser.selected;
+
+    int32_t run_count = 0;
+    int32_t current_run = 0;
+    for (int32_t i = 0; i < entries;) {
+        int32_t run_end = browser_prefix_run_end(list, entries, i);
+        if (selected >= i && selected <= run_end) {
+            current_run = run_count;
+        }
+        run_count++;
+        i = run_end + 1;
+    }
+
+    int rows = run_count < PREFIX_RAIL_ROWS ? (int)run_count : PREFIX_RAIL_ROWS;
+    int first_run = current_run - (rows / 2);
+    if (first_run < 0) {
+        first_run = 0;
+    }
+    if (first_run > run_count - rows) {
+        first_run = (int)(run_count - rows);
+    }
+
+    char labels[PREFIX_RAIL_ROWS][PREFIX_LABEL_BUFFER_SIZE] = {{0}};
+    for (int32_t i = 0, run = 0; i < entries && run < first_run + rows;) {
+        int32_t run_end = browser_prefix_run_end(list, entries, i);
+        if (run >= first_run) {
+            browser_prefix_label(list[i].name, labels[run - first_run]);
+        }
+        run++;
+        i = run_end + 1;
+    }
+
+    int current_row = (int)(current_run - first_run);
+    const int panel_width = 92;
+    const int panel_x1 = VISIBLE_AREA_X1 - LIST_SCROLLBAR_WIDTH - 12;
+    const int panel_x0 = panel_x1 - panel_width;
+    const int normal_row_height = 26;
+    const int current_row_height = 34;
+    const int panel_height = 16 + (rows * normal_row_height) + (current_row_height - normal_row_height);
+    const int panel_y0 = (VISIBLE_AREA_Y0 + TAB_HEIGHT + BORDER_THICKNESS + LAYOUT_ACTIONS_SEPARATOR_Y) / 2 - (panel_height / 2);
+    const int panel_y1 = panel_y0 + panel_height;
+    const color_t shadow = RGBA32(0x00, 0x00, 0x00, 0xFF);
+
+    const int corner = 5;
+    ui_components_box_draw(panel_x0 + corner + 4, panel_y0 + 4, panel_x1 - corner + 4, panel_y1 + 4, shadow);
+    ui_components_box_draw(panel_x0 + 4, panel_y0 + corner + 4, panel_x1 - 4, panel_y1 - corner + 4, shadow);
+    ui_components_box_draw(panel_x0 + corner, panel_y0, panel_x1 - corner, panel_y1, BORDER_COLOR);
+    ui_components_box_draw(panel_x0, panel_y0 + corner, panel_x1, panel_y1 - corner, BORDER_COLOR);
+    ui_components_box_draw(panel_x0 + corner + 3, panel_y0 + 3, panel_x1 - corner - 3, panel_y1 - 3, DIALOG_BG_COLOR);
+    ui_components_box_draw(panel_x0 + 3, panel_y0 + corner + 3, panel_x1 - 3, panel_y1 - corner - 3, DIALOG_BG_COLOR);
+
+    int row_y = panel_y0 + 8;
+    for (int row = 0; row < rows; row++) {
+        int row_height = row == current_row ? current_row_height : normal_row_height;
+        if (row == current_row) {
+            int pill_x0 = panel_x0 + 8;
+            int pill_x1 = panel_x1 - 8;
+            int pill_y0 = row_y + 2;
+            int pill_y1 = row_y + row_height - 2;
+            ui_components_box_draw(pill_x0 + 4, pill_y0, pill_x1 - 4, pill_y1, FILE_LIST_HIGHLIGHT_COLOR);
+            ui_components_box_draw(pill_x0, pill_y0 + 4, pill_x1, pill_y1 - 4, FILE_LIST_HIGHLIGHT_COLOR);
+            rdpq_text_printn(
+                &(rdpq_textparms_t) {
+                    .style_id = STL_DEFAULT,
+                    .width = panel_width - 8,
+                    .height = row_height - 4,
+                    .align = ALIGN_CENTER,
+                    .valign = VALIGN_CENTER,
+                    .wrap = WRAP_NONE,
+                },
+                FNT_DEFAULT,
+                panel_x0 + 4,
+                row_y + 2,
+                labels[row],
+                strlen(labels[row])
+            );
+        } else if (labels[row][0]) {
+            rdpq_text_printn(
+                &(rdpq_textparms_t) {
+                    .style_id = STL_GRAY,
+                    .width = panel_width - 16,
+                    .height = row_height,
+                    .align = ALIGN_CENTER,
+                    .valign = VALIGN_CENTER,
+                    .wrap = WRAP_NONE,
+                },
+                FNT_DEFAULT,
+                panel_x0 + 8,
+                row_y,
+                labels[row],
+                strlen(labels[row])
+            );
+        }
+        row_y += row_height;
+    }
+}
+
 static void process (menu_t *menu) {
     if (ui_components_context_menu_process(menu, menu->browser.archive ? &archive_context_menu : &entry_context_menu)) {
         return;
@@ -572,30 +839,49 @@ static void process (menu_t *menu) {
     int scroll_speed = menu->actions.go_fast ? 10 : 1;
 
     if (menu->browser.entries > 1) {
-        if (menu->actions.go_up) {
-            menu->browser.selected -= scroll_speed;
-            if (menu->settings.wrap_file_list_scrolling) {
-                // Wrap around to end if we go past the beginning
-                menu->browser.selected = (menu->browser.selected % menu->browser.entries + menu->browser.entries) % menu->browser.entries;
-            } else {
-                // Clamp to beginning
-                if (menu->browser.selected < 0) {
-                    menu->browser.selected = 0;
-                }
+        bool prefix_active = prefix_badge_active();
+        bool tab_direction = menu->actions.go_fast && (menu->actions.go_left || menu->actions.go_right);
+        if ((menu->actions.go_left || menu->actions.go_right) && !tab_direction) {
+            int32_t target = browser_prefix_jump(menu, menu->actions.go_right ? 1 : -1);
+            if (target >= 0 && target != menu->browser.selected) {
+                menu->browser.selected = target;
+                sound_play_effect(SFX_CURSOR);
             }
-            sound_play_effect(SFX_CURSOR);
-        } else if (menu->actions.go_down) {
-            menu->browser.selected += scroll_speed;
-            if (menu->settings.wrap_file_list_scrolling) {
-                // Wrap around to beginning if we go past the end
-                menu->browser.selected = menu->browser.selected % menu->browser.entries;
-            } else {
-                // Clamp to end
-                if (menu->browser.selected >= menu->browser.entries) {
-                    menu->browser.selected = menu->browser.entries - 1;
+            prefix_badge_reset();
+        } else if (menu->actions.go_up || menu->actions.go_down) {
+            int direction = menu->actions.go_up ? -1 : 1;
+            if (prefix_active && !menu->actions.go_fast) {
+                int32_t target = browser_prefix_jump(menu, direction);
+                if (target >= 0 && target != menu->browser.selected) {
+                    menu->browser.selected = target;
+                    sound_play_effect(SFX_CURSOR);
                 }
+                prefix_badge_reset();
+            } else if (menu->actions.go_up) {
+                menu->browser.selected -= scroll_speed;
+                if (menu->settings.wrap_file_list_scrolling) {
+                    // Wrap around to end if we go past the beginning
+                    menu->browser.selected = (menu->browser.selected % menu->browser.entries + menu->browser.entries) % menu->browser.entries;
+                } else {
+                    // Clamp to beginning
+                    if (menu->browser.selected < 0) {
+                        menu->browser.selected = 0;
+                    }
+                }
+                sound_play_effect(SFX_CURSOR);
+            } else {
+                menu->browser.selected += scroll_speed;
+                if (menu->settings.wrap_file_list_scrolling) {
+                    // Wrap around to beginning if we go past the end
+                    menu->browser.selected = menu->browser.selected % menu->browser.entries;
+                } else {
+                    // Clamp to end
+                    if (menu->browser.selected >= menu->browser.entries) {
+                        menu->browser.selected = menu->browser.entries - 1;
+                    }
+                }
+                sound_play_effect(SFX_CURSOR);
             }
-            sound_play_effect(SFX_CURSOR);
         }
         menu->browser.entry = &menu->browser.list[menu->browser.selected];
     }
@@ -715,10 +1001,10 @@ static void process (menu_t *menu) {
     } else if (menu->actions.settings) {
         ui_components_context_menu_show(&settings_context_menu);
         sound_play_effect(SFX_SETTING);
-    } else if (menu->actions.go_right) {
+    } else if (menu->actions.go_right && menu->actions.go_fast) {
         menu->next_mode = MENU_MODE_HISTORY;
         sound_play_effect(SFX_CURSOR);
-    } else if (menu->actions.go_left) {
+    } else if (menu->actions.go_left && menu->actions.go_fast) {
         menu->next_mode = MENU_MODE_FAVORITE;
         sound_play_effect(SFX_CURSOR);
     }
@@ -734,6 +1020,7 @@ static void draw (menu_t *menu, surface_t *d) {
     ui_components_layout_draw_tabbed();
 
     ui_components_file_list_draw(menu->browser.list, menu->browser.entries, menu->browser.selected, LIST_ENTRIES, true, NULL, NULL);
+    browser_prefix_badge_draw(menu);
 
     const char *action = NULL;
 
@@ -783,7 +1070,7 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_CENTER, VALIGN_TOP,
-            "C-▼/▲ Fast Scroll | ◀ Tabs ▶ \n"
+            "◀▶ Skip | C▼▲ Fast | C◀▶ Tabs\n"
             "%s",
             ctime(&menu->current_time)
         );
@@ -791,7 +1078,7 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_CENTER, VALIGN_TOP,
-            "C-▼/▲ Fast Scroll | ◀ Tabs ▶ \n"
+            "◀▶ Skip | C▼▲ Fast | C◀▶ Tabs\n"
             "\n"
         );
     }
@@ -828,6 +1115,7 @@ static void reload_if_requested (menu_t *menu) {
 }
 
 void view_browser_init (menu_t *menu) {
+    prefix_badge_deadline = 0;
     if (!menu->browser.valid) {
         ui_components_context_menu_init(&entry_context_menu);
         ui_components_context_menu_init(&archive_context_menu);
