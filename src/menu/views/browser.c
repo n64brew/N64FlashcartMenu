@@ -30,9 +30,17 @@ static const char *rom_meta_extensions[] = { "meta", "metadata", NULL };
 // Fixed cap keeps memory use predictable on 4MB systems when scanning huge folders.
 #define DIRECTORY_MAX_ENTRIES_JUMPER_PAK 1024
 
-#define PREFIX_BADGE_FRAMES (60)
 #define PREFIX_RAIL_ROWS (7)
-static int prefix_badge_frames;
+#define PREFIX_LABEL_BUFFER_SIZE (5)
+static uint64_t prefix_badge_deadline;
+
+static bool prefix_badge_active (void) {
+    return prefix_badge_deadline != 0 && get_ticks() < prefix_badge_deadline;
+}
+
+static void prefix_badge_reset (void) {
+    prefix_badge_deadline = get_ticks() + TICKS_PER_SECOND;
+}
 
 static bool archive_entry_limit_exceeded = false;
 static bool archive_entry_precheck_failed = false;
@@ -564,18 +572,58 @@ static component_context_menu_t settings_context_menu = {
     }
 };
 
-static unsigned char browser_prefix_char(const char *name, int offset) {
-    unsigned char c = (unsigned char)name[offset];
+static uint32_t browser_prefix_fold (uint32_t c) {
     if (c >= 'A' && c <= 'Z') {
-        c = (unsigned char)(c - 'A' + 'a');
+        return c - 'A' + 'a';
     }
     return c;
 }
 
-static bool browser_prefix_equal(const char *a, const char *b) {
+static uint32_t browser_prefix_next_char (const char *name, size_t *offset) {
+    const unsigned char *bytes = (const unsigned char *)name + *offset;
+    unsigned char lead = bytes[0];
+    if (lead == '\0') {
+        return 0;
+    }
+    if (lead < 0x80) {
+        (*offset)++;
+        return lead;
+    }
+
+    size_t continuation_count;
+    uint32_t codepoint;
+    if ((lead & 0xE0) == 0xC0) {
+        codepoint = lead & 0x1F;
+        continuation_count = 1;
+    } else if ((lead & 0xF0) == 0xE0) {
+        codepoint = lead & 0x0F;
+        continuation_count = 2;
+    } else if ((lead & 0xF8) == 0xF0) {
+        codepoint = lead & 0x07;
+        continuation_count = 3;
+    } else {
+        (*offset)++;
+        return 0xFFFD;
+    }
+
+    for (size_t i = 1; i <= continuation_count; i++) {
+        unsigned char byte = bytes[i];
+        if ((byte & 0xC0) != 0x80) {
+            (*offset)++;
+            return 0xFFFD;
+        }
+        codepoint = (codepoint << 6) | (byte & 0x3F);
+    }
+    *offset += continuation_count + 1;
+    return codepoint;
+}
+
+static bool browser_prefix_equal (const char *a, const char *b) {
+    size_t offset_a = 0;
+    size_t offset_b = 0;
     for (int i = 0; i < 2; i++) {
-        unsigned char ca = browser_prefix_char(a, i);
-        unsigned char cb = browser_prefix_char(b, i);
+        uint32_t ca = browser_prefix_fold(browser_prefix_next_char(a, &offset_a));
+        uint32_t cb = browser_prefix_fold(browser_prefix_next_char(b, &offset_b));
         if (ca != cb) {
             return false;
         }
@@ -632,25 +680,33 @@ static int32_t browser_prefix_jump(const menu_t *menu, int direction) {
     return last_run_start == run_start ? -1 : last_run_start;
 }
 
-static void browser_prefix_label(const char *name, char label[3]) {
+static void browser_prefix_label(const char *name, char label[PREFIX_LABEL_BUFFER_SIZE]) {
+    size_t offset = 0;
+    size_t length = 0;
     for (int i = 0; i < 2; i++) {
-        unsigned char c = (unsigned char)name[i];
-        if (c == '\0') {
-            label[i] = '\0';
-            return;
+        uint32_t codepoint = browser_prefix_next_char(name, &offset);
+        if (codepoint == 0) {
+            break;
         }
-        if (c < 0x20 || c == 0x7F) {
-            c = '?';
-        } else if (c >= 'a' && c <= 'z') {
-            c = (unsigned char)(c - 'a' + 'A');
+        codepoint = browser_prefix_fold(codepoint);
+        if (codepoint >= 'a' && codepoint <= 'z') {
+            codepoint = (uint32_t)(codepoint - 'a' + 'A');
         }
-        label[i] = (char)c;
+        // The large prefix font covers printable ASCII only; show a visible fallback for other characters.
+        char c = '?';
+        if (codepoint >= 0x20 && codepoint <= 0x7E) {
+            c = (char)codepoint;
+        }
+        if (c == '$' || c == '^') {
+            label[length++] = c;
+        }
+        label[length++] = c;
     }
-    label[2] = '\0';
+    label[length] = '\0';
 }
 
 static void browser_prefix_badge_draw(const menu_t *menu) {
-    if (prefix_badge_frames <= 0 || menu->browser.selected < 0 ||
+    if (!prefix_badge_active() || menu->browser.selected < 0 ||
         menu->browser.selected >= menu->browser.entries) {
         return;
     }
@@ -679,7 +735,7 @@ static void browser_prefix_badge_draw(const menu_t *menu) {
         first_run = (int)(run_count - rows);
     }
 
-    char labels[PREFIX_RAIL_ROWS][3] = {{0}};
+    char labels[PREFIX_RAIL_ROWS][PREFIX_LABEL_BUFFER_SIZE] = {{0}};
     for (int32_t i = 0, run = 0; i < entries && run < first_run + rows;) {
         int32_t run_end = browser_prefix_run_end(list, entries, i);
         if (run >= first_run) {
@@ -755,7 +811,6 @@ static void browser_prefix_badge_draw(const menu_t *menu) {
 }
 
 static void process (menu_t *menu) {
-    bool prefix_mode_input = false;
     if (ui_components_context_menu_process(menu, menu->browser.archive ? &archive_context_menu : &entry_context_menu)) {
         return;
     }
@@ -767,6 +822,7 @@ static void process (menu_t *menu) {
     int scroll_speed = menu->actions.go_fast ? 10 : 1;
 
     if (menu->browser.entries > 1) {
+        bool prefix_active = prefix_badge_active();
         bool tab_direction = menu->actions.go_fast && (menu->actions.go_left || menu->actions.go_right);
         if ((menu->actions.go_left || menu->actions.go_right) && !tab_direction) {
             int32_t target = browser_prefix_jump(menu, menu->actions.go_right ? 1 : -1);
@@ -774,18 +830,16 @@ static void process (menu_t *menu) {
                 menu->browser.selected = target;
                 sound_play_effect(SFX_CURSOR);
             }
-            prefix_badge_frames = PREFIX_BADGE_FRAMES;
-            prefix_mode_input = true;
+            prefix_badge_reset();
         } else if (menu->actions.go_up || menu->actions.go_down) {
             int direction = menu->actions.go_up ? -1 : 1;
-            if (prefix_badge_frames > 0) {
+            if (prefix_active && !menu->actions.go_fast) {
                 int32_t target = browser_prefix_jump(menu, direction);
                 if (target >= 0 && target != menu->browser.selected) {
                     menu->browser.selected = target;
                     sound_play_effect(SFX_CURSOR);
                 }
-                prefix_badge_frames = PREFIX_BADGE_FRAMES;
-                prefix_mode_input = true;
+                prefix_badge_reset();
             } else if (menu->actions.go_up) {
                 menu->browser.selected -= scroll_speed;
                 if (menu->settings.wrap_file_list_scrolling) {
@@ -813,10 +867,6 @@ static void process (menu_t *menu) {
             }
         }
         menu->browser.entry = &menu->browser.list[menu->browser.selected];
-    }
-
-    if (!prefix_mode_input && prefix_badge_frames > 0) {
-        prefix_badge_frames--;
     }
 
     if (menu->actions.enter && menu->browser.entry) {
@@ -1048,7 +1098,7 @@ static void reload_if_requested (menu_t *menu) {
 }
 
 void view_browser_init (menu_t *menu) {
-    prefix_badge_frames = 0;
+    prefix_badge_deadline = 0;
     if (!menu->browser.valid) {
         ui_components_context_menu_init(&entry_context_menu);
         ui_components_context_menu_init(&archive_context_menu);
