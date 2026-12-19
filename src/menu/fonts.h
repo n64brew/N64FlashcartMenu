@@ -15,7 +15,6 @@
  */
 typedef enum {
     FNT_DEFAULT = 1, /**< Default font type */
-    FNT_LARGE_PREFIX = 2, /**< Large filename prefix label in the file browser */
 } menu_font_type_t;
 
 /**

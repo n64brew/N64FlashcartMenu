@@ -31,7 +31,7 @@ static const char *rom_meta_extensions[] = { "meta", "metadata", NULL };
 #define DIRECTORY_MAX_ENTRIES_JUMPER_PAK 1024
 
 #define PREFIX_RAIL_ROWS (7)
-#define PREFIX_LABEL_BUFFER_SIZE (5)
+#define PREFIX_LABEL_BUFFER_SIZE (9) // Two UTF-8 characters plus NUL
 static uint64_t prefix_badge_deadline;
 
 static bool prefix_badge_active (void) {
@@ -592,15 +592,19 @@ static uint32_t browser_prefix_next_char (const char *name, size_t *offset) {
 
     size_t continuation_count;
     uint32_t codepoint;
+    uint32_t minimum;
     if ((lead & 0xE0) == 0xC0) {
         codepoint = lead & 0x1F;
         continuation_count = 1;
+        minimum = 0x80;
     } else if ((lead & 0xF0) == 0xE0) {
         codepoint = lead & 0x0F;
         continuation_count = 2;
+        minimum = 0x800;
     } else if ((lead & 0xF8) == 0xF0) {
         codepoint = lead & 0x07;
         continuation_count = 3;
+        minimum = 0x10000;
     } else {
         (*offset)++;
         return 0xFFFD;
@@ -613,6 +617,11 @@ static uint32_t browser_prefix_next_char (const char *name, size_t *offset) {
             return 0xFFFD;
         }
         codepoint = (codepoint << 6) | (byte & 0x3F);
+    }
+    if (codepoint < minimum || codepoint > 0x10FFFF ||
+        (codepoint >= 0xD800 && codepoint <= 0xDFFF)) {
+        (*offset)++;
+        return 0xFFFD;
     }
     *offset += continuation_count + 1;
     return codepoint;
@@ -684,18 +693,26 @@ static void browser_prefix_label(const char *name, char label[PREFIX_LABEL_BUFFE
     size_t offset = 0;
     size_t length = 0;
     for (int i = 0; i < 2; i++) {
+        size_t start = offset;
         uint32_t codepoint = browser_prefix_next_char(name, &offset);
         if (codepoint == 0) {
             break;
         }
-        codepoint = browser_prefix_fold(codepoint);
-        if (codepoint >= 'a' && codepoint <= 'z') {
-            codepoint = (uint32_t)(codepoint - 'a' + 'A');
+        size_t char_length = offset - start;
+        if (codepoint == 0xFFFD && char_length == 1) {
+            label[length++] = '?';
+            continue;
         }
-        // The large prefix font covers printable ASCII only; show a visible fallback for other characters.
-        char c = '?';
-        if (codepoint >= 0x20 && codepoint <= 0x7E) {
-            c = (char)codepoint;
+        if (codepoint >= 0x80) {
+            memcpy(label + length, name + start, char_length);
+            length += char_length;
+            continue;
+        }
+        char c = (char)codepoint;
+        if (codepoint < 0x20 || codepoint == 0x7F) {
+            c = '?';
+        } else if (codepoint >= 'a' && codepoint <= 'z') {
+            c = (char)(codepoint - 'a' + 'A');
         }
         if (c == '$' || c == '^') {
             label[length++] = c;
@@ -750,7 +767,7 @@ static void browser_prefix_badge_draw(const menu_t *menu) {
     const int panel_x1 = VISIBLE_AREA_X1 - LIST_SCROLLBAR_WIDTH - 12;
     const int panel_x0 = panel_x1 - panel_width;
     const int normal_row_height = 26;
-    const int current_row_height = 54;
+    const int current_row_height = 34;
     const int panel_height = 16 + (rows * normal_row_height) + (current_row_height - normal_row_height);
     const int panel_y0 = (VISIBLE_AREA_Y0 + TAB_HEIGHT + BORDER_THICKNESS + LAYOUT_ACTIONS_SEPARATOR_Y) / 2 - (panel_height / 2);
     const int panel_y1 = panel_y0 + panel_height;
@@ -783,7 +800,7 @@ static void browser_prefix_badge_draw(const menu_t *menu) {
                     .valign = VALIGN_CENTER,
                     .wrap = WRAP_NONE,
                 },
-                FNT_LARGE_PREFIX,
+                FNT_DEFAULT,
                 panel_x0 + 4,
                 row_y + 2,
                 labels[row],
