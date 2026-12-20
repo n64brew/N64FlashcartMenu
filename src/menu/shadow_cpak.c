@@ -610,7 +610,7 @@ shadow_cpak_err_t shadow_cpak_prepare(
         controller_port,
         original_serial,
         progress,
-        "Backing up physical Controller Pak"
+        "Backing up physical C-Pak"
     )) {
         path_free(shadow_path);
         path_free(backup_path);
@@ -656,7 +656,7 @@ shadow_cpak_err_t shadow_cpak_prepare(
             path_get(backup_path),
             path_get(shadow_path),
             progress,
-            "Creating Shadow Controller Pak"
+            "Creating Shadow C-Pak"
         );
     } else if (swapped) {
         swapped = restore_different_chunks(
@@ -665,7 +665,7 @@ shadow_cpak_err_t shadow_cpak_prepare(
             controller_port,
             original_serial,
             progress,
-            "Loading Shadow Controller Pak"
+            "Loading Shadow C-Pak"
         );
     }
     if (swapped && !current_pak_matches(
@@ -700,7 +700,7 @@ shadow_cpak_err_t shadow_cpak_prepare(
                 controller_port,
                 original_serial,
                 progress,
-                "Reading Controller Pak"
+                "Reading C-Pak"
             ) &&
             restore_different_chunks(
                 path_get(pending_path),
@@ -708,7 +708,7 @@ shadow_cpak_err_t shadow_cpak_prepare(
                 controller_port,
                 original_serial,
                 progress,
-                "Restoring original Controller Pak"
+                "Restoring original C-Pak"
             );
         bool cleaned = restored && clear_state(storage_prefix);
         if (initializing && cleaned) {
@@ -774,7 +774,7 @@ shadow_cpak_err_t shadow_cpak_finish(
             controller_port,
             original_serial,
             progress,
-            "Reading Controller Pak"
+            "Reading C-Pak"
         );
         if (saved_shadow) {
             path_t *temporary_path = get_state_path(
@@ -796,7 +796,7 @@ shadow_cpak_err_t shadow_cpak_finish(
                 path_get(backup_shadow_path),
                 path_get(completed_shadow_path),
                 progress,
-                "Writing Shadow Controller Pak"
+                "Writing Shadow C-Pak"
             );
             path_free(temporary_path);
             path_free(backup_shadow_path);
@@ -821,7 +821,7 @@ shadow_cpak_err_t shadow_cpak_finish(
             controller_port,
             original_serial,
             progress,
-            "Reading Controller Pak"
+            "Reading C-Pak"
         );
         if (saved_shadow &&
             !save_state(
@@ -842,7 +842,7 @@ shadow_cpak_err_t shadow_cpak_finish(
             controller_port,
             original_serial,
             progress,
-            "Reading Controller Pak"
+            "Reading C-Pak"
         );
     }
 
@@ -853,7 +853,7 @@ shadow_cpak_err_t shadow_cpak_finish(
             controller_port,
             original_serial,
             progress,
-            "Restoring original Controller Pak"
+            "Restoring original C-Pak"
         );
     if (!restored) {
         path_free(shadow_path);
@@ -916,7 +916,7 @@ shadow_cpak_err_t shadow_cpak_cancel(
             controller_port,
             original_serial,
             progress,
-            "Reading Controller Pak"
+            "Reading C-Pak"
         ) &&
         save_state(
             storage_prefix,
@@ -932,7 +932,7 @@ shadow_cpak_err_t shadow_cpak_cancel(
             controller_port,
             original_serial,
             progress,
-            "Restoring original Controller Pak"
+            "Restoring original C-Pak"
         );
     if (restored && clear_state(storage_prefix)) {
         remove(path_get(backup_path));
