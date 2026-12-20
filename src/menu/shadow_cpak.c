@@ -700,7 +700,7 @@ shadow_cpak_err_t shadow_cpak_prepare(
                 controller_port,
                 original_serial,
                 progress,
-                "Reading physical Controller Pak"
+                "Reading Controller Pak"
             ) &&
             restore_different_chunks(
                 path_get(pending_path),
@@ -708,7 +708,7 @@ shadow_cpak_err_t shadow_cpak_prepare(
                 controller_port,
                 original_serial,
                 progress,
-                "Restoring physical Controller Pak"
+                "Restoring original Controller Pak"
             );
         bool cleaned = restored && clear_state(storage_prefix);
         if (initializing && cleaned) {
@@ -774,7 +774,7 @@ shadow_cpak_err_t shadow_cpak_finish(
             controller_port,
             original_serial,
             progress,
-            "Saving Shadow Controller Pak"
+            "Reading Controller Pak"
         );
         if (saved_shadow) {
             path_t *temporary_path = get_state_path(
@@ -796,7 +796,7 @@ shadow_cpak_err_t shadow_cpak_finish(
                 path_get(backup_shadow_path),
                 path_get(completed_shadow_path),
                 progress,
-                "Saving Shadow Controller Pak"
+                "Writing Shadow Controller Pak"
             );
             path_free(temporary_path);
             path_free(backup_shadow_path);
@@ -821,7 +821,7 @@ shadow_cpak_err_t shadow_cpak_finish(
             controller_port,
             original_serial,
             progress,
-            "Reading physical Controller Pak"
+            "Reading Controller Pak"
         );
         if (saved_shadow &&
             !save_state(
@@ -842,7 +842,7 @@ shadow_cpak_err_t shadow_cpak_finish(
             controller_port,
             original_serial,
             progress,
-            "Reading physical Controller Pak"
+            "Reading Controller Pak"
         );
     }
 
@@ -853,7 +853,7 @@ shadow_cpak_err_t shadow_cpak_finish(
             controller_port,
             original_serial,
             progress,
-            "Restoring physical Controller Pak"
+            "Restoring original Controller Pak"
         );
     if (!restored) {
         path_free(shadow_path);
@@ -916,7 +916,7 @@ shadow_cpak_err_t shadow_cpak_cancel(
             controller_port,
             original_serial,
             progress,
-            "Reading physical Controller Pak"
+            "Reading Controller Pak"
         ) &&
         save_state(
             storage_prefix,
@@ -932,7 +932,7 @@ shadow_cpak_err_t shadow_cpak_cancel(
             controller_port,
             original_serial,
             progress,
-            "Restoring physical Controller Pak"
+            "Restoring original Controller Pak"
         );
     if (restored && clear_state(storage_prefix)) {
         remove(path_get(backup_path));
