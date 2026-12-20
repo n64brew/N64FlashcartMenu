@@ -2,18 +2,7 @@
 #include "../sound.h"
 #include "../shadow_cpak.h"
 
-static void draw_shadow_cpak_progress(float progress, const char *operation) {
-    surface_t *display = progress >= 1.0f ? display_get() : display_try_get();
-    if (display) {
-        rdpq_attach(display, NULL);
-        ui_components_background_draw();
-        ui_components_loader_draw(progress, operation);
-        rdpq_detach_show();
-    }
-}
-
 static bool confirm_shadow_cpak_abandon;
-
 static void process (menu_t *menu) {
     if (confirm_shadow_cpak_abandon) {
         if (menu->actions.enter) {
@@ -42,15 +31,8 @@ static void process (menu_t *menu) {
 
     if (menu->actions.enter &&
         shadow_cpak_recovery_pending(menu->storage_prefix)) {
-        shadow_cpak_err_t recovery_err =
-            shadow_cpak_finish(menu->storage_prefix, draw_shadow_cpak_progress);
-        if (recovery_err == SHADOW_CPAK_OK) {
-            sound_play_effect(SFX_ENTER);
-            menu->next_mode = MENU_MODE_BROWSER;
-        } else {
-            sound_play_effect(SFX_ERROR);
-            menu->error_message = shadow_cpak_error_message(recovery_err);
-        }
+        sound_play_effect(SFX_ENTER);
+        menu->next_mode = MENU_MODE_STARTUP;
         return;
     }
 
@@ -96,6 +78,7 @@ static void draw (menu_t *menu, surface_t *d) {
     );
 
     rdpq_detach_show();
+
 }
 
 static void deinit (menu_t *menu) {

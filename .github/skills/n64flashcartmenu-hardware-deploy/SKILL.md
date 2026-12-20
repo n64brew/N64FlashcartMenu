@@ -80,14 +80,25 @@ If `list` reports "No SC64 devices found", it's a physical connection issue (cab
 
 ## 4. Deploy from inside the container
 
+For menu development, persist the build to the SD card before final boot/reboot
+testing. A RAM-only `-dr` deployment is useful for a quick check, but it is not
+evidence that the SD menu was updated and is lost when the cart boots normally.
+
+With the console powered off, upload the vendor copy directly to the SD:
+
 ```powershell
-docker exec -e N64_INST=/opt/libdragon -e REMOTE=host.docker.internal:9064 <container> bash -c 'cd /workspaces/N64FlashcartMenu && ./remotedeploy.sh -dur'
+docker exec <container> bash -c "sc64deployer --remote host.docker.internal:9064 sd upload /workspaces/N64FlashcartMenu/output/sc64menu.n64 /sc64menu.n64"
+docker exec <container> bash -c "sc64deployer --remote host.docker.internal:9064 sd stat /sc64menu.n64"
 ```
 
-`remotedeploy.sh` flags:
+Verify the file is nonzero, then power the N64 on for the normal boot flow.
+`-dr` must not be used as the final deployment for menu changes.
+
+Optional `remotedeploy.sh` flags:
 - `-d` — upload + enter debug mode (no reboot)
 - `-dr` — upload + debug + reboot (RAM boot only, doesn't persist)
-- `-dur` — upload + write to SD as `/sc64menu.n64` + reboot (**use this one** — persists across normal power cycles)
+- `-dur` — upload + write to SD as `/sc64menu.n64` + reboot (less reliable for
+  large menu ROMs; prefer the direct SD upload above)
 
 ## 5. Capture a live crash / assertion backtrace
 
