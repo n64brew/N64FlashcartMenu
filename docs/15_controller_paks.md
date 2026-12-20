@@ -14,14 +14,16 @@ ROM without Shadow Controller Pak for that launch only.
 
 Shadow images are stored under `sd:/cpak_saves/shadow/`. A full image is used
 instead of matching individual notes because Controller Pak note IDs do not
-always correspond to the ROM's four-character game ID.
+always correspond to the ROM's four-character game ID. Safe game IDs are used
+directly as filenames; other four-byte IDs are encoded as hexadecimal.
 
 If the menu detects an interrupted session, it retains the recovery state and
 does not clear it until the physical Controller Pak has been backed up and
 restored successfully. Recovery checks the Controller Pak's serial and will not
 modify a replacement Pak. Reinsert the physical Controller Pak used for the
 interrupted session and press A to retry recovery. Dismissing the error only
-returns to the browser; recovery remains pending. Paks with the fixed generic serial
+opens an explicit abandonment warning: confirming discards this Shadow
+Controller Pak session, while backing out keeps recovery pending. Paks with the fixed generic serial
 used by older libdragon formats must be repaired in the Controller Pak Manager
 before Shadow Controller Pak can be enabled; Shadow preparation will not modify
 the physical Pak serial automatically.

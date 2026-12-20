@@ -40,8 +40,29 @@ static path_t *get_state_path(const char *storage_prefix, const char *filename) 
 }
 
 static void get_game_pak_path(const char *storage_prefix, const char game_code[4], path_t **out_path) {
-    char filename[16];
-    snprintf(filename, sizeof(filename), "%.4s.pak", game_code);
+    char filename[24];
+    bool safe_name = true;
+    for (size_t index = 0; index < 4; index++) {
+        unsigned char value = (unsigned char)game_code[index];
+        safe_name = safe_name &&
+            ((value >= 'A' && value <= 'Z') ||
+             (value >= 'a' && value <= 'z') ||
+             (value >= '0' && value <= '9') ||
+             value == '-' || value == '_');
+    }
+    if (safe_name) {
+        snprintf(filename, sizeof(filename), "%.4s.pak", game_code);
+    } else {
+        snprintf(
+            filename,
+            sizeof(filename),
+            "%02X%02X%02X%02X.pak",
+            (unsigned char)game_code[0],
+            (unsigned char)game_code[1],
+            (unsigned char)game_code[2],
+            (unsigned char)game_code[3]
+        );
+    }
     *out_path = path_init(storage_prefix, SHADOW_CPAK_DIRECTORY);
     path_push(*out_path, filename);
 }
@@ -947,6 +968,10 @@ shadow_cpak_err_t shadow_cpak_cancel(
 }
 
 shadow_cpak_err_t shadow_cpak_abandon(const char *storage_prefix) {
+    if (!clear_state(storage_prefix)) {
+        return SHADOW_CPAK_ERR_STATE;
+    }
+
     const char *filenames[] = {
         SHADOW_CPAK_BACKUP_FILENAME,
         SHADOW_CPAK_PENDING_FILENAME,
@@ -964,9 +989,7 @@ shadow_cpak_err_t shadow_cpak_abandon(const char *storage_prefix) {
         }
         path_free(path);
     }
-    return clear_state(storage_prefix)
-        ? SHADOW_CPAK_OK
-        : SHADOW_CPAK_ERR_STATE;
+    return SHADOW_CPAK_OK;
 }
 
 char *shadow_cpak_error_message(shadow_cpak_err_t error) {

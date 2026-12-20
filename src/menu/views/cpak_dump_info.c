@@ -71,45 +71,6 @@ static bool restore_controller_pak(int controller) {
 
     debugf("Restoring Controller Pak: %ld bytes (%d banks)\n", filesize, total_banks);
 
-    static const uint16_t id_offsets[] = {0x20, 0x60, 0x80, 0xC0};
-    uint8_t id_sectors[4][32];
-    uint8_t existing_serial[CPAKFS_SERIAL_SIZE];
-    bool preserve_identity =
-        cpakfs_get_serial(controller, existing_serial) == 0 &&
-        !cpakfs_serial_is_generic(existing_serial);
-    if (preserve_identity && cpakfs_serial_needs_repair(controller)) {
-        snprintf(
-            failure_message,
-            sizeof(failure_message),
-            "Repair the Controller Pak serial before restoring a dump."
-        );
-        fclose(fp);
-        free(data);
-        return false;
-    }
-    if (preserve_identity) {
-        for (size_t index = 0;
-             index < sizeof(id_offsets) / sizeof(id_offsets[0]);
-             index++) {
-            if (cpak_read(
-                controller,
-                0,
-                id_offsets[index],
-                id_sectors[index],
-                sizeof(id_sectors[index])
-            ) != sizeof(id_sectors[index])) {
-                snprintf(
-                    failure_message,
-                    sizeof(failure_message),
-                    "Unable to preserve Controller Pak identity."
-                );
-                fclose(fp);
-                free(data);
-                return false;
-            }
-        }
-    }
-
     for (int bank = 0; bank < total_banks; bank++) {
         size_t bytesRead = fread(data, 1, CONTROLLERPAK_BANK_SIZE, fp);
         if (bytesRead == 0 && ferror(fp)) {
@@ -119,20 +80,6 @@ static bool restore_controller_pak(int controller) {
             return false;
         }
         if (bytesRead == 0 && feof(fp)) break; // empty trailing chunk (shouldn't happen)
-
-        if (bank == 0 && preserve_identity) {
-            for (size_t index = 0;
-                 index < sizeof(id_offsets) / sizeof(id_offsets[0]);
-                 index++) {
-                if (id_offsets[index] + sizeof(id_sectors[index]) <= bytesRead) {
-                    memcpy(
-                        data + id_offsets[index],
-                        id_sectors[index],
-                        sizeof(id_sectors[index])
-                    );
-                }
-            }
-        }
 
         int written = cpak_write((joypad_port_t)controller, (uint8_t)bank, 0, data, bytesRead);
         if (written < 0) {

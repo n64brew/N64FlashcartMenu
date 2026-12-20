@@ -653,6 +653,8 @@ static void process(menu_t *menu) {
             load_pending = true;
         } else if (menu->actions.back) {
             show_shadow_cpak_warning = false;
+            discard_patched_rom_output();
+            launch_without_shadow_cpak = false;
             sound_play_effect(SFX_EXIT);
         }
         return;
@@ -694,6 +696,7 @@ static void process(menu_t *menu) {
             menu->load.rom_patch_selecting_rom = false;
             menu->next_mode = MENU_MODE_BROWSER;
         }
+        discard_patched_rom_output();
     } else if (menu->actions.options) {
         ui_components_context_menu_show(get_options_context_menu(menu));
         sound_play_effect(SFX_SETTING);
