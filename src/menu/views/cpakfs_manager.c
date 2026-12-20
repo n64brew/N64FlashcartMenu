@@ -34,6 +34,7 @@ static bool mounted[4] = { false, false, false, false };
 static bool has_pak[4] = { false, false, false, false };
 static bool corrupted[4] = { false, false, false, false };
 static bool generic_serial[4] = { false, false, false, false };
+static bool serial_checked[4] = { false, false, false, false };
 static cpakfs_stats_t stats_per_port[4];
 
 static bool has_mem;
@@ -136,6 +137,7 @@ static void check_accessories(int controller) {
         }
         corrupted[controller] = false;
         generic_serial[controller] = false;
+        serial_checked[controller] = false;
         memset(&stats_per_port[controller], 0, sizeof(stats_per_port[controller]));
 
         if (was_present) {
@@ -157,15 +159,21 @@ static void check_accessories(int controller) {
         } else {
             mounted[controller] = false;
         }
-        if (!was_present || !mounted[controller]) {
-            uint8_t serial[CPAKFS_SERIAL_SIZE];
-            generic_serial[controller] =
-                cpakfs_get_serial(controller, serial) == 0 &&
-                cpakfs_serial_is_generic(serial);
+        uint8_t serial[CPAKFS_SERIAL_SIZE];
+        serial_checked[controller] = cpakfs_get_serial(controller, serial) == 0;
+        if (serial_checked[controller]) {
+            generic_serial[controller] = cpakfs_serial_is_generic(serial);
         }
     } else {
         if (!corrupted[controller]) {
             cpakfs_get_stats(controller, &stats_per_port[controller]);
+        }
+        if (!serial_checked[controller]) {
+            uint8_t serial[CPAKFS_SERIAL_SIZE];
+            serial_checked[controller] = cpakfs_get_serial(controller, serial) == 0;
+            if (serial_checked[controller]) {
+                generic_serial[controller] = cpakfs_serial_is_generic(serial);
+            }
         }
     }
 
@@ -943,6 +951,7 @@ static void draw (menu_t *menu, surface_t *d) {
             error_message_displayed = true;
         } else {
             generic_serial[controller_selected] = false;
+            serial_checked[controller_selected] = true;
             process_complete_serial_repair = true;
         }
         mounted[controller_selected] = false;
@@ -970,6 +979,7 @@ void view_controller_pakfs_init (menu_t *menu) {
         has_pak[i] = false;
         corrupted[i] = false;
         generic_serial[i] = false;
+        serial_checked[i] = false;
         memset(&stats_per_port[i], 0, sizeof(stats_per_port[i]));
     }
 

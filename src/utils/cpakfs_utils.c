@@ -51,7 +51,7 @@ static void set_serial_sector(
     sector[31] = (uint8_t)inverse_checksum;
 }
 
-static bool rewrite_physical_serial(
+bool cpakfs_set_serial(
     int controller,
     const uint8_t serial[CPAKFS_SERIAL_SIZE]
 ) {
@@ -86,71 +86,7 @@ bool cpakfs_ensure_unique_serial(
         cpakfs_serial_is_generic(serial)) {
         return false;
     }
-    return rewrite_physical_serial(controller, serial);
-}
-
-bool cpakfs_read_image_serial(
-    const char *filename,
-    uint8_t serial[CPAKFS_SERIAL_SIZE]
-) {
-    static const uint16_t offsets[] = {0x20, 0x60, 0x80, 0xC0};
-    uint8_t sector[32];
-    FILE *file = fopen(filename, "rb");
-    bool found = false;
-    if (!file) {
-        return false;
-    }
-
-    for (size_t index = 0; index < sizeof(offsets) / sizeof(offsets[0]) && !found; index++) {
-        if (fseek(file, offsets[index], SEEK_SET) != 0 ||
-            fread(sector, 1, sizeof(sector), file) != sizeof(sector)) {
-            continue;
-        }
-
-        uint16_t checksum = 0;
-        for (size_t word = 0; word < 14; word++) {
-            checksum += (uint16_t)(((uint16_t)sector[word * 2] << 8) | sector[word * 2 + 1]);
-        }
-        uint16_t stored_checksum = (uint16_t)(((uint16_t)sector[28] << 8) | sector[29]);
-        uint16_t inverse_checksum = (uint16_t)(((uint16_t)sector[30] << 8) | sector[31]);
-        if ((checksum == stored_checksum && inverse_checksum == (uint16_t)(0xFFF2 - checksum)) ||
-            (checksum == 0x0101 && stored_checksum == 0x0101 && inverse_checksum == 0xFEFD)) {
-            memcpy(serial, sector, CPAKFS_SERIAL_SIZE);
-            found = true;
-        }
-    }
-
-    if (fclose(file) != 0) {
-        found = false;
-    }
-    return found;
-}
-
-bool cpakfs_rewrite_image_serial(
-    const char *filename,
-    const uint8_t serial[CPAKFS_SERIAL_SIZE]
-) {
-    static const uint16_t offsets[] = {0x20, 0x60, 0x80, 0xC0};
-    uint8_t sector[32];
-    FILE *file = fopen(filename, "r+b");
-    if (!file) {
-        return false;
-    }
-
-    bool ok = true;
-    for (size_t index = 0; index < sizeof(offsets) / sizeof(offsets[0]) && ok; index++) {
-        ok = fseek(file, offsets[index], SEEK_SET) == 0 &&
-            fread(sector, 1, sizeof(sector), file) == sizeof(sector);
-        if (ok) {
-            set_serial_sector(sector, serial);
-            ok = fseek(file, offsets[index], SEEK_SET) == 0 &&
-                fwrite(sector, 1, sizeof(sector), file) == sizeof(sector);
-        }
-    }
-    if (fclose(file) != 0) {
-        ok = false;
-    }
-    return ok;
+    return cpakfs_set_serial(controller, serial);
 }
 
 /**

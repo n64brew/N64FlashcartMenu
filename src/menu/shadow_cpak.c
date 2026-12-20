@@ -418,6 +418,16 @@ shadow_cpak_err_t shadow_cpak_prepare(
     uint8_t shadow_serial[SHADOW_CPAK_SERIAL_SIZE];
     uint8_t backup_serial[SHADOW_CPAK_SERIAL_SIZE];
 
+    struct stat pending_stat;
+    if ((remove(path_get(pending_path)) != 0 && errno != ENOENT) ||
+        stat(path_get(pending_path), &pending_stat) == 0 ||
+        errno != ENOENT) {
+        path_free(shadow_path);
+        path_free(backup_path);
+        path_free(pending_path);
+        return SHADOW_CPAK_ERR_IO;
+    }
+
     if (cpakfs_get_serial((joypad_port_t)controller_port, original_serial) != 0) {
         path_free(shadow_path);
         path_free(backup_path);
@@ -448,22 +458,13 @@ shadow_cpak_err_t shadow_cpak_prepare(
         path_free(pending_path);
         return SHADOW_CPAK_ERR_PAK_MISMATCH;
     }
-    if (initializing) {
-        memcpy(shadow_serial, original_serial, SHADOW_CPAK_SERIAL_SIZE);
-    } else if (!cpakfs_read_image_serial(path_get(shadow_path), shadow_serial)) {
+    if (getentropy(shadow_serial, sizeof(shadow_serial)) != 0 ||
+        cpakfs_serial_is_generic(shadow_serial) ||
+        memcmp(shadow_serial, original_serial, SHADOW_CPAK_SERIAL_SIZE) == 0) {
         path_free(shadow_path);
         path_free(backup_path);
         path_free(pending_path);
         return SHADOW_CPAK_ERR_IO;
-    } else if (cpakfs_serial_is_generic(shadow_serial)) {
-        if (!cpakfs_rewrite_image_serial(path_get(shadow_path), original_serial) ||
-            !cpakfs_read_image_serial(path_get(shadow_path), shadow_serial) ||
-            memcmp(shadow_serial, original_serial, SHADOW_CPAK_SERIAL_SIZE) != 0) {
-            path_free(shadow_path);
-            path_free(backup_path);
-            path_free(pending_path);
-            return SHADOW_CPAK_ERR_IO;
-        }
     }
     if (!save_state(
         storage_prefix,
@@ -495,6 +496,12 @@ shadow_cpak_err_t shadow_cpak_prepare(
             path_get(shadow_path),
             progress,
             "Creating Shadow Controller Pak"
+        );
+    }
+    if (swapped) {
+        swapped = cpakfs_set_serial(
+            controller_port,
+            shadow_serial
         );
     }
     if (swapped && !current_pak_matches(
