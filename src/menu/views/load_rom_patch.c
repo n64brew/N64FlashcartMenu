@@ -3,6 +3,7 @@
 #include "../cart_load.h"
 #include "../rom_patch_info.h"
 #include "../sound.h"
+#include "../shadow_cpak.h"
 #include "utils/fs.h"
 #include "views.h"
 
@@ -14,6 +15,7 @@ static path_t *patched_rom_output_path;
 static path_t *patched_rom_final_path;
 static path_t *patched_rom_backup_path;
 static char patched_rom_export_error[160];
+static char shadow_cpak_launch_error[320];
 static bool inherited_cic_override;
 static rom_cic_type_t inherited_cic_type;
 static bool inherited_save_override;
@@ -25,6 +27,17 @@ static void draw_saving_patched_rom(float progress);
 static void finish_boot(menu_t *menu);
 static void apply_save_and_boot(menu_t *menu, void *arg);
 static void draw_progress(float progress);
+
+static void draw_shadow_cpak_progress(float progress, const char *operation) {
+    sound_poll();
+    surface_t *display = (progress >= 1.0f) ? display_get() : display_try_get();
+    if (display) {
+        rdpq_attach(display, NULL);
+        ui_components_background_draw();
+        ui_components_loader_draw(progress, operation);
+        rdpq_detach_show();
+    }
+}
 
 static void draw_preparing_patched_rom(float progress) {
     sound_poll();
@@ -886,8 +899,60 @@ static void load(menu_t *menu) {
         return;
     }
 
+    bool shadow_cpak_prepared = false;
+    if (menu->settings.shadow_cpak_enabled &&
+        menu->load.rom_info.features.controller_pak) {
+        shadow_cpak_err_t shadow_err = shadow_cpak_prepare(
+            menu->storage_prefix,
+            menu->load.rom_info.game_code,
+            JOYPAD_PORT_1,
+            draw_shadow_cpak_progress
+        );
+        if (shadow_err != SHADOW_CPAK_OK) {
+            discard_patched_rom_output();
+            path_free(menu->load.rom_patch_path);
+            menu->load.rom_patch_path = NULL;
+            menu->load.rom_patch_rom_selected = false;
+            menu->load.rom_patch_selecting_rom = false;
+            if (shadow_cpak_recovery_pending(menu->storage_prefix)) {
+                snprintf(
+                    shadow_cpak_launch_error,
+                    sizeof(shadow_cpak_launch_error),
+                    "%s\n\nController Pak recovery is pending.\n"
+                    "Insert the original Controller Pak and restart the menu.",
+                    shadow_cpak_error_message(shadow_err)
+                );
+                menu_show_error(menu, shadow_cpak_launch_error);
+            } else {
+                menu_show_error(menu, shadow_cpak_error_message(shadow_err));
+            }
+            return;
+        }
+        shadow_cpak_prepared = true;
+        menu->load.shadow_cpak_prepared = true;
+    }
+
     cart_err = cart_load_n64_save(menu, draw_creating_save, menu->load.rom_patch_path);
     if (cart_err != CART_LOAD_OK) {
+        if (shadow_cpak_prepared) {
+            shadow_cpak_err_t cancel_err = shadow_cpak_cancel(
+                menu->storage_prefix,
+                draw_shadow_cpak_progress
+            );
+            if (cancel_err != SHADOW_CPAK_OK) {
+                menu->load.shadow_cpak_prepared = false;
+                snprintf(
+                    shadow_cpak_launch_error,
+                    sizeof(shadow_cpak_launch_error),
+                    "%s\n\nController Pak recovery error:\n%s",
+                    cart_load_convert_error_message(cart_err),
+                    shadow_cpak_error_message(cancel_err)
+                );
+                menu_show_error(menu, shadow_cpak_launch_error);
+                return;
+            }
+            menu->load.shadow_cpak_prepared = false;
+        }
         discard_patched_rom_output();
         path_free(menu->load.rom_patch_path);
         menu->load.rom_patch_path = NULL;
@@ -906,6 +971,25 @@ static void load(menu_t *menu) {
 
     patched_rom_size = target_size;
     if (save_after_patch && !save_patched_rom(menu)) {
+        if (shadow_cpak_prepared) {
+            shadow_cpak_err_t cancel_err = shadow_cpak_cancel(
+                menu->storage_prefix,
+                draw_shadow_cpak_progress
+            );
+            if (cancel_err != SHADOW_CPAK_OK) {
+                menu->load.shadow_cpak_prepared = false;
+                snprintf(
+                    shadow_cpak_launch_error,
+                    sizeof(shadow_cpak_launch_error),
+                    "%s\n\nController Pak recovery error:\n%s",
+                    patched_rom_export_error,
+                    shadow_cpak_error_message(cancel_err)
+                );
+                menu_show_error(menu, shadow_cpak_launch_error);
+                return;
+            }
+            menu->load.shadow_cpak_prepared = false;
+        }
         menu_show_error(menu, patched_rom_export_error);
         return;
     }

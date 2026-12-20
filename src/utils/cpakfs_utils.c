@@ -35,6 +35,27 @@ bool cpakfs_serial_is_generic(const uint8_t serial[CPAKFS_SERIAL_SIZE]) {
     return true;
 }
 
+static bool validate_id_sector(const uint8_t sector[32]) {
+    if ((((uint16_t)sector[26] << 8) | sector[27]) >= 0x4000) {
+        return false;
+    }
+
+    uint16_t checksum = 0;
+    for (size_t word = 0; word < 14; word++) {
+        checksum += (uint16_t)(((uint16_t)sector[word * 2] << 8) |
+            sector[word * 2 + 1]);
+    }
+    uint16_t stored_checksum =
+        (uint16_t)(((uint16_t)sector[28] << 8) | sector[29]);
+    uint16_t inverse_checksum =
+        (uint16_t)(((uint16_t)sector[30] << 8) | sector[31]);
+    return (checksum == stored_checksum &&
+            inverse_checksum == (uint16_t)(0xFFF2 - checksum)) ||
+        (checksum == 0x0101 &&
+         stored_checksum == 0x0101 &&
+         inverse_checksum == 0xFEFD);
+}
+
 static void set_serial_sector(
     uint8_t sector[32],
     const uint8_t serial[CPAKFS_SERIAL_SIZE]
@@ -51,42 +72,88 @@ static void set_serial_sector(
     sector[31] = (uint8_t)inverse_checksum;
 }
 
+static bool read_valid_id_sector(int controller, uint8_t sector[32]) {
+    static const uint16_t offsets[] = {0x20, 0x60, 0x80, 0xC0};
+    for (size_t index = 0; index < sizeof(offsets) / sizeof(offsets[0]); index++) {
+        if (cpak_read(controller, 0, offsets[index], sector, 32) == 32 &&
+            validate_id_sector(sector)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static bool set_physical_serial(
     int controller,
-    const uint8_t serial[CPAKFS_SERIAL_SIZE]
+    const uint8_t source_sector[32]
+) {
+    static const uint16_t offsets[] = {0x20, 0x60, 0x80, 0xC0};
+    for (size_t index = 0; index < sizeof(offsets) / sizeof(offsets[0]); index++) {
+        if (cpak_write(
+            controller,
+            0,
+            offsets[index],
+            source_sector,
+            32
+        ) != 32) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool id_copies_match(
+    int controller,
+    const uint8_t expected_sector[32]
 ) {
     static const uint16_t offsets[] = {0x20, 0x60, 0x80, 0xC0};
     uint8_t sector[32];
     for (size_t index = 0; index < sizeof(offsets) / sizeof(offsets[0]); index++) {
-        if (cpak_read(controller, 0, offsets[index], sector, sizeof(sector)) != sizeof(sector)) {
-            return false;
-        }
-        set_serial_sector(sector, serial);
-        if (cpak_write(controller, 0, offsets[index], sector, sizeof(sector)) != sizeof(sector)) {
+        if (cpak_read(controller, 0, offsets[index], sector, sizeof(sector)) !=
+                sizeof(sector) ||
+            !validate_id_sector(sector) ||
+            memcmp(sector, expected_sector, sizeof(sector)) != 0) {
             return false;
         }
     }
-
-    uint8_t stored_serial[CPAKFS_SERIAL_SIZE];
-    return cpakfs_get_serial(controller, stored_serial) == 0 &&
-        memcmp(stored_serial, serial, CPAKFS_SERIAL_SIZE) == 0;
+    return true;
 }
 
 bool cpakfs_ensure_unique_serial(
     int controller,
     uint8_t serial[CPAKFS_SERIAL_SIZE]
 ) {
-    if (cpakfs_get_serial(controller, serial) != 0) {
+    uint8_t source_sector[32];
+    if (!read_valid_id_sector(controller, source_sector)) {
         return false;
     }
+    memcpy(serial, source_sector, CPAKFS_SERIAL_SIZE);
     if (!cpakfs_serial_is_generic(serial)) {
-        return true;
+        return id_copies_match(controller, source_sector) ||
+            set_physical_serial(controller, source_sector);
     }
     if (getentropy(serial, CPAKFS_SERIAL_SIZE) != 0 ||
         cpakfs_serial_is_generic(serial)) {
         return false;
     }
-    return set_physical_serial(controller, serial);
+    set_serial_sector(source_sector, serial);
+    if (!set_physical_serial(controller, source_sector)) {
+        return false;
+    }
+    uint8_t stored_serial[CPAKFS_SERIAL_SIZE];
+    return cpakfs_get_serial(controller, stored_serial) == 0 &&
+        memcmp(stored_serial, serial, CPAKFS_SERIAL_SIZE) == 0;
+}
+
+bool cpakfs_serial_needs_repair(int controller) {
+    uint8_t expected_sector[32];
+    if (!read_valid_id_sector(controller, expected_sector)) {
+        return true;
+    }
+    if (cpakfs_serial_is_generic(expected_sector)) {
+        return true;
+    }
+    return !id_copies_match(controller, expected_sector);
 }
 
 /**

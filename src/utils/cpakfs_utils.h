@@ -33,6 +33,7 @@ bool cpakfs_ensure_unique_serial(
     int controller,
     uint8_t serial[CPAKFS_SERIAL_SIZE]
 );
+bool cpakfs_serial_needs_repair(int controller);
 
 /**
  * @struct cpakfs_path_strings_t

@@ -16,7 +16,8 @@ If the menu detects an interrupted session, it retains the recovery state and
 does not clear it until the physical Controller Pak has been backed up and
 restored successfully. Recovery checks the Controller Pak's serial and will not
 modify a replacement Pak. Reinsert the physical Controller Pak used for the
-interrupted session to complete recovery. Paks with the fixed generic serial
+interrupted session and restart the menu to complete recovery. Dismissing the
+error only returns to the browser. Paks with the fixed generic serial
 used by older libdragon formats must be repaired in the Controller Pak Manager
 before Shadow Controller Pak can be enabled; Shadow preparation will not modify
 the physical Pak serial automatically.
@@ -41,6 +42,7 @@ replace only the ID sectors without changing notes or save data.
 Features:
 - Full pak backup and restore (saved to `SD:/cpak_saves/`).
 - Partial pak ('note') backup and restore (saved to `SD:/cpak_saves/notes/`).
+- Full Pak restore preserves a valid existing non-generic Pak identity.
 
 > [!NOTE]
 > Note backup filenames may contain `%XX` sequences (e.g. `%2A` for `*`) when the original note name includes characters that are invalid in FAT filenames.

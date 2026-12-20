@@ -138,6 +138,7 @@ typedef struct {
         int32_t load_history_id;
         int32_t load_favorite_id;
         bool combined_disk_rom;
+        bool shadow_cpak_prepared;
         path_t *rom_patch_path;
         bool rom_patch_selecting_rom;
         bool rom_patch_rom_selected;

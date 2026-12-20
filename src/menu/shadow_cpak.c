@@ -540,9 +540,12 @@ static bool clear_state(const char *storage_prefix) {
     remove(path_get(path));
     bool cleared = stat(path_get(path), &stat_result) != 0 && errno == ENOENT;
     path_free(path);
+    if (!cleared) {
+        return false;
+    }
     path = get_state_path(storage_prefix, "shadow_cpak.tmp");
     remove(path_get(path));
-    cleared = stat(path_get(path), &stat_result) != 0 && errno == ENOENT && cleared;
+    cleared = stat(path_get(path), &stat_result) != 0 && errno == ENOENT;
     path_free(path);
     return cleared;
 }
@@ -613,6 +616,18 @@ shadow_cpak_err_t shadow_cpak_prepare(
         path_free(backup_path);
         path_free(pending_path);
         return SHADOW_CPAK_ERR_IO;
+    }
+    int64_t shadow_size = file_get_size(path_get(shadow_path));
+    int64_t backup_size = file_get_size(path_get(backup_path));
+    if (!initializing && shadow_size != backup_size) {
+        if (remove(path_get(shadow_path)) != 0 ||
+            file_exists(path_get(shadow_path))) {
+            path_free(shadow_path);
+            path_free(backup_path);
+            path_free(pending_path);
+            return SHADOW_CPAK_ERR_IO;
+        }
+        initializing = true;
     }
     if (cpakfs_get_serial((joypad_port_t)controller_port, backup_serial) != 0 ||
         memcmp(original_serial, backup_serial, SHADOW_CPAK_SERIAL_SIZE) != 0) {

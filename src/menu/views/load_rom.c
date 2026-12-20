@@ -1140,6 +1140,8 @@ static void draw_shadow_cpak_progress(float progress, const char *operation) {
     }
 }
 
+static char shadow_cpak_launch_error[320];
+
 static void load (menu_t *menu) {
     debugf("Load ROM: load function called\n");
     cart_load_err_t err;
@@ -1154,10 +1156,22 @@ static void load (menu_t *menu) {
             draw_shadow_cpak_progress
         );
         if (shadow_err != SHADOW_CPAK_OK) {
-            menu_show_error(menu, shadow_cpak_error_message(shadow_err));
+            if (shadow_cpak_recovery_pending(menu->storage_prefix)) {
+                snprintf(
+                    shadow_cpak_launch_error,
+                    sizeof(shadow_cpak_launch_error),
+                    "%s\n\nController Pak recovery is pending.\n"
+                    "Insert the original Controller Pak and restart the menu.",
+                    shadow_cpak_error_message(shadow_err)
+                );
+                menu_show_error(menu, shadow_cpak_launch_error);
+            } else {
+                menu_show_error(menu, shadow_cpak_error_message(shadow_err));
+            }
             return;
         }
         shadow_cpak_prepared = true;
+        menu->load.shadow_cpak_prepared = true;
     }
 
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
@@ -1177,9 +1191,18 @@ static void load (menu_t *menu) {
                 draw_shadow_cpak_progress
             );
             if (cancel_err != SHADOW_CPAK_OK) {
-                menu_show_error(menu, shadow_cpak_error_message(cancel_err));
+                menu->load.shadow_cpak_prepared = false;
+                snprintf(
+                    shadow_cpak_launch_error,
+                    sizeof(shadow_cpak_launch_error),
+                    "%s\n\nController Pak recovery error:\n%s",
+                    cart_load_convert_error_message(err),
+                    shadow_cpak_error_message(cancel_err)
+                );
+                menu_show_error(menu, shadow_cpak_launch_error);
                 return;
             }
+            menu->load.shadow_cpak_prepared = false;
         }
         menu_show_error(menu, cart_load_convert_error_message(err));
         return;
