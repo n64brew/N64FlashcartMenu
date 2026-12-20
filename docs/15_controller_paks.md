@@ -17,8 +17,9 @@ does not clear it until the physical Controller Pak has been backed up and
 restored successfully. Recovery checks the Controller Pak's serial and will not
 modify a replacement Pak. Reinsert the physical Controller Pak used for the
 interrupted session to complete recovery. Paks with the fixed generic serial
-used by older libdragon formats are assigned a unique serial automatically; only
-the Pak ID sectors are updated, leaving notes and save data unchanged.
+used by older libdragon formats must be repaired in the Controller Pak Manager
+before Shadow Controller Pak can be enabled; Shadow preparation will not modify
+the physical Pak serial automatically.
 
 Startup may take longer when a Shadow Controller Pak transaction needs to be
 recovered. The delay increases if the physical Controller Pak is slow to

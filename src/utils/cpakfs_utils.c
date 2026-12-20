@@ -51,7 +51,7 @@ static void set_serial_sector(
     sector[31] = (uint8_t)inverse_checksum;
 }
 
-bool cpakfs_set_serial(
+static bool set_physical_serial(
     int controller,
     const uint8_t serial[CPAKFS_SERIAL_SIZE]
 ) {
@@ -86,7 +86,7 @@ bool cpakfs_ensure_unique_serial(
         cpakfs_serial_is_generic(serial)) {
         return false;
     }
-    return cpakfs_set_serial(controller, serial);
+    return set_physical_serial(controller, serial);
 }
 
 /**

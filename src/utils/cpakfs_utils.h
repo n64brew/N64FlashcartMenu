@@ -34,9 +34,6 @@ bool cpakfs_ensure_unique_serial(
     uint8_t serial[CPAKFS_SERIAL_SIZE]
 );
 
-/** @brief Write a serial to the physical Controller Pak ID sectors. */
-bool cpakfs_set_serial(int controller, const uint8_t serial[CPAKFS_SERIAL_SIZE]);
-
 /**
  * @struct cpakfs_path_strings_t
  * @brief Structure holding parsed components of a Controller Pak file path.
