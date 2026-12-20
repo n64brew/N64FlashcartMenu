@@ -2,6 +2,10 @@
 This feature still relies on a controller PAK being "plugged in" to a physical controller (port). The N64 hardware **CANNOT** emulate it from a flashcart.
 ## Shadow Controller Paks
 
+> [!WARNING]
+> Shadow Controller Pak support is experimental. Keep an independent physical
+> Controller Pak backup before enabling it.
+
 The menu can keep one shadow Controller Pak image per game ID on the SD card.
 Enable **Shadow Controller Pak** in Settings. The Controller Pak in physical
 Controller 1 is used for the workflow and is
