@@ -101,6 +101,7 @@ static bool copy_file_transactional(
     const char *destination,
     const char *temporary,
     const char *backup,
+    const char *completed,
     shadow_cpak_progress_callback_t progress,
     const char *operation
 ) {
@@ -112,8 +113,41 @@ static bool copy_file_transactional(
         remove(temporary);
         return false;
     }
+
+    bool had_backup = file_exists((char *)backup);
+    if (had_backup &&
+        !file_exists((char *)completed) &&
+        file_get_size((char *)backup) != file_get_size((char *)source)) {
+        if (remove(backup) != 0 && errno != ENOENT) {
+            remove(temporary);
+            return false;
+        }
+        had_backup = false;
+    }
+    if (file_exists((char *)completed)) {
+        if (remove(backup) != 0 && errno != ENOENT) {
+            remove(temporary);
+            return false;
+        }
+        if (remove(completed) != 0 && errno != ENOENT) {
+            remove(temporary);
+            return false;
+        }
+        had_backup = false;
+    }
+    if (had_backup) {
+        if (remove(destination) != 0 && errno != ENOENT) {
+            remove(temporary);
+            return false;
+        }
+        if (!copy_file_replace(backup, destination, NULL, NULL)) {
+            remove(temporary);
+            return false;
+        }
+    }
+
     bool had_destination = file_exists((char *)destination);
-    if (had_destination &&
+    if (had_destination && !had_backup &&
         !copy_file_replace(destination, backup, NULL, NULL)) {
         remove(temporary);
         return false;
@@ -129,13 +163,34 @@ static bool copy_file_transactional(
     if (!restored && had_destination) {
         remove(destination);
         restored = copy_file_replace(backup, destination, NULL, NULL);
-        if (restored) {
-            remove(backup);
+        return false;
+    }
+    if (!restored) {
+        return false;
+    }
+
+    FILE *completed_file = fopen(completed, "wb");
+    bool completion_saved = completed_file &&
+        fwrite("1", 1, 1, completed_file) == 1;
+    if (completed_file && fclose(completed_file) != 0) {
+        completion_saved = false;
+    }
+    if (!completion_saved) {
+        remove(completed);
+        remove(destination);
+        if (copy_file_replace(backup, destination, NULL, NULL)) {
+            return false;
         }
         return false;
     }
-    remove(backup);
-    return restored;
+
+    if (remove(backup) != 0 && errno != ENOENT) {
+        return false;
+    }
+    if (remove(completed) != 0 && errno != ENOENT) {
+        return false;
+    }
+    return true;
 }
 
 static int probe_banks_preserving_label(unsigned int controller_port) {
@@ -715,16 +770,22 @@ shadow_cpak_err_t shadow_cpak_finish(
                 storage_prefix,
                 "shadow_cpak_shadow.bak"
             );
+            path_t *completed_shadow_path = get_state_path(
+                storage_prefix,
+                "shadow_cpak_shadow.done"
+            );
             saved_shadow = copy_file_transactional(
                 path_get(pending_path),
                 path_get(shadow_path),
                 path_get(temporary_path),
                 path_get(backup_shadow_path),
+                path_get(completed_shadow_path),
                 progress,
                 "Saving Shadow Controller Pak"
             );
             path_free(temporary_path);
             path_free(backup_shadow_path);
+            path_free(completed_shadow_path);
         }
         if (saved_shadow &&
             !save_state(
