@@ -138,6 +138,50 @@ static bool copy_file_transactional(
     return restored;
 }
 
+static int probe_banks_preserving_label(unsigned int controller_port) {
+    uint8_t bank_zero_label[32];
+    if (cpak_read(
+        (joypad_port_t)controller_port,
+        0,
+        0,
+        bank_zero_label,
+        sizeof(bank_zero_label)
+    ) != sizeof(bank_zero_label)) {
+        return -1;
+    }
+
+    int banks = cpak_probe_banks(controller_port);
+    if (banks < 1) {
+        return banks;
+    }
+
+    uint8_t probed_bank_zero_label[32];
+    if (cpak_read(
+        (joypad_port_t)controller_port,
+        0,
+        0,
+        probed_bank_zero_label,
+        sizeof(probed_bank_zero_label)
+    ) != sizeof(probed_bank_zero_label)) {
+        return -1;
+    }
+    if (memcmp(
+        bank_zero_label,
+        probed_bank_zero_label,
+        sizeof(bank_zero_label)
+    ) != 0 &&
+        cpak_write(
+            (joypad_port_t)controller_port,
+            0,
+            0,
+            bank_zero_label,
+            sizeof(bank_zero_label)
+        ) != sizeof(bank_zero_label)) {
+        return -1;
+    }
+    return banks;
+}
+
 static bool backup_physical(
     const char *destination,
     unsigned int controller_port,
@@ -145,7 +189,7 @@ static bool backup_physical(
     shadow_cpak_progress_callback_t progress,
     const char *operation
 ) {
-    int banks = cpak_probe_banks(controller_port);
+    int banks = probe_banks_preserving_label(controller_port);
     if (banks < 1) {
         return false;
     }
@@ -200,49 +244,9 @@ static bool restore_different_chunks(
     shadow_cpak_progress_callback_t progress,
     const char *operation
 ) {
-    uint8_t bank_zero_label[32];
-    if (expected_serial) {
-        if (cpak_read(
-            (joypad_port_t)controller_port,
-            0,
-            0,
-            bank_zero_label,
-            sizeof(bank_zero_label)
-        ) != sizeof(bank_zero_label)) {
-            return false;
-        }
-    }
-
-    int banks = cpak_probe_banks(controller_port);
+    int banks = probe_banks_preserving_label(controller_port);
     if (banks < 1) {
         return false;
-    }
-
-    if (expected_serial) {
-        uint8_t probed_bank_zero_label[32];
-        if (cpak_read(
-            (joypad_port_t)controller_port,
-            0,
-            0,
-            probed_bank_zero_label,
-            sizeof(probed_bank_zero_label)
-        ) != sizeof(probed_bank_zero_label)) {
-            return false;
-        }
-        if (memcmp(
-            bank_zero_label,
-            probed_bank_zero_label,
-            sizeof(bank_zero_label)
-        ) != 0 &&
-            cpak_write(
-                (joypad_port_t)controller_port,
-                0,
-                0,
-                bank_zero_label,
-                sizeof(bank_zero_label)
-            ) != sizeof(bank_zero_label)) {
-            return false;
-        }
     }
 
     int64_t expected_size = (int64_t)banks * SHADOW_CPAK_BANK_SIZE;
