@@ -946,13 +946,36 @@ shadow_cpak_err_t shadow_cpak_cancel(
     return SHADOW_CPAK_ERR_IO;
 }
 
+shadow_cpak_err_t shadow_cpak_abandon(const char *storage_prefix) {
+    const char *filenames[] = {
+        SHADOW_CPAK_BACKUP_FILENAME,
+        SHADOW_CPAK_PENDING_FILENAME,
+        "shadow_cpak_shadow.tmp",
+        "shadow_cpak_shadow.bak",
+        "shadow_cpak_shadow.done",
+    };
+    for (size_t index = 0;
+         index < sizeof(filenames) / sizeof(filenames[0]);
+         index++) {
+        path_t *path = get_state_path(storage_prefix, filenames[index]);
+        if (remove(path_get(path)) != 0 && errno != ENOENT) {
+            path_free(path);
+            return SHADOW_CPAK_ERR_IO;
+        }
+        path_free(path);
+    }
+    return clear_state(storage_prefix)
+        ? SHADOW_CPAK_OK
+        : SHADOW_CPAK_ERR_STATE;
+}
+
 char *shadow_cpak_error_message(shadow_cpak_err_t error) {
     switch (error) {
         case SHADOW_CPAK_OK: return "Shadow Controller Pak OK";
         case SHADOW_CPAK_ERR_NO_PAK: return "No Controller Pak in configured physical controller port";
         case SHADOW_CPAK_ERR_RECOVERY_NO_PAK:
             return "Insert the original Controller Pak\n"
-                   "in Controller 1, then restart the menu.";
+                   "in Controller 1, then press A to retry.";
         case SHADOW_CPAK_ERR_STATE: return "Shadow Controller Pak recovery state is invalid";
         case SHADOW_CPAK_ERR_PAK_MISMATCH: return "Insert the Controller Pak used for the pending recovery";
         case SHADOW_CPAK_ERR_GENERIC_SERIAL:

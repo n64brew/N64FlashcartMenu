@@ -16,8 +16,8 @@ If the menu detects an interrupted session, it retains the recovery state and
 does not clear it until the physical Controller Pak has been backed up and
 restored successfully. Recovery checks the Controller Pak's serial and will not
 modify a replacement Pak. Reinsert the physical Controller Pak used for the
-interrupted session and restart the menu to complete recovery. Dismissing the
-error only returns to the browser. Paks with the fixed generic serial
+interrupted session and press A to retry recovery. Dismissing the error only
+returns to the browser; recovery remains pending. Paks with the fixed generic serial
 used by older libdragon formats must be repaired in the Controller Pak Manager
 before Shadow Controller Pak can be enabled; Shadow preparation will not modify
 the physical Pak serial automatically.

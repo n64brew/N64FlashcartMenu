@@ -40,6 +40,8 @@ shadow_cpak_err_t shadow_cpak_cancel(
     shadow_cpak_progress_callback_t progress
 );
 
+shadow_cpak_err_t shadow_cpak_abandon(const char *storage_prefix);
+
 char *shadow_cpak_error_message(shadow_cpak_err_t error);
 
 #endif
