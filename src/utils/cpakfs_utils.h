@@ -23,6 +23,17 @@
  * @brief Maximum number of notes (files) supported on a Controller Pak.
  */
 #define MAX_NUM_NOTES 16
+#define CPAKFS_SERIAL_SIZE 24
+
+/** @brief Check whether a Controller Pak serial is a known generic legacy value. */
+bool cpakfs_serial_is_generic(const uint8_t serial[CPAKFS_SERIAL_SIZE]);
+
+/** @brief Ensure a physical Controller Pak has a unique serial, repairing generic values. */
+bool cpakfs_ensure_unique_serial(
+    int controller,
+    uint8_t serial[CPAKFS_SERIAL_SIZE]
+);
+bool cpakfs_serial_needs_repair(int controller);
 
 /**
  * @struct cpakfs_path_strings_t

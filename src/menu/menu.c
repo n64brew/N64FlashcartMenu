@@ -22,6 +22,7 @@
 #include "jpeg_decoder.h"
 #include "png_decoder.h"
 #include "settings.h"
+#include "shadow_cpak.h"
 #include "sound.h"
 #include "usb_comm.h"
 #include "utils/fs.h"
@@ -263,6 +264,23 @@ void menu_run (boot_params_t *boot_params) {
             }
 
             while (menu->mode != menu->next_mode) {
+                bool pak_owned =
+                    menu->next_mode == MENU_MODE_BOOT ||
+                    menu->next_mode == MENU_MODE_CONTROLLER_PAKFS ||
+                    menu->next_mode == MENU_MODE_CONTROLLER_PAK_DUMP_INFO ||
+                    menu->next_mode == MENU_MODE_CONTROLLER_PAK_DUMP_NOTE_INFO;
+                bool owned_shadow_launch =
+                    menu->next_mode == MENU_MODE_BOOT &&
+                    menu->load.shadow_cpak_prepared;
+                if (pak_owned && !owned_shadow_launch &&
+                    shadow_cpak_recovery_pending(menu->storage_prefix)) {
+                    menu_show_error(
+                        menu,
+                        "Controller Pak recovery is pending\n\n"
+                        "Insert the original Controller Pak and restart the menu."
+                    );
+                    continue;
+                }
                 menu->mode = menu->next_mode;
 
                 view_t *next_view = menu_get_view(menu->next_mode);

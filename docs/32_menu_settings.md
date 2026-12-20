@@ -62,6 +62,12 @@ Controls whether N64FlashcartMenu should use `/saves` folders to store ROM save 
 ON: ROM saves are saved in separate subfolders (called `\saves`, will create one `\saves` subfolder per folder).
 OFF: ROM saves are saved alongside the ROM file.
 
+### Shadow Controller Pak
+
+Enables the Shadow Controller Pak workflow for Controller Pak-compatible ROMs.
+This setting is OFF by default. See [Controller Paks](./15_controller_paks.md)
+for storage, recovery, physical Controller 1 requirements, and startup-delay details.
+
 ### Sound Effects
 
 The menu has default sound effects to improve the user experience. See the [sound documentation](./40_sound.md) for details. This setting is OFF by default.

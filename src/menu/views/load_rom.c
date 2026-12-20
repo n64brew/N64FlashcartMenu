@@ -3,6 +3,7 @@
 #include "../datel_codes.h"
 #include "../rom_info.h"
 #include "../sound.h"
+#include "../shadow_cpak.h"
 #include "boot/boot.h"
 #include "utils/fs.h"
 #include "../ui_components/constants.h"
@@ -12,6 +13,8 @@
 static bool show_extra_info_message = false;
 static bool show_advanced_info_message = false;
 static bool show_expansion_pak_warning = false;
+static bool show_shadow_cpak_warning;
+static bool launch_without_shadow_cpak;
 static bool boot_without_cheats = false;
 static component_boxart_t *boxart;
 static component_boxart_t *pending_boxart;
@@ -864,6 +867,17 @@ static void process (menu_t *menu) {
         }
         return;
     }
+    if (show_shadow_cpak_warning) {
+        if (menu->actions.enter) {
+            show_shadow_cpak_warning = false;
+            launch_without_shadow_cpak = true;
+            menu->load_pending.rom_file = true;
+        } else if (menu->actions.back) {
+            show_shadow_cpak_warning = false;
+            sound_play_effect(SFX_EXIT);
+        }
+        return;
+    }
 
     if (menu->actions.enter) {
         if (rom_requires_missing_expansion_pak(menu)) {
@@ -1091,6 +1105,13 @@ static void draw (menu_t *menu, surface_t *d) {
                 "A: Continue anyway, B: Cancel\n"
             );
         }
+        if (show_shadow_cpak_warning) {
+            ui_components_messagebox_draw(
+                "No Controller Pak was found in Controller 1.\n\n"
+                "Shadow Controller Pak will be disabled for this launch.\n\n"
+                "A: Launch without it, B: Cancel"
+            );
+        }
 
         ui_components_context_menu_draw(&options_context_menu);
         ui_components_context_menu_draw(&cheats_load_confirm_menu);
@@ -1129,9 +1150,56 @@ static void draw_creating_save (float progress) {
     }
 }
 
+static void draw_shadow_cpak_progress(float progress, const char *operation) {
+    surface_t *display = progress >= 1.0f ? display_get() : display_try_get();
+    if (display) {
+        rdpq_attach(display, NULL);
+        ui_components_background_draw();
+        ui_components_loader_draw(progress, operation);
+        rdpq_detach_show();
+    }
+}
+
+static char shadow_cpak_launch_error[320];
+
 static void load (menu_t *menu) {
     debugf("Load ROM: load function called\n");
     cart_load_err_t err;
+    bool shadow_cpak_prepared = false;
+
+    if (!launch_without_shadow_cpak &&
+        menu->settings.shadow_cpak_enabled &&
+        menu->load.rom_info.features.controller_pak) {
+        shadow_cpak_err_t shadow_err = shadow_cpak_prepare(
+            menu->storage_prefix,
+            menu->load.rom_info.game_code,
+            JOYPAD_PORT_1,
+            draw_shadow_cpak_progress
+        );
+        if (shadow_err != SHADOW_CPAK_OK) {
+            if (shadow_err == SHADOW_CPAK_ERR_NO_PAK) {
+                show_shadow_cpak_warning = true;
+                sound_play_effect(SFX_ERROR);
+                return;
+            }
+            if (shadow_cpak_recovery_pending(menu->storage_prefix)) {
+                snprintf(
+                    shadow_cpak_launch_error,
+                    sizeof(shadow_cpak_launch_error),
+                    "%s\n\nController Pak recovery is pending.\n"
+                    "Insert the original Controller Pak and restart the menu.",
+                    shadow_cpak_error_message(shadow_err)
+                );
+                menu_show_error(menu, shadow_cpak_launch_error);
+            } else {
+                menu_show_error(menu, shadow_cpak_error_message(shadow_err));
+            }
+            return;
+        }
+        shadow_cpak_prepared = true;
+        menu->load.shadow_cpak_prepared = true;
+    }
+
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     if (!menu->settings.loading_progress_bar_enabled) {
         err = cart_load_n64_rom_and_save(menu, NULL, NULL, NULL);
@@ -1143,6 +1211,25 @@ static void load (menu_t *menu) {
 #endif
 
     if (err != CART_LOAD_OK) {
+        if (shadow_cpak_prepared) {
+            shadow_cpak_err_t cancel_err = shadow_cpak_cancel(
+                menu->storage_prefix,
+                draw_shadow_cpak_progress
+            );
+            if (cancel_err != SHADOW_CPAK_OK) {
+                menu->load.shadow_cpak_prepared = false;
+                snprintf(
+                    shadow_cpak_launch_error,
+                    sizeof(shadow_cpak_launch_error),
+                    "%s\n\nController Pak recovery error:\n%s",
+                    cart_load_convert_error_message(err),
+                    shadow_cpak_error_message(cancel_err)
+                );
+                menu_show_error(menu, shadow_cpak_launch_error);
+                return;
+            }
+            menu->load.shadow_cpak_prepared = false;
+        }
         menu_show_error(menu, cart_load_convert_error_message(err));
         return;
     }
@@ -1267,6 +1354,8 @@ void view_load_rom_init (menu_t *menu) {
         show_advanced_info_message = false;
     }
     show_expansion_pak_warning = false;
+    show_shadow_cpak_warning = false;
+    launch_without_shadow_cpak = false;
     boot_without_cheats = false;
 
     debugf("Load ROM: loading ROM info from %s\n", path_get(menu->load.rom_path));

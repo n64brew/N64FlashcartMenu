@@ -631,7 +631,6 @@ static void process(menu_t *menu) {
         }
         return;
     }
-
     if (menu->actions.enter) {
         if (!menu->load.rom_patch_path) {
             sound_play_effect(SFX_ERROR);
@@ -668,6 +667,7 @@ static void process(menu_t *menu) {
             menu->load.rom_patch_selecting_rom = false;
             menu->next_mode = MENU_MODE_BROWSER;
         }
+        discard_patched_rom_output();
     } else if (menu->actions.options) {
         ui_components_context_menu_show(get_options_context_menu(menu));
         sound_play_effect(SFX_SETTING);
