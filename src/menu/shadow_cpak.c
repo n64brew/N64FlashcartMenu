@@ -96,6 +96,48 @@ static bool copy_file_replace(
     return ok;
 }
 
+static bool copy_file_transactional(
+    const char *source,
+    const char *destination,
+    const char *temporary,
+    const char *backup,
+    shadow_cpak_progress_callback_t progress,
+    const char *operation
+) {
+    if (!copy_file_replace(source, temporary, progress, operation)) {
+        return false;
+    }
+
+    if (file_get_size((char *)temporary) != file_get_size((char *)source)) {
+        remove(temporary);
+        return false;
+    }
+    bool had_destination = file_exists((char *)destination);
+    if (had_destination &&
+        !copy_file_replace(destination, backup, NULL, NULL)) {
+        remove(temporary);
+        return false;
+    }
+    if (remove(destination) != 0 && errno != ENOENT) {
+        remove(temporary);
+        remove(backup);
+        return false;
+    }
+
+    bool restored = copy_file_replace(temporary, destination, NULL, NULL);
+    remove(temporary);
+    if (!restored && had_destination) {
+        remove(destination);
+        restored = copy_file_replace(backup, destination, NULL, NULL);
+        if (restored) {
+            remove(backup);
+        }
+        return false;
+    }
+    remove(backup);
+    return restored;
+}
+
 static bool backup_physical(
     const char *destination,
     unsigned int controller_port,
@@ -502,8 +544,7 @@ shadow_cpak_err_t shadow_cpak_prepare(
             progress,
             "Creating Shadow Controller Pak"
         );
-    }
-    if (swapped) {
+    } else if (swapped) {
         swapped = restore_different_chunks(
             path_get(backup_path),
             path_get(shadow_path),
@@ -622,12 +663,24 @@ shadow_cpak_err_t shadow_cpak_finish(
             "Saving Shadow Controller Pak"
         );
         if (saved_shadow) {
-            saved_shadow = copy_file_replace(
+            path_t *temporary_path = get_state_path(
+                storage_prefix,
+                "shadow_cpak_shadow.tmp"
+            );
+            path_t *backup_shadow_path = get_state_path(
+                storage_prefix,
+                "shadow_cpak_shadow.bak"
+            );
+            saved_shadow = copy_file_transactional(
                 path_get(pending_path),
                 path_get(shadow_path),
+                path_get(temporary_path),
+                path_get(backup_shadow_path),
                 progress,
                 "Saving Shadow Controller Pak"
             );
+            path_free(temporary_path);
+            path_free(backup_shadow_path);
         }
         if (saved_shadow &&
             !save_state(
@@ -664,18 +717,13 @@ shadow_cpak_err_t shadow_cpak_finish(
     }
 
     if (phase == SHADOW_CPAK_PHASE_RESTORING) {
-        int banks = cpak_probe_banks(controller_port);
-        int64_t expected_size = (int64_t)banks * SHADOW_CPAK_BANK_SIZE;
-        if (banks < 1 ||
-            file_get_size(path_get(pending_path)) != expected_size) {
-            saved_shadow = backup_physical(
+        saved_shadow = backup_physical(
             path_get(pending_path),
             controller_port,
             original_serial,
             progress,
             "Reading physical Controller Pak"
-            );
-        }
+        );
     }
 
     bool restored = saved_shadow &&
