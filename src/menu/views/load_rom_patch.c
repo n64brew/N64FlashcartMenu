@@ -650,6 +650,7 @@ static void process(menu_t *menu) {
         if (menu->actions.enter) {
             show_shadow_cpak_warning = false;
             launch_without_shadow_cpak = true;
+            discard_patched_rom_output();
             load_pending = true;
         } else if (menu->actions.back) {
             show_shadow_cpak_warning = false;
