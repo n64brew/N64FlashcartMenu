@@ -757,7 +757,7 @@ shadow_cpak_err_t shadow_cpak_finish(
 
     joypad_poll();
     if (!has_cpak(controller_port)) {
-        return SHADOW_CPAK_ERR_NO_PAK;
+        return SHADOW_CPAK_ERR_RECOVERY_NO_PAK;
     }
     if (!current_pak_matches(controller_port, original_serial)) {
         return SHADOW_CPAK_ERR_PAK_MISMATCH;
@@ -903,7 +903,7 @@ shadow_cpak_err_t shadow_cpak_cancel(
 
     joypad_poll();
     if (!has_cpak(controller_port)) {
-        return SHADOW_CPAK_ERR_NO_PAK;
+        return SHADOW_CPAK_ERR_RECOVERY_NO_PAK;
     }
     if (!current_pak_matches(controller_port, original_serial)) {
         return SHADOW_CPAK_ERR_PAK_MISMATCH;
@@ -950,6 +950,9 @@ char *shadow_cpak_error_message(shadow_cpak_err_t error) {
     switch (error) {
         case SHADOW_CPAK_OK: return "Shadow Controller Pak OK";
         case SHADOW_CPAK_ERR_NO_PAK: return "No Controller Pak in configured physical controller port";
+        case SHADOW_CPAK_ERR_RECOVERY_NO_PAK:
+            return "Insert the original Controller Pak\n"
+                   "in Controller 1, then restart the menu.";
         case SHADOW_CPAK_ERR_STATE: return "Shadow Controller Pak recovery state is invalid";
         case SHADOW_CPAK_ERR_PAK_MISMATCH: return "Insert the Controller Pak used for the pending recovery";
         case SHADOW_CPAK_ERR_GENERIC_SERIAL:

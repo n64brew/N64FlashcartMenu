@@ -48,7 +48,7 @@ void view_startup_init (menu_t *menu) {
         for (int attempt = 0; attempt < SHADOW_CPAK_RECOVERY_MAX_ATTEMPTS; attempt++) {
             joypad_poll();
             shadow_err = shadow_cpak_finish(menu->storage_prefix, draw_shadow_cpak_progress);
-            if (shadow_err != SHADOW_CPAK_ERR_NO_PAK) {
+            if (shadow_err != SHADOW_CPAK_ERR_RECOVERY_NO_PAK) {
                 break;
             }
             wait_ms(16);
