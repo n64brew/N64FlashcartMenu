@@ -8,6 +8,10 @@ Controller 1 is used for the workflow and is
 backed up before launch, replaced by the game's shadow image, and restored
 when the menu starts again.
 
+Because the feature is optional, a ROM can still be launched if Controller 1
+has no Controller Pak. The menu warns before launch; confirming launches that
+ROM without Shadow Controller Pak for that launch only.
+
 Shadow images are stored under `sd:/cpak_saves/shadow/`. A full image is used
 instead of matching individual notes because Controller Pak note IDs do not
 always correspond to the ROM's four-character game ID.

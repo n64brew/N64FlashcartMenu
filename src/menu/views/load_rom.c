@@ -13,6 +13,8 @@
 static bool show_extra_info_message = false;
 static bool show_advanced_info_message = false;
 static bool show_expansion_pak_warning = false;
+static bool show_shadow_cpak_warning;
+static bool launch_without_shadow_cpak;
 static bool boot_without_cheats = false;
 static component_boxart_t *boxart;
 static component_boxart_t *pending_boxart;
@@ -865,6 +867,17 @@ static void process (menu_t *menu) {
         }
         return;
     }
+    if (show_shadow_cpak_warning) {
+        if (menu->actions.enter) {
+            show_shadow_cpak_warning = false;
+            launch_without_shadow_cpak = true;
+            menu->load_pending.rom_file = true;
+        } else if (menu->actions.back) {
+            show_shadow_cpak_warning = false;
+            sound_play_effect(SFX_EXIT);
+        }
+        return;
+    }
 
     if (menu->actions.enter) {
         if (rom_requires_missing_expansion_pak(menu)) {
@@ -1092,6 +1105,13 @@ static void draw (menu_t *menu, surface_t *d) {
                 "A: Continue anyway, B: Cancel\n"
             );
         }
+        if (show_shadow_cpak_warning) {
+            ui_components_messagebox_draw(
+                "No Controller Pak was found in Controller 1.\n\n"
+                "Shadow Controller Pak will be disabled for this launch.\n\n"
+                "A: Launch without it, B: Cancel"
+            );
+        }
 
         ui_components_context_menu_draw(&options_context_menu);
         ui_components_context_menu_draw(&cheats_load_confirm_menu);
@@ -1147,7 +1167,8 @@ static void load (menu_t *menu) {
     cart_load_err_t err;
     bool shadow_cpak_prepared = false;
 
-    if (menu->settings.shadow_cpak_enabled &&
+    if (!launch_without_shadow_cpak &&
+        menu->settings.shadow_cpak_enabled &&
         menu->load.rom_info.features.controller_pak) {
         shadow_cpak_err_t shadow_err = shadow_cpak_prepare(
             menu->storage_prefix,
@@ -1156,6 +1177,11 @@ static void load (menu_t *menu) {
             draw_shadow_cpak_progress
         );
         if (shadow_err != SHADOW_CPAK_OK) {
+            if (shadow_err == SHADOW_CPAK_ERR_NO_PAK) {
+                show_shadow_cpak_warning = true;
+                sound_play_effect(SFX_ERROR);
+                return;
+            }
             if (shadow_cpak_recovery_pending(menu->storage_prefix)) {
                 snprintf(
                     shadow_cpak_launch_error,
@@ -1328,6 +1354,8 @@ void view_load_rom_init (menu_t *menu) {
         show_advanced_info_message = false;
     }
     show_expansion_pak_warning = false;
+    show_shadow_cpak_warning = false;
+    launch_without_shadow_cpak = false;
     boot_without_cheats = false;
 
     debugf("Load ROM: loading ROM info from %s\n", path_get(menu->load.rom_path));
