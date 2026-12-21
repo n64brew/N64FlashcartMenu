@@ -7,6 +7,8 @@
 #endif
 #include "../cart_load.h"
 #include "../datel_codes.h"
+#include "../gameinfo.h"
+#include "../labels_db.h"
 #include "../path.h"
 #include "../rom_info.h"
 #include "../sound.h"
@@ -1104,9 +1106,10 @@ static bool boot_without_cheats = false;
 static bool show_autoload_message = false;          // SC64SS：“Set ROM to autoload”之后的框
 static component_boxart_t *boxart;
 static char *rom_filename = NULL;
+static char gameinfo_signature[9];
 
-static int16_t current_metadata_image_index = 0;
-static const file_image_type_t metadata_image_filename_cache[] = {
+static int16_t current_art_image_index = 0;
+static const file_image_type_t art_image_filename_cache[] = {
     IMAGE_BOXART_FRONT,
     IMAGE_BOXART_BACK,
     IMAGE_BOXART_LEFT,
@@ -1116,16 +1119,16 @@ static const file_image_type_t metadata_image_filename_cache[] = {
     IMAGE_GAMEPAK_FRONT,
     IMAGE_GAMEPAK_BACK
 };
-static const uint16_t metadata_image_filename_cache_length = sizeof(metadata_image_filename_cache) / sizeof(metadata_image_filename_cache[0]);
-static bool metadata_image_available[sizeof(metadata_image_filename_cache) / sizeof(metadata_image_filename_cache[0])] = {false};
-static bool metadata_images_scanned = false;
+static const uint16_t art_image_filename_cache_length = sizeof(art_image_filename_cache) / sizeof(art_image_filename_cache[0]);
+static bool art_image_available[sizeof(art_image_filename_cache) / sizeof(art_image_filename_cache[0])] = {false};
+static bool art_images_scanned = false;
 
-static void scan_metadata_images(menu_t *menu) {
-    if (metadata_images_scanned) {
+static void scan_rom_art_images(menu_t *menu) {
+    if (art_images_scanned) {
         return;
     }
 
-    path_t *path = path_init(menu->storage_prefix, "menu/metadata"); // 应为 METADATA_BASE_DIRECTORY
+    path_t *path = path_init(menu->storage_prefix, ROM_ART_BASE_DIRECTORY);
     char game_code_path[50];
 
     if (menu->load.rom_info.game_code[1] == 'E' && menu->load.rom_info.game_code[2] == 'D') {
@@ -1135,7 +1138,7 @@ static void scan_metadata_images(menu_t *menu) {
         memcpy(safe_title, menu->load.rom_info.title, 20);
         safe_title[20] = '\0';
         
-        snprintf(game_code_path, sizeof(game_code_path), "homebrew/%s", safe_title); // 应为 HOMEBREW_ID_SUBDIRECTORY
+        snprintf(game_code_path, sizeof(game_code_path), ROM_ART_HOMEBREW_SUBDIRECTORY "/%s", safe_title);
         path_push(path, game_code_path);
     }
     else {
@@ -1154,7 +1157,7 @@ static void scan_metadata_images(menu_t *menu) {
     bool dir_exists = directory_exists(path_get(path));
 
     if (dir_exists) {
-        // 文件名数组与 metadata_image_filename_cache 的顺序一致，以便按索引访问
+        // 文件名数组与 art_image_filename_cache 的顺序一致，以便按索引访问
         // 注意：此映射也存在于 boxart.c 中，但在这里重复一份
         // 以便高效扫描，而无需调用组件层
         char *filenames[] = {
@@ -1168,32 +1171,22 @@ static void scan_metadata_images(menu_t *menu) {
             "gamepak_back.png"
         };
 
-        for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
+        for (uint16_t i = 0; i < art_image_filename_cache_length; i++) {
             path_push(path, filenames[i]);
-            metadata_image_available[i] = file_exists(path_get(path));
+            art_image_available[i] = file_exists(path_get(path));
             path_pop(path);
         }
     } else {
         // 目录不存在，将所有图像标记为不可用
-        for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
-            metadata_image_available[i] = false;
+        for (uint16_t i = 0; i < art_image_filename_cache_length; i++) {
+            art_image_available[i] = false;
         }
     }
 
-    debugf("Metadata: Scanned metadata for ROM ID %s. \n", game_code_path);
+    debugf("ROM art: scanned image directory %s.\n", game_code_path);
 
     path_free(path);
-    metadata_images_scanned = true;
-}
-
-static const char *format_rom_description(menu_t *menu) {
-    const char *rom_description = NULL;
-
-    if (menu->load.rom_info.meta.short_description != NULL && strlen(menu->load.rom_info.meta.short_description) > 0) {
-        rom_description = menu->load.rom_info.meta.short_description;
-    }
-
-    return rom_description ? rom_description : "暂无描述信息。";
+    art_images_scanned = true;
 }
 
 static char *convert_error_message (rom_err_t err) {
@@ -1309,30 +1302,6 @@ static const char *format_cic_type (rom_cic_type_t cic_type) {
         case ROM_CIC_TYPE_8401: return "8401";
         case ROM_CIC_TYPE_8501: return "8501";
         default: return "未知";
-    }
-}
-
-static const char *format_age_rating (uint32_t age_rating) {
-    if (age_rating >= 18) {
-        return "仅限成人";
-    }
-    else if (age_rating >= 17) {
-        return "成熟";
-    }
-    else if (age_rating >= 13) {
-        return "青少年";
-    }
-    else if (age_rating >= 10) {
-        return "10 岁以上";
-    }
-    else if (age_rating > 0) {
-        return "全年龄";
-    }
-    else if (age_rating == 0) {
-        return "无";
-    }
-    else {
-        return "未知";
     }
 }
 
@@ -1627,18 +1596,18 @@ static void add_favorite (menu_t *menu, void *arg) {
     }
 }
 
-static void iterate_metadata_image(menu_t *menu, int direction) {
-    scan_metadata_images(menu);
+static void iterate_art_image(menu_t *menu, int direction) {
+    scan_rom_art_images(menu);
     bool low_memory_mode = !is_memory_expanded();
-    int16_t previous_metadata_image_index = current_metadata_image_index;
+    int16_t previous_art_image_index = current_art_image_index;
 
     // 根据方向切换到下一个/上一个可用图像（1 = 下一个，-1 = 上一个）
-    int16_t start_metadata_image_index = current_metadata_image_index;
-    int16_t new_metadata_image_index = (current_metadata_image_index + direction + metadata_image_filename_cache_length) % metadata_image_filename_cache_length;
+    int16_t start_art_image_index = current_art_image_index;
+    int16_t new_art_image_index = (current_art_image_index + direction + art_image_filename_cache_length) % art_image_filename_cache_length;
 
     // 从缓存的列表中查找下一个可用图像
-    while (new_metadata_image_index != start_metadata_image_index) {
-        if (metadata_image_available[new_metadata_image_index]) {
+    while (new_art_image_index != start_art_image_index) {
+        if (art_image_available[new_art_image_index]) {
             if (low_memory_mode && boxart != NULL) {
                 // 在使用 Jumper Pak 时，避免同时持有新旧封面纹理。
                 ui_components_boxart_free(boxart);
@@ -1650,7 +1619,7 @@ static void iterate_metadata_image(menu_t *menu, int direction) {
                 menu->storage_prefix,
                 menu->load.rom_info.game_code,
                 menu->load.rom_info.title,
-                metadata_image_filename_cache[new_metadata_image_index]
+                art_image_filename_cache[new_art_image_index]
             );
 
             if (new_boxart != NULL) {
@@ -1659,17 +1628,17 @@ static void iterate_metadata_image(menu_t *menu, int direction) {
                     ui_components_boxart_free(boxart);
                 }
                 boxart = new_boxart;
-                current_metadata_image_index = new_metadata_image_index;
+                current_art_image_index = new_art_image_index;
                 sound_play_effect(SFX_SETTING);
                 break;
             } else if (low_memory_mode) {
                 // 低内存交换失败后尽力恢复先前的图像。
-                if (metadata_image_available[previous_metadata_image_index]) {
+                if (art_image_available[previous_art_image_index]) {
                     boxart = ui_components_boxart_init(
                         menu->storage_prefix,
                         menu->load.rom_info.game_code,
                         menu->load.rom_info.title,
-                        metadata_image_filename_cache[previous_metadata_image_index]
+                        art_image_filename_cache[previous_art_image_index]
                     );
                 }
                 if (boxart == NULL) {
@@ -1678,7 +1647,7 @@ static void iterate_metadata_image(menu_t *menu, int direction) {
                 break;
             }
         }
-        new_metadata_image_index = (new_metadata_image_index + direction + metadata_image_filename_cache_length) % metadata_image_filename_cache_length;
+        new_art_image_index = (new_art_image_index + direction + art_image_filename_cache_length) % art_image_filename_cache_length;
     }
 }
 
@@ -2039,10 +2008,10 @@ static void process (menu_t *menu) {
         }
         sound_play_effect(SFX_SETTING);
     } else if (menu->actions.go_right) {
-        iterate_metadata_image(menu, 1);
+        iterate_art_image(menu, 1);
         sound_play_effect(SFX_CURSOR);
     } else if (menu->actions.go_left) {
-        iterate_metadata_image(menu, -1);
+        iterate_art_image(menu, -1);
         sound_play_effect(SFX_CURSOR);
     }
 }
@@ -2059,6 +2028,25 @@ static void draw (menu_t *menu, surface_t *d) {
 #endif
         ui_components_layout_draw();
 
+        const gameinfo_t *database_info = gameinfo_find(
+            menu->load.rom_info.game_code,
+            gameinfo_signature[0] ? gameinfo_signature : NULL
+        );
+        const char *developers = database_info && database_info->developers &&
+            database_info->developers[0] ? database_info->developers : "未知";
+        const char *publishers = database_info && database_info->publishers &&
+            database_info->publishers[0] ? database_info->publishers : "未知";
+        const char *release = database_info && database_info->release &&
+            database_info->release[0] ? database_info->release : "未知";
+        const char *genre = database_info && database_info->genre &&
+            database_info->genre[0] ? database_info->genre : "未知";
+        char players[16];
+        if (database_info && database_info->players > 0) {
+            snprintf(players, sizeof(players), "%d", database_info->players);
+        } else {
+            snprintf(players, sizeof(players), "未知");
+        }
+
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_CENTER, VALIGN_TOP,
@@ -2071,9 +2059,8 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "\n\n\n\t%.120s\n",
-            format_rom_description(menu)
-            
+            "\n\n\n\t开发商：%.32s\n\t发行商：%.32s\n\t发行日期：%.10s\n\t玩家数：%s\n\t类型：%.24s\n",
+            developers, publishers, release, players, genre
         );
 
         ui_components_main_text_draw(
@@ -2103,7 +2090,7 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_CENTER, VALIGN_TOP,
-            "START：高级信息\n◀ 切换游戏图片 ▶\n"
+            "START：高级信息\n◀ 切换封面图片 ▶\n"
         );
 
         ui_components_actions_bar_text_draw(
@@ -2118,14 +2105,13 @@ static void draw (menu_t *menu, surface_t *d) {
 
         if (show_extra_info_message) {
             ui_components_messagebox_draw(
-                "额外 ROM 信息\n\n标题：%.20s\n年龄分级：%s\n玩家数：%u\n发行日期：%s\n作者：%s\n网站：%s\n许可证：%s\n游戏代码：%c%c%c%c\n媒体类型：%s\n变体：%s\n版本：%hhu\nCIC：%s\n\n\n按 L｜Z 返回。\n",
+                "额外 ROM 信息\n\n标题：%.20s\n开发商：%s\n发行商：%s\n发行日期：%s\n玩家数：%s\n类型：%s\n游戏代码：%c%c%c%c\n媒体类型：%s\n变体：%s\n版本：%hhu\nCIC：%s\n\n\n按 L｜Z 返回。\n",
                 menu->load.rom_info.title,
-                format_age_rating(menu->load.rom_info.meta.age_rating),
-                menu->load.rom_info.meta.num_players,
-                menu->load.rom_info.meta.release_date,
-                menu->load.rom_info.meta.author,
-                menu->load.rom_info.meta.website,
-                menu->load.rom_info.meta.osi_license,
+                developers,
+                publishers,
+                release,
+                players,
+                genre,
                 menu->load.rom_info.game_code[0], menu->load.rom_info.game_code[1], menu->load.rom_info.game_code[2], menu->load.rom_info.game_code[3],
                 format_rom_media_type(menu->load.rom_info.category_code),
                 format_rom_destination_market(menu->load.rom_info.destination_code),
@@ -2159,9 +2145,9 @@ static void draw (menu_t *menu, surface_t *d) {
         }
         if (show_shadow_cpak_warning) {
             ui_components_messagebox_draw(
-                "手柄 1 未检测到 Controller Pak。\n\n"
-                "本次启动将禁用影子手柄记忆卡。\n\n"
-                "A：不使用影子记忆卡启动，B：取消"
+                "手柄 1 未检测到手柄记忆卡。\n\n"
+                "本次启动将禁用映射记忆卡自动切换。\n\n"
+                "A：不使用映射记忆卡启动，B：取消"
             );
         }
 
@@ -2239,7 +2225,7 @@ static void load (menu_t *menu) {
                     shadow_cpak_launch_error,
                     sizeof(shadow_cpak_launch_error),
                     "%s\n\n手柄记忆卡恢复尚未完成。\n"
-                    "请插入原始 Controller Pak，然后重启菜单。",
+                    "请插入原始手柄记忆卡，然后重启菜单。",
                     shadow_cpak_error_message(shadow_err)
                 );
                 menu_show_error(menu, shadow_cpak_launch_error);
@@ -2867,12 +2853,12 @@ static void load (menu_t *menu) {
 static void deinit (void) {
     ui_components_boxart_free(boxart);
     boxart = NULL;
-    current_metadata_image_index = 0;
-    metadata_images_scanned = false;
+    current_art_image_index = 0;
+    art_images_scanned = false;
 
     // 清除可用性缓存
-    for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
-        metadata_image_available[i] = false;
+    for (uint16_t i = 0; i < art_image_filename_cache_length; i++) {
+        art_image_available[i] = false;
     }
 }
 
@@ -2885,7 +2871,6 @@ static bool usb_preset = false;
 
 void view_load_rom_preset (menu_t *menu, path_t *path) {
     if (menu->load.rom_path) {
-        rom_info_free_meta(&menu->load.rom_info);
         path_free(menu->load.rom_path);
     }
     menu->load.rom_path = path;
@@ -2911,7 +2896,6 @@ void view_load_rom_init (menu_t *menu) {
 #endif
     {
         if (menu->load.rom_path) {
-            rom_info_free_meta(&menu->load.rom_info);
             path_free(menu->load.rom_path);
             menu->load.rom_path = NULL;
         }
@@ -2942,7 +2926,6 @@ void view_load_rom_init (menu_t *menu) {
     debugf("Load ROM: loading ROM info from %s\n", path_get(menu->load.rom_path));
     rom_err_t err = rom_config_load(menu->load.rom_path, &menu->load.rom_info);
     if (err != ROM_OK) {
-        rom_info_free_meta(&menu->load.rom_info);
         path_free(menu->load.rom_path);
         menu->load.rom_path = NULL;
         menu->load_pending.rom_file = false;    // SC64SS：失败的自动加载不得影响到下一个详情界面
@@ -2952,6 +2935,13 @@ void view_load_rom_init (menu_t *menu) {
         // FIXME: 这里应使用 bookkeeping_favorite_remove()，而不是仅显示错误并保留损坏的收藏/历史条目
         menu_show_error(menu, convert_error_message(err));
         return;
+    }
+
+    gameinfo_signature[0] = '\0';
+    uint32_t signature_id;
+    if (labels_db_rom_id(path_get(menu->load.rom_path), &signature_id)) {
+        snprintf(gameinfo_signature, sizeof(gameinfo_signature), "%08lX",
+                 (unsigned long)signature_id);
     }
 
     if (!is_memory_expanded()) {
@@ -2970,16 +2960,12 @@ void view_load_rom_init (menu_t *menu) {
         load_cheats_for_rom_path(menu->load.rom_path);
     }
 
-    if (menu->load.rom_info.meta.size_limit_exceeded) {
-        menu_show_error(menu, "已跳过 ROM 元数据\nmetadata.ini 超出大小限制");
-    }
-
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     // SC64SS：与上述相同的规则：除启动自动加载（它会立即启动）外，每个
     // 详情界面都会设置封面图和选项菜单。
     if (!menu->load_pending.rom_file) {
 #endif
-        current_metadata_image_index = 0;
+        current_art_image_index = 0;
         boxart = ui_components_boxart_init_for_rom_path(
             menu->load.rom_path ? path_get(menu->load.rom_path) : NULL,
             menu->storage_prefix,

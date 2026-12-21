@@ -64,8 +64,8 @@ static void draw(menu_t *menu, surface_t *d) {
 
     if (confirm_shadow_cpak_abandon) {
         ui_components_messagebox_draw(
-            "退出 Controller Pak 恢复？\n\n"
-            "本次影子记忆卡会话中的更改\n"
+            "退出手柄记忆卡恢复？\n\n"
+            "本次映射记忆卡会话中的更改\n"
             "将不会保存。\n\n"
             "A：退出恢复\n"
             "B：继续等待"

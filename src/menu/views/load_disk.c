@@ -7,6 +7,7 @@
 #include <string.h>
 #include "../cart_load.h"
 #include "../disk_info.h"
+#include "../gameinfo.h"
 #include "boot/boot.h"
 #include "../sound.h"
 #include "views.h"
@@ -234,6 +235,23 @@ static void draw(menu_t *menu, surface_t *d) {
     } else {
         ui_components_layout_draw();
 
+        const gameinfo_t *database_info = gameinfo_find(
+            menu->load.disk_slots.primary.disk_info.id, NULL);
+        const char *developers = database_info && database_info->developers &&
+            database_info->developers[0] ? database_info->developers : "未知";
+        const char *publishers = database_info && database_info->publishers &&
+            database_info->publishers[0] ? database_info->publishers : "未知";
+        const char *release = database_info && database_info->release &&
+            database_info->release[0] ? database_info->release : "未知";
+        const char *genre = database_info && database_info->genre &&
+            database_info->genre[0] ? database_info->genre : "未知";
+        char players[16];
+        if (database_info && database_info->players > 0) {
+            snprintf(players, sizeof(players), "%d", database_info->players);
+        } else {
+            snprintf(players, sizeof(players), "未知");
+        }
+
         /* 标题 */
         ui_components_main_text_draw(
             STL_DEFAULT,
@@ -246,8 +264,12 @@ static void draw(menu_t *menu, surface_t *d) {
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "\n\n\n\t%.120s\n",
-            "暂无描述信息。"
+            "\n\n\n\t开发商：%.32s\n\t发行商：%.32s\n\t发行日期：%.10s\n\t玩家数：%s\n\t类型：%.24s\n",
+            developers,
+            publishers,
+            release,
+            players,
+            genre
         );
 
         /* 关联 ROM 信息 */
@@ -445,7 +467,6 @@ static void deinit(void) {
 static bool load_rom(menu_t *menu, path_t *rom_path) {
     if (path_has_value(rom_path)) {
         if (menu->load.rom_path) {
-            rom_info_free_meta(&menu->load.rom_info);
             path_free(menu->load.rom_path);
             menu->load.rom_path = NULL;
         }
@@ -455,7 +476,6 @@ static bool load_rom(menu_t *menu, path_t *rom_path) {
         rom_err_t err = rom_config_load(
             rom_path, &menu->load.rom_info);
         if (err != ROM_OK) {
-            rom_info_free_meta(&menu->load.rom_info);
             path_free(menu->load.rom_path);
             menu->load.rom_path = NULL;
             menu_show_error(

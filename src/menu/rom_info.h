@@ -14,26 +14,23 @@
 
 #include "path.h"
 
-#define ROM_METADATA_MAX_SCREENSHOTS 8
-
-/** @brief 共享 ROM 元数据数据库的基础目录（相对于存储前缀）。 */
-#define METADATA_BASE_DIRECTORY   "menu/metadata"
-/** @brief 用于自制 (homebrew) ROM ID 的子目录（相对于元数据基础目录），按标题匹配。 */
-#define HOMEBREW_ID_SUBDIRECTORY  "homebrew"
+/** @brief 共享 ROM 图片资源目录（相对于存储前缀）。 */
+#define ROM_ART_BASE_DIRECTORY "menu/metadata"
+/** @brief 自制 ROM 图片资源子目录，按标题匹配。 */
+#define ROM_ART_HOMEBREW_SUBDIRECTORY "homebrew"
 
 /**
- * @brief 解析 ROM 的元数据目录。
+ * @brief 解析 ROM 图片资源目录。
  *
  * 按 <base_directory>/<game_code[0]>/<game_code[1]>/<game_code[2]>/<game_code[3]> 构建路径
  * （每个字符一级目录），如果 4 字符目录不存在，则回退到 3 字符、不含区域的
  * 目录（例如用 N/G/E 代替 N/G/E/E），
- * 因为某些 ROM 的元数据仅提供不带区域字母的版本。
+ * 因为某些图片资源仅提供不带区域字母的版本。
  *
- * 使用高级自制 ROM 头游戏 ID（xEDx）的 ROM 则按 ROM
- * 标题匹配，位于 "<base_directory>/homebrew/<title>" 下。
+ * 使用高级自制 ROM 头游戏 ID（xEDx）的 ROM 则按 ROM 标题匹配。
  *
  * @param storage_prefix 存储前缀（例如 "sd:/"）。
- * @param base_directory 相对于存储前缀的基础目录（例如 METADATA_BASE_DIRECTORY）。
+ * @param base_directory 相对于存储前缀的图片基础目录（例如 ROM_ART_BASE_DIRECTORY）。
  * @param game_code 4 字符游戏代码。
  * @param rom_title ROM 的标题；仅对自制 ID 读取（否则可为 NULL）。
  * @param used_region_code 可选（可为 NULL）。如果使用了完整的 4 字符、
@@ -41,9 +38,9 @@
  *                         回退目录（或自制标题目录）则设为 false。
  * @return 指向解析所得目录的新分配 path_t*。调用者必须对其调用 path_free()。
  */
-path_t *rom_info_resolve_metadata_directory (const char *storage_prefix, const char *base_directory,
-                                             const char *game_code, const char *rom_title,
-                                             bool *used_region_code);
+path_t *rom_info_resolve_art_directory (const char *storage_prefix, const char *base_directory,
+                                        const char *game_code, const char *rom_title,
+                                        bool *used_region_code);
 
 /** @brief ROM 错误枚举。 */
 typedef enum {
@@ -215,33 +212,7 @@ typedef struct {
         char screenshot_button[32]; /**< SC64SS：截图按键（为空：无） */
     } settings;                     /**< ROM 设置 */
 
-    struct {
-        char *name;                 /**< 游戏发行名称 */
-        char *author;               /**< 游戏作者或开发者 */
-        char *release_date;         /**< 游戏发行日期 */
-        char *osi_license;          /**< 游戏 OSI 许可证类型 */
-        char *website;              /**< 游戏官方网站 URL */
-        uint32_t age_rating;        /**< 游戏最低年龄分级 */
-        uint32_t num_players;       /**< 支持的玩家数量 */
-        char *short_description;    /**< 游戏简短描述 */
-        char *long_description_fn;  /**< 游戏详细描述文件名 */
-        char *metadata_zip_path;    /**< 包含元数据图片的 ZIP（如果有） */
-        char *boxart[6];            /**< 规范定义的封面文件名：前、后、上、下、左、右 */
-        char *cartart[2];           /**< 规范定义的封面文件名：前、后 */
-        char *screenshots[ROM_METADATA_MAX_SCREENSHOTS]; /**< 规范定义的截图文件名 */
-        uint8_t screenshot_count;   /**< 截图文件名的数量 */
-        bool size_limit_exceeded;   /**< 由于 metadata.ini 超出大小上限，元数据已被跳过 */
-    } meta;                         /**< ROM 元数据 */
 } rom_info_t;
-
-/** 从关联的 ZIP 中提取元数据图片到堆缓冲区。 */
-bool rom_info_extract_metadata_image(const rom_info_t *rom_info, const char *filename,
-                                     uint8_t **data, size_t *size);
-
-/** 检查指定的内嵌 ZIP 条目中哪些是受支持的 PNG/JPEG 图片。 */
-bool rom_info_metadata_images_supported(const rom_info_t *rom_info,
-                                        const char *const *filenames, size_t count,
-                                        bool *supported);
 
 /** @brief 嵌入在 ROM 的 ROM-Pak 目录中的 libdragon SDK 版本信息（如果存在）。 */
 typedef struct {
@@ -328,14 +299,6 @@ rom_err_t rom_config_override_save_type(path_t *path, rom_info_t *rom_info, rom_
  * @return rom_tv_type_t 电视制式
  */
 rom_tv_type_t rom_info_get_tv_type(rom_info_t *rom_info);
-
-/**
- * `@brief` 释放 ROM 信息结构体中动态分配的元数据字段。
- * 
- * `@param` rom_info ROM 信息结构体指针
- * `@note` 仅释放 meta 结构体字段，不释放 rom_info_t 本身
- */
-void rom_info_free_meta(rom_info_t *rom_info);
 
 /** 从烧录卡当前 ROM 刷新自动检测的头部信息，同时保留已加载的配置覆盖。 */
 rom_err_t rom_info_refresh_from_flashcart(rom_info_t *rom_info);

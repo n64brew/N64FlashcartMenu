@@ -22,6 +22,8 @@
 #include "jpeg_decoder.h"
 #include "png_decoder.h"
 #include "settings.h"
+#include "gameinfo.h"
+#include "labels_db.h"
 #include "shadow_cpak.h"
 #include "sound.h"
 #include "usb_comm.h"
@@ -114,6 +116,12 @@ static void menu_init (boot_params_t *boot_params) {
     settings_init(path_get(path));
     settings_load(&menu->settings);
     path_pop(path);
+    gameinfo_init();
+    path_t *labels_path = path_init(menu->storage_prefix, "/menu/labels.db");
+    if (labels_path) {
+        labels_db_init(path_get(labels_path));
+        path_free(labels_path);
+    }
     sc64ss_shots_finish(menu->storage_prefix);   // SC64SS: 上一款游戏中的截图，复制到其文件夹
 
     path_push(path, MENU_ROM_LOAD_HISTORY_FILE);
@@ -195,6 +203,8 @@ static void menu_init (boot_params_t *boot_params) {
  */
 static void menu_deinit (menu_t *menu) {
 
+    labels_db_free();
+    gameinfo_free();
     sound_bgm_shutdown();
     sound_deinit();
     
@@ -320,8 +330,8 @@ void menu_run (boot_params_t *boot_params) {
                     shadow_cpak_recovery_pending(menu->storage_prefix)) {
                     menu_show_error(
                         menu,
-                        "Controller Pak recovery is pending\n\n"
-                        "Insert the original Controller Pak and restart the menu."
+                        "手柄记忆卡恢复尚未完成\n\n"
+                        "请插入原始手柄记忆卡并重启菜单。"
                     );
                     continue;
                 }

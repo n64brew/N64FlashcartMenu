@@ -28,7 +28,6 @@
 #define PI_CONFIG_64DD_IPL      (0x80270740)
 
 #define CLOCK_RATE_DEFAULT      (0x0000000F)
-#define ROM_METADATA_INI_MAX_SIZE (64u * 1024u)
 
 
 /** @brief ROM 文件信息结构体。 */
@@ -917,16 +916,6 @@ static void extract_rom_info(match_t *match, rom_header_t *rom_header, rom_info_
         rom_info->features.expansion_pak = EXPANSION_PAK_UNSPECIFIED;
     }
 
-    rom_info->meta.name = strdup("");
-    rom_info->meta.author = strdup("未指定");
-    rom_info->meta.release_date = strdup("未指定");
-    rom_info->meta.osi_license = strdup("未指定");
-    rom_info->meta.website = strdup("未指定");
-    rom_info->meta.age_rating = 0;
-    rom_info->meta.num_players = 1;
-    rom_info->meta.short_description = strdup("");
-    rom_info->meta.size_limit_exceeded = false;
-
     rom_info->settings.cheats_enabled = false;
     rom_info->settings.savestates_enabled = false;
     rom_info->settings.savestates_spare = 6;
@@ -949,77 +938,9 @@ static void extract_rom_info(match_t *match, rom_header_t *rom_header, rom_info_
     rom_info->settings.screenshot_button[0] = 0;
 }
 
-/**
- * @brief 安全替换堆字符串（防止内存泄漏）
- */
-static bool replace_owned_string(char **dst, const char *src) {
-    char *copy = strdup(src ? src : "");
-    if (!copy) {
-        return false;
-    }
-    free(*dst);
-    *dst = copy;
-    return true;
-}
-
-/**
- * @brief 从已解析的 ini 中加载封面图、卡带图和截图元数据的图像文件名。
- *
- * 在重新解析逗号分隔的
- * "screenshots" 列表之前，替换之前加载的所有截图文件名。
- *
- * @param ini 已解析的元数据 ini（例如来自 ZIP 内的 `metadata.ini` 或扁平的 `.meta` 文件）。
- * @param rom_info 输出：加载到 rom_info->meta 中的图像文件名。
- * @return 如果所有字段都设置成功则返回 true，如果任一分配失败（OOM）则返回 false。
- */
-static bool load_meta_art_fields (ini_t *ini, rom_info_t *rom_info) {
-    bool ok = true;
-
-    static const char *boxart_keys[] = { "front", "back", "top", "bottom", "left", "right" };
-    for (size_t i = 0; i < 6; i++) {
-        ok &= replace_owned_string(&rom_info->meta.boxart[i], ini_get_string(ini, "boxart", boxart_keys[i], ""));
-    }
-    static const char *cartart_keys[] = { "front", "back" };
-    for (size_t i = 0; i < 2; i++) {
-        ok &= replace_owned_string(&rom_info->meta.cartart[i], ini_get_string(ini, "cartart", cartart_keys[i], ""));
-    }
-
-    for (size_t i = 0; i < rom_info->meta.screenshot_count; i++) {
-        free(rom_info->meta.screenshots[i]);
-        rom_info->meta.screenshots[i] = NULL;
-    }
-    rom_info->meta.screenshot_count = 0;
-
-    const char *screenshots = ini_get_string(ini, "meta", "screenshots", "");
-    char *list = strdup(screenshots);
-    if (list == NULL) {
-        ok = false;
-    } else {
-        char *save = NULL;
-        for (char *filename = strtok_r(list, ",", &save);
-             filename != NULL && rom_info->meta.screenshot_count < ROM_METADATA_MAX_SCREENSHOTS;
-             filename = strtok_r(NULL, ",", &save)) {
-            while (*filename == ' ' || *filename == '\t') filename++;
-            char *end = filename + strlen(filename);
-            while (end > filename && (end[-1] == ' ' || end[-1] == '\t')) *--end = '\0';
-            if (*filename != '\0') {
-                rom_info->meta.screenshots[rom_info->meta.screenshot_count] = strdup(filename);
-                if (rom_info->meta.screenshots[rom_info->meta.screenshot_count] != NULL) {
-                    rom_info->meta.screenshot_count++;
-                } else {
-                    ok = false;
-                }
-            }
-        }
-        free(list);
-    }
-
-    return ok;
-}
-
-path_t *rom_info_resolve_metadata_directory (const char *storage_prefix, const char *base_directory,
-                                             const char *game_code, const char *rom_title,
-                                             bool *used_region_code) {
+path_t *rom_info_resolve_art_directory (const char *storage_prefix, const char *base_directory,
+                                        const char *game_code, const char *rom_title,
+                                        bool *used_region_code) {
     path_t *path = path_init((char *)storage_prefix, (char *)base_directory);
 
     if (used_region_code) {
@@ -1034,14 +955,14 @@ path_t *rom_info_resolve_metadata_directory (const char *storage_prefix, const c
         safe_title[20] = '\0';
 
         char subdir[32];
-        snprintf(subdir, sizeof(subdir), HOMEBREW_ID_SUBDIRECTORY "/%s", safe_title);
+        snprintf(subdir, sizeof(subdir), ROM_ART_HOMEBREW_SUBDIRECTORY "/%s", safe_title);
         path_push(path, subdir);
     } else {
         char subdir[8];
         snprintf(subdir, sizeof(subdir), "%c/%c/%c/%c", game_code[0], game_code[1], game_code[2], game_code[3]);
         path_push(path, subdir);
 
-        if (!directory_exists(path_get(path))) { // 允许元数据不指定区域代码。
+        if (!directory_exists(path_get(path))) { // 允许图片资源不指定区域代码。
             path_pop(path);
         } else if (used_region_code) {
             *used_region_code = true;
@@ -1049,426 +970,6 @@ path_t *rom_info_resolve_metadata_directory (const char *storage_prefix, const c
     }
 
     return path;
-}
-
-/**
- * @brief 尝试从 ZIP 文件路径（例如 .meta 文件）加载元数据
- * 
- * 打开 ZIP 文件并从中提取 metadata.ini，直接在内存中解析内容，
- * 不写入磁盘。
- * 
- * @param zip_path ZIP 文件路径
- * @param rom_info 输出：加载到 rom_info->meta 中的元数据
- * @return 如果找到并加载了元数据则返回 true，否则返回 false
- */
-static bool load_metadata_from_zip_file (const char *zip_path, rom_info_t *rom_info) {
-    debugf("[META] load_metadata_from_zip_file: path='%s'\n", zip_path);
-    
-    if (!zip_path || !rom_info) {
-        debugf("[META] load_metadata_from_zip_file: invalid args\n");
-        return false;
-    }
-    
-    mz_zip_archive zip = {0};
-    if (!mz_zip_reader_init_file(&zip, zip_path, 0)) {
-        debugf("[META] load_metadata_from_zip_file: mz_zip_reader_init_file failed\n");
-        return false;
-    }
-    debugf("[META] load_metadata_from_zip_file: ZIP opened successfully\n");
-    
-    // 查找 metadata.ini 条目
-    mz_uint file_index = mz_zip_reader_locate_file(&zip, "metadata.ini", NULL, MZ_ZIP_FLAG_CASE_SENSITIVE);
-    if (file_index == MZ_UINT32_MAX) {
-        debugf("[META] load_metadata_from_zip_file: metadata.ini not found in ZIP\n");
-        mz_zip_reader_end(&zip);
-        return false;
-    }
-    debugf("[META] load_metadata_from_zip_file: metadata.ini found (index=%lu)\n", (unsigned long)file_index);
-    
-    // 获取文件信息
-    mz_zip_archive_file_stat file_stat;
-    if (!mz_zip_reader_file_stat(&zip, file_index, &file_stat)) {
-        debugf("[META] load_metadata_from_zip_file: mz_zip_reader_file_stat failed\n");
-        mz_zip_reader_end(&zip);
-        return false;
-    }
-    
-    // 提取到内存
-    if (file_stat.m_uncomp_size > (uint64_t)(SIZE_MAX - 1)) {
-        debugf("[META] load_metadata_from_zip_file: metadata.ini too large (%llu)\n", (unsigned long long)file_stat.m_uncomp_size);
-        mz_zip_reader_end(&zip);
-        return false;
-    }
-
-    if (file_stat.m_uncomp_size > ROM_METADATA_INI_MAX_SIZE) {
-        debugf("[META] load_metadata_from_zip_file: metadata.ini exceeds cap (%llu > %u)\n",
-            (unsigned long long)file_stat.m_uncomp_size,
-            ROM_METADATA_INI_MAX_SIZE);
-        rom_info->meta.size_limit_exceeded = true;
-        mz_zip_reader_end(&zip);
-        return false;
-    }
-
-    size_t uncomp_size = (size_t)file_stat.m_uncomp_size;
-    debugf("[META] load_metadata_from_zip_file: compressed=%llu, uncompressed=%zu\n", (unsigned long long)file_stat.m_comp_size, uncomp_size);
-    char *metadata_content = scratch_malloc(uncomp_size + 1);
-    bool used_scratch = true;
-    if (!metadata_content) {
-        used_scratch = false;
-        metadata_content = malloc(uncomp_size + 1);
-    }
-    if (!metadata_content) {
-        debugf("[META] load_metadata_from_zip_file: allocation failed for %zu bytes\n", uncomp_size + 1);
-        mz_zip_reader_end(&zip);
-        return false;
-    }
-    
-    if (!mz_zip_reader_extract_to_mem(&zip, file_index, metadata_content, uncomp_size, 0)) {
-        debugf("[META] load_metadata_from_zip_file: mz_zip_reader_extract_to_mem failed\n");
-        if (used_scratch) {
-            scratch_free(metadata_content);
-        } else {
-            free(metadata_content);
-        }
-        mz_zip_reader_end(&zip);
-        return false;
-    }
-    debugf("[META] load_metadata_from_zip_file: extracted %zu bytes\n", uncomp_size);
-    
-    metadata_content[uncomp_size] = '\0';
-    mz_zip_reader_end(&zip);
-    
-    // 使用 ini 解析器从缓冲区解析（无磁盘 I/O）
-    ini_t *meta_ini = ini_parse_buffer(metadata_content, uncomp_size);
-    if (used_scratch) {
-        scratch_free(metadata_content);
-    } else {
-        free(metadata_content);
-    }
-    
-    bool success = false;
-    if (meta_ini) {
-        bool ok = true;
-        ok &= replace_owned_string(&rom_info->meta.metadata_zip_path, zip_path);
-        ok &= replace_owned_string(&rom_info->meta.name,              ini_get_string(meta_ini, "meta", "name",         ""));
-        ok &= replace_owned_string(&rom_info->meta.author,            ini_get_string(meta_ini, "meta", "author",       "未指定"));
-        ok &= replace_owned_string(&rom_info->meta.release_date,      ini_get_string(meta_ini, "meta", "release-date", "未指定"));
-        ok &= replace_owned_string(&rom_info->meta.osi_license,       ini_get_string(meta_ini, "meta", "osi-license",  "未指定"));
-        ok &= replace_owned_string(&rom_info->meta.website,           ini_get_string(meta_ini, "meta", "website",      "未指定"));
-        rom_info->meta.age_rating = ini_get_int(meta_ini, "meta", "age-rating", 0);
-        rom_info->meta.num_players = ini_get_int(meta_ini, "meta", "num-players", 1);
-        ok &= replace_owned_string(&rom_info->meta.short_description, ini_get_string(meta_ini, "meta", "short-desc",   ""));
-        ok &= replace_owned_string(&rom_info->meta.long_description_fn, ini_get_string(meta_ini, "meta", "long-desc", ""));
-        ok &= load_meta_art_fields(meta_ini, rom_info);
-        ini_free(meta_ini);
-        success = ok;
-        if (ok) {
-            debugf("[META] Loaded from ZIP: name='%s', author='%s'\n", rom_info->meta.name, rom_info->meta.author);
-        } else {
-            debugf("[META] load_metadata_from_zip_file: one or more strdup failed (OOM)\n");
-        }
-    }
-    debugf("[META] load_metadata_from_zip_file: returning %d\n", success);
-    return success;
-}
-
-/**
- * @brief 尝试从 ROM 文件中嵌入的 ZIP 加载元数据
- * 
- * 如果 ROM 设置了元数据标志（头部字节 0x38 的第 0 位），
- * 此函数会从附加到 ROM 末尾的嵌入 ZIP 中提取 metadata.ini
- * 并解析它。
- * 
- * @param rom_path ROM 文件路径
- * @param rom_header 用于检查元数据标志的 ROM 头
- * @param rom_info 输出：加载到 rom_info->meta 中的元数据
- * @return 如果找到并加载了嵌入的元数据则返回 true，否则返回 false
- */
-static bool load_rom_meta_from_embedded_zip (const char *rom_path, rom_header_t *rom_header, rom_info_t *rom_info) {
-    debugf("[META] load_rom_meta_from_embedded_zip: path='%s'\n", rom_path);
-    
-    // 检查 ROM 是否具有嵌入元数据标志（字节 0x38 第 0 位）
-    uint8_t *raw = (uint8_t *)rom_header;
-    uint8_t flag_byte = raw[0x38];
-    debugf("[META] load_rom_meta_from_embedded_zip: header[0x38]=0x%02x, flag=%d\n", flag_byte, (flag_byte & 1));
-    
-    if ((flag_byte & 1) == 0) {
-        // 没有嵌入元数据标志
-        debugf("[META] load_rom_meta_from_embedded_zip: no metadata flag set\n");
-        return false;
-    }
-    
-    FILE *rom_file = fopen(rom_path, "rb");
-    if (!rom_file) {
-        debugf("[META] load_rom_meta_from_embedded_zip: failed to open ROM file\n");
-        return false;
-    }
-    
-    // 获取文件大小
-    fseek(rom_file, 0, SEEK_END);
-    long file_size = ftell(rom_file);
-    rewind(rom_file);
-    debugf("[META] load_rom_meta_from_embedded_zip: ROM file size=%ld bytes\n", file_size);
-    
-    if (file_size < 100) {
-        debugf("[META] load_rom_meta_from_embedded_zip: file too small\n");
-        fclose(rom_file);
-        return false;
-    }
-    
-    mz_zip_archive zip = {0};
-    if (!mz_zip_reader_init_file(&zip, rom_path, 0)) {
-        debugf("[META] load_rom_meta_from_embedded_zip: mz_zip_reader_init_file failed\n");
-        fclose(rom_file);
-        return false;
-    }
-    debugf("[META] load_rom_meta_from_embedded_zip: ZIP initialized\n");
-    
-    // 查找 metadata.ini 条目
-    mz_uint file_index = mz_zip_reader_locate_file(&zip, "metadata.ini", NULL, MZ_ZIP_FLAG_CASE_SENSITIVE);
-    if (file_index == MZ_UINT32_MAX) {
-        debugf("[META] load_rom_meta_from_embedded_zip: metadata.ini not found in embedded ZIP\n");
-        mz_zip_reader_end(&zip);
-        fclose(rom_file);
-        return false;
-    }
-    debugf("[META] load_rom_meta_from_embedded_zip: metadata.ini found (index=%lu)\n", (unsigned long)file_index);
-    
-    // 将 metadata.ini 提取到内存
-    mz_zip_archive_file_stat file_stat;
-    if (!mz_zip_reader_file_stat(&zip, file_index, &file_stat)) {
-        debugf("[META] load_rom_meta_from_embedded_zip: mz_zip_reader_file_stat failed\n");
-        mz_zip_reader_end(&zip);
-        fclose(rom_file);
-        return false;
-    }
-    
-    if (file_stat.m_uncomp_size > (uint64_t)(SIZE_MAX - 1)) {
-        debugf("[META] load_rom_meta_from_embedded_zip: metadata.ini too large (%llu)\n", (unsigned long long)file_stat.m_uncomp_size);
-        mz_zip_reader_end(&zip);
-        fclose(rom_file);
-        return false;
-    }
-
-    if (file_stat.m_uncomp_size > ROM_METADATA_INI_MAX_SIZE) {
-        debugf("[META] load_rom_meta_from_embedded_zip: metadata.ini exceeds cap (%llu > %u)\n",
-            (unsigned long long)file_stat.m_uncomp_size,
-            ROM_METADATA_INI_MAX_SIZE);
-        rom_info->meta.size_limit_exceeded = true;
-        mz_zip_reader_end(&zip);
-        fclose(rom_file);
-        return false;
-    }
-
-    size_t uncomp_size = (size_t)file_stat.m_uncomp_size;
-    debugf("[META] load_rom_meta_from_embedded_zip: size=%zu (compressed=%llu)\n", uncomp_size, (unsigned long long)file_stat.m_comp_size);
-    char *metadata_content = scratch_malloc(uncomp_size + 1);
-    bool used_scratch = true;
-    if (!metadata_content) {
-        used_scratch = false;
-        metadata_content = malloc(uncomp_size + 1);
-    }
-    if (!metadata_content) {
-        debugf("[META] load_rom_meta_from_embedded_zip: allocation failed\n");
-        mz_zip_reader_end(&zip);
-        fclose(rom_file);
-        return false;
-    }
-    
-    if (!mz_zip_reader_extract_to_mem(&zip, file_index, metadata_content, uncomp_size, 0)) {
-        debugf("[META] load_rom_meta_from_embedded_zip: mz_zip_reader_extract_to_mem failed\n");
-        if (used_scratch) {
-            scratch_free(metadata_content);
-        } else {
-            free(metadata_content);
-        }
-        mz_zip_reader_end(&zip);
-        fclose(rom_file);
-        return false;
-    }
-    debugf("[META] load_rom_meta_from_embedded_zip: extracted successfully\n");
-    
-    metadata_content[uncomp_size] = '\0';
-    mz_zip_reader_end(&zip);
-    fclose(rom_file);
-    
-    // 使用 ini 解析器从缓冲区解析（无需磁盘 I/O）
-    ini_t *meta_ini = ini_parse_buffer(metadata_content, uncomp_size);
-    if (used_scratch) {
-        scratch_free(metadata_content);
-    } else {
-        free(metadata_content);
-    }
-    
-    bool success = false;
-    if (meta_ini) {
-        bool ok = true;
-        ok &= replace_owned_string(&rom_info->meta.metadata_zip_path, rom_path);
-        ok &= replace_owned_string(&rom_info->meta.name,              ini_get_string(meta_ini, "meta", "name",         ""));
-        ok &= replace_owned_string(&rom_info->meta.author,            ini_get_string(meta_ini, "meta", "author",       "未指定"));
-        ok &= replace_owned_string(&rom_info->meta.release_date,      ini_get_string(meta_ini, "meta", "release-date", "未指定"));
-        ok &= replace_owned_string(&rom_info->meta.osi_license,       ini_get_string(meta_ini, "meta", "osi-license",  "未指定"));
-        ok &= replace_owned_string(&rom_info->meta.website,           ini_get_string(meta_ini, "meta", "website",      "未指定"));
-        rom_info->meta.age_rating = ini_get_int(meta_ini, "meta", "age-rating", 0);
-        rom_info->meta.num_players = ini_get_int(meta_ini, "meta", "num-players", 1);
-        ok &= replace_owned_string(&rom_info->meta.short_description, ini_get_string(meta_ini, "meta", "short-desc",   ""));
-        ok &= replace_owned_string(&rom_info->meta.long_description_fn, ini_get_string(meta_ini, "meta", "long-desc", ""));
-        ok &= load_meta_art_fields(meta_ini, rom_info);
-        ini_free(meta_ini);
-        success = ok;
-        if (ok) {
-            debugf("[META] Loaded from ZIP: name='%s', author='%s'\n", rom_info->meta.name, rom_info->meta.author);
-        } else {
-            debugf("[META] load_metadata_from_zip_file: one or more strdup failed (OOM)\n");
-        }
-    }
-    
-    debugf("[META] load_rom_meta_from_embedded_zip: returning %d\n", success);
-    return success;
-}
-
-static void load_rom_meta_from_file (path_t *path, rom_info_t *rom_info) {
-    path_t *rom_info_meta_path = path_clone(path);
-
-    path_ext_replace(rom_info_meta_path, "meta");
-
-    const char *meta_path_str = path_get(rom_info_meta_path);
-    debugf("[META] load_rom_meta_from_file: looking for '%s'\n", meta_path_str);
-    
-    // 先尝试作为 ZIP 文件加载（处理作为 ZIP 归档的 .meta 文件）
-    if (load_metadata_from_zip_file(meta_path_str, rom_info)) {
-        debugf("[META] load_rom_meta_from_file: loaded as ZIP file\n");
-        path_free(rom_info_meta_path);
-        return;
-    }
-    
-    // 回退到扁平 INI 格式
-    debugf("[META] load_rom_meta_from_file: trying flat INI format\n");
-    // 通过将当前路径的 ROM 扩展名替换为 metadata.ini 来查找 ROM 元数据 INI 文件
-    path_ext_replace(rom_info_meta_path, "metadata.ini");
-    meta_path_str = path_get(rom_info_meta_path);
-
-    if (!file_exists(path_get(rom_info_meta_path))) {
-        debugf("[META] load_rom_meta_from_file: metadata.ini not found at '%s'\n", meta_path_str);
-        // 如果该文件不存在，则回退到共享元数据数据库，使用
-        // 游戏代码（或自制程序标题），与封面图/元数据图像的解析方式一致。
-        // FIXME: 应使用 menu->storage_prefix，但此函数无法访问
-        // menu_t；"sd:/" 与使用 SD 卡的烧录卡所用的存储前缀一致。
-        path_t *fallback_meta_path = rom_info_resolve_metadata_directory(
-            "sd:/", METADATA_BASE_DIRECTORY, rom_info->game_code, rom_info->title, NULL);
-
-        path_push(fallback_meta_path, "metadata.ini");
-        debugf("[META] load_rom_meta_from_file: trying fallback path '%s'\n", path_get(fallback_meta_path));
-        path_free(rom_info_meta_path);
-        rom_info_meta_path = fallback_meta_path;
-        meta_path_str = path_get(rom_info_meta_path);
-    }
-    
-    debugf("[META] load_rom_meta_from_file: using metadata.ini at '%s'\n", meta_path_str);
-    ini_t *rom_meta_ini = ini_load(meta_path_str);
-    if (rom_meta_ini) {
-        debugf("[META] load_rom_meta_from_file: loaded as INI file\n");
-        bool ok = true;
-        ok &= replace_owned_string(&rom_info->meta.name, ini_get_string(rom_meta_ini, "meta", "name", ""));
-        ok &= replace_owned_string(&rom_info->meta.author, ini_get_string(rom_meta_ini, "meta", "author", "未指定"));
-        ok &= replace_owned_string(&rom_info->meta.release_date, ini_get_string(rom_meta_ini, "meta", "release-date", "未指定"));
-        ok &= replace_owned_string(&rom_info->meta.osi_license, ini_get_string(rom_meta_ini, "meta", "osi-license", "未指定"));
-        ok &= replace_owned_string(&rom_info->meta.website, ini_get_string(rom_meta_ini, "meta", "website", "未指定"));
-        rom_info->meta.age_rating = ini_get_int(rom_meta_ini, "meta", "age-rating", 0);
-        rom_info->meta.num_players = ini_get_int(rom_meta_ini, "meta", "num-players", 1);
-        ok &= replace_owned_string(&rom_info->meta.short_description, ini_get_string(rom_meta_ini, "meta", "short-desc",   ""));
-        ok &= replace_owned_string(&rom_info->meta.long_description_fn, ini_get_string(rom_meta_ini, "meta", "long-desc", ""));
-        ok &= load_meta_art_fields(rom_meta_ini, rom_info);
-        ini_free(rom_meta_ini);
-        if (ok) {
-            debugf("[META] Loaded from INI file: name='%s', author='%s'\n", rom_info->meta.name, rom_info->meta.author);
-        } else {
-            debugf("[META] load_rom_meta_from_file: one or more strdup failed (OOM)\n");
-        }
-    }
-    debugf("[META] load_rom_meta_from_file: complete\n");
-    path_free(rom_info_meta_path);
-}
-
-bool rom_info_extract_metadata_image(const rom_info_t *rom_info, const char *filename,
-                                     uint8_t **data, size_t *size) {
-    if (!rom_info || !rom_info->meta.metadata_zip_path || !filename || !data || !size ||
-        filename[0] == '/' || strstr(filename, "..") != NULL) {
-        return false;
-    }
-
-    *data = NULL;
-    *size = 0;
-    mz_zip_archive zip = {0};
-    if (!mz_zip_reader_init_file(&zip, rom_info->meta.metadata_zip_path, 0)) return false;
-
-    mz_uint index = mz_zip_reader_locate_file(&zip, filename, NULL, MZ_ZIP_FLAG_CASE_SENSITIVE);
-    mz_zip_archive_file_stat stat;
-    bool ok = index != MZ_UINT32_MAX && mz_zip_reader_file_stat(&zip, index, &stat) &&
-              stat.m_uncomp_size > 0 && stat.m_uncomp_size <= 2 * 1024 * 1024;
-    if (ok) {
-        uint8_t *buffer = malloc((size_t) stat.m_uncomp_size);
-        ok = buffer != NULL && mz_zip_reader_extract_to_mem(&zip, index, buffer, (size_t) stat.m_uncomp_size, 0);
-        if (ok) {
-            *data = buffer;
-            *size = (size_t) stat.m_uncomp_size;
-        } else {
-            free(buffer);
-        }
-    }
-    mz_zip_reader_end(&zip);
-    return ok;
-}
-
-bool rom_info_metadata_images_supported(const rom_info_t *rom_info,
-                                        const char *const *filenames, size_t count,
-                                        bool *supported) {
-    static const uint8_t png_signature[8] = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
-    static const uint8_t jpeg_signature[3] = { 0xFF, 0xD8, 0xFF };
-
-    if (!supported || (count > 0 && !filenames)) {
-        return false;
-    }
-    memset(supported, 0, count * sizeof(*supported));
-
-    if (!rom_info || !rom_info->meta.metadata_zip_path) {
-        return false;
-    }
-
-    mz_zip_archive zip = {0};
-    if (!mz_zip_reader_init_file(&zip, rom_info->meta.metadata_zip_path, 0)) {
-        return false;
-    }
-
-    for (size_t i = 0; i < count; i++) {
-        const char *filename = filenames[i];
-        if (!filename || filename[0] == '/' || strstr(filename, "..") != NULL) {
-            continue;
-        }
-
-        mz_uint index = mz_zip_reader_locate_file(&zip, filename, NULL, MZ_ZIP_FLAG_CASE_SENSITIVE);
-        mz_zip_archive_file_stat stat;
-        if (index == MZ_UINT32_MAX || !mz_zip_reader_file_stat(&zip, index, &stat)
-                || stat.m_uncomp_size == 0 || stat.m_uncomp_size > 2 * 1024 * 1024) {
-            continue;
-        }
-
-        uint8_t header[sizeof(png_signature)] = {0};
-        mz_zip_reader_extract_iter_state *iter = mz_zip_reader_extract_iter_new(&zip, index, 0);
-        if (!iter) {
-            continue;
-        }
-        size_t header_size = mz_zip_reader_extract_iter_read(iter, header, sizeof(header));
-        mz_zip_reader_extract_iter_free(iter);
-
-        supported[i] = (header_size >= sizeof(jpeg_signature)
-                        && memcmp(header, jpeg_signature, sizeof(jpeg_signature)) == 0)
-                    || (header_size == sizeof(png_signature)
-                        && memcmp(header, png_signature, sizeof(png_signature)) == 0);
-    }
-
-    mz_zip_reader_end(&zip);
-    return true;
 }
 
 #define ROMPAK_TOC_MAGIC             (0x544F4330u) /**< "TOC0" */
@@ -1656,59 +1157,6 @@ bool rom_info_read_libdragon_version (path_t *rom_path, rom_libdragon_version_t 
     return ok;
 }
 
-void rom_info_free_meta(rom_info_t *rom_info) {
-    if (!rom_info) {
-        return;
-    }
-    
-    if (rom_info->meta.name) {
-        free(rom_info->meta.name);
-        rom_info->meta.name = NULL;
-    }
-    if (rom_info->meta.author) {
-        free(rom_info->meta.author);
-        rom_info->meta.author = NULL;
-    }
-    if (rom_info->meta.release_date) {
-        free(rom_info->meta.release_date);
-        rom_info->meta.release_date = NULL;
-    }
-    if (rom_info->meta.osi_license) {
-        free(rom_info->meta.osi_license);
-        rom_info->meta.osi_license = NULL;
-    }
-    if (rom_info->meta.website) {
-        free(rom_info->meta.website);
-        rom_info->meta.website = NULL;
-    }
-    if (rom_info->meta.short_description) {
-        free(rom_info->meta.short_description);
-        rom_info->meta.short_description = NULL;
-    }
-    if (rom_info->meta.long_description_fn) {
-        free(rom_info->meta.long_description_fn);
-        rom_info->meta.long_description_fn = NULL;
-    }
-    free(rom_info->meta.metadata_zip_path);
-    rom_info->meta.metadata_zip_path = NULL;
-    for (size_t i = 0; i < 6; i++) {
-        free(rom_info->meta.boxart[i]);
-        rom_info->meta.boxart[i] = NULL;
-    }
-    for (size_t i = 0; i < 2; i++) {
-        free(rom_info->meta.cartart[i]);
-        rom_info->meta.cartart[i] = NULL;
-    }
-    for (size_t i = 0; i < rom_info->meta.screenshot_count; i++) {
-        free(rom_info->meta.screenshots[i]);
-        rom_info->meta.screenshots[i] = NULL;
-    }
-    rom_info->meta.screenshot_count = 0;
-}
-
-/**
- * @brief 从INI文件加载ROM配置
- */
 static void load_rom_config_from_file(path_t *path, rom_info_t *rom_info) {
     path_t *rom_info_path = path_clone(path);
 
@@ -2045,7 +1493,6 @@ rom_err_t rom_info_refresh_from_flashcart(rom_info_t *rom_info) {
     }
     rom_info->tv_type = refreshed.tv_type;
 
-    rom_info_free_meta(&refreshed);
     return ROM_OK;
 }
 
@@ -2237,7 +1684,7 @@ rom_err_t rom_config_load (path_t *path, rom_info_t *rom_info) {
     FILE *f;
     rom_header_t rom_header;
     
-    debugf("[META] rom_config_load: starting for '%s'\\n", path_get(path));
+    debugf("[ROM] rom_config_load: starting for '%s'\\n", path_get(path));
 
     if ((f = fopen(path_get(path), "rb")) == NULL) {
         return ROM_ERR_NO_FILE;
@@ -2285,26 +1732,13 @@ rom_err_t rom_config_load (path_t *path, rom_info_t *rom_info) {
         rom_info->check_code = rom_content_check_code(path);
         rom_info->check_code_from_content = true;
     }
-    debugf("[META] rom_config_load: game_code='%c%c%c%c', CIC type=%d\\n",
+    debugf("[ROM] rom_config_load: game_code='%c%c%c%c', CIC type=%d\\n",
            rom_info->game_code[0], rom_info->game_code[1], rom_info->game_code[2], rom_info->game_code[3],
            rom_info->cic_type);
 
     load_rom_config_from_file(path, rom_info);
 
-    // 先尝试从外部 .meta 文件加载元数据，再尝试从嵌入的 ZIP 加载
-    load_rom_meta_from_file(path, rom_info);
-    debugf("[META] rom_config_load: after load_rom_meta_from_file, name='%s'\\n", rom_info->meta.name);
-    
-    // 如果外部 .meta 加载未找到任何内容（名称仍为空），则尝试嵌入的元数据
-    if (rom_info->meta.name && strlen(rom_info->meta.name) == 0) {
-        debugf("[META] rom_config_load: name is empty, trying embedded metadata\\n");
-        load_rom_meta_from_embedded_zip(path_get(path), &rom_header, rom_info);
-        debugf("[META] rom_config_load: after load_rom_meta_from_embedded_zip, name='%s'\\n", rom_info->meta.name);
-    } else {
-        debugf("[META] rom_config_load: external metadata found, skipping embedded\\n");
-    }
-    
-    debugf("[META] rom_config_load: complete\\n");
+    debugf("[ROM] ROM information loaded\n");
 
     return ROM_OK;
 }

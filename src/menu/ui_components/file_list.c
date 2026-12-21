@@ -285,7 +285,6 @@ void ui_components_file_list_draw(
                 case ENTRY_TYPE_ARCHIVED: style = STL_DEFAULT; break;
                 case ENTRY_TYPE_ROM_PATCH: style = STL_GREEN; break;
                 case ENTRY_TYPE_ROM_CHEAT: style = STL_GREEN; break;
-                case ENTRY_TYPE_ROM_META: style = STL_GREEN; break;
                 case ENTRY_TYPE_OTHER: style = STL_GRAY; break;
                 default: style = STL_GRAY; break;
             }

@@ -64,7 +64,9 @@ SRCS = \
 	menu/cart_load.c \
 	menu/datel_codes.c \
 	menu/disk_info.c \
+	menu/gameinfo.c \
 	menu/fonts.c \
+	menu/labels_db.c \
 	menu/mp2_audio.c \
 	menu/mpegps.c \
 	menu/text_utils.c \
@@ -156,6 +158,7 @@ DEPS = $(OBJS:.o=.d)
 
 FILESYSTEM = \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(FONTS:%.ttf=%.font64))) \
+	$(FILESYSTEM_DIR)/menu/gameinfo.db \
 	$(addprefix $(FILESYSTEM_DIR)/menu/sounds/, $(notdir $(SOUNDS_WAV:%.wav=%.wav64))) \
 	$(addprefix $(FILESYSTEM_DIR)/menu/sounds/, $(notdir $(SOUNDS_XM:%.xm=%.xm64))) \
 	$(addprefix $(FILESYSTEM_DIR)/menu/sprites/, $(notdir $(IMAGES:%.png=%.sprite)))
@@ -205,6 +208,11 @@ $(FILESYSTEM_DIR)/menu/sounds/%.wav64: $(ASSETS_DIR)/sounds/%.wav
 	@echo " [AUDIO WAV] $@"
 	@mkdir -p $(dir $@)
 	@$(N64_AUDIOCONV) $(AUDIOCONV_FLAGS) -o $(dir $@) "$<"
+
+$(FILESYSTEM_DIR)/menu/gameinfo.db: $(ASSETS_DIR)/gameinfo.db
+	@echo " [DATA] $@"
+	@mkdir -p $(dir $@)
+	@cp "$<" "$@"
 
 $(FILESYSTEM_DIR)/menu/sounds/%.xm64: $(ASSETS_DIR)/sounds/%.xm
 	@echo " [AUDIO XM] $@"

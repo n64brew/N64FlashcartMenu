@@ -677,7 +677,7 @@ shadow_cpak_err_t shadow_cpak_prepare(
             path_get(backup_path),
             path_get(shadow_path),
             progress,
-            "正在创建影子手柄记忆卡"
+            "正在准备映射记忆卡"
         );
     } else if (swapped) {
         swapped = restore_different_chunks(
@@ -686,7 +686,7 @@ shadow_cpak_err_t shadow_cpak_prepare(
             controller_port,
             original_serial,
             progress,
-            "正在加载影子手柄记忆卡"
+            "正在载入映射记忆卡"
         );
     }
     if (swapped && !current_pak_matches(
@@ -817,7 +817,7 @@ shadow_cpak_err_t shadow_cpak_finish(
                 path_get(backup_shadow_path),
                 path_get(completed_shadow_path),
                 progress,
-                "正在写入影子手柄记忆卡"
+                "正在保存映射记忆卡"
             );
             path_free(temporary_path);
             path_free(backup_shadow_path);
@@ -994,17 +994,17 @@ shadow_cpak_err_t shadow_cpak_abandon(const char *storage_prefix) {
 
 char *shadow_cpak_error_message(shadow_cpak_err_t error) {
     switch (error) {
-        case SHADOW_CPAK_OK: return "影子手柄记忆卡操作成功";
-        case SHADOW_CPAK_ERR_NO_PAK: return "指定的手柄端口未插入实体 Controller Pak";
+        case SHADOW_CPAK_OK: return "映射记忆卡自动切换操作成功";
+        case SHADOW_CPAK_ERR_NO_PAK: return "指定的手柄端口未插入实体手柄记忆卡";
         case SHADOW_CPAK_ERR_RECOVERY_NO_PAK:
-            return "请将原始 Controller Pak 插入手柄 1，\n"
+            return "请将原始手柄记忆卡插入手柄 1，\n"
                    "然后按 A 重试。";
-        case SHADOW_CPAK_ERR_STATE: return "影子 Controller Pak 恢复状态无效";
-        case SHADOW_CPAK_ERR_PAK_MISMATCH: return "请插入待恢复操作对应的 Controller Pak";
+        case SHADOW_CPAK_ERR_STATE: return "映射记忆卡自动切换恢复状态无效";
+        case SHADOW_CPAK_ERR_PAK_MISMATCH: return "请插入待恢复操作对应的手柄记忆卡";
         case SHADOW_CPAK_ERR_GENERIC_SERIAL:
-            return "该 Controller Pak 使用旧式序列号，\n请在手柄记忆卡管理器中修复";
-        case SHADOW_CPAK_ERR_ALLOC: return "影子 Controller Pak 内存不足";
-        case SHADOW_CPAK_ERR_ARGS: return "影子 Controller Pak 配置无效";
-        default: return "影子 Controller Pak 读写失败";
+            return "该手柄记忆卡使用旧式序列号，\n请在手柄记忆卡管理器中修复";
+        case SHADOW_CPAK_ERR_ALLOC: return "映射记忆卡自动切换内存不足";
+        case SHADOW_CPAK_ERR_ARGS: return "映射记忆卡自动切换配置无效";
+        default: return "映射记忆卡自动切换读写失败";
     }
 }

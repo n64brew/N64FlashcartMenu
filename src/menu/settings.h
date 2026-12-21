@@ -83,7 +83,7 @@ typedef struct {
     char *font_file;
     /** @brief 允许通过专用的可滚动界面查看完整的 ROM 描述（若有） */
     bool show_full_rom_descriptions;
-    /** @brief 为真实 Controller Pak 启用 SD 卡影子备份/恢复 */
+    /** @brief 为实体手柄记忆卡启用按游戏自动映射的 SD 卡镜像 */
     bool shadow_cpak_enabled;
 
     /** @brief 启动 ROM 时保持 Joybus RTC 运行（保存到配置文件） */

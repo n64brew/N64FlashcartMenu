@@ -7,6 +7,7 @@
 #include <time.h>
 
 #include "../cart_load.h"
+#include "../labels_db.h"
 #include "../fonts.h"
 #include "../png_decoder.h"
 #include "../ui_components/constants.h"
@@ -27,7 +28,6 @@ static const char *n64_rom_extensions[] = { "z64", "n64", "v64", "rom", NULL };
 static const char *patch_extensions[] = { "bps", "ips", "aps", "ups", "xdelta", "vcdiff", NULL };
 static const char *save_extensions[] = { "sav", "eep", "sra", "srm", "fla", NULL };
 static const char *text_extensions[] = { "txt", "ini", "yml", "yaml", NULL };
-static const char *rom_meta_extensions[] = { "meta", "metadata", NULL };
 
 #define ARCHIVE_MAX_ENTRIES_JUMPER_PAK 512
 // 固定上限，扫描大型目录时也能控制 Jumper Pak（4 MiB）系统的内存占用。
@@ -62,6 +62,8 @@ static struct { int index; surface_t *img; } preview_cache[PREVIEW_CACHE];
 static int preview_cache_next = 0;        // 下次解码要替换的缓存槽（最旧的一项）
 static component_boxart_t *browser_boxart = NULL;
 static int browser_boxart_index = -1;
+static surface_t *browser_label_thumbnail = NULL;
+static int browser_label_index = -1;
 static int browser_boxart_rest_index = -1;
 static int browser_boxart_rest = 0;
 
@@ -77,6 +79,41 @@ static void browser_boxart_free(void) {
         rspq_wait();
     }
     ui_components_boxart_free(boxart);
+}
+
+static void browser_label_free(void) {
+    if (browser_label_thumbnail) {
+        rspq_wait();
+        surface_free(browser_label_thumbnail);
+        free(browser_label_thumbnail);
+        browser_label_thumbnail = NULL;
+    }
+    browser_label_index = -1;
+}
+
+static surface_t *browser_label_from_rom(menu_t *menu, entry_t *entry) {
+    if (!entry || !entry->name || !labels_db_available()) return NULL;
+
+    path_t *rom_path = path_clone_push(menu->browser.directory, entry->name);
+    if (!rom_path) return NULL;
+    uint32_t id;
+    bool has_id = labels_db_rom_id(path_get(rom_path), &id);
+    path_free(rom_path);
+    if (!has_id) return NULL;
+
+    surface_t *image = calloc(1, sizeof(*image));
+    if (!image) return NULL;
+    if (!labels_db_load(id, image)) {
+        free(image);
+        return NULL;
+    }
+    return image;
+}
+
+static void browser_preview_from_fallbacks(menu_t *menu, entry_t *entry,
+                                           int selected_index) {
+    browser_label_thumbnail = browser_label_from_rom(menu, entry);
+    browser_label_index = selected_index;
 }
 
 static void boxart_decoder_callback(png_err_t err, surface_t *decoded_image, void *callback_data) {
@@ -160,6 +197,7 @@ static void preview_abort (void) {
 static void preview_drop (void) {
     preview_abort();
     browser_boxart_free();
+    browser_label_free();
     browser_boxart_rest_index = -1;
     browser_boxart_rest = 0;
     bool has_images = false;
@@ -228,6 +266,7 @@ static void preview_follow (menu_t *menu) {
 
     if (want_image) {
         browser_boxart_free();
+        browser_label_free();
     } else {
         preview_abort();
         preview_image = NULL;
@@ -235,6 +274,7 @@ static void preview_follow (menu_t *menu) {
         preview_rest = 0;
         if (!want_boxart) {
             browser_boxart_free();
+            browser_label_free();
             browser_boxart_rest_index = -1;
             browser_boxart_rest = 0;
             return;
@@ -244,9 +284,20 @@ static void preview_follow (menu_t *menu) {
     int want = menu->browser.selected;
     if (want_boxart) {
         if (browser_boxart_index == want) {
-            return;
+            if (browser_boxart && browser_boxart->state == BOXART_STATE_FAILED) {
+                browser_boxart_free();
+                browser_label_free();
+                browser_boxart_index = want;
+                // 本地 boxart PNG 解码失败后回退到 labels.db。
+                browser_preview_from_fallbacks(menu, e, want);
+                return;
+            } else {
+                return;
+            }
         }
+        if (browser_label_index == want) return;
         browser_boxart_free();
+        browser_label_free();
         if (browser_boxart_rest_index != want) {
             browser_boxart_rest_index = want;
             browser_boxart_rest = 0;
@@ -254,8 +305,15 @@ static void preview_follow (menu_t *menu) {
         if (++browser_boxart_rest < 3) {
             return;
         }
+        // 优先本地 boxart；无封面时再回退到 labels.db。
         browser_boxart = browser_preview_from_boxart(menu, e);
+        if (browser_boxart && browser_boxart->state != BOXART_STATE_FAILED) {
+            browser_boxart_index = want;
+            return;
+        }
+        browser_boxart_free();
         browser_boxart_index = want;
+        browser_preview_from_fallbacks(menu, e, want);
         return;
     }
 
@@ -439,10 +497,6 @@ static int compare_entry (const void *pa, const void *pb) {
         } else if (a->type == ENTRY_TYPE_TEXT) {
             return -1;
         } else if (b->type == ENTRY_TYPE_TEXT) {
-            return 1;
-        } else if (a->type == ENTRY_TYPE_ROM_META) {
-            return -1;
-        } else if (b->type == ENTRY_TYPE_ROM_META) {
             return 1;
         }
     }
@@ -652,8 +706,6 @@ static bool load_directory (menu_t *menu) {
                 entry->type = ENTRY_TYPE_VIDEO;
             } else if (ext && file_has_extensions_ex(ext, archive_extensions)) {
                 entry->type = ENTRY_TYPE_ARCHIVE;
-            } else if (ext && file_has_extensions_ex(ext, rom_meta_extensions)) {
-                entry->type = ENTRY_TYPE_ROM_META;
             } else {
                 entry->type = ENTRY_TYPE_OTHER;
             }
@@ -972,7 +1024,6 @@ static void process (menu_t *menu) {
                 break;
             case ENTRY_TYPE_ROM:
                 if (menu->load.rom_patch_selecting_rom) {
-                    rom_info_free_meta(&menu->load.rom_info);
                     path_free(menu->load.rom_path);
                     menu->load.rom_path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
                     menu->load.load_history_id = -1;
@@ -1003,10 +1054,6 @@ static void process (menu_t *menu) {
                 menu->text_viewer.content = NULL;
                 menu->next_mode = MENU_MODE_TEXT_VIEWER;
                 break;
-            case ENTRY_TYPE_ROM_META:
-                menu->next_mode = MENU_MODE_FILE_INFO; // FIXME：实现 MENU_MODE_LOAD_ROM_META。
-                break;
-
             default:
                 menu->next_mode = MENU_MODE_FILE_INFO;
                 break;
@@ -1064,6 +1111,14 @@ static void draw (menu_t *menu, surface_t *d) {
     preview_draw();                                                          // SC64SS
     if (!preview_slot && browser_boxart && browser_boxart->state == BOXART_STATE_COMPLETED) {
         ui_components_boxart_draw_bottom_center(browser_boxart, BOXART_X + 20, BOXART_Y + 120);
+    }
+    if (!preview_slot && !browser_boxart && browser_label_thumbnail) {
+        int x = BOXART_X + 20 - browser_label_thumbnail->width / 2;
+        int y = BOXART_Y + 120 - browser_label_thumbnail->height;
+        rdpq_mode_push();
+        rdpq_set_mode_copy(true);
+        rdpq_tex_blit(browser_label_thumbnail, x, y, NULL);
+        rdpq_mode_pop();
     }
 
     const char *action = NULL;

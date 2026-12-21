@@ -955,7 +955,6 @@ void view_load_rom_patch_init(menu_t *menu) {
         }
         path_free(menu->load.rom_patch_path);
         menu->load.rom_patch_path = path_clone(item->primary_path);
-        rom_info_free_meta(&menu->load.rom_info);
         path_free(menu->load.rom_path);
         menu->load.rom_path = path_clone(item->secondary_path);
         menu->load.rom_patch_selecting_rom = false;
@@ -968,7 +967,6 @@ void view_load_rom_patch_init(menu_t *menu) {
     }
 
     if (menu->load.rom_patch_rom_selected && menu->load.rom_path) {
-        rom_info_free_meta(&menu->load.rom_info);
         if (rom_config_load(menu->load.rom_path, &menu->load.rom_info) != ROM_OK) {
             menu->load.rom_patch_rom_selected = false;
             menu->load.rom_patch_selecting_rom = true;

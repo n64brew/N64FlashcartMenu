@@ -10,54 +10,12 @@
 
 #include "../ui_components.h"
 #include "../path.h"
-#include "../jpeg_decoder.h"
 #include "../png_decoder.h"
 #include "../rom_info.h"
 #include "constants.h"
 #include "utils/fs.h"
 
 #define OLD_BOXART_DIRECTORY       "menu/boxart"
-
-static bool boxart_set_decoded_image(component_boxart_t *b, surface_t *decoded_image) {
-    if (!decoded_image) {
-        return false;
-    }
-
-    if (!b->output_buffer) {
-        b->image = decoded_image;
-        b->image_uses_output_buffer = false;
-        return true;
-    }
-
-    surface_t *output = b->output_buffer;
-    uint16_t width = decoded_image->width;
-    uint16_t height = decoded_image->height;
-    size_t row_size = (size_t)width * 2;
-    if (!output->buffer || surface_get_format(output) != FMT_RGBA16
-            || surface_get_format(decoded_image) != FMT_RGBA16
-            || width > output->width || height > output->height
-            || output->stride < row_size) {
-        return false;
-    }
-
-    for (uint16_t y = 0; y < height; y++) {
-        memcpy((uint8_t *)output->buffer + y * output->stride,
-               (uint8_t *)decoded_image->buffer + y * decoded_image->stride,
-               row_size);
-    }
-
-    b->image = malloc(sizeof(*b->image));
-    if (!b->image) {
-        return false;
-    }
-    *b->image = surface_make(output->buffer, surface_get_format(decoded_image),
-                             width, height, output->stride);
-    b->output_buffer = NULL;
-    b->image_uses_output_buffer = true;
-    surface_free(decoded_image);
-    free(decoded_image);
-    return true;
-}
 
 /**
  * @brief PNG decoder callback for boxart image loading.
@@ -70,7 +28,8 @@ static bool boxart_set_decoded_image(component_boxart_t *b, surface_t *decoded_i
  */
 static void png_decoder_callback(png_err_t err, surface_t *decoded_image, void *callback_data) {
     component_boxart_t *b = (component_boxart_t *)(callback_data);
-    if (err == PNG_OK && boxart_set_decoded_image(b, decoded_image)) {
+    if (err == PNG_OK && decoded_image) {
+        b->image = decoded_image;
         free(b->fallback_image_path);
         b->fallback_image_path = NULL;
         b->state = BOXART_STATE_COMPLETED;
@@ -82,94 +41,6 @@ static void png_decoder_callback(png_err_t err, surface_t *decoded_image, void *
         b->image = NULL;
         b->state = (err == PNG_ERR_ABORTED) ? BOXART_STATE_ABORTED : BOXART_STATE_FAILED;
     }
-}
-
-static void jpeg_decoder_callback(jpeg_err_t err, surface_t *decoded_image, void *callback_data) {
-    component_boxart_t *b = (component_boxart_t *)(callback_data);
-    if (err == JPEG_OK && boxart_set_decoded_image(b, decoded_image)) {
-        b->state = BOXART_STATE_COMPLETED;
-    } else {
-        if (decoded_image) {
-            surface_free(decoded_image);
-            free(decoded_image);
-        }
-        b->image = NULL;
-        b->state = BOXART_STATE_FAILED;
-    }
-}
-
-/**
- * @brief Initialize a boxart component from an in-memory image buffer.
- *
- * Used to decode images (e.g. box/cart art, screenshots) extracted directly from a ROM's
- * embedded metadata ZIP, rather than loaded from an SD card file path.
- *
- * @note The image format is detected from the content signature, not the filename, since
- * an embedded ZIP entry's actual filename may not reflect its real content.
- *
- * @param filename Filename of the image within the ZIP; kept for API compatibility, not
- * used to decide the decoding format.
- * @param data Heap buffer containing the raw image data; ownership is transferred to this function.
- * @param size Size of `data` in bytes.
- * @param max_width Maximum width to decode the image to.
- * @param max_height Maximum height to decode the image to.
- * @return Pointer to the initialized boxart component, or NULL on failure (in which case `data` is freed).
- */
-static component_boxart_t *ui_components_boxart_init_mem_internal(
-    const char *filename, void *data, size_t size, int max_width, int max_height,
-    surface_t *output_buffer) {
-    component_boxart_t *b = calloc(1, sizeof(component_boxart_t));
-    if (!b) {
-        free(data);
-        return NULL;
-    }
-    b->output_buffer = output_buffer;
-    b->state = BOXART_STATE_LOADING;
-
-    (void)filename;
-    const uint8_t *image_data = data;
-    bool is_jpeg = image_data != NULL && size >= 3 && image_data[0] == 0xFF &&
-                   image_data[1] == 0xD8 && image_data[2] == 0xFF;
-    bool is_png = image_data != NULL && size >= 8 && image_data[0] == 0x89 &&
-                  image_data[1] == 0x50 && image_data[2] == 0x4E && image_data[3] == 0x47 &&
-                  image_data[4] == 0x0D && image_data[5] == 0x0A && image_data[6] == 0x1A &&
-                  image_data[7] == 0x0A;
-    if (!is_jpeg && !is_png) {
-        free(data);
-        free(b);
-        return NULL;
-    }
-
-    if (is_jpeg) {
-        // The decoder returns a surface; the callback copies it into output_buffer when requested.
-        jpeg_err_t jpeg_err = jpeg_decoder_start_mem(data, size, max_width, max_height,
-                                                      jpeg_decoder_callback, b);
-        if (jpeg_err == JPEG_OK) return b;
-    } else {
-        // The decoder returns a surface; the callback copies it into output_buffer when requested.
-        png_err_t png_err = png_decoder_start_mem(data, size, max_width, max_height,
-                                                   png_decoder_callback, b);
-        if (png_err == PNG_OK) return b;
-        if (png_err == PNG_ERR_BUSY) free(data);
-    }
-
-    free(b);
-    return NULL;
-}
-
-component_boxart_t *ui_components_boxart_init_mem(const char *filename, void *data,
-                                                  size_t size, int max_width,
-                                                  int max_height) {
-    return ui_components_boxart_init_mem_internal(filename, data, size, max_width,
-                                                  max_height, NULL);
-}
-
-component_boxart_t *ui_components_boxart_init_mem_into(const char *filename, void *data,
-                                                       size_t size, int max_width,
-                                                       int max_height,
-                                                       surface_t *output_buffer) {
-    return ui_components_boxart_init_mem_internal(filename, data, size, max_width,
-                                                  max_height, output_buffer);
 }
 
 static component_boxart_t *ui_components_boxart_init_png_path(char *image_path) {
@@ -190,19 +61,19 @@ static component_boxart_t *ui_components_boxart_init_png_path(char *image_path) 
     return b;
 }
 
-static path_t *ui_components_boxart_metadata_image_path(
+static path_t *ui_components_boxart_art_image_path(
     const char *storage_prefix,
     const char *game_code,
     const char *rom_title,
     file_image_type_t current_image_view) {
-    path_t *path = rom_info_resolve_metadata_directory(
-        storage_prefix, METADATA_BASE_DIRECTORY, game_code, rom_title, NULL);
+    path_t *path = rom_info_resolve_art_directory(
+        storage_prefix, ROM_ART_BASE_DIRECTORY, game_code, rom_title, NULL);
     if (!path) return NULL;
 
     bool is_homebrew = game_code && game_code[1] == 'E' && game_code[2] == 'D';
     if (!is_homebrew && !directory_exists(path_get(path))) {
         path_free(path);
-        path = rom_info_resolve_metadata_directory(
+        path = rom_info_resolve_art_directory(
             storage_prefix, OLD_BOXART_DIRECTORY, game_code, rom_title, NULL);
         if (!path) return NULL;
     }
@@ -237,7 +108,7 @@ static path_t *ui_components_boxart_metadata_image_path(
  * @return Pointer to the initialized boxart component, or NULL on failure.
  */
 component_boxart_t *ui_components_boxart_init(const char *storage_prefix, const char *game_code, const char *rom_title, file_image_type_t current_image_view) {
-    path_t *path = ui_components_boxart_metadata_image_path(
+    path_t *path = ui_components_boxart_art_image_path(
         storage_prefix, game_code, rom_title, current_image_view);
     if (!path) return NULL;
 
@@ -266,7 +137,7 @@ component_boxart_t *ui_components_boxart_init_for_rom_path(
                 path_free(candidate);
                 path_free(source);
                 if (b) {
-                    path_t *fallback = ui_components_boxart_metadata_image_path(
+                    path_t *fallback = ui_components_boxart_art_image_path(
                         storage_prefix, game_code, rom_title, current_image_view);
                     if (fallback) {
                         b->fallback_image_path = strdup(path_get(fallback));
@@ -274,7 +145,7 @@ component_boxart_t *ui_components_boxart_init_for_rom_path(
                     }
                     return b;
                 }
-                goto metadata_fallback;
+                goto art_fallback;
             }
             free(filename);
             path_free(candidate);
@@ -282,7 +153,7 @@ component_boxart_t *ui_components_boxart_init_for_rom_path(
         }
     }
 
-metadata_fallback:
+art_fallback:
     return ui_components_boxart_init(storage_prefix, game_code, rom_title, current_image_view);
 }
 
@@ -295,16 +166,13 @@ void ui_components_boxart_free(component_boxart_t *b) {
     if (b) {
         if (b->state == BOXART_STATE_LOADING) {
             png_decoder_abort();
-            jpeg_decoder_abort();
         }
         if (b->image) {
             // Wait for any queued RDP draw commands referencing this surface (e.g. from
             // ui_components_boxart_draw()) to finish before freeing it, since the pending
             // double-buffering swap can free the previously-displayed image.
             rspq_wait();
-            if (!b->image_uses_output_buffer) {
-                surface_free(b->image);
-            }
+            surface_free(b->image);
             free(b->image);
         }
         free(b->fallback_image_path);

@@ -1,0 +1,861 @@
+# gameinfo v1 2026-10-31 - SC64 A3D Library Menu 1.6。游戏信息整理自 Nintendo64EVER（nintendo64ever.com）及社区发行清单；游戏代码已对照 No-Intro 列表（libretro-database）核验。
+# 此表随 ROM 内置发布，无需放置到 SD 卡。
+# 代码	开发商	发行商	发售日期	玩家数	类型
+18F47B7F	任天堂	任天堂	1999	4	艺术创作
+6DBE4263	Param	任天堂	2000	1	策略
+7E0FC3B6	任天堂	任天堂	2000	4	未来风格赛车
+97F0336E	任天堂	任天堂	2000	1	艺术创作
+AA036D5D	雅典娜	雅典娜		1	射击游戏
+B623FC3B	Param	任天堂	1999	1	策略
+CDZJ	雅典娜	雅典娜	1998-06-26	1	射击游戏
+CFZE	任天堂	任天堂	1998-10-26	4	未来风格赛车
+CFZJ	任天堂	任天堂	1998-07-14	4	未来风格赛车
+CLBE	哈德森软件	任天堂	1999-08-02	4	派对游戏
+CLBJ	哈德森软件	任天堂	1998-12-14	4	派对游戏
+CP2J	任天堂	任天堂	1999-04-30	4	3D 格斗
+CPSJ	任天堂	任天堂	1998-08-01	2	3D 格斗
+CZLE	任天堂	任天堂	1998-11-23	1	动作冒险
+CZLJ	任天堂	任天堂	1998-11-21	1	动作冒险
+D1D0C664	媒体工厂	任天堂	2000	4	高尔夫
+D92F073F	Netfront通信	任天堂	1999	1	其他
+DE84A6A6	任天堂	任天堂	2000	4	艺术创作
+F0E168E0	任天堂	任天堂	2000	1	艺术创作
+FC473DC9	HAL 研究所	任天堂	2000	1	经营管理
+N07E	Eurocom娱乐软件	艺电	2000-01-11	4	第一人称射击
+N07P	Eurocom娱乐软件	艺电	2000-12-08	4	第一人称射击
+N22E	中途岛游戏	中途岛家庭娱乐	2000-11-13	2	拳击
+N2ME	Budcat Creations	艺电	2001-12-09	4	美式橄榄球
+N2PE	Avalanche 软件	中途岛家庭娱乐	1999-03-31	3	动作
+N2PP	Avalanche 软件	中途岛家庭娱乐	1999-05-21	3	动作
+N2VE	Japan System Supply	太阳软件	1999-04-14	1	平台跳跃
+N2VJ	Japan System Supply	Japan System Supply	1998-12-25	1	平台跳跃
+N2VP	Japan System Supply	太阳软件	1999	1	平台跳跃
+N32E	3DO 公司	3DO 公司	2000-09-26	4	动作
+N3DJ	Epoch	Epoch	2000-07-28	1	平台冒险
+N3HE	科乐美大阪	科乐美美国	2000-06-09	4	其他体育
+N3HJ	科乐美大阪	科乐美美国	2000-07-13	4	其他体育
+N3HP	科乐美大阪	科乐美美国	2000-06-01	4	其他体育
+N3PE	艺电加拿大	艺电	1999-03-22	2	棒球
+N3TE	Edge of Reality	动视出版	2002-08-20	2	滑板
+N4WE	Eurocom	Piko互动	2019-04-15	1	
+N4WZ	Eurocom	Piko互动	2019-04-15	1	
+N64J	潘多拉盒子创意办公室	Imagineer	1998-10-23	4	派对游戏
+N7IE	艺电加拿大	艺电	1997	4	足球
+N7IP	艺电加拿大	艺电	1997-03-01	4	足球
+N8IE	艺电加拿大	艺电	1997-12-20	4	足球
+N8IJ	艺电加拿大	艺电	1998-04-12	4	足球
+N8IP	艺电加拿大	艺电	1997-12-20	4	足球
+N8ME	艺电蒂布龙	艺电	1997-10-31	4	美式橄榄球
+N8MP	艺电蒂布龙	艺电	1997-12-01	4	美式橄榄球
+N8WE	艺电加拿大	艺电	1998-05-18	4	足球
+N8WP	艺电加拿大	艺电	1998-05-18	4	足球
+N9BE	NuFX	艺电	1998-10-11	4	篮球
+N9BP	NuFX	艺电	1998-12-01	4	篮球
+N9CE	Stormfront工作室	艺电	1998-11-09	2	赛车
+N9CP	Stormfront工作室	艺电	1998-11-01	2	赛车
+N9FE	艺电加拿大	艺电	1998-10-06	4	足球
+N9FP	艺电加拿大	艺电	1998-12-08	4	足球
+N9HE	艺电加拿大	艺电	1998-01-09	4	冰球
+N9HP	艺电加拿大	艺电	1998-11-30	4	冰球
+N9ME	艺电蒂布龙	艺电	1998-07-30	4	美式橄榄球
+N9MP	艺电蒂布龙	艺电	1999-01-01	4	美式橄榄球
+NA2J	AKI公司	阿斯米克 Ace 娱乐公司	2000-01-28	4	摔角
+NABJ	Human 娱乐	Human 娱乐	1998-03-27	2	滑板
+NABP	Human 娱乐	GAGA 通信	1998-11-01	2	滑板
+NACE	3DO 公司	3DO 公司	1999-10-13	4	动作
+NADE	Team17 软件	英宝格	2000	4	策略
+NAFJ	任天堂	任天堂	2001-04-14	1	生活模拟
+NAGE	Locomotive	ASCII娱乐	1998-01-04	2	未来风格赛车
+NAGJ	Locomotive	ASCII娱乐	1997-12-19	2	未来风格赛车
+NAGP	Locomotive	ASCII娱乐	1998-05-01	2	未来风格赛车
+NAHE	Syrox Developments	Crave娱乐	1999-12-14	4	射击游戏
+NAIE	Digital Eclipse 软件	中途岛家庭娱乐	2000	1	街机
+NALE	HAL 研究所	任天堂	1999-04-26	4	2D 格斗
+NALJ	HAL 研究所	任天堂	1999-01-21	4	2D 格斗
+NALP	HAL 研究所	任天堂欧洲	1999-11-19	4	2D 格斗
+NALU	HAL 研究所	任天堂	1999-11-19	4	2D 格斗
+NAME	3DO 公司	3DO 公司	1999-09-30	4	动作
+NAMP	3DO 公司	3DO 公司	2000-04-14	4	动作
+NARD	阿克莱姆伦敦工作室	阿克莱姆娱乐	2000-06-30	4	第一人称射击
+NARE	阿克莱姆伦敦工作室	阿克莱姆娱乐	1999-02-12	4	第一人称射击
+NARP	阿克莱姆伦敦工作室	阿克莱姆娱乐	2000-06-30	4	第一人称射击
+NASE	High Voltage 软件	阿克莱姆娱乐	2000	4	棒球
+NAYE	H2O互动	THQ	2001-03-14	1	角色扮演
+NAYP	H2O互动	THQ	2001-08-03	1	角色扮演
+NB2E	科乐美大阪	科乐美	1999	4	篮球
+NB2J	科乐美大阪	科乐美	1999-06-03	4	篮球
+NB2P	科乐美大阪	科乐美	1999	4	篮球
+NB3E	太东	阿克莱姆娱乐	1999-04-30	4	解谜游戏
+NB3J	太东	阿克莱姆娱乐	1999-03-05	4	解谜游戏
+NB3P	太东	阿克莱姆娱乐	1998-11-01	4	解谜游戏
+NB4E	Mass Media 游戏	THQ	1999-01-12	2	钓鱼
+NB5J	卡普空	卡普空	2000-01-29	1	生存恐怖
+NB6J	哈德森软件	哈德森软件	1998-07-24	2	派对游戏
+NB7E	Rare	任天堂	2000-11-20	4	平台跳跃
+NB7J	Rare	任天堂	2000-11-27	4	平台跳跃
+NB7P	Rare	任天堂欧洲	2001-04-12	4	平台跳跃
+NB7U	Rare	任天堂	2001-04-12	4	平台跳跃
+NB8J	艺电加拿大	艺电	1999-11-26	4	赛车
+NB9E	阿克莱姆盐湖城工作室	阿克莱姆娱乐	1998-04-12	4	篮球
+NB9P	阿克莱姆盐湖城工作室	阿克莱姆娱乐	1998-12-01	4	篮球
+NBAE	科乐美大阪	科乐美	1998	4	篮球
+NBAJ	科乐美大阪	科乐美	1998-01-29	4	篮球
+NBAP	科乐美大阪	科乐美	1998-04-01	4	篮球
+NBCE	Rare	任天堂	1997-02-28	1	动作
+NBCJ	Rare	任天堂	1997-03-21	1	动作
+NBCP	Rare	任天堂欧洲	1997-09-01	1	动作
+NBDE	哈德森软件	任天堂	1998-01-09	1	平台冒险
+NBDJ	哈德森软件	哈德森软件	1998-04-30	1	平台冒险
+NBDP	哈德森软件	任天堂欧洲	1998-10-01	1	平台冒险
+NBEE	鬣蜥娱乐	阿克莱姆娱乐	1999	4	棒球
+NBEP	鬣蜥娱乐	阿克莱姆娱乐	1999	4	棒球
+NBFE	Saffire	中途岛家庭娱乐	1998-05-31	2	3D 格斗
+NBFP	Saffire	中途岛家庭娱乐	1998-09-01	2	3D 格斗
+NBHE	DMA Design	中途岛家庭娱乐	1998-10-20	1	动作冒险
+NBHP	DMA Design	小精灵互动	1998-11-13	1	动作冒险
+NBIE	中途岛游戏	中途岛家庭娱乐	1999	4	美式橄榄球
+NBJJ	太东	太东	1998-12-24	4	派对游戏
+NBKE	Rare	任天堂	1998-06-30	1	平台跳跃
+NBKJ	Rare	任天堂	1998	1	平台跳跃
+NBKP	Rare	任天堂欧洲	1998-07-17	1	平台跳跃
+NBLE	Argonaut 软件	育碧娱乐软件	1998-09-30	2	射击游戏
+NBLJ	Argonaut 软件	育碧娱乐软件	1998-12-18	2	射击游戏
+NBLP	Argonaut 软件	育碧娱乐软件	1998-12-18	2	射击游戏
+NBME	哈德森软件	任天堂	1997-01-12	4	策略
+NBMJ	哈德森软件	任天堂	1997-09-26	4	策略
+NBMP	哈德森软件	任天堂欧洲	1997-11-27	4	策略
+NBNJ	Treasure	娱乐软件出版公司	1999-09-03	1	射击游戏
+NBOE	科乐美芝加哥	科乐美美国	1999-04-14	1	棒球
+NBPE	Player 1	Titus France	2000-11-16	1	平台跳跃
+NBPP	Player 1	Titus France	2000-10-13	1	平台跳跃
+NBQE	3DO 公司	3DO 公司	1999-12-10	4	动作
+NBQP	3DO 公司	3DO 公司	2000-04-01	4	动作
+NBRE	Player 1	Crave娱乐	1998-11-24	4	保龄球
+NBRP	Player 1	Interplay 娱乐	1999-07-25	4	保龄球
+NBSE	鬣蜥娱乐	阿克莱姆娱乐	1998	4	棒球
+NBSP	鬣蜥娱乐	阿克莱姆娱乐	1998	4	棒球
+NBUE	阿克莱姆伦敦工作室	阿克莱姆娱乐	1998-04-30	2	解谜游戏
+NBUP	阿克莱姆伦敦工作室	阿克莱姆娱乐	1998	2	解谜游戏
+NBVE	哈德森软件	Vatical 互动	2000-05-28	1	策略
+NBVJ	哈德森软件	Vatical 互动	1999-12-03	1	策略
+NBWE	雅典娜	UFO 互动游戏	2001-01-15	4	保龄球
+NBWJ	雅典娜	雅典娜	1999-03-26	4	保龄球
+NBXE	3DO 公司	3DO 公司	1998-12-31	4	动作
+NBYD	旅行者故事	动视出版	1999-04-30	1	平台跳跃
+NBYE	旅行者故事	动视出版	1999-01-01	1	平台跳跃
+NBYF	旅行者故事	动视出版	1999-04-30	1	平台跳跃
+NBYI	旅行者故事	动视出版	1999-04-30	1	平台跳跃
+NBYP	旅行者故事	动视出版	1999-04-30	1	平台跳跃
+NBZE	中途岛游戏	中途岛家庭娱乐	1998	2	美式橄榄球
+NC2E	Interplay 娱乐	Interplay 娱乐	1998-05-15	1	2D 格斗
+NCBE	Realtime Associates	科美可	1999-04-30	4	益智游戏
+NCBP	Realtime Associates	科美可	1999-06-18	4	益智游戏
+NCCD	Looking Glass 工作室	任天堂欧洲	1999-07-30	1	策略
+NCCE	Looking Glass 工作室	任天堂	1999-05-31	1	策略
+NCCP	Looking Glass 工作室	任天堂欧洲	1999-07-30	1	策略
+NCDE	Software Creations	Titus France	2000	2	街机赛车
+NCDX	Software Creations	SCi 游戏	1999	2	街机赛车
+NCDY	Software Creations	SCi 游戏	1999	2	街机赛车
+NCED	太平洋海岸电力与照明	THQ	2000-03-03	1	动作
+NCEE	太平洋海岸电力与照明	THQ	1999-02-12	1	动作
+NCEP	太平洋海岸电力与照明	THQ	2000-03-03	1	动作
+NCFE	Interplay 娱乐	Interplay 娱乐	1997-10-21	2	2D 格斗
+NCFP	Interplay 娱乐	Interplay 娱乐	1997-11-01	2	2D 格斗
+NCGJ	Locomotive游戏	Takara	1999-12-24	1	
+NCHE	SETA	中途岛家庭娱乐	1998-06-17	1	动作
+NCHJ	SETA	中途岛家庭娱乐	1997-11-28	1	动作
+NCHP	SETA	中途岛家庭娱乐	1998-09-15	1	动作
+NCKE	Left Field制作	任天堂美国	1999-08-11	4	篮球
+NCLE	雅达利游戏	中途岛家庭娱乐	1999-02-28	2	赛车
+NCOE	阿克莱姆盐湖城工作室	阿克莱姆娱乐	2000-07-14	4	摩托车
+NCOP	阿克莱姆盐湖城工作室	阿克莱姆娱乐	2000-09-01	4	摩托车
+NCRE	Locomotive	THQ	1999-10-02	4	街机赛车
+NCRJ	Locomotive	THQ	1998-07-17	4	街机赛车
+NCRP	Locomotive	THQ	1999-02-19	4	街机赛车
+NCSE	Vivid Image	育碧娱乐软件	1998-11-30	4	街机赛车
+NCSP	Vivid Image	育碧娱乐软件	1999-01-01	4	街机赛车
+NCTE	Japan System Supply	太阳软件	1997-11-30	4	平台跳跃
+NCTJ	Japan System Supply	Japan System Supply	1997-12-12	4	平台跳跃
+NCTP	Japan System Supply	太阳软件	1997-12-06	4	平台跳跃
+NCUE	威廉姆斯娱乐	Playtronic 工业	1996-03-12	2	赛车
+NCUP	威廉姆斯娱乐	任天堂	1997-03-01	2	赛车
+NCWE	中途岛游戏	任天堂	1998-09-26	4	赛车
+NCWP	中途岛游戏	任天堂欧洲	1998-06-25	4	赛车
+NCXJ	Noise	任天堂	1999-12-08	2	动作角色扮演
+NCYE	阿克莱姆奥斯汀工作室	阿克莱姆娱乐	1999-10-31	4	派对游戏
+NCYP	阿克莱姆奥斯汀工作室	阿克莱姆娱乐	1999-12-01	4	派对游戏
+NCZJ	Noise	任天堂	2000-11-10	4	动作角色扮演
+ND2J	Epoch	Epoch	1998-12-11	1	
+ND3E	科乐美神户	科乐美	1999-01-26	1	动作冒险
+ND3J	科乐美神户	科乐美	1999-05-14	1	动作冒险
+ND3P	科乐美神户	科乐美	1999-03-11	1	动作冒险
+ND4E	科乐美神户	科乐美美国	1999-11-30	1	动作冒险
+ND4J	科乐美神户	科乐美美国	2000-03-03	1	动作冒险
+ND4P	科乐美神户	科乐美	1999-12-25	1	动作冒险
+ND6J	太东	太东	1999-07-30	1	铁路模拟
+NDAJ	ParityBit	媒体工厂	2001-08-10	4	赛马
+NDCJ	Culture Brain	Culture Brain	1999-01-29	2	3D 格斗
+NDEE	Looking Glass 工作室	THQ	1999-02-10	4	赛车
+NDEP	Looking Glass 工作室	THQ	1999-10-12	4	赛车
+NDFJ	科乐美	科乐美	2000-12-30	1	
+NDGE	TNS	科美可	1999-05-31	1	冒险
+NDGJ	TNS	科美可	1999-08-13	1	冒险
+NDGP	TNS	科美可	1999-07-30	1	冒险
+NDHE	Produce	Electro Brain	1998-10-31	2	3D 格斗
+NDHJ	Produce	哈德森软件	1997-12-05	2	3D 格斗
+NDHP	Produce	GAGA 通信	1998-04-12	2	3D 格斗
+NDKE	Kronos Digital娱乐	Vic Tokai	1997-10-07	2	3D 格斗
+NDKP	Kronos Digital娱乐	Vic Tokai	1997-07-30	2	3D 格斗
+NDME	中途岛家庭娱乐	中途岛家庭娱乐	1997-04-04	1	第一人称射击
+NDMJ	中途岛家庭娱乐	中途岛家庭娱乐	1997-08-01	1	第一人称射击
+NDMP	中途岛家庭娱乐	中途岛家庭娱乐	1997-12-02	1	第一人称射击
+NDNE	Eurocom娱乐软件	GT 互动软件	1997-10-31	4	第一人称射击
+NDNF	Eurocom娱乐软件	GT 互动软件	1997-11-14	4	第一人称射击
+NDNP	Eurocom娱乐软件	GT 互动软件	1997-11-14	4	第一人称射击
+NDOE	Rare	任天堂	1999-11-24	4	平台冒险
+NDOJ	Rare	任天堂	1999-12-10	4	平台冒险
+NDOP	Rare	任天堂欧洲	1999-12-06	4	平台冒险
+NDQE	迪士尼互动工作室	育碧娱乐软件	2000-12-20	1	平台跳跃
+NDQP	迪士尼互动工作室	育碧娱乐软件	2000-12-08	1	平台跳跃
+NDRJ	Epoch	Epoch	1997-03-21	1	平台冒险
+NDSJ	A-Max	Imagineer	1997-09-05	4	足球
+NDTB	鬣蜥娱乐	阿克莱姆娱乐	1999-03-05	4	第一人称射击
+NDTD	鬣蜥娱乐	阿克莱姆娱乐	1999-03-05	4	第一人称射击
+NDTE	鬣蜥娱乐	阿克莱姆娱乐	1998-12-12	4	第一人称射击
+NDTP	鬣蜥娱乐	阿克莱姆娱乐	1999-03-05	4	第一人称射击
+NDUE	Paradigm娱乐公司	雅达利游戏	2000-12-16	1	动作平台
+NDUP	Paradigm娱乐公司	雅达利游戏	1998-10-27	1	动作平台
+NDWE	Ion Storm	科美可	2000-11-21	4	第一人称射击
+NDWJ	Ion Storm	科美可	2000-03-31	4	第一人称射击
+NDWP	Ion Storm	科美可	2000-05-05	4	第一人称射击
+NDYE	Rare	任天堂	1997-11-24	4	街机赛车
+NDYJ	Rare	任天堂	1997-11-21	4	街机赛车
+NDYP	Rare	Rareware	1997-11-21	4	街机赛车
+NDZE	Eurocom娱乐软件	GT 互动软件	1999-01-08	4	第一人称射击
+NDZF	Eurocom娱乐软件	GT 互动软件	1999-09-30	4	第一人称射击
+NDZP	Eurocom娱乐软件	GT 互动软件	1999-09-30	4	第一人称射击
+NEAE	英宝格	英宝格	2000-06-15	4	高尔夫
+NEAP	英宝格	英宝格	2000-05-01	4	高尔夫
+NEGE	Probe娱乐有限公司	阿克莱姆娱乐	1997-10-25	4	未来风格赛车
+NEGJ	Probe娱乐有限公司	阿克莱姆娱乐	1998-05-29	4	未来风格赛车
+NEGP	Probe娱乐有限公司	阿克莱姆娱乐	1997-12-09	4	未来风格赛车
+NELE	Realtime Associates	NewKidCo	1999	1	教育
+NENE	Realtime Associates	NewKidCo	1999	1	教育
+NEPE	卢卡斯艺术	卢卡斯艺术	1999-05-18	2	未来风格赛车
+NEPJ	卢卡斯艺术	卢卡斯艺术	1999-07-21	2	未来风格赛车
+NEPP	卢卡斯艺术	卢卡斯艺术	1999-05-17	2	未来风格赛车
+NERE	Paradigm娱乐公司	Video System	1997-01-11	2	飞行模拟
+NETD	Imagineer	THQ	1998-09-30	1	角色扮演
+NETE	Imagineer	THQ	1998-11-06	1	角色扮演
+NETF	Imagineer	THQ	1998-09-30	1	角色扮演
+NETJ	Imagineer	THQ	1998-05-31	1	角色扮演
+NETP	Imagineer	THQ	1998-09-30	1	角色扮演
+NEVJ	万代	万代	1999-06-25	1	3D 格斗
+NF2P	Paradigm娱乐公司	Video System	2000-09-30	2	一级方程式赛车
+NF9E	Z-Axis	福克斯互动	1998-10-31	2	篮球
+NFBE	中途岛游戏	中途岛家庭娱乐	2000	4	美式橄榄球
+NFDE	Culture Brain	Culture Brain	1998-07-31	2	3D 格斗
+NFDJ	Culture Brain	Culture Brain	1997-12-18	2	3D 格斗
+NFDP	Culture Brain	Culture Brain	1999-07-25	2	3D 格斗
+NFFE	Core Design	Crave娱乐	1999-04-30	2	清版动作
+NFFP	Core Design	Crave娱乐	1999-12-01	2	清版动作
+NFGE	元气	SouthPeak 互动	2000-07-14	4	3D 格斗
+NFGJ	元气	SouthPeak 互动	1999-08-27	4	3D 格斗
+NFHE	Gear Head娱乐	Take-Two 互动软件	1999-07-30	1	钓鱼
+NFHP	Gear Head娱乐	Take-Two 互动软件	1999-10-22	1	钓鱼
+NFLE	艺电蒂布龙	艺电	2000-05-09	4	美式橄榄球
+NFOD	鬣蜥娱乐	阿克莱姆娱乐	1998-05-22	4	第一人称射击
+NFOE	鬣蜥娱乐	阿克莱姆娱乐	1998-05-26	4	第一人称射击
+NFOP	鬣蜥娱乐	阿克莱姆娱乐	1998-05-22	4	第一人称射击
+NFPE	任天堂	任天堂	1997-06-30	4	射击游戏
+NFPJ	任天堂	任天堂	1997-04-27	4	射击游戏
+NFPP	任天堂	任天堂	1997-10-20	4	射击游戏
+NFQE	Shaba游戏	Crave娱乐	2001-11-27	2	踏板车
+NFRE	育碧娱乐软件	Video System		2	一级方程式赛车
+NFRP	育碧娱乐软件	Video System	2000-12-08	2	一级方程式赛车
+NFSJ	南梦宫	南梦宫	1997-11-28	1	棒球
+NFUE	Rare	THQ	2001-05-03	4	平台冒险
+NFUP	Rare	THQ	2001-04-06	4	平台冒险
+NFWD	Paradigm娱乐公司	Video System	1998-09-14	2	一级方程式赛车
+NFWE	Paradigm娱乐公司	Video System	1998-07-27	2	一级方程式赛车
+NFWF	Paradigm娱乐公司	Video System	1998-09-14	2	一级方程式赛车
+NFWJ	Paradigm娱乐公司	Video System	1998-12-11	2	一级方程式赛车
+NFWP	Paradigm娱乐公司	Video System	1998-09-14	2	一级方程式赛车
+NFXE	任天堂	任天堂	1997-06-30	4	射击游戏
+NFXJ	任天堂	任天堂	1997-04-27	4	射击游戏
+NFXP	任天堂	任天堂	1997-10-20	4	射击游戏
+NFXU	任天堂	任天堂	1997-10-20	4	射击游戏
+NFZJ	任天堂	任天堂	1998-07-14	4	未来风格赛车
+NFZP	任天堂	任天堂欧洲	1998-12-06	4	未来风格赛车
+NG2E	Probe娱乐有限公司	卡普空	1998-07-10	4	未来风格赛车
+NG2J	Probe娱乐有限公司	阿克莱姆娱乐	1999-09-10	4	未来风格赛车
+NG2P	Probe娱乐有限公司	阿克莱姆娱乐	1998-12-04	4	未来风格赛车
+NG5E	科乐美大阪	科乐美	1998-04-16	1	平台冒险
+NG5J	科乐美大阪	科乐美	1997-08-07	1	平台冒险
+NG5P	科乐美大阪	科乐美	1998-05-01	1	平台冒险
+NG6J	科乐美大阪	科乐美美国	1998-12-23	2	平台冒险
+NGAE	科乐美大阪	科乐美美国	1998-07-10	2	3D 格斗
+NGAJ	科乐美大阪	科乐美美国	1998-03-26	2	3D 格斗
+NGAP	科乐美大阪	科乐美美国	1998-09-01	2	3D 格斗
+NGBE	Snowblind 工作室	科美可	2000-03-27	2	摩托车
+NGBJ	Snowblind 工作室	科美可	2000-03-07	2	摩托车
+NGBP	Snowblind 工作室	科美可	2000	2	摩托车
+NGCE	Media Design & Art	海洋软件	1998-09-09	2	赛车
+NGCJ	Media Design & Art	海洋软件	1998-10-30	2	赛车
+NGCP	Media Design & Art	海洋软件	1998-04-14	2	赛车
+NGDJ	雅达利游戏	Epoch	2000-04-07	4	动作
+NGEE	Rare	任天堂	1997-06-25	4	第一人称射击
+NGEJ	Rare	任天堂	1997-08-23	4	第一人称射击
+NGEP	Rare	任天堂欧洲	1997-11-07	4	第一人称射击
+NGLJ	哈德森软件	哈德森软件	1998-12-04	4	
+NGME	科乐美大阪	科乐美美国	1999-09-22	2	平台冒险
+NGMJ	科乐美大阪	科乐美美国	1998-12-23	2	平台冒险
+NGMP	科乐美大阪	科乐美美国	1999-06-18	2	平台冒险
+NGNE	Westwood Pacific	艺电	1998-08-12	1	赌场／博彩
+NGPJ	科乐美神户	科乐美	1999-12-25	4	派对游戏
+NGRE	Boss 游戏工作室	科美可	1997-09-30	2	赛车
+NGRJ	Boss 游戏工作室	科美可	1997-12-05	2	赛车
+NGRP	Boss 游戏工作室	科美可	1997-11-01	2	赛车
+NGRX	Boss 游戏工作室	科美可	1997-11-01	2	赛车
+NGSJ	科乐美神户	科乐美	1999-04-28	1	赛马
+NGTJ	Imagineer	Imagineer	1998-10-30	2	
+NGUJ	Treasure	任天堂	2000-11-21	2	
+NGVE	Interactive 工作室	孩之宝互动	1998-10-31	1	平台跳跃
+NGVP	Interactive 工作室	孩之宝互动	1998-11-24	1	平台跳跃
+NGXE	雅达利游戏	中途岛家庭娱乐	1999-08-31	4	动作
+NGXJ	雅达利游戏	Epoch	2000-04-07	4	动作
+NGXP	雅达利游戏	中途岛家庭娱乐	1999-12-01	4	动作
+NH5E	科乐美大阪	科乐美美国	1998	4	其他体育
+NH5J	科乐美大阪	科乐美美国	1997-12-18	4	其他体育
+NH5P	科乐美大阪	科乐美	1998-02-01	4	其他体育
+NH9E	阿克莱姆盐湖城工作室	阿克莱姆娱乐	1998-11-27	4	冰球
+NH9P	阿克莱姆盐湖城工作室	阿克莱姆娱乐	1998-12-01	4	冰球
+NHAJ	哈德森软件	任天堂	2001-12-20	4	策略
+NHBJ	Culture Brain	Culture Brain	2000-04-21	1	派对游戏
+NHCE	Player 1	Titus France	2000-11-16	1	动作
+NHCP	Player 1	Titus France	2000-10-13	1	动作
+NHFJ	Altron	Altron	1999	1	纸牌游戏
+NHGE	Human 娱乐	育碧娱乐软件	1997-10-15	1	一级方程式赛车
+NHGJ	Human 娱乐	育碧娱乐软件	1997-03-28	1	一级方程式赛车
+NHGP	Human 娱乐	育碧娱乐软件	1997-10-15	1	一级方程式赛车
+NHKJ	Culture Brain	Culture Brain	1997-12-18	2	3D 格斗
+NHLE	阿克莱姆盐湖城工作室	阿克莱姆娱乐	1998-02-26	4	冰球
+NHLP	阿克莱姆盐湖城工作室	阿克莱姆娱乐	1998-02-26	4	冰球
+NHME	Silicon Dreams	THQ / SouthPeak互动	2000	4	
+NHNE	Treyarch	中途岛家庭娱乐	1998-02-23	4	冰球
+NHNJ	Treyarch	科乐美	1998-06-16	4	冰球
+NHNP	Treyarch	中途岛家庭娱乐	1998-04-01	4	冰球
+NHOE	科乐美大阪	科乐美	1999-05-04	1	冰球
+NHOJ	科乐美大阪	科乐美		1	冰球
+NHOP	科乐美大阪	科乐美	1999-09-01	1	冰球
+NHPJ	Shouei System	Amtex	1997-11-28	1	弹珠机
+NHSJ	Culture Brain	Culture Brain	2001-04-06	1	动物模拟
+NHTE	中途岛家庭娱乐	中途岛家庭娱乐	2000	2	街机赛车
+NHTF	中途岛家庭娱乐	中途岛家庭娱乐	2000-05-14	2	街机赛车
+NHTP	中途岛家庭娱乐	中途岛家庭娱乐	2000-05-14	2	街机赛车
+NHVE	科乐美大阪	科乐美美国	1999-08-31	2	角色扮演
+NHVJ	科乐美大阪	科乐美	1999-08-05	2	角色扮演
+NHVP	科乐美大阪	科乐美欧洲	1999-09-24	2	角色扮演
+NHWE	Stormfront工作室	艺电	1999-09-22	2	街机赛车
+NHWP	Stormfront工作室	艺电	1999-05-11	2	街机赛车
+NHXD	Beam 软件	id 软件	1997-12-01	4	第一人称射击
+NHXE	Beam 软件	id 软件	1997-05-31	4	第一人称射击
+NHXF	Beam 软件	id 软件	1997-12-01	4	第一人称射击
+NHXJ	Beam 软件	GameBank	1997-12-18	4	第一人称射击
+NHXP	Beam 软件	id 软件	1997-12-01	4	第一人称射击
+NHYJ	科乐美大阪	科乐美	1999-08-05	2	角色扮演
+NIBJ	HAL 研究所	任天堂	2000-03-31	1	
+NICE	Paradigm娱乐公司	英宝格	2000-09-06	2	赛车
+NIJE	卢卡斯艺术	卢卡斯艺术	2000-12-15	1	动作冒险
+NIMJ	SETA	SETA	2000-04-21	1	麻将
+NIRJ	优克斯	哈德森软件	1997-12-19	2	益智游戏
+NISE	科乐美大阪	科乐美	2000-08-03	4	足球
+NISJ	科乐美大阪	科乐美	1999-07-29	4	足球
+NISP	科乐美大阪	科乐美	2000-10-06	4	足球
+NISX	科乐美大阪	科乐美	2000-10-06	4	足球
+NISY	科乐美大阪	科乐美	2000-10-06	4	足球
+NIVE	Z-Axis	动视出版	1999	2	射击游戏
+NJ2J	Givro	艾尼克斯	1996-11-22	1	
+NJ3J	科乐美计算机娱乐大阪	科乐美	1996-12-20	4	
+NJ5J	Diamond Head	科乐美	1998-03-26	1	棒球
+NJAE	阿克莱姆盐湖城工作室	阿克莱姆娱乐	1999	4	篮球
+NJAP	阿克莱姆盐湖城工作室	阿克莱姆娱乐	2000	4	篮球
+NJEJ	哈德森软件	哈德森软件	1997-10-24	4	足球
+NJFE	Rare	Rareware	1999-11-10	4	动作冒险
+NJFJ	Rare	Rareware	1999-12-01	4	动作冒险
+NJFP	Rare	Rareware	1999-11-02	4	动作冒险
+NJGJ	Takara	Takara	1999-03-19	4	派对游戏
+NJLJ	艺电维克多	艺电维克多	1997-03-28	4	足球
+NJME	VIS 娱乐	Rockstar 游戏	1999-10-28	1	平台跳跃
+NJMP	VIS 娱乐	Interplay 娱乐	1999-12-17	1	平台跳跃
+NJOE	GameTek（佛罗里达）	GameTek（佛罗里达）	1998	3	派对游戏
+NJPE	科乐美大阪	科乐美	1997-08-22	4	足球
+NJPJ	科乐美大阪	科乐美	1996-12-20	4	足球
+NJPP	科乐美大阪	科乐美	1997-06-01	4	足球
+NJQE	科美可	育碧娱乐软件	2000-12-13	1	清版动作
+NJQP	科美可	育碧娱乐软件	2001-01-19	1	清版动作
+NK2E	Racdym	阿特拉斯	1999-02-03	4	单板滑雪
+NK2J	Racdym	阿特拉斯	1999-02-19	4	单板滑雪
+NK2P	Racdym	阿特拉斯	1999-04-30	4	单板滑雪
+NK4E	任天堂	任天堂	2000-06-26	4	平台跳跃
+NK4J	任天堂	任天堂	2000-03-24	4	平台跳跃
+NK4P	任天堂	任天堂欧洲	2001-06-22	4	平台跳跃
+NKAD	元气	海洋软件	1998-03-01	2	3D 格斗
+NKAE	元气	海洋软件	1998-01-27	2	3D 格斗
+NKAF	元气	海洋软件	1998-03-01	2	3D 格斗
+NKAJ	元气	海洋软件	1998-12-11	2	3D 格斗
+NKAP	元气	海洋软件	1998-03-01	2	3D 格斗
+NKEE	科美可	科美可	1998-10-11	4	射击游戏
+NKEJ	科美可	科美可	1998-11-27	4	射击游戏
+NKEP	科美可	科美可	1998	4	射击游戏
+NKGE	Angel工作室	任天堂美国	1998-04-25	2	棒球
+NKGP	Angel工作室	任天堂美国	1998	2	棒球
+NKIE	Rare	Playtronic 工业	1996-11-25	2	2D 格斗
+NKIP	Rare	任天堂欧洲	1997-05-09	2	2D 格斗
+NKJE	Angel工作室	任天堂美国	1999-11-03	2	棒球
+NKKE	Black Ops 娱乐	艺电	1999	2	拳击
+NKKP	Black Ops 娱乐	艺电	1999-10-10	2	拳击
+NKMJ	雅典娜	雅典娜	1997-11-21	1	麻将
+NKRJ	科乐美神户	科乐美	1998-07-23	2	2D 格斗
+NKRP	科乐美神户	科乐美	1998-12-04	2	2D 格斗
+NKTE	任天堂	任天堂	1997-10-02	4	街机赛车
+NKTJ	任天堂	任天堂	1996-12-14	4	街机赛车
+NKTP	任天堂	任天堂欧洲	1997-06-24	4	街机赛车
+NL2E	Saffire	科美可	1999-03-12	4	赛车
+NL2J	Saffire	科美可	2000-02-04	4	赛车
+NL2P	Saffire	科美可	2000	4	赛车
+NL2X	Saffire	科美可	2000	4	赛车
+NLBJ	哈德森软件	任天堂	1998-12-14	4	派对游戏
+NLBP	哈德森软件	任天堂欧洲	1999-03-09	4	派对游戏
+NLCE	Titus France	Titus France	1997-11-30	4	赛车
+NLCJ	Titus France	Titus France	1998-05-29	4	赛车
+NLCP	Titus France	Titus France	1997-12-01	4	赛车
+NLGE	High Voltage 软件	乐高传媒国际	1999-12-10	2	街机赛车
+NLGP	High Voltage 软件	乐高传媒国际	1999-11-05	2	街机赛车
+NLLJ	优克斯	哈德森软件	1999-03-28	2	3D 格斗
+NLRE	Big Bang 软件	GT 互动软件	1999	1	益智游戏
+NLRJ	Big Bang 软件	班普雷斯托	1999-07-30	1	益智游戏
+NLRP	Big Bang 软件	英宝格	1999	1	益智游戏
+NM3E	Edge of Reality	Rockstar 游戏	1999-07-30	4	街机赛车
+NM3P	Edge of Reality	Rockstar 游戏	1999-10-29	4	街机赛车
+NM4E	中途岛游戏	中途岛家庭娱乐	1998-06-23	2	3D 格斗
+NM4P	中途岛游戏	中途岛家庭娱乐	1998-09-15	2	3D 格斗
+NM6E	卡普空	卡普空	2000-11-22	1	动作冒险
+NM6J	卡普空	卡普空	2001-01-10	1	动作冒险
+NM8E	Camelot 软件规划	任天堂	2000-08-28	4	网球
+NM8J	Camelot 软件规划	任天堂	2000-07-21	4	网球
+NM8P	Camelot 软件规划	任天堂欧洲	2000-11-03	4	网球
+NM9J	T&E Soft	T&E Soft	1997-12-26	1	
+NMAJ	Video System	Video System	1997-07-25	1	
+NMBE	Devil's Thumb娱乐	GT 互动软件	1998-06-16	2	棒球
+NMDE	艺电蒂布龙	艺电	1999-08-31	4	美式橄榄球
+NMEE	雅达利游戏	中途岛家庭娱乐	1997-09-30	2	3D 格斗
+NMEP	雅达利游戏	中途岛家庭娱乐	1997-12-01	2	3D 格斗
+NMFE	任天堂	任天堂美国	1999-06-30	4	高尔夫
+NMFJ	任天堂	任天堂美国	1999-06-11	4	高尔夫
+NMFP	任天堂	任天堂欧洲	1999-09-14	4	高尔夫
+NMGD	育碧娱乐软件	育碧娱乐软件		2	一级方程式赛车
+NMGE	育碧娱乐软件	育碧娱乐软件	1999-09-01	2	一级方程式赛车
+NMGP	育碧娱乐软件	育碧娱乐软件	1999-06-01	2	一级方程式赛车
+NMHJ	Imagineer	Imagineer	1997-08-01	1	麻将
+NMID	英宝格	海洋软件	1998-09-11	1	潜行
+NMIE	英宝格	英宝格	1998-07-18	1	潜行
+NMIF	英宝格	海洋软件	1998-09-11	1	潜行
+NMII	英宝格	海洋软件	1998-09-11	1	潜行
+NMIP	英宝格	海洋软件	1998-09-11	1	潜行
+NMIS	英宝格	海洋软件	1998-09-11	1	潜行
+NMJJ	光荣	光荣	1997-04-04	1	麻将
+NMKE	中途岛游戏	中途岛家庭娱乐	1996-10-31	2	2D 格斗
+NMKP	中途岛游戏	GT 互动软件	1997-03-14	2	2D 格斗
+NMLE	Rare	任天堂	2000-11-13	4	街机赛车
+NMLJ	Rare	任天堂	2001-01-21	4	街机赛车
+NMLP	Rare	任天堂欧洲	2000-12-01	4	街机赛车
+NMMJ	科乐美大阪	科乐美	1996-12-20	1	麻将
+NMOE	Minds Eye制作	孩之宝互动	1999-12-17	4	派对游戏
+NMPJ	DATT Japan	东京电子设备	1998-12-04	1	艺术创作
+NMQE	Intelligent Systems	任天堂	2001-05-02	1	角色扮演
+NMQJ	Intelligent Systems	任天堂	2000-08-11	1	角色扮演
+NMQP	Intelligent Systems	任天堂欧洲	2001-10-05	1	角色扮演
+NMRE	元气	海洋软件	1997-08-31	2	赛车
+NMRJ	元气	Imagineer	1997-07-17	2	赛车
+NMRP	元气	海洋软件	1997-10-01	2	赛车
+NMSJ	SETA	SETA	1998-04-03	1	将棋
+NMTD	卡普空	动视出版	1999-09-01	2	解谜游戏
+NMTE	卡普空	卡普空	1999-01-14	2	解谜游戏
+NMTF	卡普空	动视出版		2	解谜游戏
+NMTJ	卡普空	卡普空	1998-11-20	2	解谜游戏
+NMTP	卡普空	动视出版	1999-09-01	2	解谜游戏
+NMUE	夏目	SouthPeak 互动	2000-10-10	2	其他体育
+NMVE	哈德森软件	任天堂	2001-07-05	4	派对游戏
+NMVJ	哈德森软件	任天堂	2000-12-07	4	派对游戏
+NMVP	哈德森软件	任天堂欧洲	2001-11-16	4	派对游戏
+NMWE	哈德森软件	任天堂	2000-01-24	4	派对游戏
+NMWJ	哈德森软件	任天堂	1999-12-17	4	派对游戏
+NMWP	哈德森软件	任天堂欧洲	2000-11-06	4	派对游戏
+NMXE	Left Field制作	任天堂	2000-04-30	4	摩托车
+NMXJ	Left Field制作	任天堂	2000-06-23	4	摩托车
+NMXP	Left Field制作	任天堂欧洲	2001-06-08	4	摩托车
+NMYE	中途岛游戏	中途岛家庭娱乐	1997-08-12	1	清版动作
+NMYP	中途岛游戏	中途岛家庭娱乐	1998-02-12	1	清版动作
+NMZJ	潘多拉盒子创意办公室	Imagineer	1999-06-11	1	角色扮演
+NN2E	Stormfront工作室	艺电	1999-09-15	2	赛车
+NN6E	任天堂	任天堂	2001-08-04	4	解谜游戏
+NN9E	艺电加拿大	艺电	1998-01-09	4	冰球
+NN9P	艺电加拿大	艺电	1998-11-30	4	冰球
+NNAE	Factor 5	卢卡斯艺术	2000-12-18	1	射击游戏
+NNAP	Factor 5	卢卡斯艺术	2001-03-30	1	射击游戏
+NNBE	Left Field制作	任天堂	1998-04-27	4	篮球
+NNBP	Left Field制作	任天堂欧洲	1998-06-10	4	篮球
+NNCE	Kalisto娱乐	动视出版	1998-11-30	1	动作
+NNLE	NuFX	艺电	1999-10-31	4	篮球
+NNLJ	NuFX	艺电	2000-02-24	4	篮球
+NNLP	NuFX	艺电	1999	4	篮球
+NNME	Mass Media 游戏	南梦宫	1999-11-29	1	合集
+NNRJ	Culture Brain	Culture Brain	1999-11-05	1	麻将
+NNSE	艺电加拿大	艺电	1999-03-24	4	赛车
+NNSP	艺电加拿大	艺电	1999-09-04	4	赛车
+NNSX	艺电加拿大	艺电	1999-09-04	4	赛车
+NO2J	Bottom Up互动	Bottom Up互动	1999-03-19	2	相扑
+NO7E	Eurocom娱乐软件	艺电	2000-01-11	4	第一人称射击
+NO7P	Eurocom娱乐软件	艺电	2000-12-08	4	第一人称射击
+NOBE	Quest	阿特拉斯	2000-07-10	1	战术角色扮演
+NOBJ	Quest	阿特拉斯	1999-07-14	1	战术角色扮演
+NOFE	中途岛家庭娱乐	中途岛家庭娱乐	1998-06-30	2	赛车
+NOFP	中途岛家庭娱乐	中途岛家庭娱乐	1998-09-15	2	赛车
+NOHE	Takara	BAM! 娱乐公司	2000-12-07	2	3D 格斗
+NOHJ	Takara	BAM! 娱乐公司	1999-10-01	2	3D 格斗
+NOMJ	Bottom Up互动	Bottom Up互动	1999-04-09	1	角色扮演
+NOSJ	Bottom Up互动	Bottom Up互动	1997-11-28	4	相扑
+NOWE	Point of View	THQ	1999-12-23	1	保龄球
+NP2J	元气	Imagineer	1999-03-19	1	棒球
+NP3D	任天堂	任天堂欧洲	2001-10-19	4	3D 格斗
+NP3E	任天堂	任天堂	2001-03-28	4	3D 格斗
+NP3F	任天堂	任天堂欧洲	2001-10-19	4	3D 格斗
+NP3I	任天堂	任天堂欧洲	2001-10-19	4	3D 格斗
+NP3J	任天堂	任天堂	2000-12-14	4	3D 格斗
+NP3P	任天堂	任天堂欧洲	2001-10-19	4	3D 格斗
+NP3S	任天堂	任天堂欧洲	2001-10-19	4	3D 格斗
+NP4J	Diamond Head	科乐美	1997-03-14	1	棒球
+NP6J	Diamond Head	科乐美	1999-03-25	1	棒球
+NP9E	南梦宫 Hometek	南梦宫	2000-12-11	4	街机
+NPAJ	Diamond Head	科乐美	2000-04-29	1	棒球
+NPBJ	Distinctive Developments	太东	1999-03-05	4	
+NPCJ	SETA	SETA	1998	1	弹珠机
+NPDE	Rare	Rareware	2000-05-22	4	第一人称射击
+NPDJ	Rare	任天堂	2000	4	第一人称射击
+NPDP	Rare	Rareware	2000-06-30	4	第一人称射击
+NPEJ	Diamond Head	科乐美	2001-03-29	1	棒球
+NPFD	任天堂	任天堂欧洲	1999-03-21	1	冒险
+NPFE	任天堂	任天堂	1999-06-30	1	冒险
+NPFF	任天堂	任天堂欧洲	1999-03-21	1	冒险
+NPFI	任天堂	任天堂欧洲	1999-03-21	1	冒险
+NPFJ	任天堂	任天堂	1999-09-15	1	冒险
+NPFP	任天堂	任天堂欧洲	1999-03-21	1	冒险
+NPFS	任天堂	任天堂欧洲	1999-03-21	1	冒险
+NPFU	任天堂	任天堂	1999-03-21	1	冒险
+NPGE	Ambrella	任天堂美国	2000-06-11	1	派对游戏
+NPGJ	Ambrella	任天堂美国	1998-12-12	1	派对游戏
+NPKJ	元气	Imagineer	1996-12-20	1	棒球
+NPLJ	哈德森软件	哈德森软件	1997-08-08	1	棒球
+NPMP	小精灵互动	小精灵互动	1999-09-30	1	经营管理
+NPND	任天堂	任天堂欧洲	2001-03-16	2	解谜游戏
+NPNE	任天堂	任天堂	2000-09-25	2	解谜游戏
+NPNF	任天堂	任天堂欧洲	2001-03-16	2	解谜游戏
+NPNP	任天堂	任天堂欧洲	2001-03-16	2	解谜游戏
+NPOD	任天堂	任天堂欧洲	2000-04-07	4	3D 格斗
+NPOE	任天堂	任天堂	2000-02-29	4	3D 格斗
+NPOF	任天堂	任天堂欧洲	2000-04-07	4	3D 格斗
+NPOI	任天堂	任天堂欧洲	2000-04-07	4	3D 格斗
+NPOP	任天堂	任天堂欧洲	2000-04-07	4	3D 格斗
+NPOS	任天堂	任天堂欧洲	2000-04-07	4	3D 格斗
+NPPJ	Nihon Telenet	Nihon Telenet	1999-01-29	1	
+NPQE	VIS 娱乐	BAM! 娱乐公司	2001-10-14	2	3D 格斗
+NPRE	Tantalus 互动	阿克莱姆娱乐	2000-01-18	4	街机赛车
+NPRP	Tantalus 互动	阿克莱姆娱乐	2000-03-03	4	街机赛车
+NPSJ	任天堂	任天堂	1998-08-01	2	3D 格斗
+NPTJ	Compile	Compile	1999-12-03	1	解谜游戏
+NPUE	Mass Media 游戏	THQ	2000-09-28	2	动作
+NPUP	Mass Media 游戏	THQ	2000-12-08	2	动作
+NPWE	Paradigm娱乐公司	Playtronic 工业	1996-09-29	1	飞行模拟
+NPWJ	Paradigm娱乐公司	任天堂	1997-03-01	1	飞行模拟
+NPWP	Paradigm娱乐公司	任天堂欧洲	1996-06-23	1	飞行模拟
+NPXE	Vicarious Visions	Vatical 互动	2000-12-27	4	街机赛车
+NPYJ	Compile	Compile	1997-10-31	2	解谜游戏
+NPZJ	科乐美神户	科乐美	1998	1	解谜游戏
+NQ2E	id 软件	动视出版	1999-05-31	4	第一人称射击
+NQ2P	id 软件	动视出版	1999-02-07	4	第一人称射击
+NQ8E	鬣蜥娱乐	阿克莱姆娱乐	1997-10-24	4	美式橄榄球
+NQ8P	鬣蜥娱乐	阿克莱姆娱乐	1997-12-01	4	美式橄榄球
+NQ9E	鬣蜥娱乐	阿克莱姆娱乐	1998-10-11	4	美式橄榄球
+NQ9P	鬣蜥娱乐	阿克莱姆娱乐	1998-12-01	4	美式橄榄球
+NQBE	阿克莱姆奥斯汀工作室	阿克莱姆娱乐	1999-08-26	4	美式橄榄球
+NQBP	阿克莱姆奥斯汀工作室	阿克莱姆娱乐	1999-09-24	4	美式橄榄球
+NQCE	阿克莱姆奥斯汀工作室	阿克莱姆娱乐	2000-08-23	4	美式橄榄球
+NQKE	id 软件	中途岛家庭娱乐	1998-03-24	2	第一人称射击
+NQKP	id 软件	GT 互动软件	1998-05-24	2	第一人称射击
+NR2E	雅达利游戏	中途岛家庭娱乐	1998-10-11	2	赛车
+NR2P	雅达利游戏	中途岛家庭娱乐	1999-02-10	2	赛车
+NR3E	Boss 游戏工作室	中途岛家庭娱乐	2000-01-10	2	街机赛车
+NR6D	Saffire	Red Storm娱乐	1999-12-01	2	
+NR6E	Saffire	Red Storm娱乐	1999-11-17	2	
+NR6F	Saffire	Red Storm娱乐	1999-12-01	2	
+NR6P	Saffire	Red Storm娱乐	1999-12-01	2	
+NR7J	Red Company	哈德森软件	1999-12-24	1	
+NRAJ	Genki	Imagineer	1999-08-06	4	
+NRCE	Snowblind 工作室	科美可	1998-11-23	4	赛车
+NRCJ	Snowblind 工作室	科美可	1999-03-19	4	赛车
+NRCP	Snowblind 工作室	科美可	1998-11-25	4	赛车
+NRDE	中途岛家庭娱乐	中途岛家庭娱乐	1999-10-31	2	拳击
+NRDP	中途岛家庭娱乐	中途岛家庭娱乐	1999	2	拳击
+NREE	卡普空	卡普空	1999-10-31	1	生存恐怖
+NREJ	卡普空	卡普空	2000-01-29	1	生存恐怖
+NREP	卡普空	卡普空	2000-02-09	1	生存恐怖
+NRGD	Realtime Associates	THQ	1999-08-10	4	派对游戏
+NRGE	Realtime Associates	THQ	1999-06-29	4	派对游戏
+NRGF	Realtime Associates	THQ	1999-08-10	4	派对游戏
+NRGP	Realtime Associates	THQ	1999-08-10	4	派对游戏
+NRHJ	卡普空	卡普空	2001-01-10	1	动作冒险
+NRIE	H2O互动	任天堂	1999-07-31	4	解谜游戏
+NRIP	H2O互动	任天堂欧洲	1999-10-15	4	解谜游戏
+NRKE	Avalanche软件	THQ	2000-12-11	4	
+NRKP	Avalanche软件	THQ	2001-03-30	4	
+NROE	太平洋海岸电力与照明	THQ	1999-09-22	4	街机赛车
+NROP	太平洋海岸电力与照明	THQ	1999-12-17	4	街机赛车
+NRPE	Game Refuge	中途岛家庭娱乐	1998-03-30	3	动作
+NRPP	Game Refuge	中途岛家庭娱乐	1998-06-01	3	动作
+NRRE	Titus France	Titus France	1999-12-18	4	赛车
+NRRP	Titus France	Titus France	1999-12-17	4	赛车
+NRSE	Factor 5	任天堂美国	1998-07-12	1	射击游戏
+NRSJ	Factor 5	任天堂美国	1999-08-27	1	射击游戏
+NRSP	Factor 5	任天堂欧洲	1999-01-10	1	射击游戏
+NRTE	Pure娱乐游戏	Mindscape	2000-12-09	4	派对游戏
+NRTP	Pure娱乐游戏	Mindscape	2000-04-21	4	派对游戏
+NRUE	雅达利游戏	中途岛家庭娱乐	2000-07-09	4	赛车
+NRUP	雅达利游戏	中途岛家庭娱乐	2000-11-17	4	赛车
+NRVE	阿克莱姆伦敦工作室	阿克莱姆娱乐	1999-07-31	4	街机赛车
+NRVP	阿克莱姆伦敦工作室	阿克莱姆娱乐	1999	4	街机赛车
+NRWD	阿克莱姆奥斯汀工作室	阿克莱姆娱乐	1999-12-26	4	第一人称射击
+NRWE	阿克莱姆奥斯汀工作室	阿克莱姆娱乐	1999-10-31	4	第一人称射击
+NRWP	阿克莱姆奥斯汀工作室	阿克莱姆娱乐	1999-12-26	4	第一人称射击
+NRWX	阿克莱姆奥斯汀工作室	阿克莱姆娱乐	1999-12-26	4	第一人称射击
+NRXE	Player 1	Crave娱乐	1998	2	动作
+NRXP	Player 1	GT 互动软件	1998-06-01	2	动作
+NRZE	南梦宫	任天堂	2000-02-14	4	赛车
+NRZP	南梦宫	任天堂欧洲	2000-04-07	4	赛车
+NS2J	Maxis	Imagineer	1998	1	策略
+NS3J	i4公司	ASCII娱乐	1998	1	将棋
+NS4J	班普雷斯托	班普雷斯托	1999-10-29	1	
+NS6E	哈德森软件	Electro Brain	1998-12-15	2	射击游戏
+NS6J	哈德森软件	哈德森软件	1998-07-10	2	射击游戏
+NSAJ	Paradigm娱乐公司	Video System	1998-03-19	2	飞行模拟
+NSAP	Paradigm娱乐公司	Video System	1998-03-15	2	飞行模拟
+NSBE	Boss 游戏工作室	中途岛家庭娱乐	1998-10-11	2	单板滑雪
+NSBJ	Boss 游戏工作室	中途岛家庭娱乐	1998-12-18	2	单板滑雪
+NSBP	Boss 游戏工作室	中途岛家庭娱乐	1999-03-12	2	单板滑雪
+NSCE	英宝格	英宝格	1999-06-24	1	平台冒险
+NSCP	英宝格	英宝格	1998-12-04	1	平台冒险
+NSDB	鬣蜥娱乐	阿克莱姆娱乐	1999-09-03	1	动作冒险
+NSDD	鬣蜥娱乐	阿克莱姆娱乐	1999-09-03	1	动作冒险
+NSDE	鬣蜥娱乐	阿克莱姆娱乐	1999-07-31	1	动作冒险
+NSDF	鬣蜥娱乐	阿克莱姆娱乐	1999-09-03	1	动作冒险
+NSDP	鬣蜥娱乐	阿克莱姆娱乐	1999-09-03	1	动作冒险
+NSFE	雅达利游戏	中途岛家庭娱乐	1997-08-11	2	赛车
+NSFP	雅达利游戏	中途岛家庭娱乐	1997-12-12	2	赛车
+NSGE	TNS	科美可	1999-05-31	1	冒险
+NSGJ	TNS	科美可	1999-08-13	1	冒险
+NSGP	TNS	科美可	1999-07-30	1	冒险
+NSGX	TNS	科美可	1999-07-30	1	冒险
+NSGY	TNS	科美可	1999-07-30	1	冒险
+NSHJ	SETA	SETA	1996-06-23	1	将棋
+NSIJ	Chunsoft	Chunsoft	2000-12-27	1	
+NSJJ	ASCII 娱乐软件公司	ASCII娱乐	1999-01-15	1	足球
+NSKE	Racdym	阿特拉斯	1998-03-05	4	单板滑雪
+NSKJ	Racdym	阿特拉斯	1997-12-12	4	单板滑雪
+NSKP	Racdym	阿特拉斯	1998-04-23	4	单板滑雪
+NSLE	Edge of Reality	动视出版	2000-11-21	1	动作
+NSME	任天堂	任天堂	1996-09-26	1	平台跳跃
+NSMJ	任天堂	任天堂	1996-06-23	1	平台跳跃
+NSMP	任天堂	任天堂	1997-03-01	1	平台跳跃
+NSOE	中途岛游戏	中途岛家庭娱乐	1999	4	篮球
+NSPE	Titus France	Titus France	1999-05-29	4	动作
+NSPP	Titus France	Titus France	1999-06-23	4	动作
+NSQE	暴雪娱乐公司	任天堂	2000	2	策略
+NSQP	暴雪娱乐公司	任天堂	2001-05-25	2	策略
+NSSJ	班普雷斯托	班普雷斯托	1998-07-17	2	3D 格斗
+NSTJ	SETA	SETA	1996-11-29	1	高尔夫
+NSUE	Sucker Punch 制作	育碧娱乐软件	1999-11-17	1	平台冒险
+NSUP	Sucker Punch 制作	育碧娱乐软件	1999-11-23	1	平台冒险
+NSVE	DMA Design	Take-Two 互动软件	1998-01-10	1	平台跳跃
+NSVP	DMA Design	Take-Two 互动软件	1998-11-01	1	平台跳跃
+NSWE	卢卡斯艺术	Playtronic 工业	1996-03-12	1	动作
+NSWJ	卢卡斯艺术	Playtronic 工业	1997-07-14	1	动作
+NSWP	卢卡斯艺术	任天堂欧洲	1997-03-01	1	动作
+NSXE	MBL Research	艺电	1999-11-24	2	摩托车
+NSXP	MBL Research	艺电	2000-02-01	2	摩托车
+NSYE	TerraGlyph 互动工作室	THQ	2000-11-30	1	冒险
+NSYP	TerraGlyph 互动工作室	THQ	2001-03-30	1	冒险
+NSZE	中途岛游戏	中途岛家庭娱乐	2001	4	美式橄榄球
+NT2D	鬣蜥娱乐	阿克莱姆娱乐	1998	4	第一人称射击
+NT2E	鬣蜥娱乐	阿克莱姆娱乐	1998-10-21	4	第一人称射击
+NT2J	鬣蜥娱乐	阿克莱姆娱乐	1999-06-18	4	第一人称射击
+NT2P	鬣蜥娱乐	阿克莱姆娱乐	1998	4	第一人称射击
+NT2X	鬣蜥娱乐	阿克莱姆娱乐	1998	4	第一人称射击
+NT3J	优克斯	哈德森软件	1998-12-26	1	
+NT4E	Saffire	艺电	2000-02-29	4	高尔夫
+NT4P	Saffire	艺电	2000-05-05	4	高尔夫
+NT6J	SETA	SETA	1998-11-13	1	解谜游戏
+NT9E	Doki Denki工作室	迪士尼互动工作室	2000-01-11	2	平台跳跃
+NT9P	Doki Denki工作室	迪士尼互动工作室	2001-04-06	2	平台跳跃
+NTAD	Eurocom	动视	2000-04-21	1	
+NTAE	Eurocom	动视	2000-01-31	1	
+NTAF	Eurocom	动视	2000-04-21	1	
+NTAP	Eurocom	动视	2000-04-21	1	
+NTBJ	Locomotive	Takara	1999-10-01	1	
+NTCJ	Bottom Up	Bottom Up	1998-08-07	1	
+NTEA	任天堂	任天堂欧洲	1998-11-30	2	单板滑雪
+NTEE	任天堂	任天堂美国	1998-01-04	2	单板滑雪
+NTEJ	任天堂	任天堂	1998-02-28	2	单板滑雪
+NTEP	任天堂	任天堂欧洲	1998-11-30	2	单板滑雪
+NTFE	Edge of Reality	动视出版	2000-02-29	2	滑板
+NTFP	Edge of Reality	动视出版	2000	2	滑板
+NTHD	旅行者故事	动视出版	2000-04-02	1	平台冒险
+NTHE	旅行者故事	动视出版	1999-11-17	1	平台冒险
+NTHF	旅行者故事	动视出版	2000-04-02	1	平台冒险
+NTHP	旅行者故事	动视出版	2000-04-02	1	平台冒险
+NTID	鬣蜥娱乐	阿克莱姆娱乐	1999	4	摔角
+NTIE	鬣蜥娱乐	阿克莱姆娱乐	1999-08-31	4	摔角
+NTIP	鬣蜥娱乐	阿克莱姆娱乐	1999	4	摔角
+NTJE	VIS 娱乐	NewKidCo	2000	2	3D 格斗
+NTJP	VIS 娱乐	育碧娱乐软件	2000	2	3D 格斗
+NTKE	阿克莱姆奥斯汀工作室	阿克莱姆娱乐	2000-08-30	4	第一人称射击
+NTKP	阿克莱姆奥斯汀工作室	阿克莱姆娱乐	2000-09-08	4	第一人称射击
+NTME	Treasure	任天堂	1997-01-10	1	平台跳跃
+NTMJ	Treasure	任天堂	1997-06-27	1	平台跳跃
+NTMP	Treasure	任天堂欧洲	1998-01-15	1	平台跳跃
+NTNE	育碧娱乐软件	育碧娱乐软件	1999-08-31	4	网球
+NTNP	育碧娱乐软件	育碧娱乐软件	1998-11-01	4	网球
+NTOJ	优克斯	哈德森软件	1998-01-04	1	
+NTPE	H2O互动	任天堂美国	1997-11-08	2	解谜游戏
+NTPP	H2O互动	任天堂欧洲	1998-02-01	2	解谜游戏
+NTQE	Edge of Reality	动视出版	2001-08-21	2	滑板
+NTQP	Edge of Reality	动视出版	2001-10-12	2	滑板
+NTRJ	Boss 游戏工作室	科美可	1997-12-05	2	赛车
+NTRP	Boss 游戏工作室	科美可	1997-11-01	2	赛车
+NTSJ	哈德森软件	GAGA 通信	1998-10-09	4	网球
+NTSP	哈德森软件	GAGA 通信	1999	4	网球
+NTTE	育碧娱乐软件	育碧娱乐软件	1999-08-31	1	平台跳跃
+NTTP	育碧娱乐软件	育碧娱乐软件	1999-10-24	1	平台跳跃
+NTUD	鬣蜥娱乐	阿克莱姆娱乐	1997-03-01	1	第一人称射击
+NTUE	鬣蜥娱乐	阿克莱姆娱乐	1997-02-28	1	第一人称射击
+NTUJ	鬣蜥娱乐	阿克莱姆娱乐	1997-05-30	1	第一人称射击
+NTUP	鬣蜥娱乐	阿克莱姆娱乐	1997-03-01	1	第一人称射击
+NTWJ	哈德森软件	万代	1997-12-19	4	派对游戏
+NTXP	Zed Two 游戏设计工作室	英宝格	2000-08-01	1	平台跳跃
+NUBJ	万代	万代	1997-07-16	2	角色扮演
+NUMJ	Pack-In-Video	Victor 互动软件	2000-05-26	1	钓鱼
+NUTJ	Pack-In-Video	Victor 互动软件	1998-11-27	1	钓鱼
+NV2J	Japan System Supply	Japan System Supply	1998-12-25	1	平台跳跃
+NV3E	Codemasters	中途岛家庭娱乐	1999-03-24	8	街机赛车
+NV3P	Codemasters	Codemasters	1999-04-30	8	街机赛车
+NV8D	Luxoflux	动视出版	1998-06-26	4	动作
+NV8E	Luxoflux	动视出版	1998-05-31	4	动作
+NV8F	Luxoflux	动视出版	1998-06-26	4	动作
+NV8J	Luxoflux	动视出版	1998-11-12	4	动作
+NV8P	Luxoflux	动视出版	1998-06-26	4	动作
+NVBJ	Visco	Visco	2000-04-28	1	钓鱼
+NVCE	Titus France	Titus France	1998-10-06	4	国际象棋
+NVCP	Titus France	Titus France	1998	4	国际象棋
+NVGE	Luxoflux	动视出版	2000-02-02	4	动作
+NVGJ	Luxoflux	动视出版		4	动作
+NVGP	Luxoflux	动视出版	2000-02-25	4	动作
+NVLE	Eden工作室	英宝格	1999-08-31	2	赛车
+NVLP	Eden工作室	英宝格	1998-12-07	2	赛车
+NVPJ	AKI公司	阿斯米克 Ace 娱乐公司	1997-12-18	4	摔角
+NVRE	Celeris	Crave娱乐	1998-12-17	2	台球／斯诺克
+NVRP	Celeris	Crave娱乐	1998	2	台球／斯诺克
+NVYJ	Eden工作室	Spike	1999-10-14	2	赛车
+NVYP	Eden工作室	英宝格	1998-12-07	2	赛车
+NW2E	阿斯米克 Ace 娱乐公司	THQ	1998-10-26	4	摔角
+NW2P	阿斯米克 Ace 娱乐公司	THQ	1998-11-30	4	摔角
+NW3E	Inland 制作	THQ	1999-10-02	4	摔角
+NW4E	阿斯米克 Ace 娱乐公司	THQ	2000-11-17	4	摔角
+NW4P	阿斯米克 Ace 娱乐公司	THQ	2000-12-15	4	摔角
+NW8E	中途岛游戏	中途岛家庭娱乐	1997-03-12	4	冰球
+NW8P	中途岛游戏	中途岛家庭娱乐	1997	4	冰球
+NWAE	中途岛游戏	中途岛家庭娱乐	1997	2	3D 格斗
+NWAP	中途岛游戏	中途岛家庭娱乐	1997	2	3D 格斗
+NWBE	鬣蜥娱乐	阿克莱姆娱乐	1998-07-31	4	益智游戏
+NWBJ	鬣蜥娱乐	阿克莱姆娱乐	1998-08-28	4	益智游戏
+NWBP	鬣蜥娱乐	阿克莱姆娱乐	1998-08-01	4	益智游戏
+NWCJ	SETA	中途岛家庭娱乐	1997-11-28	1	动作
+NWDE	Omega Force	光荣	1999	4	潜行
+NWDJ	Omega Force	光荣	1999	4	潜行
+NWDP	Omega Force	光荣	1999	4	潜行
+NWFE	GameTek（佛罗里达）	Take-Two 互动软件	1997-02-12	3	问答／知识竞赛
+NWGE	威廉姆斯娱乐	中途岛家庭娱乐	1996-11-11	4	冰球
+NWGJ	威廉姆斯娱乐	中途岛家庭娱乐	1998-02-28	4	冰球
+NWGP	威廉姆斯娱乐	中途岛家庭娱乐	1997-03-01	4	冰球
+NWID	阿克莱姆盐湖城工作室	阿克莱姆娱乐	2000-03-03	4	摔角
+NWIE	阿克莱姆盐湖城工作室	阿克莱姆娱乐	2000-01-31	4	摔角
+NWIP	阿克莱姆盐湖城工作室	阿克莱姆娱乐	2000-03-03	4	摔角
+NWKD	Silicon Dreams	THQ / SouthPeak互动		4	
+NWKF	Silicon Dreams	THQ / SouthPeak互动		4	
+NWKX	Silicon Dreams	THQ / SouthPeak互动	2000-11-10	4	
+NWLE	T&E Soft	任天堂美国	1998-07-29	1	高尔夫
+NWLJ	T&E Soft	任天堂美国	1998	1	高尔夫
+NWLP	T&E Soft	任天堂欧洲	1998-08-24	1	高尔夫
+NWME	Kodiak 互动软件工作室	艺电	1999-08-31	4	摔角
+NWMP	Kodiak 互动软件工作室	艺电	1999	4	摔角
+NWNE	阿斯米克 Ace 娱乐公司	THQ	1997-11-28	4	摔角
+NWNP	阿斯米克 Ace 娱乐公司	THQ	1997	4	摔角
+NWOE	Boss 游戏工作室	中途岛家庭娱乐	1999-05-31	2	赛车
+NWOP	Boss 游戏工作室	中途岛家庭娱乐	1999-11-05	2	赛车
+NWPE	Psygnosis	中途岛家庭娱乐	1998-03-11	4	未来风格赛车
+NWPP	Psygnosis	中途岛家庭娱乐	1999-02-05	4	未来风格赛车
+NWQE	元气	SouthPeak 互动	2000-06-22	4	赛车
+NWQJ	元气	SouthPeak 互动	1999-08-06	4	赛车
+NWRE	任天堂	任天堂	1996-05-11	2	滑水
+NWRJ	任天堂	任天堂	1996-09-27	2	滑水
+NWRP	任天堂	任天堂	1997-04-29	2	滑水
+NWSE	科乐美大阪	科乐美	1998-08-21	4	足球
+NWSJ	科乐美大阪	科乐美	1998-06-04	4	足球
+NWSP	科乐美大阪	科乐美	1998-09-01	4	足球
+NWTE	Zed Two 游戏设计工作室	海洋软件	1998-12-06	2	解谜游戏
+NWTJ	Zed Two 游戏设计工作室	Imagineer	1998-11-27	2	解谜游戏
+NWTP	Zed Two 游戏设计工作室	海洋软件	1998-06-16	2	解谜游戏
+NWUP	Team17 软件	英宝格	2000	4	策略
+NWVE	Kodiak 互动软件工作室	艺电	2000-12-12	2	摔角
+NWWE	阿克莱姆盐湖城工作室	阿克莱姆娱乐	1998-11-08	4	摔角
+NWWP	阿克莱姆盐湖城工作室	阿克莱姆娱乐	1998	4	摔角
+NWXE	阿斯米克 Ace 娱乐公司	THQ	1999-10-31	4	摔角
+NWXJ	阿斯米克 Ace 娱乐公司	阿斯米克 Ace 娱乐公司	2000-09-15	4	摔角
+NWXP	阿斯米克 Ace 娱乐公司	THQ	1999-10-13	4	摔角
+NWZE	科乐美大阪	科乐美	2000-02-18	4	篮球
+NWZP	科乐美大阪	科乐美	2000-05-01	4	篮球
+NX2E	Crystal Dynamics	中途岛家庭娱乐	1998-08-31	1	平台跳跃
+NX2P	Crystal Dynamics	中途岛家庭娱乐	1999-02-26	1	平台跳跃
+NX3E	Crystal Dynamics	Crave娱乐	1999-08-31	1	平台跳跃
+NX3P	Crystal Dynamics	Crave娱乐	2000-07-24	1	平台跳跃
+NX3X	Crystal Dynamics	Crave娱乐	2000-07-24	1	平台跳跃
+NXFE	Saffire	Titus France	1999-12-14	4	3D 格斗
+NXFP	Saffire	Titus France	1999-12-17	4	3D 格斗
+NXGE	中途岛游戏	中途岛家庭娱乐	1997-01-17	4	篮球
+NXGP	中途岛游戏	中途岛家庭娱乐	1997-05-12	4	篮球
+NXOE	中途岛游戏	中途岛家庭娱乐	2000-10-19	4	赛车
+NY2E	育碧娱乐软件	育碧娱乐软件	1999-10-31	1	平台跳跃
+NY2P	育碧娱乐软件	育碧娱乐软件	1999-10-29	1	平台跳跃
+NYKJ	雅典娜	雅典娜	1999-10-22	1	
+NYPE	High Voltage 软件	中途岛家庭娱乐	1999	1	街机
+NYPP	High Voltage 软件	中途岛家庭娱乐		1	街机
+NYSE	任天堂	任天堂	1998-10-03	1	平台跳跃
+NYSJ	任天堂	任天堂	1997-12-21	1	平台跳跃
+NYSP	任天堂	任天堂欧洲	1998-05-10	1	平台跳跃
+NYWE	Pack-In-Video	夏目	1999-11-30	1	经营管理
+NYWJ	Pack-In-Video	夏目	1999-04-05	1	经营管理
+NZGE	任天堂	任天堂	1998-11-23	1	动作冒险
+NZLJ	任天堂	任天堂	1998-11-21	1	动作冒险
+NZLP	任天堂	任天堂欧洲	1998-12-11	1	动作冒险
+NZOE	Climax	Crave娱乐	2000-01-03	1	动作
+NZSE	任天堂	任天堂	2000-10-26	1	动作冒险
+NZSJ	任天堂	任天堂	2000-04-27	1	动作冒险
+NZSP	任天堂	任天堂欧洲	2000-11-17	1	动作冒险

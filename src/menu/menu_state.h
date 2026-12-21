@@ -69,8 +69,7 @@ typedef enum {
     ENTRY_TYPE_SAVE,
     ENTRY_TYPE_TEXT,
     ENTRY_TYPE_ARCHIVE,
-    ENTRY_TYPE_ARCHIVED,
-    ENTRY_TYPE_ROM_META
+    ENTRY_TYPE_ARCHIVED
 } entry_type_t;
 
 /** @brief 文件条目结构体 */
