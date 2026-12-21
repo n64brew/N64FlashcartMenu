@@ -20,7 +20,7 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
 
 1. **Navigating Files**:
    - Use the directional `Up` and `Down` buttons (`C-Up` and `C-Down` for fast scrolling) to move through the list of files and directories.
-   - Use `C-Left` and `C-Right` (`C` plus directional `Left`/`Right`) to skip between groups of entries sharing the same first two letters, like a rolodex. While the prefix rail is visible, `Up` and `Down` also select the previous or next group. The rail scrolls through the nearby two-letter prefixes with the current one enlarged, and hides after a second without input.
+   - Use `C-Left` and `C-Right` (`C` plus directional `Left`/`Right`) to skip between groups of entries sharing the configured prefix length (two characters by default; change via Menu settings > Browser > Prefix Skip Length), like a rolodex. While the prefix rail is visible, `Up` and `Down` also select the previous or next group. The rail scrolls through the nearby prefixes with the current one enlarged, and hides after a second without input.
    - Press the `A` Button to open a directory or load a supported file.
 
 2. **Performing File Operations**:

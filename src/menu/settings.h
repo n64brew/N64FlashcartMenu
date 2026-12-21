@@ -62,6 +62,9 @@ typedef struct {
     /** @brief Wrap file list scrolling (infinite/circular navigation) */
     bool wrap_file_list_scrolling;
 
+    /** @brief Number of leading characters used for file browser prefix skip groups (1 or 2) */
+    int prefix_skip_length;
+
     /** @brief Enable Background music */
     bool bgm_enabled;
 

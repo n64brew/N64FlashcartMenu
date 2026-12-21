@@ -579,6 +579,10 @@ static uint32_t browser_prefix_fold (uint32_t c) {
     return c;
 }
 
+static int browser_prefix_length (const menu_t *menu) {
+    return menu->settings.prefix_skip_length == 1 ? 1 : 2;
+}
+
 static uint32_t browser_prefix_next_char (const char *name, size_t *offset) {
     const unsigned char *bytes = (const unsigned char *)name + *offset;
     unsigned char lead = bytes[0];
@@ -627,10 +631,10 @@ static uint32_t browser_prefix_next_char (const char *name, size_t *offset) {
     return codepoint;
 }
 
-static bool browser_prefix_equal (const char *a, const char *b) {
+static bool browser_prefix_equal (const char *a, const char *b, int length) {
     size_t offset_a = 0;
     size_t offset_b = 0;
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < length; i++) {
         uint32_t ca = browser_prefix_fold(browser_prefix_next_char(a, &offset_a));
         uint32_t cb = browser_prefix_fold(browser_prefix_next_char(b, &offset_b));
         if (ca != cb) {
@@ -643,21 +647,21 @@ static bool browser_prefix_equal (const char *a, const char *b) {
     return true;
 }
 
-static int32_t browser_prefix_run_start(const entry_t *list, int32_t index) {
-    while (index > 0 && browser_prefix_equal(list[index].name, list[index - 1].name)) {
+static int32_t browser_prefix_run_start(const entry_t *list, int32_t index, int length) {
+    while (index > 0 && browser_prefix_equal(list[index].name, list[index - 1].name, length)) {
         index--;
     }
     return index;
 }
 
-static int32_t browser_prefix_run_end(const entry_t *list, int32_t entries, int32_t index) {
-    while (index + 1 < entries && browser_prefix_equal(list[index].name, list[index + 1].name)) {
+static int32_t browser_prefix_run_end(const entry_t *list, int32_t entries, int32_t index, int length) {
+    while (index + 1 < entries && browser_prefix_equal(list[index].name, list[index + 1].name, length)) {
         index++;
     }
     return index;
 }
 
-/** @brief Skip to the previous or next two-letter prefix group, rolodex style. */
+/** @brief Skip to the previous or next entry prefix group, rolodex style. */
 static int32_t browser_prefix_jump(const menu_t *menu, int direction) {
     const entry_t *list = menu->browser.list;
     int32_t entries = menu->browser.entries;
@@ -666,8 +670,9 @@ static int32_t browser_prefix_jump(const menu_t *menu, int direction) {
         return -1;
     }
 
-    int32_t run_start = browser_prefix_run_start(list, selected);
-    int32_t run_end = browser_prefix_run_end(list, entries, selected);
+    int prefix_length = browser_prefix_length(menu);
+    int32_t run_start = browser_prefix_run_start(list, selected, prefix_length);
+    int32_t run_end = browser_prefix_run_end(list, entries, selected, prefix_length);
 
     if (direction > 0) {
         if (run_end + 1 < entries) {
@@ -680,19 +685,19 @@ static int32_t browser_prefix_jump(const menu_t *menu, int direction) {
     }
 
     if (run_start > 0) {
-        return browser_prefix_run_start(list, run_start - 1);
+        return browser_prefix_run_start(list, run_start - 1, prefix_length);
     }
     if (!menu->settings.wrap_file_list_scrolling) {
         return -1;
     }
-    int32_t last_run_start = browser_prefix_run_start(list, entries - 1);
+    int32_t last_run_start = browser_prefix_run_start(list, entries - 1, prefix_length);
     return last_run_start == run_start ? -1 : last_run_start;
 }
 
-static void browser_prefix_label(const char *name, char label[PREFIX_LABEL_BUFFER_SIZE]) {
+static void browser_prefix_label(const char *name, char label[PREFIX_LABEL_BUFFER_SIZE], int length) {
     size_t offset = 0;
-    size_t length = 0;
-    for (int i = 0; i < 2; i++) {
+    size_t char_count = 0;
+    for (int i = 0; i < length; i++) {
         size_t start = offset;
         uint32_t codepoint = browser_prefix_next_char(name, &offset);
         if (codepoint == 0) {
@@ -700,12 +705,12 @@ static void browser_prefix_label(const char *name, char label[PREFIX_LABEL_BUFFE
         }
         size_t char_length = offset - start;
         if (codepoint == 0xFFFD && char_length == 1) {
-            label[length++] = '?';
+            label[char_count++] = '?';
             continue;
         }
         if (codepoint >= 0x80) {
-            memcpy(label + length, name + start, char_length);
-            length += char_length;
+            memcpy(label + char_count, name + start, char_length);
+            char_count += char_length;
             continue;
         }
         char c = (char)codepoint;
@@ -715,11 +720,11 @@ static void browser_prefix_label(const char *name, char label[PREFIX_LABEL_BUFFE
             c = (char)(codepoint - 'a' + 'A');
         }
         if (c == '$' || c == '^') {
-            label[length++] = c;
+            label[char_count++] = c;
         }
-        label[length++] = c;
+        label[char_count++] = c;
     }
-    label[length] = '\0';
+    label[char_count] = '\0';
 }
 
 static void browser_prefix_badge_draw(const menu_t *menu) {
@@ -731,11 +736,12 @@ static void browser_prefix_badge_draw(const menu_t *menu) {
     const entry_t *list = menu->browser.list;
     int32_t entries = menu->browser.entries;
     int32_t selected = menu->browser.selected;
+    int prefix_length = browser_prefix_length(menu);
 
     int32_t run_count = 0;
     int32_t current_run = 0;
     for (int32_t i = 0; i < entries;) {
-        int32_t run_end = browser_prefix_run_end(list, entries, i);
+        int32_t run_end = browser_prefix_run_end(list, entries, i, prefix_length);
         if (selected >= i && selected <= run_end) {
             current_run = run_count;
         }
@@ -754,9 +760,9 @@ static void browser_prefix_badge_draw(const menu_t *menu) {
 
     char labels[PREFIX_RAIL_ROWS][PREFIX_LABEL_BUFFER_SIZE] = {{0}};
     for (int32_t i = 0, run = 0; i < entries && run < first_run + rows;) {
-        int32_t run_end = browser_prefix_run_end(list, entries, i);
+        int32_t run_end = browser_prefix_run_end(list, entries, i, prefix_length);
         if (run >= first_run) {
-            browser_prefix_label(list[i].name, labels[run - first_run]);
+            browser_prefix_label(list[i].name, labels[run - first_run], prefix_length);
         }
         run++;
         i = run_end + 1;

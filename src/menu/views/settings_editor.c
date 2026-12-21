@@ -122,6 +122,11 @@ static void set_wrap_file_list_scrolling_type (menu_t *menu, void *arg) {
     settings_save(&menu->settings);
 }
 
+static void set_prefix_skip_length_type (menu_t *menu, void *arg) {
+    menu->settings.prefix_skip_length = (int)(uintptr_t)(arg);
+    settings_save(&menu->settings);
+}
+
 static void set_show_full_rom_descriptions_type (menu_t *menu, void *arg) {
     menu->settings.show_full_rom_descriptions = (bool)(uintptr_t)(arg);
     settings_save(&menu->settings);
@@ -326,6 +331,18 @@ static component_context_menu_t set_wrap_file_list_scrolling_context_menu = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
+static int get_prefix_skip_length_current_selection (menu_t *menu) {
+    return menu->settings.prefix_skip_length == 1 ? 0 : 1;
+}
+
+static component_context_menu_t set_prefix_skip_length_context_menu = {
+    .get_default_selection = get_prefix_skip_length_current_selection,
+    .list = {
+        {.text = "1 Character", .action = set_prefix_skip_length_type, .arg = (void *)(uintptr_t)(1) },
+        {.text = "2 Characters", .action = set_prefix_skip_length_type, .arg = (void *)(uintptr_t)(2) },
+    COMPONENT_CONTEXT_MENU_LIST_END,
+}};
+
 static int get_show_full_rom_descriptions_current_selection (menu_t *menu) {
     return menu->settings.show_full_rom_descriptions ? 0 : 1;
 }
@@ -427,6 +444,7 @@ static const settings_row_t browser_settings[] = {
     { "Show Saves Folder", &set_show_saves_folder_type_context_menu, NULL, NULL, NULL },
     { "Show Save Files", &set_show_save_files_type_context_menu, NULL, NULL, NULL },
     { "Show Cheat Files", &set_show_cheat_files_type_context_menu, NULL, NULL, NULL },
+    { "Prefix Skip Length", &set_prefix_skip_length_context_menu, NULL, NULL, NULL },
 };
 
 static const settings_row_t audio_settings[] = {

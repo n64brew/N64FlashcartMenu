@@ -62,6 +62,10 @@ Controls whether N64FlashcartMenu should use `/saves` folders to store ROM save 
 ON: ROM saves are saved in separate subfolders (called `\saves`, will create one `\saves` subfolder per folder).
 OFF: ROM saves are saved alongside the ROM file.
 
+### Prefix Skip Length
+
+Controls the number of leading characters used to group entries when skipping through the File Browser with `C-Left` and `C-Right`. Choose `1 Character` to group by the first character or `2 Characters` to group by the first two characters. `2 Characters` is selected by default. The selected value is also stored as `prefix_skip_length` in `menu/config.ini`.
+
 ### Sound Effects
 
 The menu has default sound effects to improve the user experience. See the [sound documentation](./40_sound.md) for details. This setting is OFF by default.
