@@ -1,6 +1,6 @@
 /**
  * @file cic.h
- * @brief Header file for CIC (Copy Protection Chip) related functions and definitions.
+ * @brief CIC（防拷贝芯片）相关函数与定义。
  * @ingroup boot
  */
 
@@ -13,42 +13,42 @@
 
 /**
  * @enum cic_type_t
- * @brief Enumeration of different CIC types.
+ * @brief CIC 类型枚举。
  */
 typedef enum {
-    CIC_5101,   /**< CIC type 5101 */
-    CIC_5167,   /**< CIC type 5167 */
-    CIC_6101,   /**< CIC type 6101 */
-    CIC_7102,   /**< CIC type 7102 */
-    CIC_x102,   /**< CIC type x102 */
-    CIC_x103,   /**< CIC type x103 */
-    CIC_x105,   /**< CIC type x105 */
-    CIC_x106,   /**< CIC type x106 */
-    CIC_8301,   /**< CIC type 8301 */
-    CIC_8302,   /**< CIC type 8302 */
-    CIC_8303,   /**< CIC type 8303 */
-    CIC_8401,   /**< CIC type 8401 */
-    CIC_8501,   /**< CIC type 8501 */
-    CIC_UNKNOWN /**< Unknown CIC type */
+    CIC_5101,   /**< CIC 5101 */
+    CIC_5167,   /**< CIC 5167 */
+    CIC_6101,   /**< CIC 6101 */
+    CIC_7102,   /**< CIC 7102 */
+    CIC_x102,   /**< CIC x102 */
+    CIC_x103,   /**< CIC x103 */
+    CIC_x105,   /**< CIC x105 */
+    CIC_x106,   /**< CIC x106 */
+    CIC_8301,   /**< CIC 8301 */
+    CIC_8302,   /**< CIC 8302 */
+    CIC_8303,   /**< CIC 8303 */
+    CIC_8401,   /**< CIC 8401 */
+    CIC_8501,   /**< CIC 8501 */
+    CIC_UNKNOWN /**< 未知 CIC 类型 */
 } cic_type_t;
 
 /**
- * @brief Detects the CIC type based on the provided IPL3 data.
+ * @brief 根据给定的 IPL3 数据检测 CIC 类型。
  *
- * This function analyzes the provided IPL3 data to determine the CIC type.
+ * 分析给定的 IPL3 数据以确定 CIC 类型。
  *
- * @param ipl3 A pointer to the IPL3 data.
- * @return The detected CIC type.
+ * @param ipl3 IPL3 数据指针。
+ * @return 检测到的 CIC 类型。
  */
 cic_type_t cic_detect(uint8_t *ipl3);
 
 /**
- * @brief Gets the seed value for the specified CIC type.
+ * @brief 获取指定 CIC 类型对应的种子值。
  *
- * This function returns the seed value associated with the given CIC type.
+ * 返回给定 CIC 类型对应的种子值。
  *
- * @param cic_type The type of CIC.
- * @return The seed value for the specified CIC type.
+ * @param cic_type CIC 类型。
+ * @return 对应的种子值。
  */
 uint8_t cic_get_seed(cic_type_t cic_type);
 

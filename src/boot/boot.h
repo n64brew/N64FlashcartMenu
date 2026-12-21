@@ -35,18 +35,18 @@ typedef struct {
     boot_device_type_t device_type; /**< 启动设备类型 */
     boot_tv_type_t tv_type; /**< 电视制式 */
     uint8_t cic_seed; /**< CIC 种子 */
-    bool detect_cic_seed; /**< 是否检测 CIC 种子的标志 */
+    bool detect_cic_seed; /**< 是否检测 CIC 种子 */
     uint32_t *cheat_list; /**< 金手指列表指针 */
-    const uint32_t *hook_blob; /**< SC64SS USB 钩子数据块（字数组）或 NULL */
-    uint32_t hook_size; /**< SC64SS USB 钩子数据块大小（字节） */
-    bool clear_rdram; /**< 移交给 IPL3 之前将 RDRAM 清零 */
-    const uint32_t *boot_patches; /**< SC64SS：启动补丁器在 IPL3 之后写入的（RAM 地址, 字）对，或 NULL */
-    uint32_t boot_patch_count; /**< SC64SS：对数 */
-    bool hook_borrowed; /**< SC64SS：借用 RAM 模式：无常驻钩子；向量页门控和卡带监视器在每次操作时借用其所在区域 */
-    bool watch_reads; /**< SC64SS：引擎的观察点对 0x180 处向量的读取也会触发（对自身对该向量的读取不得被重定向的游戏为 false） */
-    uint32_t hook_staging_pi; /**< SC64SS：钩子暂存副本的卡带 PI 地址（0：SDRAM 暂存区；卡带直连模式暂存于卡带闪存中） */
-    uint32_t hook_monitor_pi; /**< SC64SS：借用模式监视器的卡带 PI 地址（0：SDRAM 中的那个；卡带借用布局的位于闪存中，并带有自己的向量页片段） */
-    bool hook_lp_alt; /**< SC64SS：备用向量页布局（引擎位于 0x360，门控位于 0x200，卡带安装器在游戏清除该页后把片段放回）：仅用于启动器列表中的游戏，且仅限卡带借用布局 */
+    const uint32_t *hook_blob; /**< SC64SS USB hook 数据块（字数组），或 NULL */
+    uint32_t hook_size; /**< SC64SS USB hook 数据块大小（字节） */
+    bool clear_rdram; /**< 跳转到 IPL3 前是否清零 RDRAM */
+    const uint32_t *boot_patches; /**< SC64SS：启动修补器在 IPL3 后写入的（RAM 地址，字）对；或 NULL */
+    uint32_t boot_patch_count; /**< SC64SS：地址和值对的数量 */
+    bool hook_borrowed; /**< SC64SS：借用 RAM 模式；不驻留 hook，每次操作时由向量页门控和卡带监视器临时占用其区域 */
+    bool watch_reads; /**< SC64SS：引擎的监视点也会在读取 0x180 处向量时触发（若游戏自身读取不应被重定向，则设为 false） */
+    uint32_t hook_staging_pi; /**< SC64SS：hook 暂存副本的卡带 PI 地址（0 表示 SDRAM 暂存区；卡带直连模式暂存于卡带闪存） */
+    uint32_t hook_monitor_pi; /**< SC64SS：借用模式监视器的卡带 PI 地址（0 表示 SDRAM 版本；卡带借用布局位于闪存，并带有独立的向量页片段） */
+    bool hook_lp_alt; /**< SC64SS：备用向量页布局（引擎位于 0x360，门控位于 0x200；卡带安装器会在游戏清除此页后恢复片段）；仅用于启动器列表中的指定游戏及卡带借用布局 */
 } boot_params_t;
 
 /**

@@ -4,8 +4,9 @@
  */
 
 #include "views.h"
+#include "info_tabs.h"
 #include "../sound.h"
-#include "../lang.h"
+#include "utils/fs.h"
 #include <stdio.h>
 #include <libcart/cart.h>
 
@@ -18,28 +19,32 @@ static bool show_extra_info_message = false;
 /** @brief 将布尔值转换为"支持 / 不支持" */
 static inline const char *format_boolean_type(bool bool_value) {
     return bool_value
-        ? _T(STR_FLASHCART_FEATURE_SUPPORTED)
-        : _T(STR_FLASHCART_FEATURE_UNSUPPORTED);
+        ? "支持"
+        : "不支持";
 }
 
 /** @brief 格式化烧录卡类型 */
 const char *format_cart_type(void) {
     switch (cart_type) {
         case CART_CI:
-            return _T(STR_FLASHCART_TYPE_64DRIVE);
+            return "64Drive";
         case CART_EDX:
-            return _T(STR_FLASHCART_TYPE_EDX);
+            return "EverDrive-64 X 系列";
         case CART_ED:
-            return _T(STR_FLASHCART_TYPE_ED);
+            return "EverDrive-64 V 系列";
         case CART_SC:
-            return _T(STR_FLASHCART_TYPE_SC);
+            return "SummerCart64";
         default:
-            return _T(STR_FLASHCART_EMULATOR);
+            return "模拟器？";
     }
 }
 
 /** @brief 格式化固件版本号 */
 static const char *format_cart_version(void) {
+    if (!flashcart_has_firmware_version()) {
+        return "不可用";
+    }
+
     flashcart_firmware_version_t version =
         flashcart_get_firmware_version();
 
@@ -53,7 +58,7 @@ static const char *format_cart_version(void) {
 }
 
 static const char *format_button_state (void) {
-    char *unknown = _T(STR_ROM_TV_UNKNOWN);
+    char *unknown = "未知";
     bool pressed = false;
 
     if (!flashcart_has_button_state()) {
@@ -64,7 +69,7 @@ static const char *format_button_state (void) {
         return unknown;
     }
 
-    return pressed ?  _T(STR_FLASHCART_BTN_PRESSED): _T(STR_FLASHCART_BTN_RELEASED);
+    return pressed ?  "已按下": "已释放";
 }
 
 static const char *format_voltage_temperature (void) {
@@ -76,11 +81,11 @@ static const char *format_voltage_temperature (void) {
     int temperature_frac;
 
     if (!flashcart_has_voltage_temperature()) {
-        return "Unsupported";
+        return "不支持";
     }
 
     if (flashcart_get_voltage_temperature(&voltage_mv, &temperature_deci_c) != FLASHCART_OK) {
-        return "Unavailable";
+        return "不可用";
     }
 
     temperature_abs = (temperature_deci_c < 0) ? -temperature_deci_c : temperature_deci_c;
@@ -99,12 +104,31 @@ static const char *format_voltage_temperature (void) {
     return buffer;
 }
 
+static const char *format_sd_capacity(void) {
+    static char buffer[64];
+    uint64_t total_bytes;
+    uint64_t free_bytes;
+    if (!filesystem_capacity(&total_bytes, &free_bytes)) {
+        return "不可用";
+    }
+    snprintf(buffer, sizeof(buffer), "%lu / %lu MiB",
+             (unsigned long)(free_bytes / (1024u * 1024u)),
+             (unsigned long)(total_bytes / (1024u * 1024u)));
+    return buffer;
+}
+
 static void process (menu_t *menu) {
     bool has_button_support = flashcart_has_button_state();
     bool has_diagnostics_support = flashcart_has_voltage_temperature();
     bool has_extra_info = has_button_support || has_diagnostics_support;
 
-    if (menu->actions.back) {
+    if (menu->actions.go_left) {
+        sound_play_effect(SFX_SETTING);
+        menu->next_mode = MENU_MODE_CREDITS;
+    } else if (menu->actions.go_right) {
+        sound_play_effect(SFX_SETTING);
+        menu->next_mode = MENU_MODE_SYSTEM_INFO;
+    } else if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
         menu->next_mode = MENU_MODE_BROWSER;
     } else if (menu->actions.lz_context && has_extra_info) {
@@ -122,21 +146,22 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_background_draw();
 
-    ui_components_layout_draw();
+    ui_components_tabs_draw(info_tabs, 3, 1, 162.0f);
+    ui_components_layout_draw_tabbed();
 
     /* 标题 */
     ui_components_main_text_draw(
         STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
         "%s\n\n",
-        _T(STR_FLASHCART_TITLE)
+        "烧录卡信息"
     );
 
-    /* 先用 snprintf 把翻译文本里的 10 个 %s 全部展开 */
     char info_text[512];
     snprintf(info_text, sizeof(info_text),
-             _T(STR_FLASHCART_TYPE),
+             "\n类型：\t\t%s\nSD 卡（可用/总量）：\t%s\n固件版本：\t%s\n\n功能：\n  虚拟 64DD：\t%s\n  实时时钟（RTC）：\t%s\n  USB 调试：\t%s\n  自动 CIC：\t%s\n  区域检测：\t%s\n  存档回写：\t%s\n  自动固件更新：\t%s\n  快速 ROM 重启：\t%s\n  按钮：\t%s\n  诊断：\t%s",
              format_cart_type(),
+             format_sd_capacity(),
              format_cart_version(),
              format_boolean_type(
                  flashcart_has_feature(FLASHCART_FEATURE_64DD)),
@@ -170,7 +195,13 @@ static void draw (menu_t *menu, surface_t *d) {
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
         "%s",
-        _T(STR_FLASHCART_ACT_BACK)
+        "\nB：返回"
+    );
+
+    ui_components_actions_bar_text_draw(
+        STL_DEFAULT,
+        ALIGN_CENTER, VALIGN_TOP,
+        "\n◀ 标签页 ▶"
     );
 
     if (has_extra_info) {
@@ -178,19 +209,19 @@ static void draw (menu_t *menu, surface_t *d) {
             STL_DEFAULT,
             ALIGN_RIGHT, VALIGN_TOP,
             "\n"
-            "L|Z: Diagnostics"
+            "L|Z：诊断信息"
         );
     }
 
     if (show_extra_info_message && has_extra_info) {
         ui_components_messagebox_draw(
-            "FLASHCART DIAGNOSTICS\n"
+            "烧录卡诊断信息\n"
             "\n"
-            "Diagnostics:\n"
-            "  Button Realtime: %s\n"
-            "  Voltage / Temp: %s\n"
+            "诊断数据：\n"
+            "  硬件按键：%s\n"
+            "  电压/温度：%s\n"
             "\n"
-            "Press L|Z to return.\n",
+            "按 L|Z 返回。\n",
             format_button_state(),
             format_voltage_temperature()
         );

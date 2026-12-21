@@ -1,6 +1,6 @@
 /**
  * @file boot_io.h
- * @brief Flashcart Boot IO
+ * @brief 烧录卡启动 IO 定义
  * @ingroup boot
  */
 
@@ -12,73 +12,71 @@
 
 /**
  * @typedef io8_t
- * @brief 8-bit volatile IO type.
+ * @brief 8 位易失 IO 类型。
  */
 typedef volatile uint8_t io8_t;
 
 /**
  * @typedef io32_t
- * @brief 32-bit volatile IO type.
+ * @brief 32 位易失 IO 类型。
  */
 typedef volatile uint32_t io32_t;
 
 /**
- * @brief Convert an address to its uncached equivalent.
+ * @brief 将地址转换为对应的非缓存地址。
  * 
- * This macro takes an address and converts it to its uncached equivalent
- * by setting the appropriate bits.
+ * 此宏通过设置相应的位，将给定地址转换为非缓存地址。
  * 
- * @param address The address to convert.
- * @return The uncached equivalent of the address.
+ * @param address 待转换的地址。
+ * @return 转换后的非缓存地址。
  */
 #define UNCACHED(address)           ((typeof(address)) (((io32_t) (address)) | (0xA0000000UL)))
 
 /**
- * @brief Memory Structure.
+ * @brief 存储器结构。
  * 
- * This structure represents the memory layout for the SP (Signal Processor),
- * containing both Data Memory (DMEM) and Instruction Memory (IMEM).
+ * 此结构描述 SP（信号处理器）的存储器布局，包含数据存储器（DMEM）和指令存储器（IMEM）。
  */
 typedef struct {
-    io32_t DMEM[1024]; /**< Data Memory (DMEM) array of 1024 32-bit words. */
-    io32_t IMEM[1024]; /**< Instruction Memory (IMEM) array of 1024 32-bit words. */
+    io32_t DMEM[1024]; /**< DMEM：1024 个 32 位字。 */
+    io32_t IMEM[1024]; /**< IMEM：1024 个 32 位字。 */
 } sp_mem_t;
 
 /**
- * @brief Base address for SP memory.
+ * @brief SP 存储器基址。
  */
 #define SP_MEM_BASE                 (0x04000000UL)
 
 /**
- * @brief Pointer to the SP memory structure.
+ * @brief SP 存储器结构指针。
  */
 #define SP_MEM                      ((sp_mem_t *) SP_MEM_BASE)
 
 /**
- * @brief SP Registers Structure.
+ * @brief SP 寄存器结构。
  * 
- * This structure represents the registers for the SP (Signal Processor).
+ * 此结构描述 SP（信号处理器）的寄存器。
  */
 typedef struct {
-    io32_t PADDR; /**< Physical Address Register. */
-    io32_t MADDR; /**< Memory Address Register. */
-    io32_t RD_LEN; /**< Read Length Register. */
-    io32_t WR_LEN; /**< Write Length Register. */
-    io32_t SR; /**< Status Register. */
-    io32_t DMA_FULL; /**< DMA Full Register. */
-    io32_t DMA_BUSY; /**< DMA Busy Register. */
-    io32_t SEMAPHORE; /**< Semaphore Register. */
+    io32_t PADDR; /**< 物理地址寄存器。 */
+    io32_t MADDR; /**< 存储器地址寄存器。 */
+    io32_t RD_LEN; /**< 读取长度寄存器。 */
+    io32_t WR_LEN; /**< 写入长度寄存器。 */
+    io32_t SR; /**< 状态寄存器。 */
+    io32_t DMA_FULL; /**< DMA 满标志寄存器。 */
+    io32_t DMA_BUSY; /**< DMA 忙标志寄存器。 */
+    io32_t SEMAPHORE; /**< 信号量寄存器。 */
     io32_t __reserved[0xFFF8];
-    io32_t PC; /**< Program Counter Register. */
+    io32_t PC; /**< 程序计数器寄存器。 */
 } sp_regs_t;
 
 /**
- * @brief Base address for SP registers.
+ * @brief SP 寄存器基址。
  */
 #define SP_BASE                     (0x04040000UL)
 
 /**
- * @brief Pointer to the SP registers structure.
+ * @brief SP 寄存器结构指针。
  */
 #define SP                          ((sp_regs_t *) SP_BASE)
 
@@ -124,19 +122,19 @@ typedef struct {
 #define SP_SR_SET_SIG7              (1 << 24)
 
 /**
- * @brief DPC Registers Structure.
+ * @brief DPC 寄存器结构。
  * 
- * This structure represents the registers for the DPC (Display Processor).
+ * 此结构描述 DPC（显示处理器）的寄存器。
  */
 typedef struct {
-    io32_t START; /**< Start Register. */
-    io32_t END; /**< End Register. */
-    io32_t CURRENT; /**< Current Register. */
-    io32_t SR; /**< Status Register. */
-    io32_t CLOCK; /**< Clock Register. */
-    io32_t BUF_BUSY; /**< Buffer Busy Register. */
-    io32_t PIPE_BUSY; /**< Pipe Busy Register. */
-    io32_t TMEM; /**< TMEM Register. */
+    io32_t START; /**< 起始地址寄存器。 */
+    io32_t END; /**< 结束地址寄存器。 */
+    io32_t CURRENT; /**< 当前地址寄存器。 */
+    io32_t SR; /**< 状态寄存器。 */
+    io32_t CLOCK; /**< 时钟计数寄存器。 */
+    io32_t BUF_BUSY; /**< 缓冲区忙标志寄存器。 */
+    io32_t PIPE_BUSY; /**< 管线忙标志寄存器。 */
+    io32_t TMEM; /**< 纹理存储器寄存器。 */
 } dpc_regs_t;
 
 #define DPC_BASE                    (0x04100000UL)
@@ -165,25 +163,25 @@ typedef struct {
 #define DPC_SR_CLR_CLOCK_CTR        (1 << 9)
 
 /**
- * @brief Video Interface Registers Structure.
+ * @brief 视频接口寄存器结构。
  * 
- * This structure represents the registers for the Video Interface (VI).
+ * 此结构描述视频接口（VI）的寄存器。
  */
 typedef struct {
-    io32_t CR; /**< Control Register. */
-    io32_t MADDR; /**< Memory Address. */
-    io32_t H_WIDTH; /**< Horizontal Width. */
-    io32_t V_INTR; /**< Vertical Interrupt. */
-    io32_t CURR_LINE; /**< Current Line. */
-    io32_t TIMING; /**< Timings. */
-    io32_t V_SYNC; /**< Vertical Sync. */
-    io32_t H_SYNC; /**< Horizontal Sync. */
-    io32_t H_SYNC_LEAP; /**< Horizontal Sync Leap. */
-    io32_t H_LIMITS; /**< Horizontal Limits. */
-    io32_t V_LIMITS; /**< Vertical Limits. */
-    io32_t COLOR_BURST; /**< Color Burst. */
-    io32_t H_SCALE; /**< Horizontal Scale. */
-    io32_t V_SCALE; /**< Vertical Scale. */
+    io32_t CR; /**< 控制寄存器。 */
+    io32_t MADDR; /**< 存储器地址寄存器。 */
+    io32_t H_WIDTH; /**< 水平宽度寄存器。 */
+    io32_t V_INTR; /**< 垂直中断寄存器。 */
+    io32_t CURR_LINE; /**< 当前扫描行寄存器。 */
+    io32_t TIMING; /**< 时序寄存器。 */
+    io32_t V_SYNC; /**< 垂直同步寄存器。 */
+    io32_t H_SYNC; /**< 水平同步寄存器。 */
+    io32_t H_SYNC_LEAP; /**< 水平同步跳跃寄存器。 */
+    io32_t H_LIMITS; /**< 水平边界寄存器。 */
+    io32_t V_LIMITS; /**< 垂直边界寄存器。 */
+    io32_t COLOR_BURST; /**< 色彩突发寄存器。 */
+    io32_t H_SCALE; /**< 水平缩放寄存器。 */
+    io32_t V_SCALE; /**< 垂直缩放寄存器。 */
 } vi_regs_t;
 
 #define VI_BASE                     (0x04400000UL)
@@ -206,17 +204,17 @@ typedef struct {
 #define VI_CURR_LINE_FIELD          (1 << 0)
 
 /**
- * @brief Audio Interface Registers Structure.
+ * @brief 音频接口寄存器结构。
  * 
- * This structure represents the registers for the Audio Interface (AI).
+ * 此结构描述音频接口（AI）的寄存器。
  */
 typedef struct {
-    io32_t MADDR; /**< Memory Address. */
-    io32_t LEN; /**< Length of bytes. */
-    io32_t CR; /**< Control Register. */
-    io32_t SR; /**< Status Register. */
-    io32_t DACRATE; /**< DAC rate. */
-    io32_t BITRATE; /**< Bit rate. */
+    io32_t MADDR; /**< 存储器地址寄存器。 */
+    io32_t LEN; /**< 数据长度（字节）。 */
+    io32_t CR; /**< 控制寄存器。 */
+    io32_t SR; /**< 状态寄存器。 */
+    io32_t DACRATE; /**< DAC 采样率寄存器。 */
+    io32_t BITRATE; /**< 位速率寄存器。 */
 } ai_regs_t;
 
 #define AI_BASE                     (0x04500000UL)
@@ -227,22 +225,22 @@ typedef struct {
 #define AI_CR_DMA_ON                (1 << 0)
 
 /**
- * @brief Peripheral Interface Register Structure.
+ * @brief 外设接口寄存器结构。
  * 
- * This structure represents the registers for the Peripheral Interface (PI).
+ * 此结构描述外设接口（PI）的寄存器。
  */
 typedef struct {
-    io32_t MADDR; /**< Memory Address. */
-    io32_t PADDR; /**< Cart Address. */
-    io32_t RDMA; /**< Read Length. */
-    io32_t WDMA; /**< Write Length. */
-    io32_t SR; /**< Status Register. */
+    io32_t MADDR; /**< 存储器地址寄存器。 */
+    io32_t PADDR; /**< 卡带地址寄存器。 */
+    io32_t RDMA; /**< 读取 DMA 长度寄存器。 */
+    io32_t WDMA; /**< 写入 DMA 长度寄存器。 */
+    io32_t SR; /**< 状态寄存器。 */
     struct {
-        io32_t LAT; /**< Latch Value. */
-        io32_t PWD; /**< Pulse Width Value. */
-        io32_t PGS; /**< Page Size Value. */
-        io32_t RLS; /**< Release Value. */
-    } DOM[2]; /**< Domain 2 Registers. */
+        io32_t LAT; /**< 锁存时间。 */
+        io32_t PWD; /**< 脉冲宽度。 */
+        io32_t PGS; /**< 页面大小。 */
+        io32_t RLS; /**< 释放时间。 */
+    } DOM[2]; /**< 两个 PI 域的寄存器。 */
 } pi_regs_t;
 
 #define PI_BASE                     (0x04600000UL)
@@ -261,10 +259,10 @@ typedef struct {
 #define ROM_CART                    ((io32_t *) ROM_CART_BASE)
 
 /**
- * @brief Read a value from a CPU IO address.
+ * @brief 从 CPU IO 地址读取数值。
  * 
- * @param address The address to read from.
- * @return uint32_t The value read from the address.
+ * @param address 要读取的地址。
+ * @return 从该地址读出的数值。
  */
 static inline uint32_t cpu_io_read (io32_t *address) {
     io32_t *uncached = UNCACHED(address);
@@ -273,10 +271,10 @@ static inline uint32_t cpu_io_read (io32_t *address) {
 }
 
 /**
- * @brief Write a value to a CPU IO address.
+ * @brief 向 CPU IO 地址写入数值。
  * 
- * @param address The address to write to.
- * @param value The value to write.
+ * @param address 要写入的地址。
+ * @param value 要写入的数值。
  */
 static inline void cpu_io_write (io32_t *address, uint32_t value) {
     io32_t *uncached = UNCACHED(address);

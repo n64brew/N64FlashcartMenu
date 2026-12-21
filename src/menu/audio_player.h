@@ -58,6 +58,11 @@ void audioplayer_deinit(void);
 audioplayer_err_t audioplayer_load(char *path);
 
 /**
+ * @brief Load an audio file, optionally skipping embedded cover art extraction.
+ */
+audioplayer_err_t audioplayer_load_ex(char *path, bool extract_cover_art);
+
+/**
  * @brief Unload the current audio file.
  *
  * This function unloads the currently loaded audio file.

@@ -56,6 +56,9 @@ static int16_t index_selected = 0;
 static bool mounted[4] = { false, false, false, false };
 static bool has_pak[4] = { false, false, false, false };
 static bool corrupted[4] = { false, false, false, false };
+static bool generic_serial[4] = { false, false, false, false };
+static bool serial_repair_needed[4] = { false, false, false, false };
+static bool serial_checked[4] = { false, false, false, false };
 
 /** @brief 各端口手柄记忆卡状态信息 */
 static cpakfs_stats_t stats_per_port[4];
@@ -76,6 +79,7 @@ static bool process_complete_full_dump = false;
 static bool process_complete_note_dump = false;
 static bool process_complete_format = false;
 static bool process_complete_delete = false;
+static bool process_complete_serial_repair = false;
 static bool error_message_displayed = false;
 
 /* =========================
@@ -95,6 +99,7 @@ static bool show_complete_dump_confirm_message = false;
 static bool show_single_note_dump_confirm_message = false;
 static bool show_single_note_delete_confirm_message = false;
 static bool show_format_controller_pak_confirm_message = false;
+static bool show_serial_repair_confirm_message = false;
 static bool show_complete_write_confirm_message = false;
 static bool show_single_note_write_info_message = false;
 
@@ -106,6 +111,7 @@ static bool start_complete_dump = false;
 static bool start_single_note_dump = false;
 static bool start_single_note_delete = false;
 static bool start_format_controller_pak = false;
+static bool start_serial_repair = false;
 
 /* =========================
    路径定义
@@ -128,6 +134,7 @@ static void reset_vars(void) {
     show_single_note_dump_confirm_message = false;
     show_single_note_delete_confirm_message = false;
     show_format_controller_pak_confirm_message = false;
+    show_serial_repair_confirm_message = false;
     show_complete_write_confirm_message = false;
     show_single_note_write_info_message = false;
 
@@ -135,11 +142,13 @@ static void reset_vars(void) {
     start_single_note_dump = false;
     start_single_note_delete = false;
     start_format_controller_pak = false;
+    start_serial_repair = false;
 
     process_complete_full_dump = false;
     process_complete_note_dump = false;
     process_complete_format = false;
     process_complete_delete = false;
+    process_complete_serial_repair = false;
 
     error_message_displayed = false;
 }
@@ -178,6 +187,9 @@ static void check_accessories(int controller) {
             mounted[controller] = false;
         }
         corrupted[controller] = false;
+        generic_serial[controller] = false;
+        serial_repair_needed[controller] = false;
+        serial_checked[controller] = false;
         memset(&stats_per_port[controller], 0,
                sizeof(stats_per_port[controller]));
         if (was_present) {
@@ -195,10 +207,26 @@ static void check_accessories(int controller) {
                              &stats_per_port[controller]);
             mounted[controller] = true;
         }
+        uint8_t serial[CPAKFS_SERIAL_SIZE];
+        serial_checked[controller] = cpakfs_get_serial(controller, serial) == 0;
+        if (serial_checked[controller]) {
+            generic_serial[controller] = cpakfs_serial_is_generic(serial);
+            serial_repair_needed[controller] =
+                cpakfs_serial_needs_repair(controller);
+        }
     } else {
         if (!corrupted[controller]) {
             cpakfs_get_stats(controller,
                              &stats_per_port[controller]);
+        }
+        if (!serial_checked[controller]) {
+            uint8_t serial[CPAKFS_SERIAL_SIZE];
+            serial_checked[controller] = cpakfs_get_serial(controller, serial) == 0;
+            if (serial_checked[controller]) {
+                generic_serial[controller] = cpakfs_serial_is_generic(serial);
+                serial_repair_needed[controller] =
+                    cpakfs_serial_needs_repair(controller);
+            }
         }
     }
 
@@ -226,7 +254,7 @@ static void format_controller_pak(void) {
     if (res < 0) {
         snprintf(failure_message_note,
                  sizeof(failure_message_note),
-                 _T(STR_CPAK_FORMAT_FAILED),
+                 "控制器 %d 格式化失败！\n错误码：%d",
                  controller_selected + 1, res);
         error_message_displayed = true;
     }
@@ -252,6 +280,19 @@ static void active_format_controller_pak_message(
     show_format_controller_pak_confirm_message = true;
 }
 
+static void active_repair_controller_pak_serial_message(
+    menu_t *menu, void *arg) {
+    (void)menu;
+    (void)arg;
+    if (!serial_repair_needed[controller_selected]) {
+        snprintf(failure_message_note, sizeof(failure_message_note),
+                 "该手柄记忆卡的序列号无需修复。");
+        error_message_displayed = true;
+        return;
+    }
+    show_serial_repair_confirm_message = true;
+}
+
 static void active_restore_controller_pak_message(
     menu_t *menu, void *arg) {
     show_complete_write_confirm_message = true;
@@ -264,25 +305,14 @@ static void active_restore_controller_pak_note_message(
 
 static component_context_menu_t options_context_menu = {
     .list = {
-        { NULL, active_format_controller_pak_message },
-        { NULL, active_single_note_delete_message },
-        { NULL, active_restore_controller_pak_message },
-        { NULL, active_restore_controller_pak_note_message },
+        { "格式化手柄记忆卡", active_format_controller_pak_message },
+        { "修复旧式记忆卡序列号", active_repair_controller_pak_serial_message },
+        { "删除单个存档项", active_single_note_delete_message },
+        { "恢复完整记忆卡镜像", active_restore_controller_pak_message },
+        { "恢复单个存档项镜像", active_restore_controller_pak_note_message },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
-
-/** @brief 上下文菜单文本运行时初始化（多语言） */
-void view_controller_pakfs_text_init(void) {
-    options_context_menu.list[0].text =
-        (char *)_T(STR_CPAK_MENU_FORMAT);
-    options_context_menu.list[1].text =
-        (char *)_T(STR_CPAK_MENU_DELETE_NOTE);
-    options_context_menu.list[2].text =
-        (char *)_T(STR_CPAK_MENU_RESTORE_FULL);
-    options_context_menu.list[3].text =
-        (char *)_T(STR_CPAK_MENU_RESTORE_NOTE);
-}
 
 /* =========================
    存档项列表填充
@@ -370,7 +400,7 @@ static void dump_complete_cpak(int port) {
     if (!fp) {
         snprintf(failure_message_note,
                  sizeof(failure_message_note),
-                 _T(STR_CPAK_CREATE_FILE_FAILED),
+                 "无法创建文件：%s",
                  complete_filename);
         error_message_displayed = true;
         return;
@@ -385,7 +415,7 @@ static void dump_complete_cpak(int port) {
     if (!bankbuf) {
         snprintf(failure_message_note,
                  sizeof(failure_message_note),
-                 _T(STR_CPAK_MEM_ALLOC_FAILED));
+                 "内存分配失败！");
         error_message_displayed = true;
         fclose(fp);
         return;
@@ -396,7 +426,7 @@ static void dump_complete_cpak(int port) {
         if (rd < 0 || rd != MEMPAK_BANK_SIZE) {
             snprintf(failure_message_note,
                      sizeof(failure_message_note),
-                     _T(STR_CPAK_READ_BANK_FAILED),
+                     "读取区块 %d 失败（错误码 %d）",
                      b, rd);
             error_message_displayed = true;
             if (used_scratch) {
@@ -412,7 +442,7 @@ static void dump_complete_cpak(int port) {
         if (wr != MEMPAK_BANK_SIZE) {
             snprintf(failure_message_note,
                      sizeof(failure_message_note),
-                     _T(STR_CPAK_WRITE_FILE_FAILED),
+                     "写入文件失败：%s",
                      complete_filename);
             error_message_displayed = true;
             if (used_scratch) {
@@ -454,7 +484,7 @@ static void dump_single_note(
     if (!fSource) {
         snprintf(failure_message_note,
                  sizeof(failure_message_note),
-                 _T(STR_CPAK_NOTE_NOT_FOUND),
+                 "控制器 %d 未找到存档项 %d！",
                  controller_selected + 1,
                  selected_index + 1);
         error_message_displayed = true;
@@ -473,7 +503,7 @@ static void dump_single_note(
         fclose(fSource);
         snprintf(failure_message_note,
                  sizeof(failure_message_note),
-                 _T(STR_CPAK_CREATE_NOTE_FAILED),
+                 "无法创建存档项镜像：%s",
                  filename_note);
         error_message_displayed = true;
         return;
@@ -482,11 +512,11 @@ static void dump_single_note(
     surface_t *d = display_try_get();
     rdpq_attach(d, NULL);
     ui_components_messagebox_draw(
-        _T(STR_CPAK_BACKING_UP_NOTE),
+        "正在备份存档项…\n\n存档项编号：N.%02d\n\n请勿关闭电源。",
         selected_index + 1
     );
     ui_components_loader_draw(
-        0.0f, (char *)_T(STR_CPAK_SAVING_NOTE));
+        0.0f, (char *)"正在保存手柄记忆卡存档项…");
     rdpq_detach_show();
 
     char buffer[4096];
@@ -503,7 +533,7 @@ static void dump_single_note(
             fclose(fDump);
             snprintf(failure_message_note,
                      sizeof(failure_message_note),
-                     _T(STR_CPAK_WRITE_NOTE_FAILED));
+                     "写入存档项镜像失败！");
             error_message_displayed = true;
             return;
         }
@@ -533,7 +563,7 @@ static void delete_single_note(
     if (!file_exists(filename_note)) {
         snprintf(failure_message_note,
                  sizeof(failure_message_note),
-                 _T(STR_CPAK_NOTE_NOT_FOUND),
+                 "控制器 %d 未找到存档项 %d！",
                  controller_selected + 1,
                  selected_index + 1);
         error_message_displayed = true;
@@ -545,7 +575,7 @@ static void delete_single_note(
     if (file_exists(filename_note)) {
         snprintf(failure_message_note,
                  sizeof(failure_message_note),
-                 _T(STR_CPAK_DELETE_FAILED),
+                 "删除存档项失败：%s",
                  filename_note);
         error_message_displayed = true;
         return;
@@ -569,6 +599,7 @@ static bool is_one_of_process_complete(void) {
            process_complete_note_dump ||
            process_complete_format ||
            process_complete_delete ||
+           process_complete_serial_repair ||
            error_message_displayed;
 }
 
@@ -598,6 +629,11 @@ static void process(menu_t *menu) {
             process_complete_delete = false;
             return;
         }
+        if (process_complete_serial_repair && menu->actions.enter) {
+            sound_play_effect(SFX_ENTER);
+            process_complete_serial_repair = false;
+            return;
+        }
         if (error_message_displayed &&
             menu->actions.enter) {
             sound_play_effect(SFX_ENTER);
@@ -612,12 +648,29 @@ static void process(menu_t *menu) {
         return;
     }
 
+    if (start_serial_repair) {
+        return;
+    }
+
+    if (show_serial_repair_confirm_message) {
+        if (menu->actions.enter) {
+            sound_play_effect(SFX_ENTER);
+            show_serial_repair_confirm_message = false;
+            start_serial_repair = true;
+        } else if (menu->actions.back) {
+            sound_play_effect(SFX_EXIT);
+            show_serial_repair_confirm_message = false;
+        }
+        return;
+    }
+
     if (!show_complete_dump_confirm_message &&
         !show_complete_write_confirm_message &&
         !show_single_note_write_info_message &&
         !show_single_note_dump_confirm_message &&
         !show_single_note_delete_confirm_message &&
-        !show_format_controller_pak_confirm_message) {
+        !show_format_controller_pak_confirm_message &&
+        !show_serial_repair_confirm_message) {
 
         if (menu->actions.go_left) {
             sound_play_effect(SFX_SETTING);
@@ -661,7 +714,8 @@ static void process(menu_t *menu) {
             !show_single_note_write_info_message &&
             !show_single_note_dump_confirm_message &&
             !show_single_note_delete_confirm_message &&
-            !show_format_controller_pak_confirm_message) {
+            !show_format_controller_pak_confirm_message &&
+            !show_serial_repair_confirm_message) {
 
             sound_play_effect(SFX_ENTER);
             show_complete_dump_confirm_message = true;
@@ -675,7 +729,8 @@ static void process(menu_t *menu) {
             !show_single_note_write_info_message &&
             !show_single_note_dump_confirm_message &&
             !show_single_note_delete_confirm_message &&
-            !show_format_controller_pak_confirm_message) {
+            !show_format_controller_pak_confirm_message &&
+            !show_serial_repair_confirm_message) {
 
             sound_play_effect(SFX_ENTER);
             show_single_note_dump_confirm_message = true;
@@ -741,6 +796,7 @@ static void process(menu_t *menu) {
             }
             return;
         }
+
     } else if (has_mem && corrupted_pak) {
         if (!show_format_controller_pak_confirm_message) {
             if (menu->actions.back) {
@@ -861,7 +917,7 @@ static void draw(menu_t *menu, surface_t *d) {
 
     if (has_mem) {
         snprintf(has_mem_text, sizeof(has_mem_text),
-                 "  %s", _T(STR_CPAK_DETECTED));
+                 "  %s", "       已检测到手柄记忆卡");
         style = STL_GREEN;
 
         if (!corrupted_pak) {
@@ -870,17 +926,24 @@ static void draw(menu_t *menu, surface_t *d) {
                      "%d / 123 %s",
                      cpakfs_stats.pages.total -
                          cpakfs_stats.pages.used,
-                     _T(STR_CPAK_FREE_PAGES));
+                     "空闲区块");
         } else {
             snprintf(has_mem_text, sizeof(has_mem_text),
-                     "  %s", _T(STR_CPAK_CORRUPTED));
+                     "  %s", "       手柄记忆卡已损坏");
             style = STL_ORANGE;
             snprintf(free_space_cpak_text,
                      sizeof(free_space_cpak_text), " ");
         }
+        if (!corrupted_pak && serial_repair_needed[controller_selected]) {
+            snprintf(has_mem_text, sizeof(has_mem_text), "  %s",
+                     generic_serial[controller_selected]
+                         ? "       旧式序列号：按 R 修复"
+                         : "       序列号副本不一致：按 R 修复");
+            style = STL_ORANGE;
+        }
     } else {
         snprintf(has_mem_text, sizeof(has_mem_text),
-                 "  %s", _T(STR_CPAK_NOT_DETECTED));
+                 "  %s", "       未检测到手柄记忆卡");
         style = STL_ORANGE;
         snprintf(free_space_cpak_text,
                  sizeof(free_space_cpak_text), " ");
@@ -890,13 +953,13 @@ static void draw(menu_t *menu, surface_t *d) {
     ui_components_main_text_draw(
         STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
-        _T(STR_CPAK_TITLE)
+        "手柄记忆卡管理器\n"
     );
 
     char str_line[64]={0};
     /* ---- 控制器行 ---- */
     snprintf(str_line, sizeof(str_line),
-            _T(STR_CPAK_CONTROLLER), controller_selected + 1);
+            "\n控制器：< %d >\n", controller_selected + 1);
     ui_components_main_text_draw(
         STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, str_line);
 
@@ -937,10 +1000,10 @@ static void draw(menu_t *menu, surface_t *d) {
             "\n\n\n"
             "%s%s\t%s\t%s\t%s\n",
             indent_spaces,
-            _T(STR_CPAK_COL_HEADER_NAME),
-            _T(STR_CPAK_COL_HEADER_CODE),
-            _T(STR_CPAK_COL_HEADER_EXT),
-            _T(STR_CPAK_COL_HEADER_SIZE)
+            "名称",
+            "代码",
+            "扩展",
+            "大小[区块]"
         );
 
         ui_components_main_text_draw_nowrap(
@@ -1057,7 +1120,7 @@ static void draw(menu_t *menu, surface_t *d) {
             STL_ORANGE,
             ALIGN_LEFT, VALIGN_TOP,
             "%s",
-            _T(STR_CPAK_RTC_DISABLED)
+            "未启用 RTC\n"
         );
         style = STL_GRAY;
     }
@@ -1067,15 +1130,15 @@ static void draw(menu_t *menu, surface_t *d) {
             style,
             ALIGN_LEFT, VALIGN_TOP,
             "%s%s",
-            _T(STR_CPAK_ACT_BACKUP_FULL),
-            _T(STR_CPAK_ACT_BACK)
+            "A：备份整个记忆卡\n",
+            "B：返回\n"
         );
         ui_components_actions_bar_text_draw(
             style,
             ALIGN_RIGHT, VALIGN_TOP,
             "%s%s",
-            _T(STR_CPAK_ACT_BACKUP_NOTE),
-            _T(STR_CPAK_ACT_OPTIONS)
+            "L｜Z：备份单个存档项\n",
+            "R：选项\n"
         );
     } else {
         ui_components_actions_bar_text_draw(
@@ -1083,55 +1146,70 @@ static void draw(menu_t *menu, surface_t *d) {
             ALIGN_LEFT, VALIGN_TOP,
             "%s\n"
             "\n",
-            _T(STR_CPAK_ACT_FORMAT)
+            "A：格式化手柄记忆卡\n"
         );
     }
 
     ui_components_actions_bar_text_draw(
         style,
         ALIGN_CENTER, VALIGN_TOP,
-        _T(STR_CPAK_ACT_SWITCH_PORT)
+        "\n◀ 切换控制器 ▶\n"
     );
 
     /* ---- 消息框 ---- */
     if (error_message_displayed) {
         ui_components_messagebox_draw(
             "%s：%s\n\n%s",
-            _T(STR_CPAK_ERROR), failure_message_note,
-            _T(STR_CPAK_PRESS_A_CONTINUE)
+            "错误", failure_message_note,
+            "按 A 继续。"
         );
     }
 
     if (process_complete_format) {
         ui_components_messagebox_draw(
             "%s\n\n%s",
-            _T(STR_CPAK_FORMAT_COMPLETE),
-            _T(STR_CPAK_PRESS_A_CONTINUE)
+            "手柄记忆卡已格式化。\n\n",
+            "按 A 继续。"
         );
     }
 
     if (process_complete_full_dump) {
         ui_components_messagebox_draw(
             "%s\n%s\n\n%s",
-            _T(STR_CPAK_DUMP_SAVED_TO), CPAK_PATH,
-            _T(STR_CPAK_PRESS_A_CONTINUE)
+            "记忆卡已保存至：\n", CPAK_PATH,
+            "按 A 继续。"
         );
     }
 
     if (process_complete_note_dump) {
         ui_components_messagebox_draw(
             "%s\n%s/notes\n\n%s",
-            _T(STR_CPAK_NOTE_SAVED_TO), CPAK_PATH,
-            _T(STR_CPAK_PRESS_A_CONTINUE)
+            "存档项已保存至：\n", CPAK_PATH,
+            "按 A 继续。"
         );
     }
 
     if (process_complete_delete) {
         ui_components_messagebox_draw(
             "%s %d %s\n\n%s",
-            _T(STR_CPAK_NOTE_DELETED), index_selected + 1,
-            _T(STR_CPAK_FROM_PAK),
-            _T(STR_CPAK_PRESS_A_CONTINUE)
+            "存档项", index_selected + 1,
+            "已从手柄记忆卡删除。",
+            "按 A 继续。"
+        );
+    }
+
+    if (process_complete_serial_repair) {
+        ui_components_messagebox_draw(
+            "手柄记忆卡序列号已修复。\n\n"
+            "按 A 继续。"
+        );
+    }
+
+    if (show_serial_repair_confirm_message) {
+        ui_components_messagebox_draw(
+            "该手柄记忆卡的序列号需要修复。\n"
+            "修复不会更改存档数据。\n\n"
+            "A：确认    B：取消"
         );
     }
 
@@ -1139,8 +1217,8 @@ static void draw(menu_t *menu, surface_t *d) {
         !start_complete_dump) {
         ui_components_messagebox_draw(
             "%s\n\n%s    %s",
-            _T(STR_CPAK_CONFIRM_FULL_DUMP),
-            _T(STR_CPAK_CONFIRM_A), _T(STR_CPAK_CONFIRM_B)
+            "是否备份当前手柄记忆卡？\n\n",
+            "A：确认", "B：取消"
         );
     }
 
@@ -1148,10 +1226,10 @@ static void draw(menu_t *menu, surface_t *d) {
         !start_single_note_dump) {
         ui_components_messagebox_draw(
             "%s\n\n%s：N.%02d\n\n%s    %s\n%s",
-            _T(STR_CPAK_SELECT_NOTE_DUMP),
-            _T(STR_CPAK_CURRENT_NOTE), index_selected + 1,
-            _T(STR_CPAK_CONFIRM_A), _T(STR_CPAK_CONFIRM_B),
-            _T(STR_CPAK_NAV_UP_DOWN)
+            "选择要备份的存档项：\n\n",
+            "当前存档项", index_selected + 1,
+            "A：确认", "B：取消",
+            "▼▲：切换存档项"
         );
     }
 
@@ -1159,10 +1237,10 @@ static void draw(menu_t *menu, surface_t *d) {
         !start_single_note_delete) {
         ui_components_messagebox_draw(
             "%s\n\n%s：N.%02d\n\n%s    %s\n%s",
-            _T(STR_CPAK_SELECT_NOTE_DELETE),
-            _T(STR_CPAK_CURRENT_NOTE), index_selected + 1,
-            _T(STR_CPAK_CONFIRM_A), _T(STR_CPAK_CONFIRM_B),
-            _T(STR_CPAK_NAV_LEFT_RIGHT)
+            "选择要删除的存档项：\n\n",
+            "当前存档项", index_selected + 1,
+            "A：确认", "B：取消",
+            "◀▶：切换存档项"
         );
     }
 
@@ -1170,26 +1248,26 @@ static void draw(menu_t *menu, surface_t *d) {
         !start_format_controller_pak) {
         ui_components_messagebox_draw(
             "%s\n\n%s    %s",
-            _T(STR_CPAK_CONFIRM_FORMAT),
-            _T(STR_CPAK_CONFIRM_A), _T(STR_CPAK_CONFIRM_B)
+            "是否格式化手柄记忆卡？\n\n",
+            "A：确认", "B：取消"
         );
     }
 
     if (show_complete_write_confirm_message) {
         ui_components_messagebox_draw(
             "%s%s\n\n%s",
-            _T(STR_CPAK_RESTORE_FULL_INFO),
-            _T(STR_CPAK_RESTORE_FULL_EXT),
-            _T(STR_CPAK_ACT_BACK)
+            "要恢复完整记忆卡镜像，请选择扩展名为\n",
+            "\".mpk\" 或 \".pak\" 的文件。\n\n",
+            "B：返回\n"
         );
     }
 
     if (show_single_note_write_info_message) {
         ui_components_messagebox_draw(
             "%s%s\n\n%s",
-            _T(STR_CPAK_RESTORE_NOTE_INFO),
-            _T(STR_CPAK_RESTORE_NOTE_EXT),
-            _T(STR_CPAK_ACT_BACK)
+            "要恢复单个存档项，请选择扩展名为\n",
+            "\".mpkn\" 或 \".paknote\" 的文件。\n\n",
+            "B：返回\n"
         );
     }
 
@@ -1199,7 +1277,7 @@ static void draw(menu_t *menu, surface_t *d) {
             rdpq_detach_show();
             snprintf(failure_message_note,
                      sizeof(failure_message_note),
-                     _T(STR_CPAK_NO_DATA),
+                     "控制器 %d 的记忆卡中没有数据！",
                      controller_selected + 1);
             error_message_displayed = true;
             start_complete_dump = false;
@@ -1207,7 +1285,7 @@ static void draw(menu_t *menu, surface_t *d) {
         }
 
         ui_components_loader_draw(
-            0.0f, _T(STR_CPAK_SAVING));
+            0.0f, "正在保存手柄记忆卡…");
         rdpq_detach_show();
         dump_complete_cpak(controller_selected);
         start_complete_dump = false;
@@ -1235,6 +1313,28 @@ static void draw(menu_t *menu, surface_t *d) {
         return;
     }
 
+    if (start_serial_repair) {
+        rdpq_detach_show();
+        uint8_t serial[CPAKFS_SERIAL_SIZE];
+        cpakfs_unmount(controller_selected);
+        if (!cpakfs_ensure_unique_serial(controller_selected, serial)) {
+            snprintf(failure_message_note, sizeof(failure_message_note),
+                     "无法修复手柄记忆卡序列号。");
+            error_message_displayed = true;
+        } else {
+            generic_serial[controller_selected] = false;
+            serial_repair_needed[controller_selected] = false;
+            serial_checked[controller_selected] = true;
+            process_complete_serial_repair = true;
+        }
+        mounted[controller_selected] = false;
+        has_pak[controller_selected] = false;
+        corrupted[controller_selected] = false;
+        ctr_p_data_loop = false;
+        start_serial_repair = false;
+        return;
+    }
+
     rdpq_detach_show();
 }
 
@@ -1253,6 +1353,9 @@ void view_controller_pakfs_init(menu_t *menu) {
         mounted[i] = false;
         has_pak[i] = false;
         corrupted[i] = false;
+        generic_serial[i] = false;
+        serial_repair_needed[i] = false;
+        serial_checked[i] = false;
         memset(&stats_per_port[i], 0,
                sizeof(stats_per_port[i]));
     }

@@ -131,8 +131,22 @@ static void process(menu_t *menu) {
         if(item_list[selected_item].bookkeeping_type == BOOKKEEPING_TYPE_DISK) {
             menu->next_mode = MENU_MODE_LOAD_DISK;
             sound_play_effect(SFX_ENTER);
+        } else if(item_list[selected_item].bookkeeping_type == BOOKKEEPING_TYPE_PATCH) {
+            menu->next_mode = MENU_MODE_LOAD_ROM_PATCH;
+            sound_play_effect(SFX_ENTER);
         } else if(item_list[selected_item].bookkeeping_type == BOOKKEEPING_TYPE_ROM) {
-            menu->next_mode = MENU_MODE_LOAD_ROM;
+            if (menu->load.rom_patch_selecting_rom) {
+                rom_info_free_meta(&menu->load.rom_info);
+                path_free(menu->load.rom_path);
+                menu->load.rom_path = path_clone(item_list[selected_item].primary_path);
+                menu->load.load_history_id = -1;
+                menu->load.load_favorite_id = -1;
+                menu->load.rom_patch_selecting_rom = false;
+                menu->load.rom_patch_rom_selected = true;
+                menu->next_mode = MENU_MODE_LOAD_ROM_PATCH;
+            } else {
+                menu->next_mode = MENU_MODE_LOAD_ROM;
+            }
             sound_play_effect(SFX_ENTER);
         }
     } else if (menu->actions.go_left) {
@@ -168,8 +182,8 @@ static void draw_list(menu_t *menu, surface_t *display) {
             "^%02X%s",
             STL_GRAY,
             (tab_context == BOOKKEEPING_TAB_CONTEXT_FAVORITE)
-                ? "** no favorites yet **\n\nR on a ROM in the file list, or Add to favorites\non a game's page, puts one here."
-                : "** no games played yet **"
+                ? "** 还没有收藏 **\n\n在文件列表中对着 ROM 按 R，\n或在游戏页面选择添加到收藏夹，即可添加到这里。"
+                : "** 还没有玩过任何游戏 **"
         );
         return;
     }
@@ -267,51 +281,48 @@ static void draw(menu_t *menu, surface_t *display) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "A: Put it here\n"
-            "B: Put it back"
+            "A：放这里\nB：放回原处"
         );
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_RIGHT, VALIGN_TOP,
-            "▲▼: Move it\n"
-            "C-▼▲: Ten at a time"
+            "▲▼：移动\nC-▼▲：一次移动十项"
         );
     } else if (mode == LIST_MODE_REMOVE) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "A: Remove it\n"
-            "B: Keep it"
+            "A：移除\nB：保留"
         );
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_CENTER, VALIGN_TOP,
             "%s\n"
             "\n",
-            (tab_context == BOOKKEEPING_TAB_CONTEXT_FAVORITE) ? "Remove from Favorites?" : "Remove from History?"
+            (tab_context == BOOKKEEPING_TAB_CONTEXT_FAVORITE)
+                ? "从收藏夹移除？"
+                : "从历史记录移除？"
         );
     } else {
         if(selected_item != -1) {
             ui_components_actions_bar_text_draw(
                 STL_DEFAULT,
                 ALIGN_LEFT, VALIGN_TOP,
-                "A: Load Game\n"
-                "%s",
-                ((tab_context == BOOKKEEPING_TAB_CONTEXT_FAVORITE) && (item_count > 1)) ? "Z: Move" : ""
+                "A：加载游戏\n%s",
+                ((tab_context == BOOKKEEPING_TAB_CONTEXT_FAVORITE) && (item_count > 1))
+                    ? "Z：移动" : ""
             );
             ui_components_actions_bar_text_draw(
                 STL_DEFAULT,
                 ALIGN_RIGHT, VALIGN_TOP,
-                "R: Remove\n"
-                "\n"
+                "R：移除\n\n"
             );
         }
 
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_CENTER, VALIGN_TOP,
-            "C-▼▲ Fast Scroll | ◀ Tabs ▶\n"
-            "\n"
+            "C-▼▲ 快速滚动 | ◀ 标签页 ▶\n\n"
         );
     }
 

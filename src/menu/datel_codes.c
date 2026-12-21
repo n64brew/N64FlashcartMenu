@@ -9,6 +9,8 @@
 #include <sys/stat.h>
 #include "datel_codes.h"
 #include "utils/utils.h"
+#include "utils/fs.h"
+#include "utils/fs.h"
 
 /* =========================
    常量定义
@@ -71,6 +73,10 @@ path_t *get_cheat_datel_txt_path(path_t *rom_path)
     path_ext_replace(cheat_path, "datel.txt");
     return cheat_path;
 }
+
+// Path of the ROM the in-memory cheat_codes array is currently considered current for
+// (loaded from its cheat file, or applied/edited via the Datel Code Editor); NULL if none.
+static path_t *cheats_synced_rom_path = NULL;
 
 /**
  * @brief 生成已启用的金手指地址 / 数值数组
@@ -301,16 +307,18 @@ void cheat_file_open_res_debug(cheat_file_load_err_t res) {
 /**
  * @brief 从文件加载金手指代码
  */
-void load_cheats_from_file(char *path) {
+bool load_cheats_from_file(char *path) {
     debugf("金手指编辑器：从 %s 加载代码\n", path);
 
-    set_cheat_codes(NULL);
+    cheat_file_code_t previous_cheats[MAX_CHEAT_CODES];
+    memcpy(previous_cheats, cheat_codes, sizeof(previous_cheats));
 
     cheat_file_load_err_t res =
         open_cheat_file(path);
 
     if (res == CHEAT_FILE_LOAD_OK) {
         int code_count = 0;
+        bool unsupported_line = false;
         char *saveptr = NULL;
         char *token =
             strtok_r(cheat_file_text->contents, "\n", &saveptr);
@@ -334,17 +342,18 @@ void load_cheats_from_file(char *path) {
                 !(p[0] == '#' ||
                   p[0] == ';' ||
                   (p[0] == '/' && p[1] == '/'))) {
-
-                parse_cheat_code_string(
-                    &cheat_codes[code_count], p);
-
-                if ((cheat_codes[code_count].address != 0) ||
-                    (cheat_codes[code_count].value != 0)) {
-
-                    if (disabled) {
-                        cheat_codes[code_count].enabled = false;
+                if (code_count >= MAX_CHEAT_CODES) {
+                    unsupported_line = true;
+                } else {
+                    parse_cheat_code_string(&cheat_codes[code_count], p);
+                    bool parsed = cheat_codes[code_count].address != 0 ||
+                                  cheat_codes[code_count].value != 0;
+                    if (parsed) {
+                        if (disabled) cheat_codes[code_count].enabled = false;
+                        code_count++;
+                    } else {
+                        unsupported_line = true;
                     }
-                    code_count++;
                 }
             }
 
@@ -354,6 +363,13 @@ void load_cheats_from_file(char *path) {
         for (int i = code_count; i < MAX_CHEAT_CODES; ++i) {
             memset(&cheat_codes[i], 0,
                    sizeof(cheat_file_code_t));
+        }
+
+        if (unsupported_line) {
+            set_cheat_codes(previous_cheats);
+            deinit_cheat_file();
+            debugf("金手指文件包含不支持的格式。\n");
+            return false;
         }
 
         set_cheat_codes(cheat_codes);
@@ -366,23 +382,65 @@ void load_cheats_from_file(char *path) {
                 get_cheat_codes(), cheats);
         debugf("金手指编辑器：共解析 %u 条代码\n", cnt);
 #endif
+        return true;
     } else {
+        if (res == CHEAT_FILE_LOAD_ERR_FILE_EMPTY) {
+            set_cheat_codes(NULL);
+            deinit_cheat_file();
+            debugf("金手指文件为空，已加载空列表。\n");
+            return true;
+        }
         cheat_file_open_res_debug(res);
-        set_cheat_codes(NULL);
+        set_cheat_codes(previous_cheats);
         deinit_cheat_file();
+        return false;
     }
+}
+
+bool load_cheats_for_rom_path(path_t *rom_path) {
+    path_t *cheat_path = get_cheat_datel_path(rom_path);
+    path_t *legacy_path = get_cheat_datel_txt_path(rom_path);
+    bool loaded = true;
+
+    if (file_exists(path_get(cheat_path))) {
+        debugf("正在加载金手指：%s\n", path_get(cheat_path));
+        loaded = load_cheats_from_file(path_get(cheat_path));
+    } else if (file_exists(path_get(legacy_path))) {
+        debugf("正在加载金手指：%s\n", path_get(legacy_path));
+        loaded = load_cheats_from_file(path_get(legacy_path));
+    } else {
+        set_cheat_codes(NULL);
+    }
+
+    path_free(cheat_path);
+    path_free(legacy_path);
+    if (loaded) {
+        path_free(cheats_synced_rom_path);
+        cheats_synced_rom_path = path_clone(rom_path);
+    }
+    return loaded;
+}
+
+bool cheats_loaded_for_rom_path(path_t *rom_path) {
+    return cheats_synced_rom_path && path_are_match(cheats_synced_rom_path, rom_path);
+}
+
+void invalidate_cheats_sync(void) {
+    path_free(cheats_synced_rom_path);
+    cheats_synced_rom_path = NULL;
 }
 
 /**
  * @brief 将金手指代码保存到文件
  */
-void save_cheats_to_file(char *path) {
+bool save_cheats_to_file(char *path) {
     FILE *f = fopen(path, "w");
     if (!f) {
         debugf("金手指编辑器：无法打开文件写入 %s\n", path);
-        return;
+        return false;
     }
 
+    bool write_failed = false;
     for (int i = 0; i < MAX_CHEAT_CODES; ++i) {
         cheat_file_code_t *code = &cheat_codes[i];
 
@@ -392,22 +450,28 @@ void save_cheats_to_file(char *path) {
             }
 
             if (code->description[0] != '\0') {
-                fprintf(f, "%08lX %04X %s\n",
+                if (fprintf(f, "%08lX %04X %s\n",
                         code->address,
                         code->value,
-                        code->description);
+                        code->description) < 0) write_failed = true;
             } else {
-                fprintf(f, "%08lX %04X\n",
+                if (fprintf(f, "%08lX %04X\n",
                         code->address,
-                        code->value);
+                        code->value) < 0) write_failed = true;
             }
         }
     }
 
     if (fclose(f) != 0) {
         debugf("金手指编辑器：无法关闭文件 %s\n", path);
-        return;
+        return false;
+    }
+
+    if (write_failed) {
+        debugf("金手指编辑器：写入文件失败 %s\n", path);
+        return false;
     }
 
     debugf("金手指编辑器：已保存到 %s\n", path);
+    return true;
 }

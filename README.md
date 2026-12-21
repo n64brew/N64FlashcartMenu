@@ -152,6 +152,7 @@ The current state of support is:
 * Zip archive browsing and file extraction.
 * Controller Pak backup and restore (including individual notes).
 * Game art image switching.
+* N64 ROM patch (APS, IPS, BPS, xdelta) support.
 
 
 ## Aims
@@ -165,7 +166,7 @@ The current state of support is:
 ## Flashcart specific information
 
 ### SummerCart64
-Download the latest `sc64menu.n64` file from the [releases](https://github.com/Polprzewodnikowy/N64FlashcartMenu/releases/) page, then put it in the root directory of your SD card.  
+Download the latest `sc64menu.n64` file from the [releases](https://github.com/n64brew/N64FlashcartMenu/releases/) page, then put it in the root directory of your SD card.  
   
 > [!TIP]
 > A quick video tutorial can be found here:
@@ -175,11 +176,11 @@ Download the latest `sc64menu.n64` file from the [releases](https://github.com/P
 
 ### 64drive
 * Ensure the cart has the latest [firmware](https://64drive.retroactive.be/support.php) installed.
-* Download the latest `menu.bin` file from the [releases](https://github.com/Polprzewodnikowy/N64FlashcartMenu/releases/) page, then put it in the root directory of your SD card.
+* Download the latest `menu.bin` file from the [releases](https://github.com/n64brew/N64FlashcartMenu/releases/) page, then put it in the root directory of your SD card.
 
 
 # Contributors
-The features in this project were made possible by the [contributors](https://github.com/Polprzewodnikowy/N64FlashcartMenu/graphs/contributors).
+The features in this project were made possible by the [contributors](https://github.com/n64brew/N64FlashcartMenu/graphs/contributors).
 
 # License
 This project is released under the [GNU AFFERO GENERAL PUBLIC LICENSE](LICENSE.md) as compatible with all other dependent project licenses.  

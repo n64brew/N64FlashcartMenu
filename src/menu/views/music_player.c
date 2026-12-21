@@ -9,7 +9,6 @@
 #include "../sound.h"
 #include "../path.h"
 #include "../ui_components/constants.h"
-#include "../lang.h"
 #include "utils/fs.h"
 #include "views.h"
 
@@ -37,13 +36,12 @@ typedef enum {
     PLAYBACK_MODE_COUNT,
 } playback_mode_t;
 
-/* ── 改：playback_mode_name 走 _T() ── */
-static unsigned short playback_mode_name[] = {
-    [PLAYBACK_NORMAL]     = STR_MUSIC_PLAYBACK_NORMAL,
-    [PLAYBACK_LOOP]       = STR_MUSIC_PLAYBACK_LOOP,
-    [PLAYBACK_REPEAT_ONE] = STR_MUSIC_PLAYBACK_REPEAT_ONE,
-    [PLAYBACK_SHUFFLE]    = STR_MUSIC_PLAYBACK_SHUFFLE,
-    [PLAYBACK_PARTY]      = STR_MUSIC_PLAYBACK_PARTY,
+static const char *playback_mode_name[] = {
+    [PLAYBACK_NORMAL]     = "顺序播放",
+    [PLAYBACK_LOOP]       = "循环播放",
+    [PLAYBACK_REPEAT_ONE] = "单曲循环",
+    [PLAYBACK_SHUFFLE]    = "随机播放",
+    [PLAYBACK_PARTY]      = "派对模式",
 };
 
 typedef enum {
@@ -548,19 +546,18 @@ static void sanitize_rdpq_text (char *dst, const char *src, size_t dst_size) {
     dst[j] = '\0';
 }
 
-/* ── 改：错误字符串走 _T() ── */
 static char *convert_error_message (audioplayer_err_t err) {
     switch (err) {
         case AUDIOPLAYER_ERR_OUT_OF_MEM:
-            return (char *)_T(STR_MUSIC_ERR_OOM);
+            return (char *)"内存不足";
         case AUDIOPLAYER_ERR_IO:
-            return (char *)_T(STR_MUSIC_ERR_IO);
+            return (char *)"I/O 错误";
         case AUDIOPLAYER_ERR_NO_FILE:
-            return (char *)_T(STR_MUSIC_ERR_NO_FILE);
+            return (char *)"未加载音频文件";
         case AUDIOPLAYER_ERR_INVALID_FILE:
-            return (char *)_T(STR_MUSIC_ERR_INVALID);
+            return (char *)"无效的音频文件";
         default:
-            return (char *)_T(STR_MUSIC_ERR_UNKNOWN);
+            return (char *)"未知错误";
     }
 }
 
@@ -1105,14 +1102,13 @@ static void draw (menu_t *menu, surface_t *d) {
         duration_str, strlen(duration_str)
     );
 
-    /* ── 改：actions bar 全部走 _T() ── */
-    const char *a_action;
+        const char *a_action;
     if (audioplayer_is_playing()) {
-        a_action = _T(STR_MUSIC_ACT_PAUSE);
+        a_action = "暂停";
     } else if (audioplayer_is_finished()) {
-        a_action = _T(STR_MUSIC_ACT_REPLAY);
+        a_action = "重新播放";
     } else {
-        a_action = _T(STR_MUSIC_ACT_PLAY);
+        a_action = "播放";
     }
 
     ui_components_actions_bar_text_draw(
@@ -1120,7 +1116,7 @@ static void draw (menu_t *menu, surface_t *d) {
         ALIGN_LEFT, VALIGN_TOP,
         "A: %s\n"
         "B: %s\n",
-        a_action, _T(STR_MUSIC_ACT_EXIT)
+        a_action, "退出"
     );
 
     ui_components_actions_bar_text_draw(
@@ -1128,15 +1124,15 @@ static void draw (menu_t *menu, surface_t *d) {
         ALIGN_CENTER, VALIGN_TOP,
         "%s\n"
         "%s\n",
-        _T(STR_MUSIC_ACT_SEEK),
-        _T(STR_MUSIC_ACT_NEXT)
+        "◀ 快退 | 快进 ▶",
+        "▼ 下一曲"
     );
 
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_RIGHT, VALIGN_TOP,
         "R: %s\n",
-        _T(playback_mode_name[playback_mode])
+        playback_mode_name[playback_mode]
     );
 
     rdpq_detach_show();
@@ -1185,7 +1181,6 @@ static const float loading_progress[] = {
     0.95f,  /* step 6: play */
 };
 
-/* ── 改："Loading..." → _T(STR_MUSIC_LOADING) ── */
 static void draw_loading_screen (surface_t *d) {
     rdpq_attach(d, NULL);
 
@@ -1195,7 +1190,7 @@ static void draw_loading_screen (surface_t *d) {
     int idx = loading_step;
     int max_idx = (int)(sizeof(loading_progress) / sizeof(loading_progress[0])) - 1;
     if (idx > max_idx) idx = max_idx;
-    ui_components_loader_draw(loading_progress[idx], _T(STR_MUSIC_LOADING));
+    ui_components_loader_draw(loading_progress[idx], "加载中...");
 
     rdpq_detach_show();
 }

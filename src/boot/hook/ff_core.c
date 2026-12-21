@@ -1,4 +1,4 @@
-/* 冻结帧的通用核心（参见 ff_core.h）。独立实现，仅使用整数运算。 */
+/* 冻结画面的通用核心（参见 ff_core.h）。独立运行，仅使用整数运算。 */
 #include "ff_core.h"
 #include "ff_ucode.h"
 
@@ -18,7 +18,7 @@ static void zero(void *p, uint32_t n) {
     while (n--) *b++ = 0;
 }
 
-/* ---- 16.16 算术 ------------------------------------------------------------------------ */
+/* ---- 16.16 定点运算 ------------------------------------------------------------------ */
 
 fx ff_mul(fx a, fx b) {
     return (fx)(((int64_t)a * (int64_t)b + 32768) >> 16);
@@ -55,7 +55,7 @@ uint32_t ff_isqrt64(uint64_t v) {
     return (uint32_t)r;
 }
 
-/* 三维向量的 16.16 长度：平方为 32.32，32.32 的平方根为 16.16 */
+/* 计算三维向量的 16.16 长度：平方值为 32.32，32.32 数值的平方根为 16.16。 */
 static fx norm3(const fx v[3]) {
     uint64_t s = (uint64_t)((int64_t)v[0] * v[0]) + (uint64_t)((int64_t)v[1] * v[1]) + (uint64_t)((int64_t)v[2] * v[2]);
     return (fx)ff_isqrt64(s);
@@ -68,11 +68,11 @@ static fx dot3(const fx a[3], const fx b[3]) {
 
 static fx absfx(fx x) { return x < 0 ? -x : x; }
 
-#define FX_PI     205887        /* 16.16 格式的圆周率 */
+#define FX_PI     205887        /* 16.16 格式的 π */
 #define FX_2PI    411775
 #define FX_HALFPI 102944
 
-static fx sin_reduced(fx x) {                   /* |x| <= pi/2：x - x^3/6 + x^5/120 - x^7/5040（误差 1e-4） */
+static fx sin_reduced(fx x) {                   /* |x| <= π/2：x - x^3/6 + x^5/120 - x^7/5040（误差约 1e-4） */
     fx x2 = ff_mul(x, x);
     fx term = x, sum = x;
     term = ff_mul(term, x2) / 6;   sum -= term;
@@ -91,10 +91,10 @@ fx ff_sin(fx x) {
 
 fx ff_cos(fx x) { return ff_sin(x + FX_HALFPI); }
 
-/* ---- 根据微码版本字符串判断其系列 ---------------------------------------------------- */
+/* ---- 根据微码版本字符串识别微码类别 ----------------------------------------------- */
 
 #if defined(FF_HOST)
-/* 主机尝试两种编码并让遍历来决定；名称只是节省一次尝试 */
+/* 控制台会尝试两种编码并由遍历结果判断；此处识别名称只是为了省去一次尝试。 */
 int ff_family_of_string(const uint8_t *d, uint32_t len) {
     uint32_t i;
     if (len > 0x800u) len = 0x800u;
@@ -102,14 +102,14 @@ int ff_family_of_string(const uint8_t *d, uint32_t len) {
         const uint8_t *n;
         uint32_t j;
         if (d[i] != 'R' || d[i + 1] != 'S' || d[i + 2] != 'P' || d[i + 3] != ' ') continue;
-        if (d[i + 4] == 'S') return FF_FAM_F3D;                       /* "RSP SW Version"：Fast3D */
+        if (d[i + 4] == 'S') return FF_FAM_F3D;                       /* “RSP SW Version”：Fast3D */
         if (d[i + 4] != 'G') return -1;
-        n = d + i + 14;                                               /* "RSP Gfx ucode NAME ... d.dd" */
-        if (n[0] == 'S') return -1;                                   /* S2DEX：2D */
-        for (j = 0; (j < 8u) && (n[j] > ' '); j++) {                  /* 名称中有 2 或 Z：F3DEX2 系列 */
+        n = d + i + 14;                                               /* “RSP Gfx ucode NAME ... d.dd” */
+        if (n[0] == 'S') return -1;                                   /* S2DEX：2D 微码 */
+        for (j = 0; (j < 8u) && (n[j] > ' '); j++) {                  /* 名称中出现 2 或 Z，表示 F3DEX2 系列 */
             if (n[j] == '2' || n[j] == 'Z') return FF_FAM_F3DEX2;
         }
-        for (j = 1; (i + 14u + j + 3u < len) && (j < 48u); j++) {     /* 否则看版本号：2.xx 也属于该系列 */
+        for (j = 1; (i + 14u + j + 3u < len) && (j < 48u); j++) {     /* 否则根据版本号判断：2.xx 同样属于该系列 */
             if (n[j] == '.' && n[j - 1] >= '0' && n[j - 1] <= '9' && n[j + 1] >= '0' && n[j + 1] <= '9' && n[j + 2] >= '0' && n[j + 2] <= '9')
                 return (n[j - 1] >= '2') ? FF_FAM_F3DEX2 : FF_FAM_F3D;
         }
@@ -119,7 +119,7 @@ int ff_family_of_string(const uint8_t *d, uint32_t len) {
 }
 #endif
 
-/* ---- 矩阵 ------------------------------------------------------------------------------ */
+/* ---- 矩阵 ----------------------------------------------------------------------------- */
 
 void ff_mtx_decode(const uint8_t *raw, fx out[4][4]) {
     uint32_t i;
@@ -158,7 +158,7 @@ int ff_factor(const fx m[4][4], struct ff_persp *p) {
     p->ok = 0;
     for (i = 0; i < 3u; i++) n3[i] = m[i][3];
     s = norm3(n3);
-    if (s < 131) return 0;                                          /* 0.002 */
+    if (s < 131) return 0;                                          /* 约为 0.002 */
     for (i = 0; i < 3u; i++) r2[i] = ff_div(-n3[i], s);
     {
         fx col0[3] = {m[0][0], m[1][0], m[2][0]}, col1[3] = {m[0][1], m[1][1], m[2][1]}, col2[3] = {m[0][2], m[1][2], m[2][2]};
@@ -182,7 +182,7 @@ int ff_factor(const fx m[4][4], struct ff_persp *p) {
     if (x > err) err = x;
     x = absfx(dot3(r1, r2));
     if (x > err) err = x;
-    if (err > 3277) return 0;                                       /* 0.05 */
+    if (err > 3277) return 0;                                       /* 约为 0.05 */
     t2 = ff_div(-m[3][3], s);
     p->s = s;
     p->a = ff_div(a_s, s);
@@ -199,15 +199,15 @@ int ff_factor(const fx m[4][4], struct ff_persp *p) {
         p->rot[i][1] = r1[i];
         p->rot[i][2] = r2[i];
     }
-    /* near = d / (c - 1)，far = d / (c + 1)，以整数单位表示（64 位：far 可超过 32767） */
+    /* near = d / (c - 1)，far = d / (c + 1)，以整数单位表示（使用 64 位可使 far 超过 32767）。 */
     p->near_i = (p->c - FX_ONE) ? (int32_t)(div64((int64_t)p->d, (int64_t)(p->c - FX_ONE))) : 0;
     p->far_i = (p->c + FX_ONE) ? (int32_t)(div64((int64_t)p->d, (int64_t)(p->c + FX_ONE))) : 0;
     p->has_view = 0;
 #if defined(FF_HOST)
-    for (i = 0; i < 3u; i++) {                                      /* 仅用于报告：主机从不会查询 */
+    for (i = 0; i < 3u; i++) {                                      /* 仅用于报告；控制台不会读取此字段 */
         uint32_t j;
         for (j = 0; j < 3u; j++)
-            if (absfx(p->rot[i][j] - ((i == j) ? FX_ONE : 0)) > 655) p->has_view = 1;   /* 0.01 */
+            if (absfx(p->rot[i][j] - ((i == j) ? FX_ONE : 0)) > 655) p->has_view = 1;   /* 约为 0.01 */
         if (absfx(p->t[i]) > 655) p->has_view = 1;
     }
 #endif
@@ -217,11 +217,11 @@ int ff_factor(const fx m[4][4], struct ff_persp *p) {
 
 void ff_rebuild(const struct ff_persp *p, const fx delta[4][4], int32_t far_units, fx zoom, fx out[4][4]) {
     fx v[4][4], pr[4][4], tmp[4][4];
-    fx c = p->c, d = p->d, sz = ff_mul(p->s, zoom);   /* 缩放后的焦距和斜切项：视场 */
+    fx c = p->c, d = p->d, sz = ff_mul(p->s, zoom);   /* 缩放焦距和斜投影项，即视野范围 */
     uint32_t i, j;
     if (far_units > 0 && p->near_i > 0) {
-        /* c = (n + f) / (n - f)，d = 2 n f / (n - f)，n 来自缩放因子（16.16），f 为整数单位 */
-        int64_t n = ((int64_t)p->d << 16) / (int64_t)(p->c - FX_ONE);      /* 16.16 */
+        /* c = (n + f) / (n - f)，d = 2 n f / (n - f)；n 来自分解因子（16.16），f 为整数单位。 */
+        int64_t n = ((int64_t)p->d << 16) / (int64_t)(p->c - FX_ONE);      /* 16.16 定点数 */
         int64_t f = (int64_t)far_units << 16;
         c = clampfx(div64((n + f) << 16, n - f));
         d = clampfx(div64(((2 * n * f) >> 16) << 16, n - f));
@@ -259,8 +259,7 @@ void ff_delta(fx yaw, fx pitch, fx roll, const fx pos[3], fx out[4][4]) {
             for (k = 0; k < 3u; k++) s += (int64_t)rx[i][k] * ry[k][j];
             o[i][j] = (fx)((s + 32768) >> 16);
         }
-    /* 滚转最先应用：这样无论倾斜如何，视角都按屏幕方向工作（推杆向上
-     * 即屏幕向上） */
+    /* 先应用翻滚角：之后视角操作始终遵循屏幕方向，不受画面倾斜影响（摇杆向上即画面向上）。 */
     for (i = 0; i < 3u; i++) {
         fx a = o[i][0], b = o[i][1];
         o[i][0] = ff_mul(cr, a) - ff_mul(sr, b);
@@ -277,7 +276,7 @@ void ff_delta(fx yaw, fx pitch, fx roll, const fx pos[3], fx out[4][4]) {
     out[3][3] = FX_ONE;
 }
 
-/* ---- 遍历 ------------------------------------------------------------------------------ */
+/* ---- 显示列表遍历 --------------------------------------------------------------------- */
 
 void ff_mark(struct ff_map *m, uint32_t addr, uint32_t len) {
     uint32_t b = addr / FF_BLOCK, e = (addr + len - 1u) / FF_BLOCK;
@@ -303,14 +302,14 @@ static int valid_op(uint32_t family, uint32_t op) {
     if (family == FF_FAM_F3D)
         return (op == 0x00u || op == 0x01u || op == 0x03u || op == 0x04u || op == 0x06u || op == 0x09u || (op >= 0xAFu && op <= 0xBFu));
 #if FF_CBFD
-    if (family == FF_FAM_F3DEX2CBFD && op >= 0x10u && op <= 0x1Fu) return 1;   /* 每个含四个三角形 */
+    if (family == FF_FAM_F3DEX2CBFD && op >= 0x10u && op <= 0x1Fu) return 1;   /* 每条命令绘制四个三角形 */
 #endif
     return (op <= 0x08u || (op >= 0xD3u && op <= 0xE3u) || op == 0xF1u);
 }
 
 #if FF_CBFD
 static const uint32_t ff_cbfd_crc[] = {
-    0xE1E93B36u,          /* Conker's Bad Fur Day（美版） */
+    0xE1E93B36u,          /* 《Conker's Bad Fur Day》（美国版） */
 };
 
 int ff_cbfd_text(const struct ff_mem *mem, uint32_t text) {
@@ -343,7 +342,7 @@ int ff_walk(const struct ff_mem *mem, uint32_t data_ptr, uint32_t family, const 
     uint32_t depth = 0, unknown = 0, pc = data_ptr, i;
     uint32_t op_dl, op_enddl, op_mtx, op_mw, op_lu, cur_cimg = 0;
 #if FF_CBFD
-    uint32_t half1 = 0;                     /* 最后一个 RDPHALF_1 的字：微码切换所指定的数据 */
+    uint32_t half1 = 0;                     /* 最近一条 RDPHALF_1 命令的数据；微码切换命令会引用它 */
 #endif
     zero(m, sizeof *m);
     m->family = family;
@@ -354,7 +353,7 @@ int ff_walk(const struct ff_mem *mem, uint32_t data_ptr, uint32_t family, const 
     } else {
         op_dl = FF_F3DEX2_DL; op_enddl = FF_F3DEX2_ENDDL; op_mtx = FF_F3DEX2_MTX; op_mw = FF_F3DEX2_MOVEWORD; op_lu = FF_F3DEX2_LOAD_UCODE;
 #if FF_CBFD
-        if (family == FF_FAM_F3DEX2CBFD) op_lu = 0x100u;   /* 0xDD 在那里切换光照：普通命令 */
+        if (family == FF_FAM_F3DEX2CBFD) op_lu = 0x100u;   /* 此微码中 0xDD 用于切换光照，是普通命令 */
 #endif
     }
 #define RESOLVE(a) ((m->seg[((a) >> 24) & 0xFu] + ((a) & 0x00FFFFFFu)) & 0x00FFFFFFu)
@@ -370,8 +369,8 @@ int ff_walk(const struct ff_mem *mem, uint32_t data_ptr, uint32_t family, const 
         m->commands++;
         ra = RESOLVE(w1);
         ff_mark(m, pc, 8u);
-        /* 命令读取的内容：矩阵、顶点、移动的内存、纹理图像（此处范围未知：
-         * 宽松估计为 256 KiB）、精灵基址、DMA */
+        /* 记录命令读取的数据：矩阵、顶点、移动内存、纹理图像（此处无法确定大小，预留 256 KiB）、
+         * 精灵基址或 DMA 数据。 */
         if (op == op_mtx) ff_mark(m, ra, 64u);
         else if (op == ((family == FF_FAM_F3D) ? 0x04u : 0x01u)) ff_mark(m, ra, 1024u);
         else if (op == ((family == FF_FAM_F3D) ? 0x03u : 0xDCu)) ff_mark(m, ra, 256u);
@@ -379,9 +378,8 @@ int ff_walk(const struct ff_mem *mem, uint32_t data_ptr, uint32_t family, const 
         else if ((family == FF_FAM_F3D) ? (op == 0x09u) : (op == 0xD6u)) ff_mark(m, ra, 0x2000u);
 #if FF_CBFD
         if (family == FF_FAM_F3DEX2CBFD) {
-            /* 切换到该帧的第二个微码（Conker：第 178 条命令处从 F3DEXBG 切换到 F3DEX）：
-             * RSP 会读取其代码和覆盖层以及之前的 RDPHALF_1 所指定的数据；
-             * 备用缓冲区不得落在那里 */
+            /* 切换到画面使用的第二个微码（《Conker's Bad Fur Day》在第 178 条命令处从 F3DEXBG 切到 F3DEX）：
+             * RSP 会读取其代码、覆盖层，以及此前 RDPHALF_1 指定的数据；备用缓冲区不得落在这些区域。 */
             if (op == FF_F3DEX2_RDPHALF_1) half1 = w1;
             if (op == FF_F3DEX2_LOAD_UCODE) {
                 ff_mark(m, w1 & 0x00FFFFFFu, 0x1800u);
@@ -440,7 +438,7 @@ int ff_walk(const struct ff_mem *mem, uint32_t data_ptr, uint32_t family, const 
                                 uint32_t w;
                                 p.addr = addr;
                                 p.loads = 1u;
-                                for (w = 0; w < sizeof p / 4u; w++) dst[w] = src[w];   /* （blob 中没有 memcpy） */
+                                for (w = 0; w < sizeof p / 4u; w++) dst[w] = src[w];   /* hook 二进制中不能调用 memcpy */
                                 m->n_persp++;
                             } else {
                                 anomaly(m, pc, 0x105u);
@@ -468,13 +466,12 @@ int ff_walk(const struct ff_mem *mem, uint32_t data_ptr, uint32_t family, const 
             pc += 8u;
             continue;
         }
-        if (op == op_lu) { anomaly(m, pc, 0x106u); break; }           /* 列表中途的微码切换：不遍历 */
+        if (op == op_lu) { anomaly(m, pc, 0x106u); break; }           /* 列表中途切换微码：不继续遍历 */
         if (op == FF_RDP_SETCIMG) {
             uint32_t addr = ra;
-            /* （被拒绝范围内的彩色图像不算异常：此时查看器会将帧绘制到它自己的
-             * 备用缓冲区中，见 ff_view.c；《宝可梦竞技场 2》的战斗场景会绘制到
-             * 钩子主区域下方的缓冲区中。但那里的深度图像仍算异常：没有任何东西
-             * 可以替代它。） */
+            /* 颜色图像位于禁止访问范围内不算异常：查看器会将画面绘制到自己的备用缓冲区（ff_view.c）；
+             *《Pokemon Stadium 2》的战斗场景会绘制到 hook 所在区域下方的缓冲区。但深度图像位于该区域仍属异常，
+             * 因为没有其他缓冲区可替代它。 */
             cur_cimg = addr;
             if (m->n_cimg < FF_MAX_CIMG) {
                 m->cimg[m->n_cimg].pc = pc;
@@ -505,7 +502,7 @@ int ff_walk(const struct ff_mem *mem, uint32_t data_ptr, uint32_t family, const 
             if (m->n_rect < FF_MAX_RECT) {
                 uint32_t full = 0;
                 uint32_t lrx = (w0 >> 12) & 0xFFFu, lry = w0 & 0xFFFu, ulx = (w1 >> 12) & 0xFFFu, uly = w1 & 0xFFFu;
-                if (op == FF_RDP_FILLRECT) full = 0x80000000u;                /* 填充：较大时视为清屏（由查看器决定） */
+                if (op == FF_RDP_FILLRECT) full = 0x80000000u;                /* 填充命令：尺寸较大时视作清屏（由查看器判断） */
                 m->rect_dim[m->n_rect] = (((lrx - ulx) >> 2) << 16) | ((lry - uly) >> 2);
                 m->rect_cimg[m->n_rect] = cur_cimg;
                 m->rect_pc[m->n_rect++] = pc | full;
@@ -522,8 +519,8 @@ int ff_walk(const struct ff_mem *mem, uint32_t data_ptr, uint32_t family, const 
 #undef RESOLVE
 #undef DENIED
     if (!m->ended && m->anomalies == 0) anomaly(m, pc, 0x107u);
-    {                                                                  /* 被提及次数最多的彩色图像，
-                                                                        * 排除（以彩色图像清屏的）深度图像 */
+    {                                                                  /* 统计最常被引用的颜色图像；不计以颜色图像方式清除的
+                                                                        * 深度图像 */
         uint32_t best = 0, k, j;
         for (k = 0; k < m->n_cimg; k++) {
             uint32_t n = 0, isz = 0;

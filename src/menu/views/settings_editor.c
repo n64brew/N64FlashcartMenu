@@ -1,14 +1,16 @@
 /**
  * @file view_settings.c
- * @brief 菜单设置界面（含多语言选择，全 _T() 化）
+ * @brief 菜单设置界面
  */
 
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
+#include <dir.h>
 #include "../sound.h"
 #include "../settings.h"
-#include "../lang.h"
+#include "../path.h"
+#include "utils/fs.h"
 #include "views.h"
 
 /* =========================
@@ -16,6 +18,18 @@
    ========================= */
 
 static bool show_message_reset_settings = false;
+
+#define BGM_FILE_MAX 32
+static char *bgm_files[BGM_FILE_MAX];
+static int bgm_file_count = 0;
+static component_context_menu_t *bgm_file_menu = NULL;
+static const char *bgm_extensions[] = { "mp3", "flac", NULL };
+
+#define FONT_FILE_MAX 32
+static char *font_files[FONT_FILE_MAX];
+static int font_file_count = 0;
+static component_context_menu_t *font_file_menu = NULL;
+static const char *font_extensions[] = { "font64", NULL };
 
 /* =========================
    设置项回调
@@ -36,6 +50,11 @@ static void set_protected_entries_type(
         (bool)(uintptr_t)arg;
     settings_save(&menu->settings);
     menu->browser.reload = true;
+}
+
+static void set_wrap_file_list_scrolling_type(menu_t *menu, void *arg) {
+    menu->settings.wrap_file_list_scrolling = (bool)(uintptr_t)arg;
+    settings_save(&menu->settings);
 }
 
 static void set_use_saves_folder_type(
@@ -77,22 +96,243 @@ static void set_soundfx_enabled_type(
     settings_save(&menu->settings);
 }
 
-static void set_bgm_enabled_type(
+static void set_bgm_mode_type(
     menu_t *menu, void *arg) {
-    menu->settings.bgm_enabled =
-        (bool)(uintptr_t)arg;
+    menu->settings.bgm_mode =
+        (bgm_mode_t)(uintptr_t)arg;
+    sound_use_bgm(menu->settings.bgm_mode);
     settings_save(&menu->settings);
+}
+
+static const char *format_bgm_mode(bgm_mode_t mode) {
+    switch (mode) {
+        case BGM_MODE_LOOP_ONE:
+            return "打开（循环单首）";
+        case BGM_MODE_LOOP_ALL:
+            return "打开（循环全部）";
+        default:
+            return "关闭";
+    }
+}
+
+static void bgm_file_noop(menu_t *menu, void *arg) {
+    (void)menu;
+    (void)arg;
+}
+
+static void set_bgm_file(menu_t *menu, void *arg) {
+    int index = (int)(uintptr_t)arg;
+    if (index < 0 || index >= bgm_file_count || !bgm_files[index]) {
+        return;
+    }
+    free(menu->settings.bgm_file);
+    menu->settings.bgm_file = strdup(bgm_files[index]);
+    sound_set_bgm_file(menu->storage_prefix, menu->settings.bgm_file);
+    settings_save(&menu->settings);
+}
+
+static int get_bgm_file_current_selection(menu_t *menu) {
+    if (menu->settings.bgm_file) {
+        for (int i = 0; i < bgm_file_count; i++) {
+            if (strcmp(bgm_files[i], menu->settings.bgm_file) == 0) {
+                return i;
+            }
+        }
+    }
+    return 0;
+}
+
+static int bgm_file_compare(const void *a, const void *b) {
+    const char *sa = *(const char *const *)a;
+    const char *sb = *(const char *const *)b;
+    return strcasecmp(sa, sb);
+}
+
+static void bgm_files_free(void) {
+    for (int i = 0; i < bgm_file_count; i++) {
+        free(bgm_files[i]);
+        bgm_files[i] = NULL;
+    }
+    bgm_file_count = 0;
+    free(bgm_file_menu);
+    bgm_file_menu = NULL;
+}
+
+static void bgm_files_scan(menu_t *menu) {
+    bgm_files_free();
+
+    path_t *dir = path_init(menu->storage_prefix, MENU_BGM_DIRECTORY);
+    directory_create(path_get(dir));
+
+    dir_t info;
+    int result = dir_findfirst(path_get(dir), &info);
+    while (result == 0) {
+        if (info.d_type != DT_DIR && bgm_file_count < BGM_FILE_MAX) {
+            const char *ext = file_get_extension(info.d_name);
+            if (ext && file_has_extensions_ex(ext, bgm_extensions)) {
+                char *name = strdup(info.d_name);
+                if (name) {
+                    bgm_files[bgm_file_count++] = name;
+                }
+            }
+        }
+        result = dir_findnext(path_get(dir), &info);
+    }
+    path_free(dir);
+
+    if (bgm_file_count > 1) {
+        qsort(bgm_files, bgm_file_count, sizeof(char *), bgm_file_compare);
+    }
+
+    int item_count = (bgm_file_count > 0) ? bgm_file_count : 1;
+    size_t menu_size = sizeof(component_context_menu_t) +
+        (size_t)(item_count + 1) * sizeof(((component_context_menu_t *)0)->list[0]);
+    bgm_file_menu = calloc(1, menu_size);
+    if (!bgm_file_menu) {
+        return;
+    }
+    bgm_file_menu->get_default_selection = get_bgm_file_current_selection;
+
+    if (bgm_file_count == 0) {
+        bgm_file_menu->list[0].text = "未找到音频文件";
+        bgm_file_menu->list[0].action = bgm_file_noop;
+        bgm_file_menu->list[0].gray = true;
+    } else {
+        for (int i = 0; i < bgm_file_count; i++) {
+            bgm_file_menu->list[i].text = bgm_files[i];
+            bgm_file_menu->list[i].action = set_bgm_file;
+            bgm_file_menu->list[i].arg = (void *)(uintptr_t)i;
+        }
+    }
+    bgm_file_menu->list[item_count].text = NULL;
+}
+
+static bool font_setting_matches(const char *setting, const char *filename) {
+    static const char prefix[] = "fonts/";
+    size_t prefix_len = sizeof(prefix) - 1;
+    return setting && strncmp(setting, prefix, prefix_len) == 0 &&
+        strcmp(setting + prefix_len, filename) == 0;
+}
+
+static void set_font_file(menu_t *menu, void *arg) {
+    int index = (int)(uintptr_t)arg;
+    if (index < 0 || index > font_file_count) {
+        return;
+    }
+
+    char *new_value = NULL;
+    const char *selected = "";
+    if (index > 0) {
+        static const char prefix[] = "fonts/";
+        size_t prefix_len = sizeof(prefix) - 1;
+        size_t filename_len = strlen(font_files[index - 1]);
+        new_value = malloc(prefix_len + filename_len + 1);
+        if (!new_value) {
+            return;
+        }
+        memcpy(new_value, prefix, prefix_len);
+        memcpy(new_value + prefix_len, font_files[index - 1], filename_len + 1);
+        selected = new_value;
+    }
+
+    if (strcmp(menu->settings.font_file ? menu->settings.font_file : "", selected) != 0) {
+        char *saved_value = strdup(selected);
+        if (saved_value) {
+            free(menu->settings.font_file);
+            menu->settings.font_file = saved_value;
+            settings_save(&menu->settings);
+            menu_show_error(menu, (char *)"字体设置已保存，请重启主机以应用新字库。");
+        }
+    }
+    free(new_value);
+}
+
+static int get_font_file_current_selection(menu_t *menu) {
+    for (int i = 0; i < font_file_count; i++) {
+        if (font_setting_matches(menu->settings.font_file, font_files[i])) {
+            return i + 1;
+        }
+    }
+    return 0;
+}
+
+static int font_file_compare(const void *a, const void *b) {
+    const char *sa = *(const char *const *)a;
+    const char *sb = *(const char *const *)b;
+    return strcasecmp(sa, sb);
+}
+
+static void font_files_free(void) {
+    for (int i = 0; i < font_file_count; i++) {
+        free(font_files[i]);
+        font_files[i] = NULL;
+    }
+    font_file_count = 0;
+    free(font_file_menu);
+    font_file_menu = NULL;
+}
+
+static void font_files_scan(menu_t *menu) {
+    font_files_free();
+
+    path_t *dir = path_init(menu->storage_prefix, MENU_FONT_DIRECTORY);
+    directory_create(path_get(dir));
+
+    dir_t info;
+    int result = dir_findfirst(path_get(dir), &info);
+    while (result == 0) {
+        if (info.d_type != DT_DIR && font_file_count < FONT_FILE_MAX) {
+            const char *ext = file_get_extension(info.d_name);
+            if (ext && file_has_extensions_ex(ext, font_extensions)) {
+                char *name = strdup(info.d_name);
+                if (name) {
+                    font_files[font_file_count++] = name;
+                }
+            }
+        }
+        result = dir_findnext(path_get(dir), &info);
+    }
+    path_free(dir);
+
+    if (font_file_count > 1) {
+        qsort(font_files, font_file_count, sizeof(char *), font_file_compare);
+    }
+
+    size_t item_count = (size_t)font_file_count + 1;
+    size_t menu_size = sizeof(component_context_menu_t) +
+        (item_count + 1) * sizeof(((component_context_menu_t *)0)->list[0]);
+    font_file_menu = calloc(1, menu_size);
+    if (!font_file_menu) {
+        return;
+    }
+    font_file_menu->get_default_selection = get_font_file_current_selection;
+    font_file_menu->list[0].text = "默认内置";
+    font_file_menu->list[0].action = set_font_file;
+    font_file_menu->list[0].arg = (void *)(uintptr_t)0;
+    for (int i = 0; i < font_file_count; i++) {
+        font_file_menu->list[i + 1].text = font_files[i];
+        font_file_menu->list[i + 1].action = set_font_file;
+        font_file_menu->list[i + 1].arg = (void *)(uintptr_t)(i + 1);
+    }
+    font_file_menu->list[item_count].text = NULL;
+}
+
+static const char *get_font_file_display_name(menu_t *menu) {
+    if (!menu->settings.font_file || !menu->settings.font_file[0]) {
+        return "默认内置";
+    }
+    for (int i = 0; i < font_file_count; i++) {
+        if (font_setting_matches(menu->settings.font_file, font_files[i])) {
+            return font_files[i];
+        }
+    }
+    return menu->settings.font_file;
 }
 
 static void set_preview_enabled_type(
     menu_t *menu, void *arg) {
     menu->settings.preview_enabled =
         (bool)(uintptr_t)arg;
-    settings_save(&menu->settings);
-}
-
-static void set_preview_type(menu_t *menu, void *arg) {
-    menu->settings.preview_type = (int)(uintptr_t)arg;
     settings_save(&menu->settings);
     menu->browser.reload = true;
 }
@@ -104,25 +344,13 @@ static void set_pal60_type(menu_t *menu, void *arg) {
 
 static void set_joybus_rtc_enabled_type(menu_t *menu, void *arg) {
     menu->settings.joybus_rtc_enabled = (bool)(uintptr_t)arg;
-}
-
-static void set_wrap_file_list_scrolling_type(menu_t *menu, void *arg) {
-    menu->settings.wrap_file_list_scrolling = (bool)(uintptr_t)arg;
     settings_save(&menu->settings);
 }
 
-static int get_wrap_file_list_scrolling_current_selection(menu_t *menu) {
-    return menu->settings.wrap_file_list_scrolling ? 0 : 1;
+static void set_shadow_cpak_enabled_type(menu_t *menu, void *arg) {
+    menu->settings.shadow_cpak_enabled = (bool)(uintptr_t)arg;
+    settings_save(&menu->settings);
 }
-
-static component_context_menu_t set_wrap_file_list_scrolling_context_menu = {
-    .get_default_selection = get_wrap_file_list_scrolling_current_selection,
-    .list = {
-        { NULL, set_wrap_file_list_scrolling_type, (void *)(uintptr_t)true },
-        { NULL, set_wrap_file_list_scrolling_type, (void *)(uintptr_t)false },
-        COMPONENT_CONTEXT_MENU_LIST_END,
-    }
-};
 
 #ifndef FEATURE_AUTOLOAD_ROM_ENABLED
 static void set_use_rom_fast_reboot_enabled_type(
@@ -183,17 +411,7 @@ static void remove_background_image (menu_t *menu, void *arg) {
 }
 
 /* =========================
-   语言切换回调
-   ========================= */
-
-static void set_language_type(menu_t *menu, void *arg) {
-    menu->settings.language = (lang_id_t)(uintptr_t)arg;
-    lang_set(menu->settings.language);
-    settings_save(&menu->settings);
-}
-
-/* =========================
-   子菜单（.text 全部 NULL，运行时填充）
+   子菜单
    ========================= */
 
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
@@ -207,9 +425,9 @@ set_loading_progress_bar_enabled_context_menu = {
     .get_default_selection =
         get_loading_progress_bar_enabled_current_selection,
     .list = {
-        { NULL, set_loading_progress_bar_enabled_type,
+        { "开启", set_loading_progress_bar_enabled_type,
           (void *)(uintptr_t)true },
-        { NULL, set_loading_progress_bar_enabled_type,
+        { "关闭", set_loading_progress_bar_enabled_type,
           (void *)(uintptr_t)false },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
@@ -226,9 +444,9 @@ set_protected_entries_type_context_menu = {
     .get_default_selection =
         get_protected_entries_current_selection,
     .list = {
-        { NULL, set_protected_entries_type,
+        { "开启", set_protected_entries_type,
           (void *)(uintptr_t)true },
-        { NULL, set_protected_entries_type,
+        { "关闭", set_protected_entries_type,
           (void *)(uintptr_t)false },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
@@ -244,28 +462,37 @@ set_soundfx_enabled_type_context_menu = {
     .get_default_selection =
         get_soundfx_enabled_current_selection,
     .list = {
-        { NULL, set_soundfx_enabled_type,
+        { "开启", set_soundfx_enabled_type,
           (void *)(uintptr_t)true },
-        { NULL, set_soundfx_enabled_type,
+        { "关闭", set_soundfx_enabled_type,
           (void *)(uintptr_t)false },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
 
-static int get_bgm_enabled_current_selection(
+static int get_bgm_mode_current_selection(
     menu_t *menu) {
-    return menu->settings.bgm_enabled ? 0 : 1;
+    switch (menu->settings.bgm_mode) {
+        case BGM_MODE_LOOP_ONE:
+            return 0;
+        case BGM_MODE_LOOP_ALL:
+            return 1;
+        default:
+            return 2;
+    }
 }
 
 static component_context_menu_t
-set_bgm_enabled_type_context_menu = {
+set_bgm_mode_context_menu = {
     .get_default_selection =
-        get_bgm_enabled_current_selection,
+        get_bgm_mode_current_selection,
     .list = {
-        { NULL, set_bgm_enabled_type,
-          (void *)(uintptr_t)true },
-        { NULL, set_bgm_enabled_type,
-          (void *)(uintptr_t)false },
+        { "打开（循环单首）", set_bgm_mode_type,
+          (void *)(uintptr_t)BGM_MODE_LOOP_ONE },
+        { "打开（循环全部）", set_bgm_mode_type,
+          (void *)(uintptr_t)BGM_MODE_LOOP_ALL },
+        { "关闭", set_bgm_mode_type,
+          (void *)(uintptr_t)BGM_MODE_OFF },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
@@ -280,23 +507,10 @@ set_preview_enabled_type_context_menu = {
     .get_default_selection =
         get_preview_enabled_current_selection,
     .list = {
-        { NULL, set_preview_enabled_type,
+        { "开启", set_preview_enabled_type,
           (void *)(uintptr_t)true },
-        { NULL, set_preview_enabled_type,
+        { "关闭", set_preview_enabled_type,
           (void *)(uintptr_t)false },
-        COMPONENT_CONTEXT_MENU_LIST_END,
-    }
-};
-
-static int get_preview_type_current_selection(menu_t *menu) {
-    return menu->settings.preview_type;
-}
-
-static component_context_menu_t set_preview_type_context_menu = {
-    .get_default_selection = get_preview_type_current_selection,
-    .list = {
-        { NULL, set_preview_type, (void *)(uintptr_t)0 },
-        { NULL, set_preview_type, (void *)(uintptr_t)1 },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
@@ -311,9 +525,9 @@ set_use_saves_folder_type_context_menu = {
     .get_default_selection =
         get_use_saves_folder_current_selection,
     .list = {
-        { NULL, set_use_saves_folder_type,
+        { "开启", set_use_saves_folder_type,
           (void *)(uintptr_t)true },
-        { NULL, set_use_saves_folder_type,
+        { "关闭", set_use_saves_folder_type,
           (void *)(uintptr_t)false },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
@@ -329,9 +543,9 @@ set_show_saves_folder_type_context_menu = {
     .get_default_selection =
         get_show_saves_folder_current_selection,
     .list = {
-        { NULL, set_show_saves_folder_type,
+        { "开启", set_show_saves_folder_type,
           (void *)(uintptr_t)true },
-        { NULL, set_show_saves_folder_type,
+        { "关闭", set_show_saves_folder_type,
           (void *)(uintptr_t)false },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
@@ -347,9 +561,9 @@ set_show_save_files_type_context_menu = {
     .get_default_selection =
         get_show_save_files_current_selection,
     .list = {
-        { NULL, set_show_save_files_type,
+        { "开启", set_show_save_files_type,
           (void *)(uintptr_t)true },
-        { NULL, set_show_save_files_type,
+        { "关闭", set_show_save_files_type,
           (void *)(uintptr_t)false },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
@@ -365,9 +579,9 @@ set_show_cheat_files_type_context_menu = {
     .get_default_selection =
         get_show_cheat_files_current_selection,
     .list = {
-        { NULL, set_show_cheat_files_type,
+        { "开启", set_show_cheat_files_type,
           (void *)(uintptr_t)true },
-        { NULL, set_show_cheat_files_type,
+        { "关闭", set_show_cheat_files_type,
           (void *)(uintptr_t)false },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
@@ -380,8 +594,34 @@ static int get_pal60_current_selection(menu_t *menu) {
 static component_context_menu_t set_pal60_type_context_menu = {
     .get_default_selection = get_pal60_current_selection,
     .list = {
-        { NULL, set_pal60_type, (void *)(uintptr_t)true },
-        { NULL, set_pal60_type, (void *)(uintptr_t)false },
+        { "开启", set_pal60_type, (void *)(uintptr_t)true },
+        { "关闭", set_pal60_type, (void *)(uintptr_t)false },
+        COMPONENT_CONTEXT_MENU_LIST_END,
+    }
+};
+
+static int get_wrap_file_list_scrolling_current_selection(menu_t *menu) {
+    return menu->settings.wrap_file_list_scrolling ? 0 : 1;
+}
+
+static component_context_menu_t set_wrap_file_list_scrolling_context_menu = {
+    .get_default_selection = get_wrap_file_list_scrolling_current_selection,
+    .list = {
+        { "开启", set_wrap_file_list_scrolling_type, (void *)(uintptr_t)true },
+        { "关闭", set_wrap_file_list_scrolling_type, (void *)(uintptr_t)false },
+        COMPONENT_CONTEXT_MENU_LIST_END,
+    }
+};
+
+static int get_shadow_cpak_enabled_current_selection(menu_t *menu) {
+    return menu->settings.shadow_cpak_enabled ? 0 : 1;
+}
+
+static component_context_menu_t set_shadow_cpak_enabled_context_menu = {
+    .get_default_selection = get_shadow_cpak_enabled_current_selection,
+    .list = {
+        { "开启", set_shadow_cpak_enabled_type, (void *)(uintptr_t)true },
+        { "关闭", set_shadow_cpak_enabled_type, (void *)(uintptr_t)false },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
@@ -393,8 +633,8 @@ static int get_joybus_rtc_current_selection(menu_t *menu) {
 static component_context_menu_t set_joybus_rtc_enabled_type_context_menu = {
     .get_default_selection = get_joybus_rtc_current_selection,
     .list = {
-        { NULL, set_joybus_rtc_enabled_type, (void *)(uintptr_t)true },
-        { NULL, set_joybus_rtc_enabled_type, (void *)(uintptr_t)false },
+        { "开启", set_joybus_rtc_enabled_type, (void *)(uintptr_t)true },
+        { "关闭", set_joybus_rtc_enabled_type, (void *)(uintptr_t)false },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
@@ -406,8 +646,8 @@ static int get_reset_restarts_rom_current_selection (menu_t *menu) {
 static component_context_menu_t set_reset_button_context_menu = {
     .get_default_selection = get_reset_restarts_rom_current_selection,
     .list = {
-        {.text = "Menu", .action = set_reset_restarts_rom_type, .arg = (void *)(uintptr_t)(false) },
-        {.text = "Restart game", .action = set_reset_restarts_rom_type, .arg = (void *)(uintptr_t)(true) },
+        {.text = "返回菜单", .action = set_reset_restarts_rom_type, .arg = (void *)(uintptr_t)(false) },
+        {.text = "重启游戏", .action = set_reset_restarts_rom_type, .arg = (void *)(uintptr_t)(true) },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
@@ -422,9 +662,9 @@ set_use_rom_fast_reboot_context_menu = {
     .get_default_selection =
         get_use_rom_fast_reboot_current_selection,
     .list = {
-        { NULL, set_use_rom_fast_reboot_enabled_type,
+        { "开启", set_use_rom_fast_reboot_enabled_type,
           (void *)(uintptr_t)true },
-        { NULL, set_use_rom_fast_reboot_enabled_type,
+        { "关闭", set_use_rom_fast_reboot_enabled_type,
           (void *)(uintptr_t)false },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
@@ -442,9 +682,9 @@ set_show_browser_file_extensions_context_menu = {
     .get_default_selection =
         get_show_browser_file_extensions_current_selection,
     .list = {
-        { NULL, set_show_browser_file_extensions_type,
+        { "开启", set_show_browser_file_extensions_type,
           (void *)(uintptr_t)true },
-        { NULL, set_show_browser_file_extensions_type,
+        { "关闭", set_show_browser_file_extensions_type,
           (void *)(uintptr_t)false },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
@@ -460,9 +700,9 @@ set_show_browser_rom_tags_context_menu = {
     .get_default_selection =
         get_show_browser_rom_tags_current_selection,
     .list = {
-        { NULL, set_show_browser_rom_tags_type,
+        { "开启", set_show_browser_rom_tags_type,
           (void *)(uintptr_t)true },
-        { NULL, set_show_browser_rom_tags_type,
+        { "关闭", set_show_browser_rom_tags_type,
           (void *)(uintptr_t)false },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
@@ -478,58 +718,43 @@ set_rumble_enabled_type_context_menu = {
     .get_default_selection =
         get_rumble_enabled_current_selection,
     .list = {
-        { NULL, set_rumble_enabled_type,
+        { "开启", set_rumble_enabled_type,
           (void *)(uintptr_t)true },
-        { NULL, set_rumble_enabled_type,
+        { "关闭", set_rumble_enabled_type,
           (void *)(uintptr_t)false },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
 #endif
 
-static int get_language_current_selection(menu_t *menu) {
-    return (int)menu->settings.language;
-}
-
-static component_context_menu_t set_language_context_menu = {
-    .get_default_selection = get_language_current_selection,
-    .list = {
-        { NULL, set_language_type, (void *)(uintptr_t)LANG_ZH_CN },
-        { NULL, set_language_type, (void *)(uintptr_t)LANG_EN_US },
-        { NULL, set_language_type, (void *)(uintptr_t)LANG_JA_JP },
-        { NULL, set_language_type, (void *)(uintptr_t)LANG_DE_DE },
-        { NULL, set_language_type, (void *)(uintptr_t)LANG_FR_FR },
-        COMPONENT_CONTEXT_MENU_LIST_END,
-    }
-};
-
 static component_context_menu_t options_context_menu = {
     .list = {
-        { .text = "Show Hidden Files", .submenu = &set_protected_entries_type_context_menu },
-        { .text = "Sound Effects", .submenu = &set_soundfx_enabled_type_context_menu },
-        { .text = "Background Music", .submenu = &set_bgm_enabled_type_context_menu },
-        { .text = "Preview", .submenu = &set_preview_enabled_type_context_menu },
-        { .text = "Preview Source", .submenu = &set_preview_type_context_menu },
-        { .text = "Use Saves Folder", .submenu = &set_use_saves_folder_type_context_menu },
-        { .text = "Show Saves Folder", .submenu = &set_show_saves_folder_type_context_menu },
-        { .text = "Show Save Files", .submenu = &set_show_save_files_type_context_menu },
-        { .text = "Show Cheat Files", .submenu = &set_show_cheat_files_type_context_menu },
-        { .text = "PAL60 Mode", .submenu = &set_pal60_type_context_menu },
-        { .text = "Joybus RTC", .submenu = &set_joybus_rtc_enabled_type_context_menu },
-        { .text = "Language", .submenu = &set_language_context_menu },
-        { .text = "Wrap File List", .submenu = &set_wrap_file_list_scrolling_context_menu },
-        { .text = "Save State Hotkeys", .action = open_hotkeys },
-        { .text = "Reset Button", .submenu = &set_reset_button_context_menu },
+        { .text = "显示隐藏文件", .submenu = &set_protected_entries_type_context_menu },
+        { .text = "音效", .submenu = &set_soundfx_enabled_type_context_menu },
+        { .text = "背景音乐", .submenu = &set_bgm_mode_context_menu },
+        { .text = "背景音乐文件", .submenu = NULL },
+        { .text = "字体", .submenu = NULL },
+        { .text = "自定义预览图", .submenu = &set_preview_enabled_type_context_menu },
+        { .text = "使用存档文件夹", .submenu = &set_use_saves_folder_type_context_menu },
+        { .text = "显示存档文件夹", .submenu = &set_show_saves_folder_type_context_menu },
+        { .text = "显示存档文件", .submenu = &set_show_save_files_type_context_menu },
+        { .text = "显示金手指文件", .submenu = &set_show_cheat_files_type_context_menu },
+        { .text = "影子手柄记忆卡", .submenu = &set_shadow_cpak_enabled_context_menu },
+        { .text = "PAL60 模式", .submenu = &set_pal60_type_context_menu },
+        { .text = "列表循环滚动", .submenu = &set_wrap_file_list_scrolling_context_menu },
+        { .text = "禁用RTC（动物森林需关闭）", .submenu = &set_joybus_rtc_enabled_type_context_menu },
+        { .text = "即时存档热键", .action = open_hotkeys },
+        { .text = "重置按钮", .submenu = &set_reset_button_context_menu },
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-        { .text = "ROM Loading Bar", .submenu = &set_loading_progress_bar_enabled_context_menu },
+        { .text = "ROM 加载进度条", .submenu = &set_loading_progress_bar_enabled_context_menu },
 #else
-        { .text = "Fast Reboot ROM", .submenu = &set_use_rom_fast_reboot_context_menu },
+        { .text = "快速重启 ROM", .submenu = &set_use_rom_fast_reboot_context_menu },
 #endif
-        { NULL, .action = remove_background_image },
+        { "移除背景", .action = remove_background_image },
 #ifdef BETA_SETTINGS
-        { .text = "Hide ROM Extensions", .submenu = &set_show_browser_file_extensions_context_menu },
-        { .text = "Hide ROM Tags", .submenu = &set_show_browser_rom_tags_context_menu },
-        { .text = "Rumble", .submenu = &set_rumble_enabled_type_context_menu },
+        { .text = "隐藏 ROM 扩展名", .submenu = &set_show_browser_file_extensions_context_menu },
+        { .text = "隐藏 ROM 标签", .submenu = &set_show_browser_rom_tags_context_menu },
+        { .text = "震动反馈", .submenu = &set_rumble_enabled_type_context_menu },
 #endif
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
@@ -548,7 +773,7 @@ static void process(menu_t *menu) {
     if (menu->actions.enter) {
         if (show_message_reset_settings) {
             settings_reset_to_defaults();
-            menu_show_error(menu, (char*)_T(STR_SETTINGS_RESET_MSG));
+            menu_show_error(menu, (char*)"请重启 N64 以生效！");
             show_message_reset_settings = false;
         } else {
             ui_components_context_menu_show(
@@ -581,7 +806,7 @@ static void draw(menu_t *menu, surface_t *d) {
         STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
         "%s\n\n",
-        _T(STR_SETTINGS_TITLE)
+        "菜单设置编辑器"
     );
 
     ui_components_main_text_draw(
@@ -590,6 +815,8 @@ static void draw(menu_t *menu, surface_t *d) {
         "\n\n"
         "  %s：\t%s\n\n"
         "%s：\n"
+        "     %s：\t%s\n"
+        "     %s：\t%s\n"
         "     %s：\t%s\n"
         "     %s：\t%s\n"
         "     %s：\t%s\n"
@@ -617,67 +844,72 @@ static void draw(menu_t *menu, surface_t *d) {
         "%s\n"
         "%s\n"
         "%s\n",
-        _T(STR_SETTING_DEFAULT_DIR),
+        "默认目录",
         menu->settings.default_directory,
-        _T(STR_ACT_ENTER),
-        _T(STR_SETTING_SHOW_HIDDEN),
+        "A：进入",
+        "显示隐藏文件",
         format_switch(menu->settings.show_protected_entries),
-        _T(STR_SETTING_SOUNDFX),
+        "音效",
         format_switch(menu->settings.soundfx_enabled),
-        _T(STR_SETTING_BGM),
-        format_switch(menu->settings.bgm_enabled),
-        _T(STR_SETTING_PREVIEW),
+        "背景音乐",
+        format_bgm_mode(menu->settings.bgm_mode),
+        "背景音乐文件",
+        (menu->settings.bgm_file && menu->settings.bgm_file[0])
+            ? menu->settings.bgm_file : "未选择",
+        "字体",
+        get_font_file_display_name(menu),
+        "自定义预览图",
         format_switch(menu->settings.preview_enabled),
-        _T(STR_SETTING_PREVIEW_SOURCE),
-        _T(menu->settings.preview_type == 1 ? STR_PREVIEW_SOURCE_A3D : STR_PREVIEW_SOURCE_BOXART),
-        _T(STR_SETTING_USE_SAVES_FOLDER),
+        "使用存档文件夹",
         format_switch(menu->settings.use_saves_folder),
-        _T(STR_SETTING_SHOW_SAVES_FOLDER),
+        "显示存档文件夹",
         format_switch(menu->settings.show_saves_folder),
-        _T(STR_SETTING_SHOW_SAVE_FILES),
+        "显示存档文件",
         format_switch(menu->settings.show_save_files),
-        _T(STR_SETTING_SHOW_CHEAT_FILES),
+        "显示金手指文件",
         format_switch(menu->settings.show_cheat_files),
-        _T(STR_SETTING_PAL60),
+        "影子手柄记忆卡",
+        format_switch(menu->settings.shadow_cpak_enabled),
+        "PAL60 模式",
         format_switch(menu->settings.pal60_enabled),
-        _T(STR_SETTING_JOYBUS_RTC),
-        format_switch(menu->settings.joybus_rtc_enabled),
-        _T(STR_SETTING_WRAP_FILE_LIST),
+        "列表循环滚动",
         format_switch(menu->settings.wrap_file_list_scrolling),
-        _T(STR_SETTING_RESET_BUTTON),
-        _T(menu->settings.reset_restarts_rom ? STR_RESET_BUTTON_RESTART : STR_RESET_BUTTON_MENU),
+        "禁用RTC（动物森林需关闭）",
+        format_switch(menu->settings.joybus_rtc_enabled),
+        "重置按钮",
+        (menu->settings.reset_restarts_rom ? "重启游戏" : "返回菜单"),
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-        _T(STR_SETTING_LOADING_PROGRESS),
+        "ROM 加载进度条",
         format_switch(menu->settings.loading_progress_bar_enabled),
 #else
-        _T(STR_SETTING_FAST_REBOOT),
+        "快速重启 ROM",
         format_switch(menu->settings.rom_fast_reboot_enabled),
 #endif
 #ifdef BETA_SETTINGS
-        _T(STR_SETTING_HIDE_EXTENSIONS),
+        "隐藏 ROM 扩展名",
         format_switch(menu->settings.show_browser_file_extensions),
-        _T(STR_SETTING_HIDE_TAGS),
+        "隐藏 ROM 标签",
         format_switch(menu->settings.show_browser_rom_tags),
-        _T(STR_SETTING_RUMBLE),
+        "震动反馈",
         format_switch(menu->settings.rumble_enabled),
 #endif
-        _T(STR_SETTINGS_REBOOT_NOTICE),
-        _T(STR_SETTINGS_REBOOT_LINE1),
-        _T(STR_SETTINGS_REBOOT_LINE2)
+        "* 注意：该设置可能导致黑屏。",
+        "  若出现问题，需手动编辑 SD 卡上的",
+        "  menu/config.ini 以关闭该选项。"
     );
 
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
         "%s\n%s",
-        _T(STR_ACT_ENTER), _T(STR_ROM_ACT_BACK)
+        "A：进入", "B：返回"
     );
 
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_RIGHT, VALIGN_TOP,
         "R：%s\n\n",
-        _T(STR_SETTINGS_RESET_CONFIRM)
+        "是否重置所有设置？"
     );
 
     ui_components_context_menu_draw(&options_context_menu);
@@ -685,9 +917,9 @@ static void draw(menu_t *menu, surface_t *d) {
     if (show_message_reset_settings) {
         ui_components_messagebox_draw(
             "%s\n\nA：%s    B：%s",
-            _T(STR_SETTINGS_RESET_CONFIRM),
-            _T(STR_SETTINGS_RESET_YES),
-            _T(STR_SETTINGS_RESET_NO)
+            "是否重置所有设置？",
+            "是",
+            "取消"
         );
     }
 
@@ -698,152 +930,17 @@ static void draw(menu_t *menu, surface_t *d) {
    视图生命周期
    ========================= */
 
-void view_settings_text_init(void) {
-        /* 语言子菜单 */
-        set_language_context_menu.list[0].text =
-            strdup(_T(STR_LANG_ZH_CN));
-        set_language_context_menu.list[1].text =
-            strdup(_T(STR_LANG_EN_US));
-        set_language_context_menu.list[2].text =
-            strdup(_T(STR_LANG_JA_JP));
-        set_language_context_menu.list[3].text =
-            strdup(_T(STR_LANG_DE_DE));
-        set_language_context_menu.list[4].text =
-            strdup(_T(STR_LANG_FR_FR));
-
-        /* 开关子菜单 */
-        set_protected_entries_type_context_menu.list[0].text =
-            strdup(_T(STR_SWITCH_ON));
-        set_protected_entries_type_context_menu.list[1].text =
-            strdup(_T(STR_SWITCH_OFF));
-        set_soundfx_enabled_type_context_menu.list[0].text =
-            strdup(_T(STR_SWITCH_ON));
-        set_soundfx_enabled_type_context_menu.list[1].text =
-            strdup(_T(STR_SWITCH_OFF));
-        set_bgm_enabled_type_context_menu.list[0].text =
-            strdup(_T(STR_SWITCH_ON));
-        set_bgm_enabled_type_context_menu.list[1].text =
-            strdup(_T(STR_SWITCH_OFF));
-        set_preview_enabled_type_context_menu.list[0].text =
-            strdup(_T(STR_SWITCH_ON));
-        set_preview_enabled_type_context_menu.list[1].text =
-            strdup(_T(STR_SWITCH_OFF));
-        set_preview_type_context_menu.list[0].text =
-            strdup(_T(STR_PREVIEW_SOURCE_BOXART));
-        set_preview_type_context_menu.list[1].text =
-            strdup(_T(STR_PREVIEW_SOURCE_A3D));
-        set_use_saves_folder_type_context_menu.list[0].text =
-            strdup(_T(STR_SWITCH_ON));
-        set_use_saves_folder_type_context_menu.list[1].text =
-            strdup(_T(STR_SWITCH_OFF));
-        set_show_saves_folder_type_context_menu.list[0].text =
-            strdup(_T(STR_SWITCH_ON));
-        set_show_saves_folder_type_context_menu.list[1].text =
-            strdup(_T(STR_SWITCH_OFF));
-        set_show_save_files_type_context_menu.list[0].text =
-            strdup(_T(STR_SWITCH_ON));
-        set_show_save_files_type_context_menu.list[1].text =
-            strdup(_T(STR_SWITCH_OFF));
-        set_show_cheat_files_type_context_menu.list[0].text =
-            strdup(_T(STR_SWITCH_ON));
-        set_show_cheat_files_type_context_menu.list[1].text =
-            strdup(_T(STR_SWITCH_OFF));
-        set_pal60_type_context_menu.list[0].text =
-            strdup(_T(STR_SWITCH_ON));
-        set_pal60_type_context_menu.list[1].text =
-            strdup(_T(STR_SWITCH_OFF));
-        set_joybus_rtc_enabled_type_context_menu.list[0].text =
-            strdup(_T(STR_SWITCH_ON));
-        set_joybus_rtc_enabled_type_context_menu.list[1].text =
-            strdup(_T(STR_SWITCH_OFF));
-        set_reset_button_context_menu.list[0].text =
-            strdup(_T(STR_RESET_BUTTON_MENU));
-        set_reset_button_context_menu.list[1].text =
-            strdup(_T(STR_RESET_BUTTON_RESTART));
-        set_wrap_file_list_scrolling_context_menu.list[0].text =
-            strdup(_T(STR_SWITCH_ON));
-        set_wrap_file_list_scrolling_context_menu.list[1].text =
-            strdup(_T(STR_SWITCH_OFF));
-#ifndef FEATURE_AUTOLOAD_ROM_ENABLED
-        set_use_rom_fast_reboot_context_menu.list[0].text =
-            strdup(_T(STR_SWITCH_ON));
-        set_use_rom_fast_reboot_context_menu.list[1].text =
-            strdup(_T(STR_SWITCH_OFF));
-#endif
-#ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-        set_loading_progress_bar_enabled_context_menu.list[0].text =
-            strdup(_T(STR_SWITCH_ON));
-        set_loading_progress_bar_enabled_context_menu.list[1].text =
-            strdup(_T(STR_SWITCH_OFF));
-#endif
-#ifdef BETA_SETTINGS
-        set_show_browser_file_extensions_context_menu.list[0].text =
-            strdup(_T(STR_SWITCH_ON));
-        set_show_browser_file_extensions_context_menu.list[1].text =
-            strdup(_T(STR_SWITCH_OFF));
-        set_show_browser_rom_tags_context_menu.list[0].text =
-            strdup(_T(STR_SWITCH_ON));
-        set_show_browser_rom_tags_context_menu.list[1].text =
-            strdup(_T(STR_SWITCH_OFF));
-        set_rumble_enabled_type_context_menu.list[0].text =
-            strdup(_T(STR_SWITCH_ON));
-        set_rumble_enabled_type_context_menu.list[1].text =
-            strdup(_T(STR_SWITCH_OFF));
-#endif
-
-        /* 主设置菜单 */
-        options_context_menu.list[0].text =
-            strdup(_T(STR_SETTING_SHOW_HIDDEN));
-        options_context_menu.list[1].text =
-            strdup(_T(STR_SETTING_SOUNDFX));
-        options_context_menu.list[2].text =
-            strdup(_T(STR_SETTING_BGM));
-        options_context_menu.list[3].text =
-            strdup(_T(STR_SETTING_PREVIEW));
-        options_context_menu.list[4].text =
-            strdup(_T(STR_SETTING_PREVIEW_SOURCE));
-        options_context_menu.list[5].text =
-            strdup(_T(STR_SETTING_USE_SAVES_FOLDER));
-        options_context_menu.list[6].text =
-            strdup(_T(STR_SETTING_SHOW_SAVES_FOLDER));
-        options_context_menu.list[7].text =
-            strdup(_T(STR_SETTING_SHOW_SAVE_FILES));
-        options_context_menu.list[8].text =
-            strdup(_T(STR_SETTING_SHOW_CHEAT_FILES));
-        options_context_menu.list[9].text =
-            strdup(_T(STR_SETTING_PAL60));
-        options_context_menu.list[10].text =
-            strdup(_T(STR_SETTING_JOYBUS_RTC));
-        options_context_menu.list[11].text =
-            strdup(_T(STR_SETTING_LANGUAGE));
-        options_context_menu.list[12].text =
-            strdup(_T(STR_SETTING_WRAP_FILE_LIST));
-        options_context_menu.list[13].text =
-            strdup(_T(STR_SETTING_SAVE_STATE_HOTKEYS));
-        options_context_menu.list[14].text =
-            strdup(_T(STR_SETTING_RESET_BUTTON));
-#ifndef FEATURE_AUTOLOAD_ROM_ENABLED
-        options_context_menu.list[15].text =
-            strdup(_T(STR_SETTING_FAST_REBOOT));
-#else
-        options_context_menu.list[15].text =
-            strdup(_T(STR_SETTING_LOADING_PROGRESS));
-#endif
-        options_context_menu.list[16].text =
-            strdup(_T(STR_SETTING_REMOVE_BACKGROUND));
-#ifdef BETA_SETTINGS
-        options_context_menu.list[17].text =
-            strdup(_T(STR_SETTING_HIDE_EXTENSIONS));
-        options_context_menu.list[18].text =
-            strdup(_T(STR_SETTING_HIDE_TAGS));
-        options_context_menu.list[19].text =
-            strdup(_T(STR_SETTING_RUMBLE));
-#endif
-}
-
 void view_settings_init(menu_t *menu) {
+    bgm_files_scan(menu);
+    font_files_scan(menu);
     ui_components_context_menu_init(&options_context_menu);
-    ui_components_context_menu_init(&set_language_context_menu);
+    for (int i = 0; options_context_menu.list[i].text != NULL; i++) {
+        if (strcmp(options_context_menu.list[i].text, "背景音乐文件") == 0) {
+            options_context_menu.list[i].submenu = bgm_file_menu;
+        } else if (strcmp(options_context_menu.list[i].text, "字体") == 0) {
+            options_context_menu.list[i].submenu = font_file_menu;
+        }
+    }
 }
 
 

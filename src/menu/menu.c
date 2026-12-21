@@ -22,6 +22,7 @@
 #include "jpeg_decoder.h"
 #include "png_decoder.h"
 #include "settings.h"
+#include "shadow_cpak.h"
 #include "sound.h"
 #include "usb_comm.h"
 #include "utils/fs.h"
@@ -98,13 +99,16 @@ static void menu_init (boot_params_t *boot_params) {
     actions_init();
     sound_init_default();
     sound_init_sfx();
-    sound_init_bgm();
 
     hdmi_clear_game_id();
 
     path_t *path = path_init(menu->storage_prefix, MENU_DIRECTORY);
 
     directory_create(path_get(path));
+
+    path_t *bgm_dir = path_init(menu->storage_prefix, MENU_BGM_DIRECTORY);
+    directory_create(path_get(bgm_dir));
+    path_free(bgm_dir);
 
     path_push(path, MENU_SETTINGS_FILE);
     settings_init(path_get(path));
@@ -172,9 +176,8 @@ static void menu_init (boot_params_t *boot_params) {
     path_free(path);
 
     sound_use_sfx(menu->settings.soundfx_enabled);
-    sound_set_bgm_track(menu->settings.bgm_track);
-    sound_init_bgm();
-    sound_use_bgm(menu->settings.bgm_enabled);
+    sound_set_bgm_file(menu->storage_prefix, menu->settings.bgm_file);
+    sound_use_bgm(menu->settings.bgm_mode);
 
     menu->browser.directory = path_init(menu->storage_prefix, menu->settings.default_directory);
     if (!directory_exists(path_get(menu->browser.directory))) {
@@ -192,6 +195,7 @@ static void menu_init (boot_params_t *boot_params) {
  */
 static void menu_deinit (menu_t *menu) {
 
+    sound_bgm_shutdown();
     sound_deinit();
     
     ui_components_background_free();
@@ -202,6 +206,7 @@ static void menu_deinit (menu_t *menu) {
 
     path_free(menu->load.disk_slots.primary.disk_path);
     path_free(menu->load.rom_path);
+    path_free(menu->load.rom_patch_path);
     for (int i = 0; i < menu->browser.entries; i++) {
         free(menu->browser.list[i].name);
     }
@@ -247,6 +252,7 @@ static view_t menu_views[] = {
     { MENU_MODE_CONTROLLER_PAK_DUMP_NOTE_INFO, view_controller_pak_note_dump_info_init, view_controller_pak_note_dump_info_display },
     { MENU_MODE_FLASHCART, view_flashcart_info_init, view_flashcart_info_display },
     { MENU_MODE_LOAD_ROM, view_load_rom_init, view_load_rom_display },
+    { MENU_MODE_LOAD_ROM_PATCH, view_load_rom_patch_init, view_load_rom_patch_display },
     { MENU_MODE_LOAD_DISK, view_load_disk_init, view_load_disk_display },
     { MENU_MODE_LOAD_EMULATOR, view_load_emulator_init, view_load_emulator_display },
     { MENU_MODE_ERROR, view_error_init, view_error_display },
@@ -302,11 +308,41 @@ void menu_run (boot_params_t *boot_params) {
             }
 
             while (menu->mode != menu->next_mode) {
+                bool pak_owned =
+                    menu->next_mode == MENU_MODE_BOOT ||
+                    menu->next_mode == MENU_MODE_CONTROLLER_PAKFS ||
+                    menu->next_mode == MENU_MODE_CONTROLLER_PAK_DUMP_INFO ||
+                    menu->next_mode == MENU_MODE_CONTROLLER_PAK_DUMP_NOTE_INFO;
+                bool owned_shadow_launch =
+                    menu->next_mode == MENU_MODE_BOOT &&
+                    menu->load.shadow_cpak_prepared;
+                if (pak_owned && !owned_shadow_launch &&
+                    shadow_cpak_recovery_pending(menu->storage_prefix)) {
+                    menu_show_error(
+                        menu,
+                        "Controller Pak recovery is pending\n\n"
+                        "Insert the original Controller Pak and restart the menu."
+                    );
+                    continue;
+                }
                 menu->mode = menu->next_mode;
+
+                bool audio_player_view =
+                    (menu->mode == MENU_MODE_MUSIC_PLAYER) ||
+                    (menu->mode == MENU_MODE_VIDEO_PLAYER);
+                if (audio_player_view) {
+                    sound_bgm_suspend();
+                }
 
                 view_t *next_view = menu_get_view(menu->next_mode);
                 if (next_view && next_view->init) {
                     next_view->init(menu);
+                }
+
+                if (!audio_player_view &&
+                    menu->mode != MENU_MODE_BOOT &&
+                    menu->mode != MENU_MODE_NONE) {
+                    sound_bgm_resume();
                 }
             }
 

@@ -1,11 +1,10 @@
 /**
  * @file view_file_info.c
- * @brief 文件信息查看界面（全 _T() 多语言版）
+ * @brief 文件信息查看界面
  */
 
 #include <sys/stat.h>
 #include "../sound.h"
-#include "../lang.h"
 #include "views.h"
 
 /* =========================
@@ -61,21 +60,21 @@ static void draw(menu_t *menu, surface_t *d) {
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
             "%s",
-            _T(STR_FILE_INFO_ACT_RESTORE_FULL)
+            "A：恢复至手柄记忆卡\nB：返回"
         );
     } else if (info.pak_file_attributes.is_controller_pak_dump_note) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
             "%s",
-            _T(STR_FILE_INFO_ACT_RESTORE_NOTE)
+            "A：恢复存档项至手柄记忆卡\nB：返回"
         );
     } else {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
             "\n%s",
-            _T(STR_FILE_INFO_ACT_EXIT)
+            "\nB：退出"
         );
     }
 
@@ -93,7 +92,7 @@ void view_file_info_init(menu_t *menu) {
 
     if (stat(path_get(path), &st)) {
         menu_show_error(menu,
-            (char *)_T(STR_FILE_INFO_ERR_STAT));
+            (char *)"无法获取文件信息");
         info = (file_info_t){0};
     } else {
         info = (file_info_t){

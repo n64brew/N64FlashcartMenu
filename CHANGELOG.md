@@ -40,16 +40,19 @@ Files are made available:
 ## Release Notes 202x-vNext
 
 - **New Features**
-	- None.
+	- USB commands to manage the files on the SD card while the menu is in operation (see the developer guide).
+	- Add ROM Patch support (xDelta, BPS, IPS and others).
+	- Add startup warning when SD card storage is very low (less than 100 MiB)
 
 - **Bug Fixes**
-	- None.
+	- Avoid Flashcart Info crash without a flashcart.
 
 - **Documentation**
-	- None.
+	- The website now contains documention for each version of the menu, rather than just the latest.
 
 - **Refactor**
-	- None.
+	- Simplify Datel cheats UX and allow opening cheat files from the browser.
+	- Improve speed of loading regional ROM's that contain full descriptions.
 
 - **Other**
 	- None.

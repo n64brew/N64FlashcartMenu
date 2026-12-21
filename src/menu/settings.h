@@ -4,29 +4,26 @@
  * @ingroup menu 
  */
 
- #include "lang.h"  // 放在文件顶部已有 include 的区域
-
 #ifndef SETTINGS_H__
 #define SETTINGS_H__
 
-/* 最多保留四首内置曲目的空间。 */
-#define BGM_TRACK_CAPACITY 4
+/** @brief 背景音乐文件所在目录（相对 SD 卡存储前缀） */
+#define MENU_BGM_DIRECTORY "menu/bgm"
 
+/** @brief 可选字体文件所在目录（相对 SD 卡存储前缀） */
+#define MENU_FONT_DIRECTORY "menu/fonts"
+
+/** @brief 背景音乐播放模式 */
 typedef enum {
-    BGM_TRACK_FLYING_DREAMS,
-    BGM_TRACK_WARM_WAVES,
-    BGM_TRACK_BLUE_HORIZON,
-    BGM_TRACK_WHITE_STONES,
-    BGM_TRACK_AVAILABLE_COUNT,
-} bgm_track_t;
+    BGM_MODE_OFF = 0,       /**< 关闭 */
+    BGM_MODE_LOOP_ONE = 1,  /**< 打开（循环单首） */
+    BGM_MODE_LOOP_ALL = 2,  /**< 打开（循环全部） */
+} bgm_mode_t;
 
 /** @brief 设置结构体定义 */
 typedef struct {
     /** @brief 设置架构版本（用于兼容性判断） */
     int schema_revision;
-
-    /** @brief 当前界面语言 */
-    lang_id_t language;
 
     /** @brief 是否为菜单首次运行 */
     bool first_run;
@@ -67,11 +64,11 @@ typedef struct {
     /** @brief 文件列表滚动是否循环（无限/环形导航） */
     bool wrap_file_list_scrolling;
 
-    /** @brief 是否启用背景音乐 */
-    bool bgm_enabled;
+    /** @brief 背景音乐播放模式（关闭/循环单首/循环全部） */
+    bgm_mode_t bgm_mode;
 
-    /** @brief 选中的内置背景音乐曲目 */
-    bgm_track_t bgm_track;
+    /** @brief 选中的背景音乐文件名（位于 SD:/menu/bgm 目录下） */
+    char *bgm_file;
 
     /** @brief 是否启用菜单音效 */
     bool soundfx_enabled;
@@ -82,15 +79,14 @@ typedef struct {
     /** @brief 是否启用自定义预览图 */
     bool preview_enabled;
 
-    /** @brief 预览图来源：0 = 原封面图（boxart），1 = A3D 标签（labels.db / /menu/labels PNG） */
-    int preview_type;
-
     /** @brief 使用的字库 */
     char *font_file;
     /** @brief 允许通过专用的可滚动界面查看完整的 ROM 描述（若有） */
     bool show_full_rom_descriptions;
+    /** @brief 为真实 Controller Pak 启用 SD 卡影子备份/恢复 */
+    bool shadow_cpak_enabled;
 
-    /** @brief 启动 ROM 时保持 Joybus RTC 运行（仅运行时有效，不保存到配置文件） */
+    /** @brief 启动 ROM 时保持 Joybus RTC 运行（保存到配置文件） */
     bool joybus_rtc_enabled;
 
     /** @brief SC64SS：除非游戏自己的 ini 另有说明，否则每个游戏都会得到的存档状态热键（"L+R+Up"） */

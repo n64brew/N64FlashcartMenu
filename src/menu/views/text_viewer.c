@@ -11,7 +11,6 @@
 #include "../ui_components/constants.h"
 #include "../fonts.h"
 #include "../sound.h"
-#include "../lang.h"
 #include "utils/utils.h"
 #include "views.h"
 
@@ -121,10 +120,10 @@ static void draw(menu_t *menu, surface_t *d) {
         ALIGN_LEFT, VALIGN_TOP,
         "%s%s\n%s",
         text->vertical_scroll_possible
-            ? _T(STR_TEXT_ACT_SCROLL)
+            ? "A："
             : "",
-        _T(STR_TEXT_ACT_SCROLL_HINT),
-        _T(STR_TEXT_ACT_BACK)
+        "↑↓：滚动文本",
+        "B：返回"
     );
 
     rdpq_detach_show();
@@ -148,20 +147,12 @@ static void deinit(void) {
 }
 
 /* =========================
-   文本初始化（多语言注入）
-   ========================= */
-
-void view_text_viewer_text_init(void) {
-    /* 本 view 无 context_menu，无需 strdup 填充 */
-}
-
-/* =========================
    视图初始化
    ========================= */
 
 void view_text_viewer_init(menu_t *menu) {
     if ((text = calloc(1, sizeof(text_file_t))) == NULL) {
-        return menu_show_error(menu, _T(STR_TEXT_ERR_ALLOC));
+        return menu_show_error(menu, "无法为文本文件分配内存");
     }
 
     path_t *path = path_clone_push(
@@ -173,36 +164,36 @@ void view_text_viewer_init(menu_t *menu) {
 
     if (text->f == NULL) {
         deinit();
-        return menu_show_error(menu, _T(STR_TEXT_ERR_OPEN));
+        return menu_show_error(menu, "无法打开文本文件");
     }
 
     struct stat st;
     if (fstat(fileno(text->f), &st)) {
         deinit();
-        return menu_show_error(menu, _T(STR_TEXT_ERR_STAT));
+        return menu_show_error(menu, "无法获取文本文件大小");
     }
 
     text->length = st.st_size;
 
     if (text->length <= 0) {
         deinit();
-        return menu_show_error(menu, _T(STR_TEXT_ERR_EMPTY));
+        return menu_show_error(menu, "文本文件为空");
     }
 
     if (text->length > MAX_FILE_SIZE) {
         deinit();
-        return menu_show_error(menu, _T(STR_TEXT_ERR_TOO_LARGE));
+        return menu_show_error(menu, "文本文件过大，无法显示");
     }
 
     if ((text->contents = malloc(
              (text->length + 1) * sizeof(char))) == NULL) {
         deinit();
-        return menu_show_error(menu, _T(STR_TEXT_ERR_ALLOC));
+        return menu_show_error(menu, "无法为文本文件分配内存");
     }
 
     if (fread(text->contents, text->length, 1, text->f) != 1) {
         deinit();
-        return menu_show_error(menu, _T(STR_TEXT_ERR_READ));
+        return menu_show_error(menu, "无法读取文本内容");
     }
 
     text->contents[text->length] = '\0';
@@ -211,7 +202,7 @@ void view_text_viewer_init(menu_t *menu) {
     text->f = NULL;
     if (close_err) {
         deinit();
-        return menu_show_error(menu, _T(STR_TEXT_ERR_CLOSE));
+        return menu_show_error(menu, "无法关闭文本文件");
     }
 
     text->f = NULL;

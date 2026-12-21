@@ -40,6 +40,7 @@ typedef enum {
     MENU_MODE_CONTROLLER_PAK_DUMP_NOTE_INFO,
     MENU_MODE_FLASHCART,
     MENU_MODE_LOAD_ROM,
+    MENU_MODE_LOAD_ROM_PATCH,
     MENU_MODE_LOAD_DISK,
     MENU_MODE_LOAD_EMULATOR,
     MENU_MODE_ERROR,
@@ -141,6 +142,10 @@ typedef struct {
         int32_t load_history_id;
         int32_t load_favorite_id;
         bool combined_disk_rom;
+        bool shadow_cpak_prepared;
+        path_t *rom_patch_path;
+        bool rom_patch_selecting_rom;
+        bool rom_patch_rom_selected;
     } load;
 
     struct {
@@ -159,6 +164,11 @@ typedef struct {
          * 浏览器文件。 */
         char *content;
     } text_viewer;
+
+    struct {
+        menu_mode_t return_mode;
+        path_t *standalone_path;
+    } datel_editor;
 
     bool hotkeys_for_rom;       /**< SC64SS：热键视图编辑已加载 ROM 自己的（否则为菜单的） */
     bool exit_start;            /**< SC64SS：此次启动是由程序（退出到菜单、挂起）请求的，而非复位按钮 */

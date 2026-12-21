@@ -174,6 +174,7 @@ typedef struct {
     rom_cic_type_t cic_type;        /**< ROM 所需的 CIC 类型 */
     rom_save_type_t save_type;      /**< ROM 所需的存档类型 */
     rom_tv_type_t tv_type;          /**< ROM 所需的电视制式 */
+    bool database_match;            /**< ROM 头是否匹配内置数据库 */
 
     struct {
         bool cic;                   /**< 覆盖 CIC 类型 */
@@ -208,9 +209,9 @@ typedef struct {
         bool clear_rdram_enabled;   /**< 启动前将 RDRAM 清零（针对 BSS 初始化不完整 ROM 的变通方案） */
         char hotkey_save[32];       /**< SC64SS：此 ROM 自己的快速保存按键（"L+R+Up"；为空：使用菜单设置） */
         char hotkey_load[32];       /**< SC64SS：……快速读取 */
-        char hotkey_panel[32];      /**< SC64SS：……槽位面板 */
-        char hotkey_step[32];       /**< SC64SS：……帧步进按键 */
-        int hotkey_set[5];          /**< SC64SS：设置每个自有快捷键或截图按键时，菜单对全局设置的计数（hotkey_save_set ...、screenshot_button_set）：如果自有设置早于该项最后一次全局设置，则不计入 */
+        char hotkey_panel[32];      /**< SC64SS：……即时存档面板 */
+        char hotkey_step[32];       /**< SC64SS：……逐帧步进按键 */
+        int hotkey_set[5];          /**< SC64SS：每个自有快捷键的全局设置计数（保存、读取、面板、逐帧、截图） */
         char screenshot_button[32]; /**< SC64SS：截图按键（为空：无） */
     } settings;                     /**< ROM 设置 */
 
@@ -335,6 +336,15 @@ rom_tv_type_t rom_info_get_tv_type(rom_info_t *rom_info);
  * `@note` 仅释放 meta 结构体字段，不释放 rom_info_t 本身
  */
 void rom_info_free_meta(rom_info_t *rom_info);
+
+/** 从烧录卡当前 ROM 刷新自动检测的头部信息，同时保留已加载的配置覆盖。 */
+rom_err_t rom_info_refresh_from_flashcart(rom_info_t *rom_info);
+
+/** 加载 ROM 补丁文件对应的启动覆盖项。 */
+rom_err_t rom_config_load_patch_overrides(path_t *patch_path, rom_info_t *rom_info);
+rom_err_t rom_config_patch_setting_set_clear_rdram(path_t *path, bool enabled);
+rom_err_t rom_config_save_effective_patch_overrides(path_t *rom_path, rom_info_t *rom_info);
+bool rom_info_needs_exported_config(const rom_info_t *rom_info);
 
 /**
  * @brief 覆盖 ROM 的电视制式。

@@ -8,7 +8,6 @@
 #include <sys/utime.h>
 
 #include "../sound.h"
-#include "../lang.h"
 #include "utils/fs.h"
 #include "views.h"
 
@@ -42,7 +41,7 @@ static size_t mz_zip_file_write_callback(
 
         ui_components_background_draw();
         ui_components_loader_draw(
-            progress, _T(STR_EXTRACT_EXTRACTING));
+            progress, "正在解压文件...");
         rdpq_detach_show();
     }
 
@@ -64,11 +63,11 @@ static void extract(menu_t *menu) {
     /* 文件已存在 */
     if (file_exists(path_get(path))) {
         menu->browser.select_file = path_clone(path);
-        menu_show_error(menu, _T(STR_EXTRACT_ERR_EXISTS));
+        menu_show_error(menu, "文件已存在");
     }
     /* 创建目录失败 */
     else if (directory_create(path_get(dir))) {
-        menu_show_error(menu, _T(STR_EXTRACT_ERR_MKDIR));
+        menu_show_error(menu, "无法创建目录");
     }
     /* 正常解压 */
     else {
@@ -83,7 +82,7 @@ static void extract(menu_t *menu) {
                     st.m_file_index,
                     mz_zip_file_write_callback,
                     file, 0)) {
-                menu_show_error(menu, _T(STR_EXTRACT_ERR_EXTRACT));
+                menu_show_error(menu, "解压文件失败");
             }
 
             fclose(file);
@@ -91,7 +90,7 @@ static void extract(menu_t *menu) {
             menu->browser.select_file = path_clone(path);
             menu->next_mode = MENU_MODE_BROWSER;
         } else {
-            menu_show_error(menu, _T(STR_EXTRACT_ERR_CREATE));
+            menu_show_error(menu, "无法创建文件");
         }
     }
 
@@ -158,7 +157,7 @@ static void draw(menu_t *menu, surface_t *d) {
             ui_components_main_text_draw(
                 STL_DEFAULT,
                 ALIGN_LEFT, VALIGN_BOTTOM,
-                _T(STR_EXTRACT_COMMENT),
+                " 注释：\n\n%s",
                 st.m_comment
             );
         }
@@ -168,8 +167,8 @@ static void draw(menu_t *menu, surface_t *d) {
             ALIGN_LEFT, VALIGN_TOP,
             "%s",
             st.m_is_supported
-                ? _T(STR_EXTRACT_ACT_EXTRACT)
-                : _T(STR_EXTRACT_ACT_EXIT)
+                ? "A：解压\nB：退出"
+                : "\nB：退出"
         );
     }
 
@@ -185,7 +184,7 @@ void view_extract_file_init(menu_t *menu) {
             &menu->browser.zip,
             menu->browser.entry->index,
             &st)) {
-        menu_show_error(menu, _T(STR_EXTRACT_ERR_STAT));
+        menu_show_error(menu, "无法获取压缩文件信息");
     }
 }
 

@@ -1,0 +1,712 @@
+
+Discarded input sections
+
+ .text          0x00000000        0x0 entry.o
+ .bss           0x00000000        0x0 entry.o
+ .reginfo       0x00000000       0x18 entry.o
+ .MIPS.abiflags
+                0x00000000       0x18 entry.o
+ .pdr           0x00000000        0x0 entry.o
+ .gnu.attributes
+                0x00000000       0x10 entry.o
+ .data          0x00000000        0x0 state.o
+ .bss           0x00000000        0x0 state.o
+ .reginfo       0x00000000       0x18 state.o
+ .MIPS.abiflags
+                0x00000000       0x18 state.o
+ .pdr           0x00000000        0x0 state.o
+ .gnu.attributes
+                0x00000000       0x10 state.o
+ .text          0x00000000        0x0 hook.o
+ .data          0x00000000        0x0 hook.o
+ .bss           0x00000000        0x0 hook.o
+ .reginfo       0x00000000       0x18 hook.o
+ .MIPS.abiflags
+                0x00000000       0x18 hook.o
+ .pdr           0x00000000     0x1140 hook.o
+ .mdebug.abiO64
+                0x00000000        0x0 hook.o
+ .text.ff_mul   0x00000000       0x30 hook.o
+ .text.ff_div   0x00000000       0x30 hook.o
+ .comment       0x00000000       0x13 hook.o
+ .gnu.attributes
+                0x00000000       0x10 hook.o
+
+Memory Configuration
+
+Name             Origin             Length             Attributes
+*default*        0x00000000         0xffffffff
+
+Linker script and memory map
+
+                0x807d0000                        . = HOOK_BASE
+
+.text           0x807d0000     0xf338
+ *(.text.entry)
+ .text.entry    0x807d0000      0x2d0 entry.o
+                0x807d0000                _start
+                0x807d0180                vpak_tramp
+ *(.text*)
+ .text          0x807d02d0      0x338 state.o
+                0x807d02d0                fpu_save
+                0x807d039c                tlb_save
+                0x807d0404                tlb_restore
+                0x807d04a4                state_resume
+ .text.vi_frz_aim
+                0x807d0608       0x74 hook.o
+ .text.vi_wait_intr_line
+                0x807d067c       0x4c hook.o
+ .text.vi_frz_begin
+                0x807d06c8      0x118 hook.o
+ .text.dcache_writeback_all
+                0x807d07e0       0x20 hook.o
+ .text.rsp_stub_run
+                0x807d0800      0x178 hook.o
+ .text.rsp_stub_build
+                0x807d0978       0x68 hook.o
+ .text.boot_words_copy
+                0x807d09e0       0x94 hook.o
+ .text.borrowed_mode
+                0x807d0a74       0x14 hook.o
+ .text.pif_byte
+                0x807d0a88       0x24 hook.o
+ .text.sd_run_of
+                0x807d0aac       0x54 hook.o
+ .text.shot_room
+                0x807d0b00       0x3c hook.o
+ .text.pak_live_word
+                0x807d0b3c       0x38 hook.o
+ .text.pak_live_set
+                0x807d0b74       0x3c hook.o
+ .text.cic_sum3
+                0x807d0bb0       0x40 hook.o
+ .text.cic_checksum
+                0x807d0bf0      0x3fc hook.o
+ .text.ov_field_base
+                0x807d0fec       0xc0 hook.o
+ .text.ov_screen_read
+                0x807d10ac      0x1b4 hook.o
+ .text.ov_screen_ok
+                0x807d1260       0x50 hook.o
+ .text.ov_disp_range
+                0x807d12b0       0x80 hook.o
+ .text.ov_rect  0x807d1330       0xbc hook.o
+ .text.ov_text  0x807d13ec      0x274 hook.o
+ .text.ov_cat   0x807d1660       0x24 hook.o
+ .text.ov_num2  0x807d1684       0x24 hook.o
+ .text.ov_dec   0x807d16a8       0x70 hook.o
+ .text.ov_stamp_text
+                0x807d1718       0xcc hook.o
+ .text.combo_text
+                0x807d17e4       0x9c hook.o
+ .text.fb_same_buffer
+                0x807d1880       0x80 hook.o
+ .text.feedback_show
+                0x807d1900       0x2c hook.o
+ .text.mod65521
+                0x807d192c       0x40 hook.o
+ .text.zero     0x807d196c       0x18 hook.o
+ .text.dot3     0x807d1984       0x88 hook.o
+ .text.mul4     0x807d1a0c       0xdc hook.o
+ .text.anomaly  0x807d1ae8       0x1c hook.o
+ .text.view_sp_dma_wait
+                0x807d1b04       0x3c hook.o
+ .text.view_rect_is_clear
+                0x807d1b40       0x6c hook.o
+ .text.view_apply_layers
+                0x807d1bac      0x1dc hook.o
+ .text.view_move
+                0x807d1d88       0xc0 hook.o
+ .text.vi_frz_service
+                0x807d1e48       0x68 hook.o
+ .text.vi_hold_field
+                0x807d1eb0       0xac hook.o
+ .text.si_wait  0x807d1f5c       0x84 hook.o
+ .text.pad_dma_poll
+                0x807d1fe0      0x120 hook.o
+ .text.exit_wait_ms
+                0x807d2100       0x60 hook.o
+ .text.thumb_capture
+                0x807d2160      0x12c hook.o
+ .text.pi_wait  0x807d228c       0x5c hook.o
+ .text.pio_read
+                0x807d22e8       0x38 hook.o
+ .text.rom_is_libdragon
+                0x807d2320       0xb4 hook.o
+ .text.sc64_foreign_wait
+                0x807d23d4       0x50 hook.o
+ .text.sd_load_runs_at
+                0x807d2424      0x14c hook.o
+ .text.slx_rd   0x807d2570       0x18 hook.o
+ .text.cart_card
+                0x807d2588       0x4c hook.o
+ .text.card_of_base
+                0x807d25d4       0x6c hook.o
+ .text.card_empties
+                0x807d2640       0x64 hook.o
+ .text.card_count
+                0x807d26a4       0x7c hook.o
+ .text.card_info
+                0x807d2720       0x90 hook.o
+ .text.card_map_pi
+                0x807d27b0       0xb8 hook.o
+ .text.pio_write
+                0x807d2868       0x4c hook.o
+ .text.ensure_unlocked
+                0x807d28b4       0x80 hook.o
+ .text.sc64_command_long
+                0x807d2934      0x128 hook.o
+ .text.sd_read_range
+                0x807d2a5c      0x124 hook.o
+ .text.ov_stamp_now
+                0x807d2b80       0x84 hook.o
+ .text.view_pc_report
+                0x807d2c04       0x40 hook.o
+ .text.sc64_command
+                0x807d2c44       0xc8 hook.o
+ .text.pi_dma.part.0
+                0x807d2d0c      0x158 hook.o
+ .text.pi_dma   0x807d2e64       0x48 hook.o
+ .text.vi_resume_align
+                0x807d2eac       0xb8 hook.o
+ .text.pad_parse
+                0x807d2f64      0x188 hook.o
+ .text.sd_ensure_init
+                0x807d30ec       0x60 hook.o
+ .text.state_queue
+                0x807d314c      0x104 hook.o
+ .text.pak_live_from_cfg
+                0x807d3250       0x30 hook.o
+ .text.tlb_translate
+                0x807d3280      0x11c hook.o
+ .text.code_word
+                0x807d339c       0xbc hook.o
+ .text.sd_read_header_sector
+                0x807d3458       0x8c hook.o
+ .text.sd_verify_card
+                0x807d34e4      0x110 hook.o
+ .text.sd_read_card
+                0x807d35f4      0x1fc hook.o
+ .text.hdr_checksum.constprop.0
+                0x807d37f0       0x54 hook.o
+ .text.hdr_status.constprop.0
+                0x807d3844       0xfc hook.o
+ .text.pi_dma.constprop.0
+                0x807d3940       0x44 hook.o
+ .text.borrow_image_copy
+                0x807d3984      0x198 hook.o
+ .text.slot_patch_clean_frame
+                0x807d3b1c       0xc8 hook.o
+ .text.pw_flush
+                0x807d3be4       0x80 hook.o
+ .text.pw_byte  0x807d3c64       0x9c hook.o
+ .text.pw_be32  0x807d3d00       0x3c hook.o
+ .text.pw_chunk_close
+                0x807d3d3c       0x10 hook.o
+ .text.png_block_close
+                0x807d3d4c       0x4c hook.o
+ .text.pw_chunk_open
+                0x807d3d98       0x50 hook.o
+ .text.png_block_open
+                0x807d3de8       0xd8 hook.o
+ .text.png_raw  0x807d3ec0       0xbc hook.o
+ .text.png_rgb5
+                0x807d3f7c       0x64 hook.o
+ .text.rom_write_set.constprop.1
+                0x807d3fe0       0x4c hook.o
+ .text.slx_wren
+                0x807d402c       0x30 hook.o
+ .text.state_do_load_body
+                0x807d405c      0x3f4 hook.o
+ .text.pak_ctl_load.isra.0
+                0x807d4450       0xdc hook.o
+ .text.vpak_serve.isra.0
+                0x807d452c      0x4fc hook.o
+ .text.slx_wr.isra.0
+                0x807d4a28       0x18 hook.o
+ .text.menu_footer
+                0x807d4a40       0x94 hook.o
+ .text.feedback_service
+                0x807d4ad4      0x1a0 hook.o
+ .text.rom_write_set.constprop.0.isra.0
+                0x807d4c74       0x48 hook.o
+ .text.borrow_pc_ack
+                0x807d4cbc       0x90 hook.o
+ .text.shot_capture
+                0x807d4d4c      0x4cc hook.o
+ .text.slx_wrdone
+                0x807d5218       0x18 hook.o
+ .text.card_set
+                0x807d5230       0xec hook.o
+ .text.card_bind
+                0x807d531c      0x334 hook.o
+ .text.cart_scratch_drop
+                0x807d5650       0x48 hook.o
+ .text.sd_fail  0x807d5698       0xb0 hook.o
+ .text.sd_issue_chunk
+                0x807d5748      0x258 hook.o
+ .text.sd_write_begin_shot
+                0x807d59a0      0x284 hook.o
+ .text.sd_write_card2
+                0x807d5c24      0x1e8 hook.o
+ .text.sd_chunk_done
+                0x807d5e0c      0x138 hook.o
+ .text.sd_write_begin_pak
+                0x807d5f44       0xdc hook.o
+ .text.sd_service
+                0x807d6020       0xd4 hook.o
+ .text.pak_flush_sync
+                0x807d60f4       0xfc hook.o
+ .text.view_shot
+                0x807d61f0      0x108 hook.o
+ .text.vpak_tramp_apply
+                0x807d62f8      0x2c4 hook.o
+ .text.vpak_tramp_install.part.0
+                0x807d65bc      0x3f8 hook.o
+ .text.vpak_service
+                0x807d69b4      0x230 hook.o
+ .text.state_do_save
+                0x807d6be4      0x5dc hook.o
+ .text.vi_frz_end
+                0x807d71c0       0xdc hook.o
+ .text.state_done
+                0x807d729c       0x64 hook.o
+ .text.menu_exit.isra.0
+                0x807d7300      0x538 hook.o
+ .text.menu_run
+                0x807d7838     0x21e8 hook.o
+ .text.vpak_si_hit
+                0x807d9a20       0x50 hook.o
+                0x807d9a20                vpak_si_hit
+ .text.ff_isqrt64
+                0x807d9a70       0x40 hook.o
+                0x807d9a70                ff_isqrt64
+ .text.norm3    0x807d9ab0       0x6c hook.o
+ .text.ff_sin   0x807d9b1c      0x128 hook.o
+                0x807d9b1c                ff_sin
+ .text.ff_cos   0x807d9c44       0x10 hook.o
+                0x807d9c44                ff_cos
+ .text.ff_mtx_decode
+                0x807d9c54       0x60 hook.o
+                0x807d9c54                ff_mtx_decode
+ .text.ff_mtx_encode
+                0x807d9cb4       0x54 hook.o
+                0x807d9cb4                ff_mtx_encode
+ .text.ff_factor
+                0x807d9d08      0x4cc hook.o
+                0x807d9d08                ff_factor
+ .text.ff_rebuild
+                0x807da1d4      0x2dc hook.o
+                0x807da1d4                ff_rebuild
+ .text.ff_delta
+                0x807da4b0      0x350 hook.o
+                0x807da4b0                ff_delta
+ .text.ff_mark  0x807da800       0x5c hook.o
+                0x807da800                ff_mark
+ .text.ff_spare
+                0x807da85c       0xa0 hook.o
+                0x807da85c                ff_spare
+ .text.ff_walk  0x807da8fc      0x8ac hook.o
+                0x807da8fc                ff_walk
+ .text.view_walk_task
+                0x807db1a8       0xf4 hook.o
+ .text.state_service
+                0x807db29c     0x2868 hook.o
+ .text.hook_tick
+                0x807ddb04     0x1834 hook.o
+                0x807ddb04                hook_tick
+
+.rodata         0x807df340      0xb68
+ *(.rodata*)
+ .rodata        0x807df340      0x128 entry.o
+                0x807df340                reboot_blob
+ .rodata.ov_stamp_text.str1.8
+                0x807df468      0x70d hook.o
+                                 0x13 (size before relaxing)
+ .rodata.combo_text.str1.8
+                0x807dfb75        0x0 hook.o
+                                  0x4 (size before relaxing)
+ .rodata.png_block_open.str1.8
+                0x807dfb75        0x0 hook.o
+                                  0x5 (size before relaxing)
+ .rodata.shot_capture.str1.8
+                0x807dfb75        0x0 hook.o
+                                 0x25 (size before relaxing)
+ .rodata.sd_fail.str1.8
+                0x807dfb75        0x0 hook.o
+                                  0xd (size before relaxing)
+ .rodata.menu_run.str1.8
+                0x807dfb75        0x0 hook.o
+                                0x520 (size before relaxing)
+ .rodata.state_service.str1.8
+                0x807dfb75        0x0 hook.o
+                                 0x73 (size before relaxing)
+ .rodata.hook_tick.str1.8
+                0x807dfb75        0x0 hook.o
+                                 0x60 (size before relaxing)
+ *fill*         0x807dfb75        0x3 
+ .rodata.rates.0
+                0x807dfb78       0x20 hook.o
+ .rodata.save_map.1
+                0x807dfb98       0x1d hook.o
+ *fill*         0x807dfbb5        0x3 
+ .rodata.crc_nib
+                0x807dfbb8       0x40 hook.o
+ .rodata.str1.8
+                0x807dfbf8        0x0 hook.o
+                                 0xb5 (size before relaxing)
+ .rodata.sound_names
+                0x807dfbf8        0x8 hook.o
+ .rodata.speed_divs
+                0x807dfc00       0x14 hook.o
+ *fill*         0x807dfc14        0x4 
+ .rodata.speed_names
+                0x807dfc18       0x14 hook.o
+ *fill*         0x807dfc2c        0x4 
+ .rodata.btn_bits
+                0x807dfc30        0xe hook.o
+ *fill*         0x807dfc3e        0x2 
+ .rodata.btn_names
+                0x807dfc40       0x38 hook.o
+ .rodata.font8x8
+                0x807dfc78      0x200 hook.o
+ .rodata.boot_ranges
+                0x807dfe78       0x30 hook.o
+
+.data           0x807dfeb0    0x100b4
+ *(.data*)
+ .data          0x807dfeb0     0x11b0 entry.o
+                0x807dfeb0                save_area
+                0x807e0050                borrow_epilogue
+ .data.hdr.2    0x807e1060       0x10 hook.o
+ .data.png_first
+                0x807e1070        0x4 hook.o
+ .data.png_blk_left
+                0x807e1074        0x4 hook.o
+ .data.png_raw_left
+                0x807e1078        0x4 hook.o
+ .data.pw_an    0x807e107c        0x4 hook.o
+ .data.pw_b     0x807e1080        0x4 hook.o
+ .data.pw_a     0x807e1084        0x4 hook.o
+ .data.pw_ok    0x807e1088        0x4 hook.o
+ .data.pw_crc   0x807e108c        0x4 hook.o
+ .data.pw_len   0x807e1090        0x4 hook.o
+ .data.pw_total
+                0x807e1094        0x4 hook.o
+ .data.pw_fill  0x807e1098        0x4 hook.o
+ .data.pw_dst   0x807e109c        0x4 hook.o
+ .data.borrow_pc
+                0x807e10a0        0x4 hook.o
+ .data.ready_ticks
+                0x807e10a4        0x4 hook.o
+ .data.ready_origin0
+                0x807e10a8        0x4 hook.o
+ .data.ready_shown
+                0x807e10ac        0x4 hook.o
+ .data.fb_drawn
+                0x807e10b0        0x4 hook.o
+ .data.stash_len
+                0x807e10b4        0x4 hook.o
+ .data.stash_origin
+                0x807e10b8        0x4 hook.o
+ *fill*         0x807e10bc        0x4 
+ .data.fb_origins
+                0x807e10c0        0xc hook.o
+ .data.menu_opens
+                0x807e10cc        0x4 hook.o
+ .data.menu_loads
+                0x807e10d0        0x4 hook.o
+ .data.menu_saves
+                0x807e10d4        0x4 hook.o
+ .data.msg_ticks
+                0x807e10d8        0x4 hook.o
+ .data.msg_text
+                0x807e10dc        0x4 hook.o
+ .data.fb_expect_width
+                0x807e10e0        0x4 hook.o
+ *fill*         0x807e10e4        0xc 
+ .data.thumb_buf
+                0x807e10f0     0x2580 hook.o
+ .data.ai_measure_tries
+                0x807e3670        0x4 hook.o
+ .data.ai_measure_pending
+                0x807e3674        0x4 hook.o
+ .data.ai_slow_applied
+                0x807e3678        0x4 hook.o
+ .data.ai_game_dacrate
+                0x807e367c        0x4 hook.o
+ .data.pif_stick_x
+                0x807e3680        0x4 hook.o
+ .data.pif_stick_y
+                0x807e3684        0x4 hook.o
+ *fill*         0x807e3688        0x8 
+ .data.pif_block
+                0x807e3690       0x40 hook.o
+ .data.code_page_pa
+                0x807e36d0        0x4 hook.o
+ .data.code_page_va
+                0x807e36d4        0x4 hook.o
+ .data.vpak_tramp_vec
+                0x807e36d8       0x10 hook.o
+                0x807e36d8                vpak_tramp_vec
+ .data.tramp_orig
+                0x807e36e8       0x20 hook.o
+ .data.tramp_hits
+                0x807e3708        0x4 hook.o
+ .data.tramp_site_pa
+                0x807e370c        0x4 hook.o
+ .data.vpak_live_init
+                0x807e3710        0x4 hook.o
+ .data.vpak_pull
+                0x807e3714        0x4 hook.o
+ .data.vpak_in  0x807e3718        0x4 hook.o
+ .data.vpak_ch  0x807e371c        0x4 hook.o
+ .data.vpak_probes
+                0x807e3720        0x4 hook.o
+ .data.vpak_writes
+                0x807e3724        0x4 hook.o
+ .data.vpak_reads
+                0x807e3728        0x4 hook.o
+ .data.vpak_flush_mask
+                0x807e372c        0x4 hook.o
+ .data.vpak_dirty_mask
+                0x807e3730        0x4 hook.o
+ .data.vpak_sd_pending
+                0x807e3734        0x4 hook.o
+ .data.vpak_flushing
+                0x807e3738        0x4 hook.o
+ .data.vpak_dirty_tick
+                0x807e373c        0x4 hook.o
+ .data.vpak_dirty
+                0x807e3740        0x4 hook.o
+ *fill*         0x807e3744        0xc 
+ .data.vpak_img
+                0x807e3750     0x8000 hook.o
+ .data.sd_retry
+                0x807eb750        0x4 hook.o
+ .data.sd_reads_done
+                0x807eb754        0x4 hook.o
+ .data.sd_writes_done
+                0x807eb758        0x4 hook.o
+ .data.sd_inited
+                0x807eb75c        0x4 hook.o
+ .data.sd_slot  0x807eb760        0x4 hook.o
+ .data.sd_sync  0x807eb764        0x4 hook.o
+ .data.sd_inflight
+                0x807eb768        0x4 hook.o
+ .data.sd_gap   0x807eb76c        0x4 hook.o
+ .data.sd_chunk_len
+                0x807eb770        0x4 hook.o
+ .data.sd_seg_off
+                0x807eb774        0x4 hook.o
+ .data.sd_seg_i
+                0x807eb778        0x4 hook.o
+ .data.sd_seg_n
+                0x807eb77c        0x4 hook.o
+ .data.sd_segs  0x807eb780       0x30 hook.o
+ .data.sd_total
+                0x807eb7b0        0x4 hook.o
+ .data.sd_run_n
+                0x807eb7b4        0x4 hook.o
+ .data.sd_runs  0x807eb7b8      0x300 hook.o
+ .data.pad_si_age
+                0x807ebab8        0x4 hook.o
+ .data.pad_btn_addr
+                0x807ebabc        0x4 hook.o
+ .data.combo_cnt_shot
+                0x807ebac0        0x4 hook.o
+ .data.combo_cnt_menu
+                0x807ebac4        0x4 hook.o
+ .data.combo_cnt_load
+                0x807ebac8        0x4 hook.o
+ .data.combo_cnt_save
+                0x807ebacc        0x4 hook.o
+ .data.pad_valid
+                0x807ebad0        0x4 hook.o
+ .data.pad_buttons
+                0x807ebad4        0x4 hook.o
+ *fill*         0x807ebad8        0x8 
+ .data.hook_cfg
+                0x807ebae0       0xc0 hook.o
+                0x807ebae0                hook_cfg
+ .data.ai_zsrc  0x807ebba0        0x4 hook.o
+ *fill*         0x807ebba4        0x4 
+ .data.boot_words
+                0x807ebba8      0x234 hook.o
+ .data.rom_libdragon
+                0x807ebddc        0x4 hook.o
+ .data.st_spmem
+                0x807ebde0     0x1000 hook.o
+ .data.bounce   0x807ecde0     0x2000 hook.o
+ .data.st_view_live
+                0x807eede0        0x4 hook.o
+ .data.st_view_status
+                0x807eede4        0x4 hook.o
+ .data.st_view_done
+                0x807eede8        0x4 hook.o
+ .data.st_view  0x807eedec        0x4 hook.o
+ .data.bufsw_base0
+                0x807eedf0        0x4 hook.o
+ .data.bufsw_vo
+                0x807eedf4        0x4 hook.o
+ .data.bufsw_on
+                0x807eedf8        0x4 hook.o
+ .data.thumb_ready
+                0x807eedfc        0x4 hook.o
+ .data.vpak_loaded
+                0x807eee00        0x4 hook.o
+ .data.pak_ctl_ok
+                0x807eee04        0x4 hook.o
+ .data.tramp_scheme
+                0x807eee08        0x4 hook.o
+ .data.tramp_state
+                0x807eee0c        0x4 hook.o
+ .data.resume_done
+                0x807eee10        0x4 hook.o
+ .data.resume_pending
+                0x807eee14        0x4 hook.o
+ .data.st_suspend
+                0x807eee18        0x4 hook.o
+ .data.sd_pending_slot
+                0x807eee1c        0x4 hook.o
+ .data.sd_shot_len
+                0x807eee20        0x4 hook.o
+ .data.sd_shot_pending
+                0x807eee24        0x4 hook.o
+ .data.sd_kind  0x807eee28        0x4 hook.o
+ .data.shot_count0
+                0x807eee2c        0x4 hook.o
+ .data.shot_fill0
+                0x807eee30        0x4 hook.o
+ .data.shot_len
+                0x807eee34        0x4 hook.o
+ .data.shot_ticks
+                0x807eee38        0x4 hook.o
+ .data.shot_state
+                0x807eee3c        0x4 hook.o
+ .data.sd_state
+                0x807eee40        0x4 hook.o
+ *fill*         0x807eee44        0xc 
+ .data.st_ai_silence
+                0x807eee50       0x10 hook.o
+ .data.st_sync_cmd
+                0x807eee60       0x10 hook.o
+ .data.st_last_status
+                0x807eee70        0x4 hook.o
+ .data.st_dma_ticks
+                0x807eee74        0x4 hook.o
+ .data.st_wait  0x807eee78        0x4 hook.o
+ .data.st_prefer
+                0x807eee7c        0x4 hook.o
+ .data.st_card  0x807eee80        0x4 hook.o
+ .data.st_slot  0x807eee84        0x4 hook.o
+ *fill*         0x807eee88        0x8 
+ .data.st_hdr   0x807eee90     0x1000 hook.o
+ .data.borrow_mi
+                0x807efe90        0x4 hook.o
+ .data.reentry_marked
+                0x807efe94        0x4 hook.o
+ .data.si_touched
+                0x807efe98        0x4 hook.o
+ .data.si_saved_dram
+                0x807efe9c        0x4 hook.o
+ .data.pi_touched
+                0x807efea0        0x4 hook.o
+ .data.pi_saved_cart
+                0x807efea4        0x4 hook.o
+ .data.pi_saved_dram
+                0x807efea8        0x4 hook.o
+ .data.vi_frz_ended
+                0x807efeac        0x4 hook.o
+ .data.rsp_loop_pc
+                0x807efeb0        0x4 hook.o
+ .data.hold_compare0
+                0x807efeb4        0x4 hook.o
+ .data.hold_count0
+                0x807efeb8        0x4 hook.o
+ .data.hold_clock
+                0x807efebc        0x4 hook.o
+ .data.st_hold_tries
+                0x807efec0        0x4 hook.o
+ .data.st_hold  0x807efec4        0x4 hook.o
+ .data.frz_compare0
+                0x807efec8        0x4 hook.o
+ .data.frz_count0
+                0x807efecc        0x4 hook.o
+ .data.vi_frz_count
+                0x807efed0        0x4 hook.o
+ .data.vi_frz_prev
+                0x807efed4        0x4 hook.o
+ .data.vi_frz_base0
+                0x807efed8        0x4 hook.o
+ .data.vi_frz_active
+                0x807efedc        0x4 hook.o
+ .data.vi_frz_frozen
+                0x807efee0        0x4 hook.o
+ .data.vi_fld_line
+                0x807efee4        0x4 hook.o
+ .data.vi_fld_lineoff
+                0x807efee8        0x4 hook.o
+ .data.vi_fld_seen
+                0x807efeec        0x4 hook.o
+ .data.vi_fld_origin
+                0x807efef0        0x8 hook.o
+ .data.vi_fld   0x807efef8       0x20 hook.o
+ .data.slow_sound
+                0x807eff18        0x4 hook.o
+ .data.step_held
+                0x807eff1c        0x4 hook.o
+ .data.step_origin
+                0x807eff20        0x4 hook.o
+ .data.step_run
+                0x807eff24        0x4 hook.o
+ .data.step_prev
+                0x807eff28        0x4 hook.o
+ .data.speed_sel
+                0x807eff2c        0x4 hook.o
+ .data.speed_div
+                0x807eff30        0x4 hook.o
+ .data.st_pending
+                0x807eff34        0x4 hook.o
+ .data.rom_write_enabled
+                0x807eff38        0x4 hook.o
+ .data.flt_n    0x807eff3c        0x4 hook.o
+ .data.dbg_unlock_fail
+                0x807eff40        0x4 hook.o
+ .data.dbg_unlock_ok
+                0x807eff44        0x4 hook.o
+ .data.dbg_gate_pass
+                0x807eff48        0x4 hook.o
+ .data.dbg_entries
+                0x807eff4c        0x4 hook.o
+ .data.cart_stalled
+                0x807eff50        0x4 hook.o
+ .data.epoch    0x807eff54        0x4 hook.o
+ .data.ticks    0x807eff58        0x4 hook.o
+ .data.last_count
+                0x807eff5c        0x4 hook.o
+ .data.reentry  0x807eff60        0x4 hook.o
+ *(.sdata*)
+
+.bss
+ *(.bss*)
+ *(.sbss*)
+ *(COMMON)
+
+/DISCARD/
+ *(.MIPS.abiflags)
+ *(.reginfo)
+ *(.pdr)
+ *(.comment)
+ *(.gnu.attributes)
+ *(.mdebug*)
+                0x807d0000                        HOOK_BASE = 0x807d0000
+LOAD entry.o
+LOAD state.o
+LOAD hook.o
+OUTPUT(hook.elf elf32-bigmips)
+
+.gcc_compiled_long32
+                0x00000000        0x0
+ .gcc_compiled_long32
+                0x00000000        0x0 hook.o

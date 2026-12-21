@@ -10,7 +10,6 @@
 #include "views.h"
 #include "../sound.h"
 #include "../fonts.h"
-#include "../lang.h"
 #include "utils/cpakfs_utils.h"
 
 /* =========================
@@ -47,7 +46,7 @@ static bool restore_controller_pak_note(int controller) {
     if (!has_cpak(controller)) {
         snprintf(failure_message_note,
                  sizeof(failure_message_note),
-                 _T(STR_CPAK_NOTE_DUMP_ERR_NO_CPAK),
+                 "控制器 %d 未检测到手柄记忆卡！",
                  controller + 1);
         return false;
     }
@@ -77,7 +76,7 @@ static bool restore_controller_pak_note(int controller) {
     if (mount_cpakfs(controller) < 0) {
         snprintf(failure_message_note,
                  sizeof(failure_message_note),
-                 _T(STR_CPAK_NOTE_DUMP_ERR_MOUNT),
+                 "控制器 %d 的手柄记忆卡挂载失败！",
                  controller + 1);
         return false;
     }
@@ -94,7 +93,7 @@ static bool restore_controller_pak_note(int controller) {
     if (free_notes <= 0) {
         snprintf(failure_message_note,
                  sizeof(failure_message_note),
-                 _T(STR_CPAK_NOTE_DUMP_ERR_FULL),
+                 "控制器 %d 的手柄记忆卡已满！\n（需要 1 个槽位，可用 0 个）",
                  controller + 1);
         cpakfs_unmount(controller);
         return false;
@@ -105,7 +104,7 @@ static bool restore_controller_pak_note(int controller) {
     if (!fSource) {
         snprintf(failure_message_note,
                  sizeof(failure_message_note),
-                 _T(STR_CPAK_NOTE_DUMP_ERR_OPEN_SOURCE),
+                 "无法打开源文件：%s",
                  cpak_note_path);
         cpakfs_unmount(controller);
         return false;
@@ -116,7 +115,7 @@ static bool restore_controller_pak_note(int controller) {
     if (size > free_blocks) {
         snprintf(failure_message_note,
                  sizeof(failure_message_note),
-                 _T(STR_CPAK_NOTE_DUMP_ERR_NO_SPACE),
+                 "控制器 %d 空间不足！\n（需要 %d 区块，可用 %d 区块）",
                  controller + 1, size, free_blocks);
         fclose(fSource);
         cpakfs_unmount(controller);
@@ -158,7 +157,7 @@ static bool restore_controller_pak_note(int controller) {
         cpakfs_unmount(controller);
         snprintf(failure_message_note,
                  sizeof(failure_message_note),
-                 _T(STR_CPAK_NOTE_DUMP_ERR_CREATE_DEST),
+                 "无法创建目标文件：%s",
                  filename_note);
         return false;
     }
@@ -168,7 +167,7 @@ static bool restore_controller_pak_note(int controller) {
     rdpq_attach(d, NULL);
     ui_components_layout_draw();
     ui_components_loader_draw(
-        0.0f, _T(STR_CPAK_NOTE_DUMP_WRITING));
+        0.0f, "正在恢复手柄记忆卡存档项...");
     rdpq_detach_show();
 
     char buffer[4096];
@@ -192,7 +191,7 @@ static bool restore_controller_pak_note(int controller) {
 
     snprintf(failure_message_note,
              sizeof(failure_message_note),
-             _T(STR_CPAK_NOTE_DUMP_SUCCESS),
+             "控制器 %d 的存档项已恢复完成！",
              controller + 1);
 
     return true;
@@ -233,7 +232,7 @@ static void draw (menu_t *menu, surface_t *d) {
         STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
         "%s\n",
-        _T(STR_CPAK_NOTE_DUMP_TITLE)
+        "手柄记忆卡 存档项镜像"
     );
 
     /* 镜像路径 */
@@ -262,7 +261,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
     /* 确认对话框 */
     ui_components_messagebox_draw(
-        _T(STR_CPAK_NOTE_DUMP_RESTORE_CONFIRM),
+        "是否将此存档项镜像恢复到手柄记忆卡？\n\n当前控制器：%d\n\nA：确认恢复    B：取消\n◀ / ▶：切换控制器",
         controller_selected + 1
     );
 

@@ -1,6 +1,6 @@
 /**
  * @file reboot.h
- * @brief Header file for reboot-related definitions.
+ * @brief 重启相关定义。
  * @ingroup boot
  */
 
@@ -13,16 +13,16 @@
 #include <stddef.h>
 
 /**
- * @brief Start address of the reboot code.
+ * @brief 重启代码的起始地址。
  *
- * This variable marks the start address of the reboot code section.
+ * 此变量标记重启代码段的起始地址。
  */
 extern uint32_t reboot_start __attribute__((section(".text")));
 
 /**
- * @brief Size of the reboot code.
+ * @brief 重启代码的大小。
  *
- * This variable holds the size of the reboot code section.
+ * 此变量保存重启代码段的大小。
  */
 extern size_t reboot_size __attribute__((section(".text")));
 

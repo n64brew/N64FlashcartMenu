@@ -7,7 +7,6 @@
 #include <math.h>
 #include <libdragon.h>
 #include "../sound.h"
-#include "../lang.h"
 
 #include "../png_decoder.h"
 #include "views.h"
@@ -36,17 +35,17 @@ static surface_t *image = NULL;
 static char *convert_error_message(png_err_t err) {
     switch (err) {
         case PNG_ERR_INT:
-            return _T(STR_IMAGE_ERR_INTERNAL);
+            return "PNG 解码器内部错误";
         case PNG_ERR_BUSY:
-            return _T(STR_IMAGE_ERR_BUSY);
+            return "PNG 解码正在进行中";
         case PNG_ERR_OUT_OF_MEM:
-            return _T(STR_IMAGE_ERR_OOM);
+            return "内存不足，无法解码 PNG";
         case PNG_ERR_NO_FILE:
-            return _T(STR_IMAGE_ERR_NO_FILE);
+            return "无法打开 PNG 文件";
         case PNG_ERR_BAD_FILE:
-            return _T(STR_IMAGE_ERR_BAD_FILE);
+            return "无效的 PNG 文件";
         default:
-            return _T(STR_IMAGE_ERR_UNKNOWN);
+            return "未知的 PNG 解码错误";
     }
 }
 
@@ -164,7 +163,7 @@ static void draw(menu_t *menu, surface_t *d) {
         ui_components_background_draw();
         ui_components_loader_draw(
             png_decoder_get_progress(),
-            _T(STR_IMAGE_LOADING)
+            "正在加载图片..."
         );
 
     /* 图片已解码完成 */
@@ -192,14 +191,14 @@ static void draw(menu_t *menu, surface_t *d) {
         /* 确认是否设为背景 */
         if (show_message) {
             ui_components_messagebox_draw(
-                _T(STR_IMAGE_SET_BG_CONFIRM),
+                "是否将 %s 设为背景图片？\n\nA：是    B：取消",
                 menu->browser.entry->name
             );
 
         /* 正在应用为背景 */
         } else if (image_set_as_background) {
             ui_components_messagebox_draw(
-                _T(STR_IMAGE_SET_BG_PREPARING)
+                "正在准备背景图片..."
             );
         }
     }

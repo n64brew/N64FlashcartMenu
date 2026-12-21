@@ -11,7 +11,7 @@
 
 #include "../ui_components.h"
 #include "../menu_state.h"
-#include "../lang.h"
+#include "../text_utils.h"
 #include <libcart/cart.h>
 
 /** @brief 格式化烧录卡类型 */
@@ -254,6 +254,12 @@ void view_load_rom_init(menu_t *menu);
  */
 void view_load_rom_display(menu_t *menu, surface_t *display);
 
+/** 初始化 ROM 补丁加载界面。 */
+void view_load_rom_patch_init(menu_t *menu);
+
+/** 绘制 ROM 补丁加载界面。 */
+void view_load_rom_patch_display(menu_t *menu, surface_t *display);
+
 /**
  * @brief 初始化光盘镜像加载界面
  *
@@ -427,8 +433,6 @@ void sc64ss_pak_format(uint8_t *img, uint32_t crc1, uint32_t crc2);
  * @param storage_prefix 存储前缀（"sd:"）。
  */
 void sc64ss_shots_finish(const char *storage_prefix);
-void ui_components_file_list_set_width(int width);   // SC64SS：0 = 全宽（否则列表旁会显示预览）
-
 /**
  * @brief 在菜单中弹出错误提示
  *

@@ -8,6 +8,7 @@
 #define FLASHCART_H__
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /** @brief 烧录卡错误枚举 */
@@ -84,8 +85,14 @@ typedef struct {
     bool (*has_feature) (flashcart_features_t feature);
     /** @brief 烧录卡固件版本获取函数 */
     flashcart_firmware_version_t (*get_firmware_version) (void);
+    /** @brief 补丁程序可写入的 ROM 最大字节数 */
+    size_t rom_write_capacity;
     /** @brief 烧录卡 ROM 加载函数 */
     flashcart_err_t (*load_rom) (char *rom_path, flashcart_progress_callback_t *progress);
+    /** @brief 从当前已加载的 ROM 镜像读取数据 */
+    flashcart_err_t (*read_rom) (uint32_t rom_offset, void *data, uint32_t data_size);
+    /** @brief 覆写当前已加载 ROM 镜像中的数据 */
+    flashcart_err_t (*overwrite_rom) (uint32_t rom_offset, const void *data, uint32_t data_size);
     /** @brief 烧录卡文件加载函数 */
     flashcart_err_t (*load_file) (char *file_path, uint32_t rom_offset, uint32_t file_offset);
     /** @brief 烧录卡存档文件加载函数 */
@@ -141,6 +148,9 @@ flashcart_err_t flashcart_deinit (void);
  */
 bool flashcart_has_feature (flashcart_features_t feature);
 
+/** @brief 检查当前烧录卡是否能报告固件版本。 */
+bool flashcart_has_firmware_version (void);
+
 /**
  * @brief 获取烧录卡固件版本。
  * 
@@ -157,6 +167,15 @@ flashcart_firmware_version_t flashcart_get_firmware_version (void);
  * @return flashcart_err_t 错误码。
  */
 flashcart_err_t flashcart_load_rom (char *rom_path, bool byte_swap, flashcart_progress_callback_t *progress);
+
+/** @brief 获取当前烧录卡补丁程序可写入的最大 ROM 字节数。 */
+uint32_t flashcart_get_rom_write_capacity (void);
+
+/** @brief 读取当前已加载 ROM 镜像中的数据。 */
+flashcart_err_t flashcart_read_rom (uint32_t rom_offset, void *data, uint32_t data_size);
+
+/** @brief 覆写当前已加载 ROM 镜像中的数据。 */
+flashcart_err_t flashcart_overwrite_rom (uint32_t rom_offset, const void *data, uint32_t data_size);
 
 /**
  * @brief 将文件加载到烧录卡。

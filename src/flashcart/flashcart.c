@@ -52,6 +52,11 @@ static bool dummy_has_feature (flashcart_features_t feature) {
     }
 }
 
+/** @brief 获取虚拟烧录卡固件版本。 */
+static flashcart_firmware_version_t dummy_get_firmware_version (void) {
+    return (flashcart_firmware_version_t) { 0 };
+}
+
 /**
  * @brief 将 ROM 加载到烧录卡的虚拟函数。
  * 
@@ -61,6 +66,14 @@ static bool dummy_has_feature (flashcart_features_t feature) {
  */
 static flashcart_err_t dummy_load_rom (char *rom_path, flashcart_progress_callback_t *progress) {
     return FLASHCART_OK;
+}
+
+static flashcart_err_t dummy_read_rom (uint32_t rom_offset, void *data, uint32_t data_size) {
+    return FLASHCART_ERR_FUNCTION_NOT_SUPPORTED;
+}
+
+static flashcart_err_t dummy_overwrite_rom (uint32_t rom_offset, const void *data, uint32_t data_size) {
+    return FLASHCART_ERR_FUNCTION_NOT_SUPPORTED;
 }
 
 /**
@@ -100,7 +113,11 @@ static flashcart_t *flashcart = &((flashcart_t) {
     .init = dummy_init,
     .deinit = NULL,
     .has_feature = dummy_has_feature,
+    .get_firmware_version = dummy_get_firmware_version,
+    .rom_write_capacity = 0,
     .load_rom = dummy_load_rom,
+    .read_rom = dummy_read_rom,
+    .overwrite_rom = dummy_overwrite_rom,
     .load_file = dummy_load_file,
     .load_save = dummy_load_save,
     .load_64dd_ipl = NULL,
@@ -223,6 +240,10 @@ bool flashcart_has_feature (flashcart_features_t feature) {
     return flashcart->has_feature(feature);
 }
 
+bool flashcart_has_firmware_version (void) {
+    return flashcart && flashcart->get_firmware_version != NULL;
+}
+
 /**
  * @brief 获取烧录卡的固件版本。
  * 
@@ -256,6 +277,24 @@ flashcart_err_t flashcart_load_rom (char *rom_path, bool byte_swap, flashcart_pr
     cart_card_byteswap = false;
 
     return err;
+}
+
+uint32_t flashcart_get_rom_write_capacity (void) {
+    return flashcart ? (uint32_t)flashcart->rom_write_capacity : 0;
+}
+
+flashcart_err_t flashcart_overwrite_rom (uint32_t rom_offset, const void *data, uint32_t data_size) {
+    if (!flashcart || !flashcart->overwrite_rom || !data || data_size == 0) {
+        return FLASHCART_ERR_ARGS;
+    }
+    return flashcart->overwrite_rom(rom_offset, data, data_size);
+}
+
+flashcart_err_t flashcart_read_rom (uint32_t rom_offset, void *data, uint32_t data_size) {
+    if (!flashcart || !flashcart->read_rom || !data || data_size == 0) {
+        return FLASHCART_ERR_ARGS;
+    }
+    return flashcart->read_rom(rom_offset, data, data_size);
 }
 
 /**

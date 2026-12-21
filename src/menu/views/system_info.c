@@ -8,7 +8,7 @@
 #include <time.h>
 #include "../cart_load.h"
 #include "../sound.h"
-#include "../lang.h"
+#include "info_tabs.h"
 #include "views.h"
 
 // N64 标准最大支持 4 个手柄 (端口 0~3)
@@ -25,24 +25,24 @@ static int accessory[JOYPAD_COUNT];
  */
 static const char *format_accessory(int joypad) {
     if (joypad < 0 || joypad >= JOYPAD_COUNT) {
-        return _T(STR_SYS_INFO_ACCESSORY_INVALID);
+        return "［无效手柄］";
     }
 
     switch (accessory[joypad]) {
         case JOYPAD_ACCESSORY_TYPE_RUMBLE_PAK:
-            return _T(STR_SYS_INFO_ACCESSORY_RUMBLE);
+            return "［震动包］";
         case JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK:
-            return _T(STR_SYS_INFO_ACCESSORY_MEMPAK);
+            return "［记忆卡］";
         case JOYPAD_ACCESSORY_TYPE_TRANSFER_PAK:
-            return _T(STR_SYS_INFO_ACCESSORY_TRANSFER);
+            return "［传输卡］";
         case JOYPAD_ACCESSORY_TYPE_BIO_SENSOR:
-            return _T(STR_SYS_INFO_ACCESSORY_BIOSENSOR);
+            return "［生物传感器］";
         case JOYPAD_ACCESSORY_TYPE_SNAP_STATION:
-            return _T(STR_SYS_INFO_ACCESSORY_SNAPSTATION);
+            return "［照相底座］";
         case JOYPAD_ACCESSORY_TYPE_NONE:
-            return _T(STR_SYS_INFO_ACCESSORY_NONE);
+            return "";
         default:
-            return _T(STR_SYS_INFO_ACCESSORY_UNKNOWN);
+            return "［未知外设］";
     }
 }
 
@@ -66,7 +66,13 @@ static void process(menu_t *menu) {
             joypad_get_accessory_type(port);
     }
 
-    if (menu->actions.back) {
+    if (menu->actions.go_left) {
+        sound_play_effect(SFX_SETTING);
+        menu->next_mode = MENU_MODE_FLASHCART;
+    } else if (menu->actions.go_right) {
+        sound_play_effect(SFX_SETTING);
+        menu->next_mode = MENU_MODE_CREDITS;
+    } else if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
         menu->next_mode = MENU_MODE_BROWSER;
     }
@@ -80,43 +86,44 @@ static void draw(menu_t *menu, surface_t *d) {
     rdpq_attach(d, NULL);
 
     ui_components_background_draw();
-    ui_components_layout_draw();
+    ui_components_tabs_draw(info_tabs, 3, 2, 162.0f);
+    ui_components_layout_draw_tabbed();
 
     /* 标题 */
     ui_components_main_text_draw(
         STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
         "%s",
-        _T(STR_SYS_INFO_TITLE)
+        "N64 系统信息"
     );
 
     /* 先用 snprintf 把翻译文本里的 %s 全部展开，再传给绘制函数 */
 	char body[512];
     snprintf(body, sizeof(body),
-        _T(STR_SYS_INFO_BODY),
+        "\n\n4MB扩展卡：%s安装\n主机制式：%s\n\n手柄 1：%s连接 %s\n手柄 2：%s连接 %s\n手柄 3：%s连接 %s\n手柄 4：%s连接 %s\n\n\n物理磁盘驱动器：%s\n",
         is_memory_expanded()
-            ? _T(STR_SYS_INFO_EXP_PAK_INSTALLED)
-            : _T(STR_SYS_INFO_EXP_PAK_NOT_INSTALLED),
+            ? "已"
+            : "未",
         format_console_region(), 
         joypad[0]
-            ? _T(STR_SYS_INFO_JOYPAD_CONNECTED)
-            : _T(STR_SYS_INFO_JOYPAD_DISCONNECTED),
+            ? "已"
+            : "未",
         format_accessory(0),
         joypad[1]
-            ? _T(STR_SYS_INFO_JOYPAD_CONNECTED)
-            : _T(STR_SYS_INFO_JOYPAD_DISCONNECTED),
+            ? "已"
+            : "未",
         format_accessory(1),
         joypad[2]
-            ? _T(STR_SYS_INFO_JOYPAD_CONNECTED)
-            : _T(STR_SYS_INFO_JOYPAD_DISCONNECTED),
+            ? "已"
+            : "未",
         format_accessory(2),
         joypad[3]
-            ? _T(STR_SYS_INFO_JOYPAD_CONNECTED)
-            : _T(STR_SYS_INFO_JOYPAD_DISCONNECTED),
+            ? "已"
+            : "未",
         format_accessory(3),
         is_64dd_connected()
-            ? _T(STR_SYS_INFO_DRIVE_YES)
-            : _T(STR_SYS_INFO_DRIVE_NO)
+            ? "已连接"
+            : "未连接"
     );
 
     ui_components_main_text_draw(
@@ -130,7 +137,13 @@ static void draw(menu_t *menu, surface_t *d) {
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
         "%s",
-        _T(STR_SYS_INFO_ACT_BACK)
+        "\nB：退出"
+    );
+
+    ui_components_actions_bar_text_draw(
+        STL_DEFAULT,
+        ALIGN_CENTER, VALIGN_TOP,
+        "\n◀ 标签页 ▶"
     );
 
     rdpq_detach_show();

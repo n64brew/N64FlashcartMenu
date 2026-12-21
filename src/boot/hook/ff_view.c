@@ -1,11 +1,9 @@
-/* ---- 冻结帧：在已加载状态上使用 VIEW，以及拍照暂停（SC64SS_VIEW）---------------
- * 在加载之后、已加载世界的硬件设置和恢复之前：状态图形任务绘制的帧会在每个场
- * 重新绘制，其透视投影矩阵会被原地改写，用于由手柄（或通过暂存 cfg 的备用字由 PC）
- * 操控的相机。随后状态再次被加载，使 RAM 和 RCP 完全恢复为状态的样貌，
- * 游戏像任何加载之后一样恢复运行。拍照暂停会先把实时世界保存到卡带的暂存槽中，
- * 之后再丢弃它。这里不会写入任何卡文件。
- * 通用部分（遍历、矩阵运算）在 ff_core.c 中，
- * 并经过主机端测试。 */
+/* ---- 冻结画面：在已加载的存档上查看画面，以及拍照暂停（SC64SS_VIEW） ------------------------
+ * 读档后、游戏硬件初始化和恢复运行之前，逐场重新绘制存档图形任务生成的画面，并原地改写其透视
+ * 投影矩阵，让手柄（或通过暂存配置备用字控制的 PC）驱动相机飞行。随后再次加载该存档，使 RAM
+ * 和 RCP 恢复到存档原状，再像普通读档一样继续游戏。拍照暂停会先将当前游戏存入卡带临时槽，
+ * 结束后再释放该槽。此处不会写入存储卡文件。通用部分（列表遍历和矩阵运算）位于 ff_core.c，
+ * 并已通过主机端测试。 */
 #include "ff_core.c"
 
 #define SP_MEM_ADDR   (*(vu32 *)0xA4040000u)
@@ -13,10 +11,10 @@
 #define SP_RD_LEN     (*(vu32 *)0xA4040008u)
 
 #define FF_STEP       (6 * FX_ONE)          /* 普通速度下每帧移动的世界单位 */
-#define FF_TURN       1966                  /* 摇杆推满时每帧转动的弧度：0.03 */
-#define FF_PITCH_MAX  (3 * FX_ONE / 2)      /* 1.5 弧度 */
-#define FF_TENTH_DEG  114                   /* 16.16 定点弧度，每十分之一度（PC 的单位） */
-#define FF_MAX_REC    12u                   /* 从 RAM 扫描中保留的游戏任务记录 */
+#define FF_TURN       1966                  /* 摇杆满量程时每帧旋转的弧度：0.03 */
+#define FF_PITCH_MAX  (3 * FX_ONE / 2)      /* 俯仰上限：1.5 弧度 */
+#define FF_TENTH_DEG  114                   /* 每 0.1 度对应的 16.16 弧度（PC 使用的单位） */
+#define FF_MAX_REC    12u                   /* 从 RAM 扫描中保留的游戏任务记录数 */
 
 struct ff_view {
     struct ff_map map;
@@ -25,43 +23,42 @@ struct ff_view {
     fx delta[4][4], out[4][4];
     uint8_t raw[64];
     uint32_t buf[2], cur, frames, cmd_seq, far_x, prev, line_off;
-    fx zoom;                                /* 视野：1.0 = 游戏原始视野 */
-    fx roll;                                /* 绕视线轴的倾斜 */
-    uint32_t r_stick;                       /* 按住 R 期间摇杆移动过（此时 R 不是点按） */
-    uint32_t msg_frames;                    /* 截图提示信息还会显示的帧数 */
+    fx zoom;                                /* 视野缩放：1.0 表示游戏原始视野 */
+    fx roll;                                /* 绕视线轴的翻滚角 */
+    uint32_t r_stick;                       /* 按住 R 期间摇杆是否移动（移动则不算轻点） */
+    uint32_t msg_frames;                    /* 截图提示还需显示的帧数 */
     const char *msg;
-    uint32_t spare;                         /* 内存中我们自己拥有的、帧任务从不访问的颜色缓冲区（0：无） */
-    uint32_t cfg_base;                      /* 卡带上的暂存 cfg，KSEG1：PC 的字位于此处 */
-    uint32_t data_src, data_len;            /* 微码在 RAM 中的数据段（原始的，不是让出缓冲区） */
-    uint32_t segtab_off;                    /* 该系列在 DMEM 中的段表 */
-    uint32_t segtab[16];                    /* 状态离开时的样子：数据写入后放回 */
-    uint32_t seed_ok;                       /* DMEM 属于此任务（RSP 最后运行它）：上表适用 */
-    uint32_t src_ram;                       /* 记录来自 RAM（其 16 个字在启动时送入 DMEM 0xFC0） */
-    uint32_t n_rec, rec[FF_MAX_REC];        /* 游戏在 RAM 中的任务记录（类型 1，合理） */
-    uint32_t rec_cimg[FF_MAX_REC];          /* 每条记录列表的主颜色图像（0：无干净遍历） */
-    uint32_t hud_off, fog_off;              /* 图层：2D 矩形和正交变换被隐藏；雾字清零 */
-    uint32_t zc[16] __attribute__((aligned(16)));   /* 深度清除：我们自己的六条 RDP 命令（整条缓存行） */
-    uint32_t width, height;                 /* 帧的颜色图像，单位为像素 */
-    uint32_t rect_w0[FF_MAX_RECT];          /* 原始值，用于恢复 */
+    uint32_t spare;                         /* 画面任务不会触及的自有颜色缓冲区（0 表示没有） */
+    uint32_t cfg_base;                      /* 卡带上的暂存配置，KSEG1 地址；PC 命令字存放在此 */
+    uint32_t data_src, data_len;            /* RAM 中的微码数据段（原始副本，而非 yield 缓冲区） */
+    uint32_t segtab_off;                    /* 此微码类别的 DMEM 段表偏移 */
+    uint32_t segtab[16];                    /* 存档记录的段表；数据写入后需要恢复 */
+    uint32_t seed_ok;                       /* DMEM 属于此任务（RSP 上次运行的任务），上述段表有效 */
+    uint32_t src_ram;                       /* 任务记录来自 RAM；启动时将其 16 个字写入 DMEM 0xFC0 */
+    uint32_t n_rec, rec[FF_MAX_REC];        /* RAM 中看起来有效的游戏任务记录（类型为 1） */
+    uint32_t rec_cimg[FF_MAX_REC];          /* 每个任务列表使用的主颜色图像（0 表示未能正常遍历） */
+    uint32_t hud_off, fog_off;              /* 图层控制：隐藏 2D 矩形和正交投影，并清零雾效字段 */
+    uint32_t zc[16] __attribute__((aligned(16)));   /* 深度清除：自有的六条 RDP 命令（占用完整缓存行） */
+    uint32_t width, height;                 /* 画面颜色图像的像素尺寸 */
+    uint32_t rect_w0[FF_MAX_RECT];          /* 保存原始命令字，以便恢复 */
     uint32_t fog_w1[FF_MAX_FOG];
     uint32_t ortho_save[FF_MAX_ORTHO][16];
 };
-#define ffv (*(struct ff_view *)(void *)thumb_buf)              /* thumb_buf（9.6 KiB）在视图期间空闲 */
+#define ffv (*(struct ff_view *)(void *)thumb_buf)              /* 查看画面期间 thumb_buf（9.6 KiB）处于空闲状态 */
 typedef char ff_view_fits_thumb[(sizeof(struct ff_view) <= THUMB_BYTES) ? 1 : -1];
 
-/* 写入暂存 cfg 供 PC 读取的进度（+0x94：第 31 位表示结束，第 24..30 位为阶段，
- * 第 12..23 位为 RSP 的 PC，第 0..11 位为帧数） */
+/* 写入暂存配置中的 PC 进度信息（+0x94：第 31 位表示完成，24..30 位为阶段，
+ * 12..23 位为 RSP 的 PC，0..11 位为帧数）。 */
 static void view_pc_report(uint32_t done, uint32_t stage, uint32_t pc) {
     pio_write(ffv.cfg_base + 0x94u, (done ? 0x80000000u : 0u) | ((stage & 0x7Fu) << 24) | ((pc & 0xFFFu) << 12) | (ffv.frames & 0xFFFu));
 }
 
-/* 用于拍照暂停的卡带暂存槽：优先空闲的，否则选择镜像不在进行中的最久未使用槽位
- * （card_bind 的规则），将其头部清零，它原来占用的卡槽忘掉它（卡上已有该状态），
- * 卡带表条目保持空闲：没有绑定任何卡槽，因此不会镜像任何内容，后续启动也不会
- * 把这个暂存槽当作存档状态。 */
+/* 为拍照暂停分配一个卡带临时槽：优先使用空闲槽，否则选择镜像传输未进行中的最久未使用槽
+ *（遵循 card_bind 的规则）。清空其头部，并从卡带槽表中解除原卡存档的绑定（存档文件仍在卡上）；
+ * 保持卡带槽表项空闲，不绑定任何卡上槽位，因此不会进行镜像，后续启动也不会将临时槽当作存档使用。 */
 #if SC64SS_CARD_DIRECT
-/* 卡带直连：暂存是卡上的一个文件（<checkcode>.stx，其运行表在闪存中）；
- * 当 st_view_live 置位时，流式主体内容会写入其中 */
+/* 卡带直连模式：临时数据保存在卡上的 <校验码>.stx 文件中（运行表位于闪存）；
+ * st_view_live 置位期间，数据流会写入该文件。 */
 static uint32_t cart_scratch_take(void) {
     uint32_t magic = 0;
     if (!pio_read(0xA0000000u | CD_SCRATCH_TABLE_PI, &magic) || (magic != SD_RUNS_MAGIC)) return 0;
@@ -108,8 +105,8 @@ static void cart_scratch_drop(uint32_t base) {
 }
 #endif
 
-/* 游戏在 RAM 中自己的任务记录：类型 1、标志位值较小、列表指针以及看起来像 RAM 的
- * 代码和数据地址、大小适合 RSP；取其中前 FF_MAX_REC 条 */
+/* 扫描 RAM 中游戏自己的任务记录：类型为 1、标志值较小，列表指针、代码和数据地址均像有效 RAM 地址，
+ * 且长度适合 RSP；最多保留前 FF_MAX_REC 条。 */
 static void view_scan_records(uint32_t limit) {
     struct ff_view *v = &ffv;
     uint32_t a;
@@ -125,20 +122,20 @@ static void view_scan_records(uint32_t limit) {
     }
 }
 
-/* 使用其微码指定的系列遍历 ffv.task 中的任务（另一个系列作为回退），
- * 当记录是 RSP 自己的记录时从 DMEM 初始化段表；遍历干净时返回 1 */
+/* 使用微码名称对应的类别（失败时尝试另一类）遍历 ffv.task；若任务记录属于当前 RSP 任务，
+ * 则从 DMEM 读取段表作为初值；遍历正常结束时返回 1。 */
 static uint32_t view_walk_task(struct ff_mem *mem, uint32_t seed) {
     struct ff_view *v = &ffv;
     uint32_t i, clean = 0;
-    /* 操作系统在加载时转换的八个地址字段（游戏自己的记录可能保存的是虚拟地址）：
-     * 启动、代码、数据、栈、输出缓冲区及其结束、列表、让出缓冲区 */
+    /* OS 读档时会转换以下八个地址字段（游戏自己的记录中可能是虚拟地址）：启动代码、正文、数据、
+     * 堆栈、输出缓冲区及其末尾、显示列表、yield 缓冲区。 */
     for (i = 2; i < 16u; i += 2u) v->task[i] &= 0x1FFFFFFFu;
     v->task[11] &= 0x1FFFFFFFu;
     for (i = 0; i < 2u && !clean; i++) {
 #if FF_CBFD
         uint32_t family = (i == 0) ? (ff_cbfd_text(mem, v->task[4]) ? FF_FAM_F3DEX2CBFD : FF_FAM_F3DEX2) : FF_FAM_F3D;
 #else
-        uint32_t family = (i == 0) ? FF_FAM_F3DEX2 : FF_FAM_F3D;   /* 遍历证明了编码方式 */
+        uint32_t family = (i == 0) ? FF_FAM_F3DEX2 : FF_FAM_F3D;   /* 由遍历结果验证编码类型 */
 #endif
         uint32_t seg[16], k;
         uint32_t tab = (family == FF_FAM_F3D) ? FF_SEGTAB_F3D : FF_SEGTAB_F3DEX2;
@@ -148,15 +145,13 @@ static uint32_t view_walk_task(struct ff_mem *mem, uint32_t seed) {
     return clean;
 }
 
-/* 启动时会加载的微码数据段。游戏让出给音频后又恢复的任务，其记录的数据字段
- * 指向让出缓冲区（任务中途 RSP 内存的快照）。原始数据是数据所携带版本字符串
- * 在 RAM 中的另一份拷贝（字符串在数据内的偏移即其在缓冲区中的偏移；任务期间
- * 数据的前几个字节会变化，而字符串不会），且位于让出缓冲区之外；
- * 若找不到，则使用文本相同且数据不是让出缓冲区的
- * 游戏记录。 */
+/* 查找启动时应加载的微码数据段。游戏将任务让给音频任务并恢复后，记录中的 data 字段可能指向 yield
+ * 缓冲区（即 RSP 任务中途状态的快照）。原始数据副本位于 RAM 其他位置，可通过数据中的版本字符串定位：
+ * 字符串在缓冲区中的偏移与它在数据段中的偏移相同；任务执行期间数据段开头会变化，但字符串不会。
+ * 若无法找到，则尝试从具有相同微码正文、且 data 不指向 yield 缓冲区的游戏任务记录中查找。 */
 #if SC64SS_CARD_DIRECT
-/* 两处相同的微码文本（游戏可能保留同一微码的两份拷贝，其记录引用任意一份：
- * Conker 的情况）：前 64 字节相等 */
+/* 判断两处微码正文是否相同（游戏可能同时保留同一微码的两份副本，并在记录中交替引用，例如 Conker's）；
+ * 比较前 64 字节。 */
 static uint32_t view_same_text(uint32_t a, uint32_t b, uint32_t limit) {
     uint32_t i;
     if ((a & 7u) || (b & 7u) || (a + 64u > limit) || (b + 64u > limit) || (a < 0x400u) || (b < 0x400u)) return 0;
@@ -167,7 +162,7 @@ static uint32_t view_same_text(uint32_t a, uint32_t b, uint32_t limit) {
     return 1u;
 }
 #else
-#define view_same_text(a, b, limit) ((a) == (b))   /* 普通数据块已满：只能使用地址，与之前一样 */
+#define view_same_text(a, b, limit) ((a) == (b))   /* 普通 hook 二进制空间不足，仍按地址判断 */
 #endif
 
 static void view_find_data(uint32_t limit) {
@@ -177,9 +172,9 @@ static void view_find_data(uint32_t limit) {
     uint32_t needle[8], a, i, off = 0;
     v->data_src = t[6];
     v->data_len = (t[7] && (t[7] <= 0x800u)) ? t[7] : 0x800u;
-    if (!t[14] || (t[6] != t[14]) || (t[6] + 0x800u > limit)) return;   /* 记录自己的数据：不是让出缓冲区 */
+    if (!t[14] || (t[6] != t[14]) || (t[6] + 0x800u > limit)) return;   /* 任务记录指向自身数据，并非 yield 缓冲区 */
     for (a = 0; a + 4u <= 0x800u; a += 4u) {
-        if (*(const vu32 *)(0xA0000000u | (t[6] + a)) == 0x52535020u) { off = a; break; }   /* "RSP " */
+        if (*(const vu32 *)(0xA0000000u | (t[6] + a)) == 0x52535020u) { off = a; break; }   /* “RSP ” */
     }
     if (off) {
         for (i = 0; i < 8u; i++) needle[i] = *(const vu32 *)(0xA0000000u | (t[6] + off + 4u * i));
@@ -213,12 +208,11 @@ static uint32_t view_sp_dma_wait(void) {
     return 1u;
 }
 
-/* 一次放弃的运行（RSP 从未停止、RDP 从未空闲）：主机必须能够在此后的加载之后
- * 继续运行（Conker 的面板 FreeCam 曾使其卡死：RSP 停留在 PC 0，游戏再也找不到
- * 执行时机）。清除停止可能触发的 SP 线路和深度清除留下的 DP 线路，给 RDP 50 ms
- * 稳定时间，并将八个字写入卡带缓冲区 +0xC00（邮箱，没有流会经过它）供 PC 读取：
- * 'VABT'、超时时的 SP_STATUS、SP_PC、DPC_STATUS、记录给出的启动地址、
- * src_ram | MI_INTR、IMEM[0]、IMEM[1]。 */
+/* 本次运行超时退出（RSP 未停止或 RDP 一直未空闲）：后续读档后主机必须仍能继续运行。
+ * 曾因《Conker's》面板中的自由镜头卡死：RSP 停在 PC 0，游戏再也等不到合适时机。此处清除停止操作
+ * 可能触发的 SP 中断和深度清除留下的 DP 中断，等待 RDP 最多 50 ms；随后将 8 个字写入卡带缓冲区
+ * +0xC00（邮箱区域，不会被数据流覆盖）供 PC 读取：'VABT'、超时时的 SP_STATUS、SP_PC、DPC_STATUS、
+ * 任务记录提供的启动地址、src_ram | MI_INTR、IMEM[0] 和 IMEM[1]。 */
 #if SC64SS_CARD_DIRECT
 static void view_abort_diag(uint32_t sps, uint32_t pc) {
     struct ff_view *v = &ffv;
@@ -252,37 +246,36 @@ static void view_abort_diag(uint32_t sps, uint32_t pc) {
     MI_INIT_MODE = MI_MODE_CLR_DP;
 }
 #else
-#define view_abort_diag(sps, pc) do { (void)(sps); (void)(pc); } while (0)   /* 普通数据块已满：暂无空间 */
+#define view_abort_diag(sps, pc) do { (void)(sps); (void)(pc); } while (0)   /* 普通 hook 二进制空间已满，暂不记录诊断 */
 #endif
 
-/* 再次运行帧任务，与 osSpTaskLoad 和 osSpTaskStartGo 的执行方式完全一致：将任务
- * 记录放入 DMEM 0xFC0（来自状态自身，或来自 RAM 中的游戏记录；若上次运行从让出
- * 缓冲区恢复则修复其数据字段），将启动微码载入 IMEM，PC 置 0，开始运行。然后等待
- * RSP 的 break 和 RDP 的空闲，并清除两者引发的中断。 */
+/* 再次运行画面任务，流程与 osSpTaskLoad 和 osSpTaskStartGo 完全一致：将任务记录写入 DMEM 0xFC0
+ *（来自存档或 RAM；若上次运行从 yield 状态恢复，则修正其 data 字段），将启动微码写入 IMEM，设置 PC 为 0
+ * 并启动。之后等待 RSP break 和 RDP 空闲，并清除两者产生的中断。 */
 static uint32_t view_task_run(void) {
     struct ff_view *v = &ffv;
     const uint32_t *t = v->task;
     uint32_t t0, i;
     if (!view_sp_dma_wait()) return 0;
     if (v->src_ram) {
-        for (i = 0; i < 16u; i++) *(vu32 *)(0xA4000FC0u + 4u * i) = t[i];   /* 游戏的记录，供启动使用 */
+        for (i = 0; i < 16u; i++) *(vu32 *)(0xA4000FC0u + 4u * i) = t[i];   /* 为启动任务写入游戏记录 */
     }
-    *(vu32 *)0xA4000FC4u &= ~1u;            /* 关闭 OS_TASK_YIELDED：完整任务，从其起点开始 */
-    *(vu32 *)0xA4000FD8u = v->data_src;     /* 数据段，不是让出缓冲区 */
+    *(vu32 *)0xA4000FC4u &= ~1u;            /* 清除 OS_TASK_YIELDED：从头开始运行完整任务 */
+    *(vu32 *)0xA4000FD8u = v->data_src;     /* 使用原始数据段，而不是 yield 缓冲区 */
     *(vu32 *)0xA4000FDCu = v->data_len;
-    SP_MEM_ADDR = 0x1000u;                  /* IMEM */
+    SP_MEM_ADDR = 0x1000u;                  /* IMEM 指令存储器 */
     SP_DRAM_ADDR = t[2];
     SP_RD_LEN = ((t[3] && (t[3] <= 0x1000u)) ? t[3] : 0xD0u) - 1u;
     if (!view_sp_dma_wait()) return 0;
     SP_PC_REG = 0;
-    /* 清除 halt、清除 broke、清除 sstep、设置 break 时中断、清除信号 0..2 */
+    /* 清除 HALT、BROKE、SSTEP，设置 break 中断，并清除信号 0..2。 */
     SP_STATUS = (1u << 0) | (1u << 2) | (1u << 5) | (1u << 8) | (1u << 9) | (1u << 11) | (1u << 13);
     t0 = c0_count();
     while (!(SP_STATUS & SP_HALT)) {
         if ((c0_count() - t0) > 46875u * 250u) {
             uint32_t pc = SP_PC_REG, sps = SP_STATUS;
-            SP_STATUS = (1u << 1);          /* 停止它 */
-            view_abort_diag(sps, pc);       /* 它看到的内容，供 PC 查看；清除 SP 和 DP 线路，并等待 RDP */
+            SP_STATUS = (1u << 1);          /* 停止 RSP */
+            view_abort_diag(sps, pc);       /* 向 PC 记录现场；SP/DP 中断已清除，并等待 RDP */
             view_pc_report(0, 6u, pc);
             return 0;
         }
@@ -300,27 +293,26 @@ static uint32_t view_task_run(void) {
     return 1u;
 }
 
-/* 覆盖画面大部分区域的填充：一次清除（Banjo-Tooie 的带黑边） */
+/* 覆盖画面大部分区域的填充命令即视为清屏（《Banjo-Tooie》画面带有黑边）。 */
 static __attribute__((noinline)) uint32_t view_rect_is_clear(uint32_t i) {
     struct ff_view *v = &ffv;
     uint32_t d = v->map.rect_dim[i];
     return (v->map.rect_pc[i] & 0x80000000u) && ((d >> 16) * 4u >= v->width * 3u) && ((d & 0xFFFFu) * 2u >= v->height);
 }
 
-/* 每帧之前由我们自己的六条 RDP 命令清除深度图像：通过在整个视野上绘制天空来清除
- * 深度的游戏（Banjo-Tooie）会在移动后的视图没有天空的地方留下上一帧的深度，
- * 导致几何体之间互相穿透显示。 */
+/* 每帧开始前通过自有的六条 RDP 命令清除深度图像。有些游戏通过绘制覆盖整个视野的天空来清除深度
+ *（如《Banjo-Tooie》）；相机移动后没有天空覆盖的区域会残留上一帧的深度，导致几何体互相穿透。 */
 static uint32_t view_zclear(void) {
     struct ff_view *v = &ffv;
     uint32_t *c = v->zc, w = v->width, h = v->height, t0, i;
     if (!v->map.n_zimg || !w || !h) return 1u;
-    c[0] = 0xFF100000u | (w - 1u);            c[1] = v->map.zimg[0];      /* SETCIMG：16 位、帧宽度、深度图像 */
-    c[2] = 0xED000000u;                        c[3] = ((w << 2) << 12) | (h << 2);   /* SETSCISSOR (0,0)-(w,h) */
+    c[0] = 0xFF100000u | (w - 1u);            c[1] = v->map.zimg[0];      /* SETCIMG：16 位格式、画面宽度、深度图像地址 */
+    c[2] = 0xED000000u;                        c[3] = ((w << 2) << 12) | (h << 2);   /* SETSCISSOR：(0,0)-(w,h) */
     c[4] = 0xEF300000u;                        c[5] = 0;                   /* SETOTHERMODE：填充周期 */
     c[6] = 0xF7000000u;                        c[7] = 0xFFFCFFFCu;         /* SETFILLCOLOR：最远深度 */
-    c[8] = 0xF6000000u | (((w - 1u) << 2) << 12) | ((h - 1u) << 2); c[9] = 0;   /* FILLRECT (0,0)-(w-1,h-1) */
-    c[10] = 0xE9000000u;                       c[11] = 0;                  /* FULLSYNC */
-    for (i = 0; i < 16u; i += 4u) __asm__ volatile("cache 0x19, 0(%0)" : : "r"(c + i) : "memory");   /* Hit_Writeback_D，四条缓存行 */
+    c[8] = 0xF6000000u | (((w - 1u) << 2) << 12) | ((h - 1u) << 2); c[9] = 0;   /* FILLRECT：(0,0)-(w-1,h-1) */
+    c[10] = 0xE9000000u;                       c[11] = 0;                  /* FULLSYNC：完整同步 */
+    for (i = 0; i < 16u; i += 4u) __asm__ volatile("cache 0x19, 0(%0)" : : "r"(c + i) : "memory");   /* Hit_Writeback_D，写回四条缓存行 */
     DPC_STATUS = DPC_CLR_XBUS;
     DPC_START = (uint32_t)(uintptr_t)c & 0x1FFFFFFFu;
     DPC_END = ((uint32_t)(uintptr_t)c & 0x1FFFFFFFu) + 48u;
@@ -332,17 +324,16 @@ static uint32_t view_zclear(void) {
     return 1u;
 }
 
-/* HUD 图层：每个不是全屏清除的 2D 矩形都变为 RDP 空操作，每个正交投影矩阵变为
- * 一个点（只剩 w），使其三角形面积为零。图层恢复时还原原始值。
- * 雾效：将雾字清零（乘数和偏移为 0 使所有顶点无雾），
- * 之后恢复原始值。 */
+/* HUD 图层：除整屏清除外，所有 2D 矩形命令都改为 RDP 空操作；每个正交投影矩阵改成点（仅保留 w），
+ * 使三角形面积为 0。图层恢复时还原原值。雾效图层则将雾效字段清零（乘数和偏移均为 0 时顶点不受雾效影响），
+ * 结束后同样恢复原值。 */
 static void view_apply_layers(void) {
     struct ff_view *v = &ffv;
     uint32_t i, j;
     for (i = 0; i < v->map.n_rect; i++) {
         uint32_t pc = v->map.rect_pc[i];
-        if (view_rect_is_clear(i)) continue;                          /* 一次清除 */
-        *(vu32 *)(0xA0000000u | pc) = v->hud_off ? 0u : v->rect_w0[i];   /* 操作码 0：在两个系列中都是空操作（0xC0 在 F3DEX2 中不是空操作） */
+        if (view_rect_is_clear(i)) continue;                          /* 清屏命令不隐藏 */
+        *(vu32 *)(0xA0000000u | pc) = v->hud_off ? 0u : v->rect_w0[i];   /* 操作码 0 在两类微码中均为空操作（F3DEX2 中 0xC0 并非空操作） */
     }
     for (i = 0; i < v->map.n_orthom; i++) {
         vu32 *m = (vu32 *)(0xA0000000u | v->map.ortho_addr[i]);
@@ -353,10 +344,8 @@ static void view_apply_layers(void) {
     }
 }
 
-/* 视图的截图，走截图按键自己的路径：把当前显示的帧作为 PNG 写入帧暂存区，
- * 在此启动卡带写入并驱动至完成（加载的退出永远不会到达访问的末尾），
- * 并将文件的填充值和计数写入暂存 cfg
- * （菜单下次启动时据此归档截图）。 */
+/* 使用截图按键对应的流程截取当前视角：将画面写入暂存区并保存为 PNG；在此处启动并等待卡写入完成
+ *（读档退出不会执行访问流程末尾的清理）；然后将文件填充量和数量写入暂存配置，菜单下次启动时据此整理截图。 */
 static uint32_t view_shot(void) {
     uint32_t t0, r;
     if (!shot_room()) return ST_NO_ROOM;
@@ -375,8 +364,7 @@ static uint32_t view_shot(void) {
     return ST_OK;
 }
 
-/* 沿相机自身轴移动（delta 的各列是原始眼空间中相机的各轴）：
- * 前进 = -z，右 = x，上 = y */
+/* 沿相机自身坐标轴移动（增量矩阵的列是原始视点空间中的相机轴）：前方为 -z，右方为 x，上方为 y。 */
 static void view_move(fx fwd, fx right, fx up) {
     uint32_t i;
     for (i = 0; i < 3u; i++) {
@@ -384,9 +372,9 @@ static void view_move(fx fwd, fx right, fx up) {
     }
 }
 
-/* PC 的命令字（+0x9C：第 24..31 位为序号，第 16..23 位为命令，低位为带符号值）；
- * 1 偏航，2 俯仰（单位十分之一度），3 前进，4 右移，5 上移（单位为世界单位），
- * 6 重置，7 离开，8 远平面四倍远（1）或游戏原始值（0） */
+/* PC 命令字位于 +0x9C：24..31 位为序号，16..23 位为命令，低位为有符号数值。
+ * 命令：1 偏航，2 俯仰（单位为 0.1 度），3 前进，4 右移，5 上移（单位），6 重置，
+ * 7 退出，8 将远平面设为游戏值的四倍（1）或恢复游戏值（0）。 */
 static uint32_t view_pc_command(void) {
     uint32_t w = 0, seq, cmd;
     int32_t val;
@@ -413,21 +401,18 @@ static uint32_t view_pc_command(void) {
     return 0;
 }
 
-/* （开发）被拒绝的视图在 +0x94 处说明是哪项检查：结束位，阶段 0x10 + 检查编号
- * （1 无干净遍历，2 无代码或数据指针，3 无透视或颜色图像，4 不是屏幕上的帧，
- * 5/6 在钩子下绘制列表时没有备用缓冲区，7 该处有深度图像） */
+/*（开发诊断）查看器拒绝运行时会在 +0x94 报告检查结果：第 31 位表示完成，阶段为 0x10 + 检查编号。
+ * 1 遍历异常；2 缺少代码或数据指针；3 无透视矩阵或颜色图像；4 不是当前显示画面；
+ * 5/6 列表绘制到 hook 区域下方且没有备用缓冲区；7 深度图像位于该区域。 */
 #define VIEW_DECLINE(n) return ST_BAD_STATE
 
 #if FF_CBFD
-/* 当 RSP 的拷贝（DMEM 0xFC0）不是帧的起点时，
- * 获取游戏自己的、RSP 当前所在帧的记录。列表中途切换微码会改写拷贝的代码和列表字段
- * （Conker：每一帧都以 F3DEXBG 开始，并在第 178 条命令时切换到 F3DEX；此时拷贝
- * 指向第二个微码和切换后的命令，或者在恢复后指向第二个微码和列表起点）。
- * 全新运行需要第一个微码、其数据以及列表起点，正如游戏静态记录所保存的那样：
- * 该记录的列表跨越拷贝的列表指针，具有与拷贝相同的启动、输出缓冲区和让出缓冲区，
- * 数据字段不是让出缓冲区（操作系统对已恢复任务的工作拷贝才是那样），
- * 且代码或列表字段与拷贝不同。
- * 如果拷贝就是帧的起点，则返回 FF_MAX_REC。 */
+/* 当 RSP 副本（DMEM 0xFC0）不是画面起点时，查找游戏中保存的画面任务记录。列表中途切换微码会改写
+ * 副本中的代码和列表字段（《Conker's》每帧先运行 F3DEXBG，在第 178 条命令处切换到 F3DEX；此时副本
+ * 指向第二个微码及切换后的命令，恢复任务后则可能指向第二个微码和列表起点）。重新运行需要使用游戏
+ * 静态记录中的第一个微码、数据段和列表起点：其列表范围必须覆盖副本的列表指针，启动代码、输出缓冲区
+ * 和 yield 缓冲区须与副本一致，data 字段不能指向 yield 缓冲区（OS 恢复任务时使用的工作副本会指向它），
+ * 且代码或列表字段至少有一项与副本不同。若副本本身就是画面起点，则返回 FF_MAX_REC。 */
 static uint32_t view_frame_record(void) {
     struct ff_view *v = &ffv;
     const uint32_t *t = v->task;
@@ -451,11 +436,11 @@ static uint32_t view_run(void) {
     uint32_t i, clean = 0;
     zero(v, sizeof *v);
 #if SC64SS_CARD_DIRECT
-    v->cfg_base = CD_CFG_MIRROR;                /* 暂存副本位于闪存：PC 的字存放在数据缓冲区中 */
+    v->cfg_base = CD_CFG_MIRROR;                /* 暂存副本位于闪存，PC 命令字存放在数据缓冲区 */
 #else
     v->cfg_base = 0xA0000000u | (HOOK_STAGING_PI + ((uint32_t)(uintptr_t)&hook_cfg - 0x807D0000u));
 #endif
-    mem.base = (const uint8_t *)0xA0000000u;    /* 非缓存：RSP 所看到的已加载镜像 */
+    mem.base = (const uint8_t *)0xA0000000u;    /* 非缓存段：RSP 所见的已加载内存镜像 */
     mem.limit = image_len();
     if (borrowed_mode()) {
         mem.deny_lo = BORROW_LO;
@@ -465,18 +450,17 @@ static uint32_t view_run(void) {
         mem.deny_hi = 0x800000u;
     }
     view_scan_records(mem.limit);
-    /* 对游戏的每条记录遍历一次：其列表及其帧绘制的颜色图像
-     * （交换的第二个缓冲区必须是其中之一；除此之外不知道还有哪个是整帧缓冲区）。
-     * 然后确定帧任务：如果 RSP 最后运行的记录（DMEM 0xFC0）是列表遍历干净的
-     * 图形任务则使用它；否则使用游戏自己的记录，优先选择颜色图像正被 VI 显示的
-     * 干净记录，再否则选第一条干净记录。 */
+    /* 遍历游戏的每条任务记录，记录其列表和画面绘制使用的颜色图像（交换用的第二个缓冲区必须是其中之一，
+     * 其他区域无法确认是完整画面缓冲区）。随后确定画面任务：若 RSP 最近运行的是图形任务（DMEM 0xFC0）
+     * 且列表遍历正常，就使用该任务；否则从游戏自己的任务记录中优先选择颜色图像正由 VI 显示的正常记录，
+     * 若没有则使用第一条正常记录。 */
     {
         uint32_t r;
         for (r = 0; r < v->n_rec; r++) {
             const vu32 *rec = (const vu32 *)(0xA0000000u | v->rec[r]);
             for (i = 0; i < 16u; i++) v->task[i] = rec[i];
-            /* 整帧的列表，而不是游戏内存中的某个任务形状的碎片
-             * （Banjo-Kazooie：只有两个三角形的列表，却把垃圾数据当作颜色图像） */
+            /* 必须是完整画面的列表，不能是游戏内存中看似任务的零散数据（《Banjo-Kazooie》曾出现仅含
+             * 两个三角形、并将垃圾数据作为颜色图像地址的列表）。 */
             v->rec_cimg[r] = (view_walk_task(&mem, 0) && v->map.n_persp && (v->map.commands >= 64u) && !(v->map.main_cimg & 7u))
                              ? v->map.main_cimg : 0u;
         }
@@ -485,17 +469,17 @@ static uint32_t view_run(void) {
     if (v->task[0] == 1u) {
 #if FF_CBFD
         uint32_t r = view_frame_record();
-        if (r < FF_MAX_REC) {                   /* 帧在另一个微码下开始，或在列表中更早的位置开始：使用游戏的记录 */
+        if (r < FF_MAX_REC) {                   /* 画面开始于其他微码或列表前部：改用游戏任务记录 */
             const vu32 *rec = (const vu32 *)(0xA0000000u | v->rec[r]);
             for (i = 0; i < 16u; i++) v->task[i] = rec[i];
-            clean = view_walk_task(&mem, 0) && v->map.n_persp;   /* 使用自己的数据，不从 DMEM 取种子（那是另一个微码的） */
+            clean = view_walk_task(&mem, 0) && v->map.n_persp;   /* 使用该任务自身的数据，不采用其他微码留下的 DMEM 段表 */
             if (clean) v->src_ram = 1u;
             else for (i = 0; i < 16u; i++) v->task[i] = *(vu32 *)(0xA4000FC0u + 4u * i);
         }
         if (!clean)
 #endif
         {
-            clean = view_walk_task(&mem, 1u) && v->map.n_persp;   /* 最后运行的是 2D 任务（Turok 的 HUD）：3D 帧是 RAM 中的一条记录 */
+            clean = view_walk_task(&mem, 1u) && v->map.n_persp;   /* 最近运行的是 2D 任务（如《Turok》的 HUD）：3D 画面记录在 RAM 中 */
             v->seed_ok = clean;
         }
     }
@@ -527,46 +511,40 @@ static uint32_t view_run(void) {
     if (!v->map.n_persp || !v->map.main_cimg) {
         VIEW_DECLINE(3u);
     }
-    /* 将状态留下的段表写入启动时将加载的数据副本（世界是可丢弃的：
-     * 退出时重新加载会放回原始字节） */
+    /* 将存档中的段表写入启动时将加载的数据副本（此处修改的是临时世界；退出时重新加载存档会恢复原始内容）。 */
     if (v->seed_ok) {
         for (i = 0; i < 16u; i++) *(vu32 *)(0xA0000000u | (v->data_src + v->segtab_off + 4u * i)) = v->segtab[i];
     }
-    /* 两个颜色缓冲区：此列表绘制的那个（A），以及内存中我们自己的、帧任务从不读取的
-     * 那个（S）：遍历已标记它读取的区域，包括任务自身区域、图像、钩子的所在地和低页
-     * 范围，S 放在最长连续空闲区域的中间。每帧在离屏处绘制，绘制完整后再显示：如果直接
-     * 绘制到电视正在扫描的缓冲区上会闪烁（Banjo-Tooie 的天空会在世界重新覆盖其上之前
-     * 重绘整个视野）。如果没有空间放 S，则和以前一样只用主颜色图像 A
-     * （4 MiB 主机运行大型游戏时）。
-     * 游戏会从其内部某个偏移处开始显示缓冲区
-     * （Mario Kart：差一行）：该偏移是 VI 原点（O）在 A 中的位置，仅按整行计算，
-     * 最多几行，两个缓冲区相同。 */
+    /* 使用两个颜色缓冲区：列表绘制的缓冲区 A，以及位于任务从不读取的内存中的自有缓冲区 S。遍历过程
+     * 标记所有读取区域，包括任务自身区域、图像、hook 所在区和低地址页交界；S 放在最长空闲区的中部。
+     * 每帧先在屏幕外绘制，完成后再显示。若直接绘制到电视正在扫描的缓冲区，画面会闪烁（《Banjo-Tooie》
+     * 的天空会先覆盖整个视野，之后世界画面才绘制在上方）。若没有空间分配 S（例如内存仅 4 MiB 且游戏
+     * 占用密集），则仍像以前一样只使用主颜色图像 A。游戏缓冲区的显示起点可能有偏移（如《Mario Kart》
+     * 偏移一行）；该偏移是 VI 起始地址 O 在 A 中的位置，必须按整行计算且通常只有几行，并应用于两个缓冲区。 */
     {
         uint32_t w0 = 0, line, size, a = v->map.main_cimg, o = st_hdr.vi[1] & 0x00FFFFFFu, b = a, off = 0;
         const uint32_t *t = v->task;
         for (i = 0; i < v->map.n_cimg; i++) if (v->map.cimg[i].addr == a) w0 = v->map.cimg[i].w0;
         v->width = (w0 & 0xFFFu) + 1u;
-        if (v->width != (st_hdr.vi[2] & 0xFFFu)) VIEW_DECLINE(4u);   /* 不是屏幕上的帧（Episode I Racer：640 宽的 VI 下是一个 320 宽的列表） */
+        if (v->width != (st_hdr.vi[2] & 0xFFFu)) VIEW_DECLINE(4u);   /* 不是当前显示画面（《Episode I Racer》中 320 列列表对应 640 列 VI） */
         v->height = v->map.scissor_h ? v->map.scissor_h : ((v->width >= 400u) ? 480u : 240u);
         line = v->width * ((((w0 >> 19) & 3u) == 3u) ? 4u : 2u);
         size = line * v->height;
         for (i = 0; i < v->map.n_cimg; i++) ff_mark(&v->map, v->map.cimg[i].addr, size + 0x2000u);
         for (i = 0; i < v->map.n_zimg; i++) ff_mark(&v->map, v->map.zimg[i], size + 0x2000u);
-        ff_mark(&v->map, t[2] & 0x00FFFFFFu, t[3]);   /* （启动地址可能带有卡带域位：RSP 取 24 位） */
-        ff_mark(&v->map, t[4], 0x1800u);          /* 代码及其覆盖层 */
+        ff_mark(&v->map, t[2] & 0x00FFFFFFu, t[3]);   /* 启动地址可能包含卡带域标志位；RSP 只使用低 24 位 */
+        ff_mark(&v->map, t[4], 0x1800u);          /* 代码及其覆盖段 */
         ff_mark(&v->map, v->data_src, 0x1000u);
         ff_mark(&v->map, t[8], t[9]);
-        ff_mark(&v->map, t[10], (t[11] > t[10]) ? (t[11] - t[10]) : t[11]);   /* 输出缓冲区：结束地址或大小 */
+        ff_mark(&v->map, t[10], (t[11] > t[10]) ? (t[11] - t[10]) : t[11]);   /* 输出缓冲区：t[11] 表示末尾地址或长度 */
         ff_mark(&v->map, 0, 0x10000u);
         ff_mark(&v->map, mem.deny_lo, mem.deny_hi - mem.deny_lo);
         v->spare = ff_spare(&v->map, size, mem.limit);
         if (v->spare) b = v->spare;
-        /* 列表自身的缓冲区位于钩子的所在地之内（借用模式：游戏保留在钩子下方的区域；
-         * 常驻模式：RAM 顶部）：RDP 写入那里会覆盖钩子（Pokemon Stadium 2 的 640x480
-         * 缓冲区一直延伸到 RAM 顶部：视图绘制到钩子之上，导致主机死机）。因此改为将帧
-         * 写入两个备用缓冲区，并沿用原点的行偏移；如果两者放不下，则拒绝该视图。
-         * 如果那里是深度图像也同样拒绝
-         * （游戏的列表指明了它，没有备用缓冲区可替代）。 */
+        /* 若显示列表的缓冲区位于 hook 所在区域（借用模式下是游戏放在 hook 下方的区域；常驻模式下是 RAM 顶部），
+         * RDP 写入就会覆盖 hook（《Pokemon Stadium 2》将 640x480 缓冲区放在 RAM 顶部，查看器曾覆盖 hook 并导致主机冻结）。
+         * 此时改用两个备用缓冲区绘制，并保留 VI 起始地址的行偏移；若无法同时分配两个缓冲区，则拒绝查看。
+         * 若深度图像也位于该区域，同样拒绝运行（游戏列表明确引用它，无法用备用缓冲区代替）。 */
         if ((a < mem.deny_hi) && ((a + size) > mem.deny_lo)) {
             uint32_t s2 = 0;
             if (!v->spare) VIEW_DECLINE(5u);
@@ -586,12 +564,12 @@ static uint32_t view_run(void) {
         v->buf[0] = a;
         v->buf[1] = b;
     }
-    /* 已加载状态的视频模式（加载器自己的四个寄存器），以及每帧的原点 */
+    /* 恢复已加载存档的视频模式（加载器保存的四个寄存器），并按帧设置显示起始地址。 */
     *(vu32 *)(VI_BASE + 0x00u) = st_hdr.vi[0];
     *(vu32 *)(VI_BASE + 0x08u) = st_hdr.vi[2];
     *(vu32 *)(VI_BASE + 0x30u) = st_hdr.vi[12];
-    DPC_STATUS = (1u << 2);                     /* 解冻 RDP，无论此前留下什么状态 */
-    rom_write_set(1u);                          /* 进度字写入卡带上的暂存 cfg */
+    DPC_STATUS = (1u << 2);                     /* 无论进入时状态如何，都解除 RDP 冻结 */
+    rom_write_set(1u);                          /* 进度字写入卡带上的暂存配置 */
     for (i = 0; i < v->map.n_rect; i++) {
         uint32_t pc = v->map.rect_pc[i] & 0x00FFFFFFu;
         vu32 *w0 = (vu32 *)(0xA0000000u | pc);
@@ -602,14 +580,14 @@ static uint32_t view_run(void) {
         uint32_t j;
         for (j = 0; j < 16u; j++) v->ortho_save[i][j] = *(vu32 *)(0xA0000000u | (v->map.ortho_addr[i] + 4u * j));
     }
-    v->prev = 0xFFFFu;                          /* 进入时按住的按键不算作按下 */
+    v->prev = 0xFFFFu;                          /* 进入时已按住的按键不视为新按下 */
     v->zoom = FX_ONE;
     v->roll = 0;
     v->r_stick = 0;
     v->msg_frames = 0;
     {
-        uint32_t w = 0;                         /* 找到的 PC 命令字：只有新命令才算数
-                                                 * （早先会话遗留的退出命令会立即结束面板视图） */
+        uint32_t w = 0;                         /* 当前 PC 命令字；仅处理新命令
+                                                 *（旧会话残留的退出命令曾导致查看器立即关闭） */
         if (pio_read(v->cfg_base + 0x9Cu, &w)) v->cmd_seq = w >> 24;
     }
     for (;;) {
@@ -617,29 +595,29 @@ static uint32_t view_run(void) {
         fx step = FF_STEP;
         if (pad_dma_poll(&buttons)) {
             int32_t sx = (int32_t)(int8_t)pif_stick_x, sy = (int32_t)(int8_t)pif_stick_y;
-            uint32_t edge = buttons & ~v->prev;                     /* 本帧按下 */
-            uint32_t up = v->prev & ~buttons;                       /* 本帧松开 */
+            uint32_t edge = buttons & ~v->prev;                     /* 本帧新按下的按键 */
+            uint32_t up = v->prev & ~buttons;                       /* 本帧松开的按键 */
             uint32_t r_held = buttons & 0x0010u;
             fx turn = FF_TURN;
             v->prev = buttons;
-            if (edge & 0x4000u) exit = 1u;                          /* B */
-            if (edge & 0x8000u) {                                   /* A：重置镜头（缩放、滚转、远平面）；按住 R 时只重置这些，否则也重置相机位置 */
+            if (edge & 0x4000u) exit = 1u;                          /* B 键 */
+            if (edge & 0x8000u) {                                   /* A：重置镜头（缩放、翻滚、远平面）；按住 R 时仅重置镜头，否则同时重置相机 */
                 v->zoom = FX_ONE; v->roll = 0; v->far_x = 0;
                 if (r_held) v->r_stick = 1u; else { v->yaw = v->pitch = 0; v->pos[0] = v->pos[1] = v->pos[2] = 0; }
             }
             if (edge & 0x0010u) v->r_stick = 0;
-            if ((up & 0x0010u) && !v->r_stick) v->far_x ^= 1u;      /* 点按 R：远平面四倍远，再按恢复 */
-            if ((edge & 0x1000u) && !v->msg_frames) {               /* Start：截取此视图的截图（上一张截图提示显示期间不可用） */
-                v->msg = (view_shot() == ST_OK) ? "SCREENSHOT SAVED" : "SCREENSHOT FAILED";
+            if ((up & 0x0010u) && !v->r_stick) v->far_x ^= 1u;      /* 轻点 R：将远平面切换为四倍距离或恢复原值 */
+            if ((edge & 0x1000u) && !v->msg_frames) {               /* Start：截取当前视角（上一张截图提示显示期间不可用） */
+                v->msg = (view_shot() == ST_OK) ? "截图已存" : "截图失败";
                 v->msg_frames = 45u;
             }
-            if (edge & 0x0200u) { v->hud_off ^= 1u; view_apply_layers(); }   /* D-left：HUD 图层 */
-            if (edge & 0x0100u) { v->fog_off ^= 1u; view_apply_layers(); }   /* D-right：雾效 */
-            if (buttons & 0x0020u) { step *= 4; turn *= 4; }        /* L：快速 */
-            if (buttons & 0x2000u) { step /= 4; turn /= 4; }        /* Z：慢速，用于构图 */
+            if (edge & 0x0200u) { v->hud_off ^= 1u; view_apply_layers(); }   /* 左方向键：切换 HUD 图层 */
+            if (edge & 0x0100u) { v->fog_off ^= 1u; view_apply_layers(); }   /* 右方向键：切换雾效 */
+            if (buttons & 0x0020u) { step *= 4; turn *= 4; }        /* L：加速 */
+            if (buttons & 0x2000u) { step /= 4; turn /= 4; }        /* Z：减速，便于精确调整镜头 */
             if (sx > 8 || sx < -8) {
-                if (r_held) { v->r_stick = 1u; v->roll -= sx * turn / 80; }   /* 按住 R：摇杆左右控制滚转（向右为顺时针倾斜） */
-                else v->yaw -= sx * turn / 80;                      /* 摇杆向右则向右看 */
+                if (r_held) { v->r_stick = 1u; v->roll -= sx * turn / 80; }   /* 按住 R：左右推动摇杆可翻滚（向右推动为顺时针倾斜） */
+                else v->yaw -= sx * turn / 80;                      /* 摇杆向右推动时视角向右转 */
             }
             if (sy > 8 || sy < -8) {
                 if (r_held) {                                       /* 按住 R：摇杆向前放大，向后缩小 */
@@ -651,16 +629,16 @@ static uint32_t view_run(void) {
                     v->pitch += sy * turn / 80;
                 }
             }
-            if (buttons & 0x0008u) view_move(step, 0, 0);            /* C-up */
-            if (buttons & 0x0004u) view_move(-step, 0, 0);           /* C-down */
-            if (buttons & 0x0001u) view_move(0, step, 0);            /* C-right */
-            if (buttons & 0x0002u) view_move(0, -step, 0);           /* C-left */
-            if (buttons & 0x0800u) view_move(0, 0, step);            /* D-up */
-            if (buttons & 0x0400u) view_move(0, 0, -step);           /* D-down */
+            if (buttons & 0x0008u) view_move(step, 0, 0);            /* C 上 */
+            if (buttons & 0x0004u) view_move(-step, 0, 0);           /* C 下 */
+            if (buttons & 0x0001u) view_move(0, step, 0);            /* C 右 */
+            if (buttons & 0x0002u) view_move(0, -step, 0);           /* C 左 */
+            if (buttons & 0x0800u) view_move(0, 0, step);            /* 上方向键 */
+            if (buttons & 0x0400u) view_move(0, 0, -step);           /* 下方向键 */
         }
         if (view_pc_command()) exit = 1u;
         if (exit) {
-            uint32_t t1 = c0_count();                               /* 在游戏轮询之前结束按键 */
+            uint32_t t1 = c0_count();                               /* 等待按键松开后再让游戏读取手柄 */
             while ((c0_count() - t1) < (46875u * 1000u)) {
                 if (!pad_dma_poll(&buttons) || !(buttons & 0x4000u)) break;
                 vi_frz_service();
@@ -691,11 +669,11 @@ static uint32_t view_run(void) {
             {
                 uint32_t w = 0;
                 pio_read(v->cfg_base + 0x94u, &w);
-                pio_write(v->cfg_base + 0x94u, w | 0x80000000u);   /* 结束，保留阶段 */
+                pio_write(v->cfg_base + 0x94u, w | 0x80000000u);   /* 标记完成，并保留阶段编号 */
             }
             return ST_TIMEOUT;
         }
-        if (v->msg_frames) {                    /* 将截图提示信息像游戏自身信息一样绘制到此帧 */
+        if (v->msg_frames) {                    /* 将截图提示绘制到当前画面，效果与游戏图层相同 */
             struct ov_screen s;
             ov_screen_read(&s);
             s.fb = 0xA0000000u | target;
@@ -706,8 +684,8 @@ static uint32_t view_run(void) {
             }
             v->msg_frames--;
         }
-        vi_frz_base0 = target + v->line_off;    /* 隔行冻结会将场指向它 */
-        vi_hold_field();                        /* 场起始 */
+        vi_frz_base0 = target + v->line_off;    /* 隔行冻结时，将各场定位到对应位置 */
+        vi_hold_field();                        /* 等待场起始 */
         if (!vi_frz_active) {
             *(vu32 *)(VI_BASE + 0x04u) = target + v->line_off;
         }
@@ -716,6 +694,6 @@ static uint32_t view_run(void) {
         if ((v->frames & 7u) == 0) view_pc_report(0, 2u, 0);
     }
     view_pc_report(1u, 3u, 0);
-    thumb_ready = 0;                            /* 面板的缩略图缓冲区原本属于我们 */
+    thumb_ready = 0;                            /* 缩略图缓冲区由查看器临时使用 */
     return ST_OK;
 }

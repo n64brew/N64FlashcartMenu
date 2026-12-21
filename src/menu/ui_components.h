@@ -236,19 +236,29 @@ void ui_components_background_image_free_only(void);
  */
 surface_t *ui_components_background_get_decode_buffer(void);
 
+/** 设置文件列表可用宽度；传 0 恢复全宽。 */
+void ui_components_file_list_set_width(int width);
+
 /**
  * @brief 绘制文件列表组件。
- * 
+ *
  * @param list 条目列表。
  * @param entries 条目数量。
  * @param selected 选中条目的索引。
+ * @param visible_items 可见条目数。
+ * @param show_size 是否显示大小列。
+ * @param column_header 可选列标题。
+ * @param empty_message 列表为空时显示的消息。
  */
-void ui_components_file_list_draw(entry_t *list, int entries, int selected);
-
-/**
- * @brief 释放文件列表组件缓存的资源。
- */
-void ui_components_file_list_free(void);
+void ui_components_file_list_draw(
+    entry_t *list,
+    int entries,
+    int selected,
+    int visible_items,
+    bool show_size,
+    const char *column_header,
+    const char *empty_message
+);
 
 /**
  * @brief 释放文件列表组件缓存的资源。
@@ -349,6 +359,9 @@ typedef enum {
 struct component_boxart_t {
     surface_t *image;          /**< 解码后的图像（未完成时为 NULL） */
     boxart_state_t state;      /**< 当前解码状态 */
+    surface_t *output_buffer;   /**< 可选解码目标缓冲区，由调用方持有 */
+    bool image_uses_output_buffer; /**< image 是否仅为外部缓冲区的描述符 */
+    char *fallback_image_path; /**< 自定义预览解码失败后回退的元数据封面路径 */
 };
 
 /**
@@ -361,6 +374,14 @@ struct component_boxart_t {
  * @return 指向已初始化封面图组件的指针。
  */
 component_boxart_t *ui_components_boxart_init(const char *storage_prefix, const char *game_code, const char *rom_title, file_image_type_t current_image_view);
+/**
+ * 优先从 ROM 同目录的 boxart/<文件名>.png 加载自定义封面；未启用自定义预览、
+ * 文件不存在或解码失败时，回退到元数据封面。
+ */
+component_boxart_t *ui_components_boxart_init_for_rom_path(
+    const char *rom_path, const char *storage_prefix, const char *game_code,
+    const char *rom_title, file_image_type_t current_image_view,
+    bool preview_enabled);
 
 /** 从解码器拥有的图像缓冲区初始化封面图。 */
 component_boxart_t *ui_components_boxart_init_mem(const char *filename, void *data, size_t size,

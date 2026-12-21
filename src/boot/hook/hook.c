@@ -1,49 +1,39 @@
-/* SC64SS 存档状态钩子：在真实 N64 上的异常上下文中运行。
+/* SC64SS 即时存档 hook：在真实 N64 的异常上下文中运行。
  *
- * 游戏每次发生异常时都会从 entry.S 到达这里，此时 Datel 引擎
- * （由菜单的启动修补器安装）已应用其代码。硬性规则：
- *   - EXL=1：我们运行期间游戏处于冻结状态；其他任何东西都无法发起 PI 操作。
- *   - 绝不触发异常：只解引用已验证的 KSEG0/KSEG1 RDRAM 和已知的
- *     KSEG1 I/O；不使用 FPU、除法/取模、libc，也不使用我们自己的栈之外的栈。
- *   - 仅在 PI_STATUS 空闲时才触碰 PI 总线，并带超时；如果
- *     卡带卡住，本次节拍就退出，而不是阻塞游戏。
- *   - 只在 VI 中断时做实际工作，并限制频率，因此开销在空闲时保持
- *     几微秒，活跃时也远低于一帧。
+ * 每次游戏发生异常时，entry.S 都会进入此处；此时菜单启动修补器安装的 Datel 引擎已经执行金手指代码。
+ * 必须遵守以下规则：
+ *   - EXL=1：运行期间游戏已暂停，其他代码不会启动 PI 操作。
+ *   - 绝不能触发异常：仅访问经过验证的 KSEG0/KSEG1 RDRAM 和已知 KSEG1 IO；不使用 FPU、除法/取模、
+ *     libc，也不使用自身栈以外的栈空间。
+ *   - 仅当 PI_STATUS 空闲时访问 PI 总线，并设置超时；若卡带无响应，本次 tick 直接退出，不阻塞游戏。
+ *   - 仅在 VI 中断时执行实际工作，并限制执行频率；空闲时开销为数微秒，活动时也远低于一帧。
  *
- * 功能：监视手柄上的保存/读取/面板组合键（从游戏中
- * RAM 里的 joybus 块读取），通过卡带的 SDRAM（下方的状态引擎）捕获和恢复
- * 整机状态，将其镜像到 SD 卡，
- * 绘制面板和反馈文本（ss_overlay.c），并在
- * 游戏冻结期间保持画面稳定（VI 场服务）。
+ * 功能：从游戏自己的 RAM joybus 区读取手柄状态，监视存档/读档/面板组合键；通过卡带 SDRAM 保存和恢复
+ * 整机状态（下方的状态引擎），并将存档镜像到 SD 卡；绘制面板和提示文字（ss_overlay.c）；游戏冻结时
+ * 通过 VI 场服务保持画面稳定。
  */
 
 #include <stdint.h>
 
-/* 例程在 RAM 常驻时期留下的开发附加功能（冻结表、滑行、pak
- * 跟踪及其邮箱命令）：除非明确要求，否则也不会编入开发构建，
- * 因为该 blob 距离其 128 KiB 驻地只剩几 KiB */
-/* SC64SS_CARD_DIRECT=1（build.sh；hook64 blob）：针对填满
- * 卡带 SDRAM（64 MiB）的 ROM 的直连卡模式。暂存副本和启动表位于卡带闪存中，
- * 索引和截图头在 RAM 中，状态和截图直接从 RAM 经数据缓冲区
- * 写入卡上的文件，期间游戏保持冻结：不使用卡带槽位、不镜像、
- * 不借用放置位置（始终常驻），也不使用虚拟 pak。其余部分与同一 blob 相同。 */
+/* 来自早期常驻 RAM 版本的开发辅助功能（冻结表、滑行相机、记忆卡跟踪及其邮箱命令）默认也从开发构建中移除，
+ * 除非显式启用；当前 hook 二进制距离 128 KiB 上限仅剩几 KiB。 */
+/* SC64SS_CARD_DIRECT=1（build.sh 构建 hook64 blob）：用于游戏占满卡带 SDRAM（64 MiB）的卡带直连模式。
+ * 暂存副本和启动表存放在卡带闪存中，索引和截图头部位于 RAM；游戏冻结时，状态和截图经数据缓冲区直接从 RAM
+ * 写入存储卡文件，不使用卡带槽、镜像或借用内存布局（始终常驻），也不支持虚拟记忆卡。其他功能与普通 blob 相同。 */
 #ifndef SC64SS_CARD_DIRECT
 #define SC64SS_CARD_DIRECT 0
 #endif
-/* AI_REPLAY：保存时记录音频接口在此刻的 FIFO（状态头 vi[14]：
- * 有效位、满、忙、正在播放的 DMA 的剩余长度；vi[15]：游戏通常的
- * 缓冲区长度，来自常驻节拍），读取时以相同长度的静音代替固定块
- * 进行重放：忠实的恢复。构建它是为了追查 Pokemon Stadium
- * 2 在读取流式场景后声音死亡的问题（探针：52 秒内每个节拍都空闲）；结果
- * 发现当时仍有卡带传输在运行，而“借用时刻”规则从未检查这一点
- * （monitor.S mt_why，现在为原因 8），重放本身在那里没有改变任何东西。
- * 目前仅用于直连卡构建：普通 blob 已满（先要修改 .bss）。 */
+/* AI_REPLAY：存档时记录音频接口当下的 FIFO 状态（状态头 vi[14]：有效、满、忙标志及当前 DMA 剩余长度；
+ * vi[15]：常驻 tick 记录的游戏常用缓冲区长度）；读档时以相同长度的静音块重放，尽量准确恢复音频状态。
+ * 此功能是在排查《Pokemon Stadium 2》加载流式场景后无声时加入的（探测结果：连续 52 秒每个 tick 都空闲）；
+ * 最终发现当时仍有卡带传输在运行，而借用模式的时机判断未检查此条件（monitor.S mt_why，现在原因码为 8）。
+ * 单独重放音频状态并未解决问题。当前仅用于卡带直连构建：普通 blob 空间已满（先前调整 .bss 后才容纳得下）。 */
 #define AI_REPLAY       SC64SS_CARD_DIRECT
 #define AI_REC_VALID    0x20000000u
 #define AI_REC_BUSY     0x40000000u
 #define AI_REC_FULL     0x80000000u
 #if SC64SS_CARD_DIRECT
-#define CD_UNUSED __attribute__((unused))   /* 本模式从不调用的卡带槽路径例程 */
+#define CD_UNUSED __attribute__((unused))   /* 此模式不会调用卡带槽路径中的这些函数 */
 #else
 #define CD_UNUSED
 #endif
@@ -55,9 +45,9 @@ typedef volatile uint16_t vu16;
 #define PI_STATUS       (*(vu32 *)0xA4600010u)
 
 #define BRAM_BASE       0xBFFE0000u
-#define VIHIST_BRAM     0xBFFE0EE0u  /* 借用模式：VI 显示过的最后三个帧缓冲区，由
-                                      * 监视器的节拍保存（monitor.S VIHIST：+0 为最新，+4、+8；+0xC 为 'VIH1'）：
-                                      * 当屏幕上的缓冲区伸入我们的驻地时，面板使用另一个缓冲区 */
+#define VIHIST_BRAM     0xBFFE0EE0u  /* 借用模式：监视器 tick 保存的 VI 最近显示的三个画面缓冲区
+                                      *（monitor.S VIHIST：+0 为最新项，+4、+8 为前两项；+0xC 为“VIH1”标记）；
+                                      * 当前显示缓冲区延伸到 hook 区域时，面板可从中选择另一个缓冲区 */
 #define SC64_REGS_BASE  0xBFFF0000u
 #define SC64_IDENTIFIER (SC64_REGS_BASE + 0x0Cu)
 #define SC64_KEY        (SC64_REGS_BASE + 0x10u)
@@ -84,20 +74,20 @@ typedef volatile uint16_t vu16;
 #define PI_STATUS_W_RESET 1u
 #define PI_STATUS_W_CLR_INTR 2u
 
-/* v6：存档状态引擎检查、丢弃并重新引发的 RCP 状态。 */
+/* v6：存档引擎检查、屏蔽并重新触发的 RCP 状态。 */
 #define SP_STATUS       (*(vu32 *)0xA4040010u)
 #define SP_SEMAPHORE_REG (*(vu32 *)0xA404001Cu)
 #define SP_PC_REG        (*(vu32 *)0xA4080000u)
 #define SP_HALT         (1u << 0)
 #define SP_DMA_BUSY     (1u << 2)
 #define SP_DMA_FULL     (1u << 3)
-#define SP_CLR_INTR     (1u << 3)  /* 写 */
-#define SP_SET_INTR     (1u << 4)  /* 写 */
+#define SP_CLR_INTR     (1u << 3)  /* 写入操作 */
+#define SP_SET_INTR     (1u << 4)  /* 写入操作 */
 #define DPC_START       (*(vu32 *)0xA4100000u)
 #define DPC_END         (*(vu32 *)0xA4100004u)
 #define DPC_CURRENT     (*(vu32 *)0xA4100008u)
 #define DPC_STATUS      (*(vu32 *)0xA410000Cu)
-#define DPC_CLR_XBUS    (1u << 0)  /* 写：命令来自 RDRAM */
+#define DPC_CLR_XBUS    (1u << 0)  /* 写入此位：命令来自 RDRAM */
 #define DPC_PIPE_BUSY   (1u << 5)
 #define DPC_CMD_BUSY    (1u << 6)
 #define DPC_DMA_BUSY    (1u << 8)
@@ -114,16 +104,15 @@ typedef volatile uint16_t vu16;
 #define SI_STATUS       (*(vu32 *)0xA4800018u)
 #define SI_DRAM_ADDR    (*(vu32 *)0xA4800000u)
 
-#define SC64_V2_ID      0x53437632u /* "SCv2" */
+#define SC64_V2_ID      0x53437632u /* “SCv2” */
 #define KEY_RESET       0x00000000u
 #define KEY_UNLOCK_1    0x5F554E4Cu
 #define KEY_UNLOCK_2    0x4F434B5Fu
 
 #if AI_REPLAY
-#define HOOK_VERSION    15u /* （直连卡）15 = 此刻音频接口的速率，位于 rcp[4]：'AR' << 16 | AI_DACRATE 的值，来自监视器对借用第一瞬间正在播放的 DMA 的计时（0：未计时；该寄存器只写），读取时再次设置；其余如下 */
+#define HOOK_VERSION    15u /* 卡带直连模式：rcp[4] 保存当前音频采样率（'AR' << 16 | AI_DACRATE）。采样率由监视器在借用开始时对正在播放的 DMA 计时得出（无法计时或寄存器只写时为 0），读档后重新设置；其余版本说明见下方。 */
 #else
-#define HOOK_VERSION    14u /* 在每个状态头中：14 = 此刻音频接口的 FIFO，位于 vi[14]（AI_REC_*：有效、满、忙、剩余长度），游戏通常的缓冲区长度位于 vi[15]，读取时作为静音重放（AI_REPLAY 构建会记录它们；之前 vi[14] = 0）；13 = 该时刻对于发送全同步的游戏来说 RDP 管道空闲（读取一个在管道忙时捕获的较旧状态时，会运行该帧的同步）；12 = 保持期间排空的时刻（reraise_sp：RR_HOLD，期间挂起在位 0/1 中的线路，RR_RSP_RUN = RSP 从其状态等待处继续运行）；11 = RSP 的标量寄存器（rsp_gpr：libdragon 游戏的队列在其位置中休眠）；10 = RSP 的存储器和 PC 作为区域 1；9 = RDP 的命令指针和 SP_PC（rcp[]）；8 = 格式 v2（头在前）；7 = PI/SI 地址
-                            * 寄存器、RCP 状态和状态携带的时钟；6：最初的状态 */
+#define HOOK_VERSION    14u /* 存档头部版本历史：14 = vi[14] 保存当前音频 FIFO（AI_REC_*：有效、满、忙和剩余长度），vi[15] 保存游戏常用缓冲区长度；读档时以静音重放（AI_REPLAY 构建会记录这些字段，之前 vi[14] 为 0）；13 = 捕获时 RDP 管线空闲，兼容会发送 full sync 的游戏（若旧存档捕获时管线忙，读档会执行该帧同步）；12 = 等待排空时机（reraise_sp：RR_HOLD，位 0/1 为期间挂起的中断，RR_RSP_RUN 表示从 RSP 状态等待处继续）；11 = RSP 标量寄存器（rsp_gpr：libdragon 游戏的 RSP 队列会在寄存器中保存当前位置）；10 = 将 RSP 存储器和 PC 作为区域 1 保存；9 = RDP 命令指针和 SP_PC（rcp[]）；8 = v2 格式（头部优先）；7 = PI/SI 地址寄存器、RCP 状态和存档中的时钟；6 = 初版存档。 */
 #endif
 
 #define ST_OK           0u
@@ -133,131 +122,117 @@ typedef volatile uint16_t vu16;
 #define ST_BUSY         5u
 #define ST_DMA_FAIL     6u
 #define ST_NO_ROM_WRITE 7u
-#define ST_NO_STATE     8u /* v6：槽位中没有任何状态 */
-#define ST_BAD_STATE    9u /* v6：状态属于另一个 ROM */
-#define ST_TIMEOUT      10u /* v6：在 STATE_WAIT_MAX 帧内没有干净时刻 */
-#define ST_NO_ROOM      12u /* 截图：最后一个槽位之上没有卡带空间（11 = ST_SD_FAIL） */
-#define ST_NEEDS_RESIDENT 13u /* 一个在开启慢动作时保存的状态（7.75 MiB 映像），却在关闭时被请求：它
-                               * 需要常驻钩子来读取（借用恢复的线程中途世界会冻结） */
+#define ST_NO_STATE     8u /* v6：槽位中没有存档 */
+#define ST_BAD_STATE    9u /* v6：存档属于另一 ROM */
+#define ST_TIMEOUT      10u /* 等待 STATE_WAIT_MAX 帧仍未找到安全时机 */
+#define ST_NO_ROOM      12u /* 截图：最后一个存档槽上方没有卡带空间（11 = ST_SD_FAIL） */
+#define ST_NEEDS_RESIDENT 13u /* 存档时启用了慢动作（7.75 MiB 镜像），但加载时未启用：必须使用常驻 hook
+                               * 才能加载（借用模式恢复了线程中途状态，游戏会冻结） */
 
-/* ROM 之上的卡带 SDRAM（PI 地址）。build.sh 将这些导出给菜单
- * （hook_blob.h），菜单根据 ROM 大小布置槽位表：
- *   ROM 末尾（1 MiB 对齐） .. 0x13F60000  状态槽位，每个 STATE_SLOT_LEN
- *   0x13F60000 .. 0x13F80000  钩子的暂存副本（启动修补器和
- *                             重装存根将其复制到 RDRAM；blob <= 128 KiB，
- *                             其 RDRAM 驻地为 0x807D0000..0x807F0000）
- *   0x13F80000 .. 0x13F81000  截图文件的区段表（SHOT_TABLE_PI，菜单写入它）
- *   0x13F81000 .. 0x13F82000  截图文件的头块（SHOT_HDR_PI：菜单在
- *                             启动时写入，钩子保持其计数和条目并将其复制到文件）
- *   0x13F82000 .. 0x13F90000  卡槽的扇区映射（SLOT_MAPS_PI：'SLM1'、N、N 个偏移
- *                             字，然后是打包的映射；菜单在启动时写入它们）
- *   0x13F90000 .. 0x13F90010  借用 RAM 模式：pak 存根到监视器服务器的跳板（位于
- *                             64 KiB 边界：一条 lui 即可到达；pak_stub_place 写入它）
- *   0x13F90010 .. 0x13F91000  （空闲）
- *   0x13F91000 .. 0x13F92000  卡槽索引（SLOT_INDEX_PI：菜单在启动时从
- *                             文件写入，钩子在游戏内保持它）
- *   0x13F92000 .. 0x13F96000  文件头部，用于面板缩略图；删除标记扇区
- *                             （SLOT_SCRATCH_PI）
- *   0x13F96000 .. 0x13FA0000  （空闲）
- *   0x13FA0000 .. 0x13FA3000  libdragon ROM 的启动：存根、修补器的副本、引擎的副本（cheats.h）
- *   0x13FA3000 .. 0x13FA4000  虚拟 Controller Pak 的块 CRC（VPAK_CRC_PI：每个 32 字节
- *                             块一个字；菜单在启动时计算它们，监视器的写入路径保持
- *                             它们，其读取直接以它们作答，而不是从卡带运行 CRC 循环）
- *   0x13FA4000 .. 0x13FB0000  （空闲）
- *   0x13FB0000 .. 0x13FB8000  虚拟 Controller Pak 映像（32 KiB）
- *   0x13FB8000 .. 0x13FB9000  其 SD 文件的区段表（菜单写入它）
- *   0x13FB9000 .. 0x13FB9100  借用 RAM 模式：pak 的控制块（VPAK_CTL_PI）
- *   0x13FBA000 .. 0x13FBE000  借用 RAM 模式：监视器，从卡带原地运行（16 KiB：
- *                             +0x1200 为 pak 服务器，+0x2200 为读取收尾段，+0x3000 为安装器）
- *   0x13FBE000 .. 0x13FBE400  借用 RAM 模式：供监视器使用的已读取状态的 CPU 上下文
- *                             （+0x220 为跨借用保留的游戏的 Count/Compare）
- *   0x13FC0000 .. 0x13FE0000  借用 RAM 模式：钩子驻地的暂存区（128 KiB）
- *   0x13FE0000 .. 0x14000000  SC64 的 SRAM/FlashRAM 保存区域，绝不触碰
- * 槽位：ROM 不超过 8 MiB 时 7 个，不超过 16 MiB 时 6 个，32 MiB 时 4 个，40 MiB
- * （Paper Mario）时 3 个，64 MiB 时没有。 */
+/* ROM 之后的卡带 SDRAM（PI 地址）。build.sh 将这些布局导出到菜单侧（hook_blob.h）；菜单依据 ROM 大小
+ * 安排存档槽：
+ *   ROM 末尾（按 1 MiB 对齐）..0x13F60000：存档槽，每槽 STATE_SLOT_LEN 字节
+ *   0x13F60000..0x13F80000：hook 暂存副本（启动修补器和重装存根会将其复制到 RDRAM；blob 最大 128 KiB，
+ *                            RDRAM 常驻地址为 0x807D0000..0x807F0000）
+ *   0x13F80000..0x13F81000：截图文件运行表（SHOT_TABLE_PI，由菜单写入）
+ *   0x13F81000..0x13F82000：截图文件头部块（SHOT_HDR_PI；菜单启动时写入，hook 更新数量和条目并回写文件）
+ *   0x13F82000..0x13F90000：存档槽扇区映射表（SLOT_MAPS_PI：“SLM1”、N、N 个偏移字及打包映射表；菜单启动时写入）
+ *   0x13F90000..0x13F90010：借用内存模式下记忆卡存根跳转到监视器服务的跳板（必须位于 64 KiB 边界内，
+                            通过一条 lui 即可访问；由 pak_stub_place 写入）
+ *   0x13F90010..0x13F91000：空闲
+ *   0x13F91000..0x13F92000：存档槽索引（SLOT_INDEX_PI；菜单启动时从文件写入，hook 在游戏中维护）
+ *   0x13F92000..0x13F96000：面板缩略图使用的文件头部和删除标记扇区（SLOT_SCRATCH_PI）
+ *   0x13F96000..0x13FA0000：面板中文字库
+ *   0x13FA0000..0x13FA3000：libdragon ROM 启动所需数据：存根、修补器副本和引擎副本（cheats.h）
+ *   0x13FA3000..0x13FA4000：虚拟 Controller Pak 的块 CRC 表（VPAK_CRC_PI；每 32 字节块一个字，由菜单启动时计算，
+                            监视器写入路径更新，读取时直接使用而不必由卡带 CPU 循环计算 CRC）
+ *   0x13FA4000..0x13FB0000：空闲
+ *   0x13FB0000..0x13FB8000：虚拟 Controller Pak 镜像（32 KiB）
+ *   0x13FB8000..0x13FB9000：对应 SD 文件的运行表（菜单写入）
+ *   0x13FB9000..0x13FB9100：借用内存模式下记忆卡控制块（VPAK_CTL_PI）
+ *   0x13FBA000..0x13FBE000：借用内存模式下从卡带原地运行的监视器（16 KiB：+0x1200 为记忆卡服务端，
+                            +0x2200 为读档收尾代码，+0x3000 为安装器）
+ *   0x13FBE000..0x13FBE400：监视器使用的已加载存档 CPU 上下文（+0x220 保存借用期间游戏的 Count/Compare）
+ *   0x13FC0000..0x13FE0000：借用内存模式下 hook 常驻区域的暂存备份（128 KiB）
+ *   0x13FE0000..0x14000000：SC64 SRAM/FlashRAM 存档区，禁止触碰。
+ * 存档槽数量：ROM 不超过 8 MiB 时 7 个，不超过 16 MiB 时 6 个，32 MiB 时 4 个，40 MiB 时 3 个
+ *（《Paper Mario》），64 MiB 时没有。 */
 #define HOOK_STAGING_PI 0x13F60000u
-#define HOOK_HOME_OFF   0x007D0000u /* 钩子的 RDRAM 驻地（常驻：住在这里；借用：借用它） */
-#define FRAME_STASH_PI  0x13E20000u  /* 面板下方的画面：就在暂存区下方，1.25 MiB（640x480x4
-                                     * 帧为 1.2 MiB；它在 0x13F80000 的 192 KiB 放不下 Racer 的
-                                     * 640x237x2 缓冲区，因此从其面板保存会保留面板画面）。
-                                     * 菜单会将其槽位停在此地址以下。 */
+#define HOOK_HOME_OFF   0x007D0000u /* hook 在 RDRAM 中的区域（常驻模式时驻留于此；借用模式时临时占用） */
+#define FRAME_STASH_PI  0x13E20000u  /* 面板下方画面的暂存区，位于 hook 暂存区之前，大小 1.25 MiB（640x480x4
+                                     * 画面约 1.2 MiB；原先 0x13F80000 处的 192 KiB 无法容纳 Racer 的
+                                     * 640x237x2 缓冲区，导致从面板存档时把面板一起存入）。菜单会将存档槽限制在此地址以下。 */
 #define FRAME_STASH_LEN 0x00140000u
-#define SHOT_TABLE_PI   0x13F80000u  /* 截图文件的区段表，由菜单写入 */
-#define SHOT_HDR_PI     0x13F81000u  /* 其头块（4 KiB）：魔数、ROM 校验码、计数、容量、
-                                     * 填充位置，然后每张截图一个条目（首扇区、长度）；菜单
-                                     * 在启动时写入，钩子更新它并复制到扇区 0 */
+#define SHOT_TABLE_PI   0x13F80000u  /* 截图文件的运行表，由菜单写入 */
+#define SHOT_HDR_PI     0x13F81000u  /* 截图文件头部块（4 KiB）：标记、ROM 校验码、数量、容量、填充量，
+                                      * 以及每张截图的条目（首扇区、长度）；菜单启动时写入，hook 更新后复制到扇区 0 */
 #define SHOT_HDR_SECTORS 8u
 #define SHOT_ENTRIES_MAX 508u        /* (4096 - 32) / 8 */
-#define SD_MAGIC_SHOT   0x53484354u  /* "SHCT"：截图文件的头（随后是 ROM 的校验码） */
-/* 卡槽：游戏的槽位列表就是它在卡上的文件，每个卡槽 n 一个，没有
- * 固定数量；卡带槽位（hook_cfg.slots，按 ROM 大小）是它们的缓存。菜单
- * 在启动时写入扇区映射和索引。 */
-#define SLOT_MAPS_PI    0x13F82000u  /* 'SLM1'、N、N 个偏移字，然后是打包的映射（每个为 'SDR1'） */
+#define SD_MAGIC_SHOT   0x53484354u  /* “SHCT”：截图文件头部标记，后面跟随 ROM 校验码 */
+/* 存档槽：游戏在存储卡上的文件列表，每个文件对应一个卡上槽位 n，数量不限；卡带槽
+ *（hook_cfg.slots，根据 ROM 大小分配）作为这些文件的缓存。菜单启动时写入扇区映射和索引。 */
+#define SLOT_MAPS_PI    0x13F82000u  /* “SLM1”、N、N 个偏移字，随后为打包映射表（每个表以“SDR1”标记） */
 #define SLOT_MAPS_LEN   0x0000E000u
-#define SLOT_INDEX_PI   0x13F91000u  /* 'SLX1'、N、K、标志、LRU 计数器；+0x40 为卡带表，+0x80 为卡表 */
-#define SLOT_SCRATCH_PI 0x13F92000u  /* 文件头部（16 KiB），用于面板的缩略图；删除标记扇区 */
+#define SLOT_INDEX_PI   0x13F91000u  /* “SLX1”、N、K、标志位、LRU 计数器；+0x40 为卡带槽表，+0x80 为存储卡槽表 */
+#define SLOT_SCRATCH_PI 0x13F92000u  /* 面板缩略图临时读取的文件头（16 KiB）以及删除标记扇区 */
 #define CARD_SLOTS_MAX  256u
 #define SLX_MAGIC       0x534C5831u  /* "SLX1" */
 #define SLM_MAGIC       0x534C4D31u  /* "SLM1" */
 #define SLX_LRU         0x10u
-#define SLX_CART        0x40u        /* K x {卡槽 + 1（0 为空闲），lru} */
-#define SLX_CARD        0x80u        /* N x {状态、日期、时间}：状态 = 头部的标志（0 为空） | (卡带槽 + 1) << 8 */
+#define SLX_CART        0x40u        /* K 项，每项为 {存储卡槽 + 1（0 表示空闲），LRU} */
+#define SLX_CARD        0x80u        /* N 项，每项为 {状态、日期、时间}；状态为头部标志（0 表示空）|（卡带槽 + 1）<<8 */
 #define SLX_NONE        0xFFFFFFFFu
-#define SLX_RESIDENT    0x10000u     /* 状态字的第 16 位：7.75 MiB 映像，在开启慢动作时保存 */
+#define SLX_RESIDENT    0x10000u     /* 状态字第 16 位：7.75 MiB 镜像，存档时启用了慢动作 */
 #define VPAK_PI         0x13FB0000u
-#define VPAK_CRC_PI     0x13FA3000u  /* 块 CRC 表（monitor.S mp_read；每块一个字，4 KiB） */
-#define VPAK_CTL_PI     0x13FB9000u  /* 借用模式：pak 的控制块（monitor.S PAK_CTL_*）：'VPK1'、
-                                     * 状态、脏标记、bank 字节、站点方案、地址、字数，
-                                     * 以及 +0x38 处的实时字：端口、是否插入（PAK_LIVE_*） */
-#define MON_PAK_OFF     0x00001200u  /* 监视器的 pak 服务器（monitor.ld .pak）：RAM 存根跳转到那里 */
-#define MON_EPIL_OFF    0x00002200u  /* 监视器的读取收尾段（mon_epi_load）：borrow_load_exit 跳转到那里 */
-#define PAK_STUB_ADDR   0x80000060u  /* 存根在向量页中的驻地：8 个字，0x060..0x080 */
-#define PAK_STUB_JR     0x80000118u  /* 其尾部（jr at / nop）：lowpage.S lp_tramp 的驻地，门控就位后废弃 */
-#define PAK_DEFER_ADDR  0x800003F4u  /* 存根的延迟标志（monitor.S D_DEFER；启动时清零） */
-#define MON_PAKTRAMP_PI 0x13F90000u  /* 到服务器的跳板：卡带上的 lui at / ori / jr at / nop */
+#define VPAK_CRC_PI     0x13FA3000u  /* 块 CRC 表（monitor.S mp_read；每 32 字节块一个字，共 4 KiB） */
+#define VPAK_CTL_PI     0x13FB9000u  /* 借用模式下的记忆卡控制块（monitor.S PAK_CTL_*）：“VPK1”、状态、脏标记、
+                                      * bank 字节、站点方案/地址/字数；+0x38 为实时状态字：端口及插入状态（PAK_LIVE_*） */
+#define MON_PAK_OFF     0x00001200u  /* 监视器记忆卡服务端（monitor.ld .pak）；RAM 存根跳转到此处 */
+#define MON_EPIL_OFF    0x00002200u  /* 监视器读档收尾代码（mon_epi_load）；borrow_load_exit 跳转到此处 */
+#define PAK_STUB_ADDR   0x80000060u  /* 向量页中的存根位置：8 个字，地址 0x060..0x080 */
+#define PAK_STUB_JR     0x80000118u  /* 存根末尾的 jr/nop；门控安装后由 lowpage.S lp_tramp 占用 */
+#define PAK_DEFER_ADDR  0x800003F4u  /* 存根延迟标志（monitor.S D_DEFER；启动时清零） */
+#define MON_PAKTRAMP_PI 0x13F90000u  /* 跳转到服务端的卡带跳板：lui/ori/jr/nop */
 #define MON_PAKTRAMP_KSEG1 (0xA0000000u | MON_PAKTRAMP_PI)
-/* 借用 RAM 模式（用满 8 MiB 的游戏）：监视器从卡带原地运行；
- * 钩子的 128 KiB 驻地在此处暂存，持续一次操作的时间 */
+/* 借用 RAM 模式（游戏使用全部 8 MiB）：监视器从卡带原地运行；每次操作期间，hook 的 128 KiB 常驻区会暂存于此。 */
 #define MONITOR_PI      0x13FBA000u
 #define MONITOR_LEN     0x00004000u
 #define MONITOR_KSEG1   (0xA0000000u | MONITOR_PI)
 #define STASH_PI        0x13FC0000u
 #define STASH_LEN       0x00020000u
-#define CTX_PI          0x13FBE000u  /* 已读取状态的 CPU 上下文，供监视器的读取收尾段使用 */
-/* 直连卡模式（SC64SS_CARD_DIRECT，64 MiB ROM）：卡带的闪存（“ROM 扩展”，PI
- * 0x14000000..，从这里只读，菜单在启动时编程）将其第一个 128 KiB 块用于暂存副本，
- * 第二个块用于启动表；状态映像通过数据缓冲区中的 4 KiB 窗口流式传输
- * （BlockRAM，PI 0x1FFE0000..），每条命令 8 个扇区。 */
-#define CD_STAGING_PI   0x14000000u  /* 块 0：已打补丁写入其配置的 blob（启动修补器从这里读取） */
-#define CD_MAPS_PI      0x14020000u  /* 块 1：卡槽的扇区映射（'SLM1' ...，SLOT_MAPS_LEN） */
-#define CD_SHOT_TABLE_PI 0x1402E000u /* 截图文件的区段表（'SDR1' ...） */
-#define CD_INDEX_PI     0x1402F000u  /* 菜单构建的槽位索引（在第一节拍复制到 RAM） */
-#define CD_SHOT_HDR_PI  0x14030000u  /* 菜单写入的截图文件头块（也在 RAM 中） */
-#define CD_SCRATCH_TABLE_PI 0x14031000u /* FreeCam 临时文件的区段表（<checkcode>.stx，标记槽 CD_SCRATCH_N） */
-#define CD_WIN_PI       0x1FFE1000u  /* 流式窗口：数据缓冲区的第二个 4 KiB（邮箱占用第一个） */
+#define CTX_PI          0x13FBE000u  /* 监视器读档收尾代码使用的已加载存档 CPU 上下文 */
+/* 卡带直连模式（SC64SS_CARD_DIRECT，用于 64 MiB ROM）：卡带闪存的“ROM 扩展”区（PI 0x14000000 起；
+ * 此处只读，菜单启动时负责写入）中，第一个 128 KiB 块保存暂存副本，第二个块保存启动表；状态镜像通过
+ * 数据缓冲区（BlockRAM，PI 0x1FFE0000 起）中的 4 KiB 窗口流式传输，每条命令处理 8 个扇区。 */
+#define CD_STAGING_PI   0x14000000u  /* 块 0：写入配置后的 hook blob，启动修补器从此处读取 */
+#define CD_MAPS_PI      0x14020000u  /* 块 1：存档槽扇区映射表（“SLM1”及 SLOT_MAPS_LEN 字节数据） */
+#define CD_SHOT_TABLE_PI 0x1402E000u /* 截图文件运行表（“SDR1”及后续数据） */
+#define CD_INDEX_PI     0x1402F000u  /* 菜单构建的存档槽索引，首个 tick 时复制到 RAM */
+#define CD_SHOT_HDR_PI  0x14030000u  /* 菜单写入的截图文件头部块（RAM 中也有副本） */
+#define CD_SCRATCH_TABLE_PI 0x14031000u /* 自由镜头临时文件运行表（<校验码>.stx，标记槽位 CD_SCRATCH_N） */
+#define CD_WIN_PI       0x1FFE1000u  /* 流式传输窗口：数据缓冲区的第二个 4 KiB（第一个用于邮箱） */
 #define CD_WIN_SECTORS  8u
-#define CD_CFG_MIRROR   0xBFFE0E00u  /* PC 视角的 hook_cfg（数据缓冲区中的 192 字节：视角的
-                                     * 进度字和命令字位于此处，而不是暂存副本中） */
-#define CD_SCRATCH_N    0xFFFFu      /* 临时文件的标记槽编号 */
-/* 卡带借用放置位置（游戏使用全部 RAM 的 64 MiB ROM）：监视器位于
- * 闪存表块中，原地运行；钩子的驻地通过窗口暂存到卡上的文件
- * （monitor.S CARD_STASH；该文件的首扇区在闪存表中）；读取收尾段
- * 的上下文和 cfg 镜像位于数据缓冲区中 */
-#define CD_MONITOR_PI   0x14038000u  /* 监视器的闪存驻地（16 KiB；+0x3000 必须与其同处一个 64 KiB 页） */
+#define CD_CFG_MIRROR   0xBFFE0E00u  /* PC 读取的 hook_cfg 副本（数据缓冲区内 192 字节；查看器进度和命令字
+                                      * 存放在此处，而非闪存暂存副本中） */
+#define CD_SCRATCH_N    0xFFFFu      /* 临时文件使用的标记槽位编号 */
+/* 卡带借用布局（64 MiB ROM 且游戏使用全部 RAM）：监视器在闪存表所在块内原地运行；hook 常驻区经由窗口
+ * 暂存到存储卡文件（monitor.S CARD_STASH；文件首扇区记录在闪存表中）；读档收尾上下文和配置镜像位于数据缓冲区。 */
+#define CD_MONITOR_PI   0x14038000u  /* 监视器在闪存中的位置（16 KiB；+0x3000 必须与其位于同一 64 KiB 页） */
 #define CD_MONITOR_KSEG1 0xB4038000u
-#define CD_STASH_INFO_PI 0x14032000u /* 'STSH'、暂存文件的首扇区、其扇区数（256） */
-#define CD_CTX_PI       0x1FFE0500u  /* 供监视器使用的已读取状态 CPU 上下文（0x23C 字节：+0x234 为 AI 字，+0x238 为 PI 线路；然后 +0x23C/+0x240 为 AI 的计时，monitor.S mon_airate） */
+#define CD_STASH_INFO_PI 0x14032000u /* “STSH”、暂存文件的首扇区及扇区数（256） */
+#define CD_CTX_PI       0x1FFE0500u  /* 监视器使用的已加载存档 CPU 上下文（0x23C 字节：+0x234 为 AI 字，+0x238 为 PI 中断；
+                                      * +0x23C/+0x240 为 AI 时序，由 monitor.S mon_airate 使用） */
 #define CD_CTX_KSEG1    0xBFFE0500u
-#define CD_CFG_MIRROR_PI 0x1FFE0E00u /* cfg 镜像的 PI 地址（菜单在启动时写入） */
-#define CD_CB_FLAGS     0xBFFE0EC0u  /* 监视器的标志字（第 0 位：卡已初始化） */
-#define CD_TOKEN        1u           /* card_bind 代替卡带地址返回的值：实现体通过 st_card 执行 */
+#define CD_CFG_MIRROR_PI 0x1FFE0E00u /* 配置镜像的 PI 地址，由菜单启动时写入 */
+#define CD_CB_FLAGS     0xBFFE0EC0u  /* 监视器标志字（第 0 位表示存储卡已初始化） */
+#define CD_TOKEN        1u           /* card_bind 返回此值而非卡带地址；实际数据通过 st_card 标识 */
 #define VPAK_LEN        0x00008000u
 #define DMA_TIMEOUT_TICKS (46875u * 40u) /* 40 ms */
-#define CMD_TIMEOUT_TICKS (46875u * 5u)  /* SC64 MCU 命令为 5 ms */
+#define CMD_TIMEOUT_TICKS (46875u * 5u)  /* SC64 MCU 命令超时：5 ms */
 
-/* DIAG：RDRAM 中不涉及 PI 的阶段标记，由引擎跟踪在
- * 下一次异常时报告（1/2/6 由 entry.S 设置）。 */
-static uint32_t tr_stage_unused;                 /* C 侧阶段标记是开发诊断（entry.S 保留自己的） */
+/* 诊断信息：位于 RDRAM 中、不依赖 PI 的阶段标记；引擎跟踪会在下次异常时报告
+ *（1/2/6 由 entry.S 设置）。 */
+static uint32_t tr_stage_unused;                 /* C 侧阶段标记仅用于开发诊断；entry.S 保留自己的标记 */
 #define TR_STAGE        tr_stage_unused
 
 #define CAUSE_EXC_MASK  0x7Cu
@@ -265,7 +240,7 @@ static uint32_t tr_stage_unused;                 /* C 侧阶段标记是开发�
 #define CAUSE_IP4_PRENMI (1u << 12)
 #define MI_INTR_VI      (1u << 3)
 
-/* COUNT 以 46.875 MHz 运行：187500 个节拍 = 4 ms，93750 = 2 ms。 */
+/* COUNT 计数频率为 46.875 MHz：187500 tick = 4 ms，93750 tick = 2 ms。 */
 #define RATE_LIMIT_TICKS 187500u
 #define PI_TIMEOUT_TICKS 93750u
 
@@ -273,28 +248,28 @@ static volatile uint32_t reentry = 0;
 static uint32_t last_count = 0;
 static uint32_t ticks = 0;
 static uint32_t epoch = 0;
-static uint32_t cart_stalled = 0; /* PI 超时时设置；下一节拍重试 */
+static uint32_t cart_stalled = 0; /* PI 超时后置位；下一个 tick 再试 */
 
 static uint32_t dbg_entries = 0;
 static uint32_t dbg_gate_pass = 0;
 static uint32_t dbg_unlock_ok = 0;
 static uint32_t dbg_unlock_fail = 0;
 static uint32_t dbg_last_cause = 0;
-static uint32_t flt_cause = 0, flt_epc = 0, flt_bad = 0, flt_count = 0, flt_n = 0;   /* 见到的最后一次真实故障 */
+static uint32_t flt_cause = 0, flt_epc = 0, flt_bad = 0, flt_count = 0, flt_n = 0;   /* 最近一次实际故障信息 */
 static uint32_t dbg_last_mi = 0;
 static uint32_t dbg_last_pi = 0;
 
-static uint32_t rom_write_enabled = 0; /* 由我们设置的 SC64 ROM_WRITE_ENABLE */
-static uint32_t snap_active = 0;       /* 进行中的 PC 快照/上传（开发构建；否则为 0） */
-static uint32_t st_pending;           /* v6：等待干净中断的保存/读取（定义见下方） */
+static uint32_t rom_write_enabled = 0; /* 由本程序设置的 SC64 ROM_WRITE_ENABLE 状态 */
+static uint32_t snap_active = 0;       /* PC 快照/上传正在进行（开发构建使用；否则为 0） */
+static uint32_t st_pending;           /* v6：等待安全中断时机的存档/读档请求（定义见下文） */
 #define SPEED_STEP      0xFFu
-static uint32_t speed_div = 1;        /* 慢动作：每个游戏帧的场数（1 为正常；SPEED_STEP = 逐帧步进） */
-static uint32_t speed_sel = 0;        /* 面板的选择，面板表中的索引 */
-static uint32_t step_prev = 0xFFFFu;  /* 逐帧步进：我们自己的轮询看到的最后一个手柄字 */
-static uint32_t step_run = 0;         /* 逐帧步进：当前步进中游戏已运行的节拍数（0：保持中） */
-static uint32_t step_origin = 0;      /* ……以及开始时显示的缓冲区 */
-static uint32_t step_held = 0;        /* 步进按钮被按住的轮询次数（按住重复） */
-static uint32_t slow_sound = 0;       /* 慢动作声音：0 降调（DAC 随游戏减速），1 保持原样（出现间隙） */
+static uint32_t speed_div = 1;        /* 慢动作：每个游戏帧显示的场数（1 为正常；SPEED_STEP 表示逐帧） */
+static uint32_t speed_sel = 0;        /* 面板选择的速度表索引 */
+static uint32_t step_prev = 0xFFFFu;  /* 逐帧模式：本地手柄轮询上次读取的按键字 */
+static uint32_t step_run = 0;         /* 逐帧模式：当前步进已运行的 tick 数（0 表示暂停等待） */
+static uint32_t step_origin = 0;      /* 开始步进时显示缓冲区的地址 */
+static uint32_t step_held = 0;        /* 逐帧按键已按住的轮询次数（用于按住连发） */
+static uint32_t slow_sound = 0;       /* 慢动作音频：0 降低音调（DAC 随游戏减速），1 保持音调（声音会间断） */
 
 
 static inline uint32_t c0_cause(void) {
@@ -362,48 +337,40 @@ static inline void c0_set_cause(uint32_t v) {
 #define SEC_T0()    do { } while (0)
 #define SEC_END(m)  do { } while (0)
 
-static uint32_t rom_write_set(uint32_t on);   /* 见下方，与 SC64 命令一起 */
+static uint32_t rom_write_set(uint32_t on);   /* 在下方与 SC64 命令一同定义 */
 
-/* ---- 冻结期间的 VI ---------------------------------------------------
- * 隔行模式（Turok 2 的高分辨率）需要每场重新瞄准 VI：游戏的
- * VI 管理器会为奇场写入不同的 V_START、V_BURST、Y_SCALE 和 ORIGIN
- * （向下偏移一行），使其行落在偶场行之间。
- * 若在 2 秒冻结期间放着这些寄存器不管，会有一个场偏一行，
- * 整个保存、读取或面板期间画面以 60 Hz 上下抖动。钩子在每个 VI 中断节拍
- * 记录游戏为刚结束的场写入的寄存器组（寄存器中仍保留这些值：
- * 钩子在 VI 管理器之前运行），以 VI_CURRENT 的场位为键，方式与
- * libultra 为其表设键相同，并在游戏冻结期间为每个新场写入
- * 记录的寄存器组。ORIGIN
- * 围绕冻结时显示的缓冲区（已知
- * 完整的那个缓冲区）交替，依据是从连续两个场学到的单行偏移，
- * 这两个场显示同一缓冲区；在学到之前，两个场都显示其偶数
- * 行。每次冻结都在场开始时结束，届时游戏的 VI 处理程序
- * （恢复或读取后）预期正在运行。 */
+/* ---- 冻结期间的 VI ----------------------------------------------------------
+ * 隔行模式（如《Turok 2》的高分辨率模式）需要在每场重新设置 VI：游戏的 VI 管理器会为奇数场写入不同的
+ * V_START、V_BURST、Y_SCALE 和 ORIGIN（向下偏移一行），使奇数场扫描线位于偶数场之间。若冻结两秒期间
+ * 不更新寄存器，其中一场会偏移一行，整个存档、读档或面板操作期间画面都会以 60 Hz 抖动。hook 在每个
+ * VI 中断 tick 中记录刚结束场对应的寄存器组（hook 在 VI 管理器之前运行，因此寄存器仍保留该组设置），
+ * 并按 libultra 对照表的方式使用 VI_CURRENT 场标志索引；游戏冻结时，每进入新场就写入相应寄存器。
+ * ORIGIN 在冻结时显示的完整缓冲区周围交替，行偏移通过连续两场显示同一缓冲区时计算；在确认偏移前，
+ * 两场都会显示偶数行。每次冻结都在场起始处结束，以便游戏的 VI 处理程序从此处继续执行。 */
 #define VI_CTRL_SERRATE 0x40u
-static uint32_t vi_fld[2][4] = {{0}};         /* [field]：V_START、V_BURST、Y_SCALE、INTR（已初始化：不使用 .bss） */
+static uint32_t vi_fld[2][4] = {{0}};         /* [场]：V_START、V_BURST、Y_SCALE、INTR（显式初始化，避免进入 .bss） */
 static uint32_t vi_fld_origin[2] = {0};
-static uint32_t vi_fld_seen = 0;              /* 位 f：自 SERRATE 开启以来已记录 vi_fld[f] */
-static int32_t vi_fld_lineoff = 0;            /* ORIGIN(场 1) - ORIGIN(场 0) */
-static uint32_t vi_fld_line = 0;              /* 学到此偏移时所用的行大小 */
-static uint32_t vi_frz_frozen = 0;            /* 冻结正在进行中 */
+static uint32_t vi_fld_seen = 0;              /* 自 SERRATE 启用后，已记录 vi_fld[f] 的场标志位 */
+static int32_t vi_fld_lineoff = 0;            /* ORIGIN（场 1）- ORIGIN（场 0） */
+static uint32_t vi_fld_line = 0;              /* 计算该偏移时使用的扫描行字节数 */
+static uint32_t vi_frz_frozen = 0;            /* 当前是否正在冻结 */
 static uint32_t vi_frz_active = 0, vi_frz_base0 = 0;
-static uint32_t vi_frz_prev = 0;              /* 冻结期间见到的最后一行（回绕 = 新场） */
-static uint32_t vi_frz_count = 0;             /* 当前冻结期间瞄准的场数 */
-static uint32_t frz_count0 = 0, frz_compare0 = 0;   /* 冻结开始时的游戏时钟 */
+static uint32_t vi_frz_prev = 0;              /* 冻结期间最近读取的扫描行（回绕表示进入新场） */
+static uint32_t vi_frz_count = 0;             /* 当前冻结期间已调整显示方向的场数 */
+static uint32_t frz_count0 = 0, frz_compare0 = 0;   /* 冻结开始时游戏的时钟计数 */
 #if AI_REPLAY
-static uint32_t ai_moment = 0;        /* 游戏留下的音频 FIFO，位于本异常入口处（AI_REC_*） */
-static uint32_t frz_ai0 = 0;          /* ……冻结开始时（面板保持游戏期间音频会排空） */
-static uint32_t ai_len_typ = 0;       /* 游戏通常的缓冲区长度：节拍见到的最大剩余长度，逐渐衰减 */
-static uint32_t ai_len1 = 0, ai_len2 = 0;   /* 一次读取的静音：第一次 DMA 的长度，第二次的长度（0：无） */
-static uint32_t ai_rate_bytes = 0, ai_rate_ticks = 0;   /* 监视器对借用第一瞬间正在播放的 DMA 的计时（CTX+0x23C/+0x240） */
+static uint32_t ai_moment = 0;        /* 本次异常进入时游戏留下的音频 FIFO 状态（AI_REC_*） */
+static uint32_t frz_ai0 = 0;          /* 冻结开始时的音频 FIFO 状态（面板暂停游戏时音频仍会继续播放） */
+static uint32_t ai_len_typ = 0;       /* 游戏常用缓冲区长度：tick 观察到的最大剩余长度，并随时间递减 */
+static uint32_t ai_len1 = 0, ai_len2 = 0;   /* 读档时用于静音重放的 DMA 长度：第一段和第二段（0 表示无） */
+static uint32_t ai_rate_bytes = 0, ai_rate_ticks = 0;   /* 监视器在借用开始时对正在播放 DMA 的计时（CTX+0x23C/+0x240） */
 
-/* v15：该计时得出的 AI_DACRATE 值，用于状态（'AR' << 16 | 它；0：太短无法判断，
- * 或超出范围）：按电视类型得到的控制台 AI 时钟除以速率，速率吸附到 1.5% 内的
- * 标准速率，如慢动作的测量所做（ai_measure_now），并按
- * osAiSetFrequency 的方式取整 */
+/* v15：将计时结果转换为 AI_DACRATE 并写入存档（'AR' << 16 | DACRATE；计时过短或结果超范围时为 0）。
+ * 以主机电视制式对应的 AI 时钟除以采样率，并像慢动作采样测量（ai_measure_now）一样，将 1.5% 范围内的
+ * 采样率归整到标准值，最后按 osAiSetFrequency 的方式取整。 */
 static uint32_t ai_rate_word(uint32_t bytes, uint32_t ticks) {
-    if ((bytes < 256u) || (bytes > 0xFFFFu) || (ticks < 46875u * 2u)) return 0u;   /* 低于 2 ms：太粗糙 */
-    uint32_t q = bytes * 46875u;                         /* 每秒字节数 = 字节数 * 46,875,000 / 节拍数（Count：46.875 MHz） */
+    if ((bytes < 256u) || (bytes > 0xFFFFu) || (ticks < 46875u * 2u)) return 0u;   /* 少于 2 ms，计时精度不足 */
+    uint32_t q = bytes * 46875u;                         /* 每秒字节数 = bytes * 46,875,000 / ticks（Count 频率为 46.875 MHz） */
     uint32_t bps = (q / ticks) * 1000u + ((q % ticks) * 1000u) / ticks;
     uint32_t rate = bps / 4u;                            /* 立体声 16 位采样 */
     static const uint32_t rates[8] = {8000u, 11025u, 16000u, 22050u, 24000u, 32000u, 44100u, 48000u};
@@ -415,37 +382,35 @@ static uint32_t ai_rate_word(uint32_t bytes, uint32_t ticks) {
         }
     }
     if ((rate < 4000u) || (rate > 64000u)) return 0u;
-    uint32_t tv = *(vu32 *)0x80000300u;                  /* osTvType：0 PAL，1 NTSC，2 MPAL */
+    uint32_t tv = *(vu32 *)0x80000300u;                  /* osTvType：0 PAL、1 NTSC、2 MPAL */
     uint32_t clock = (tv == 0u) ? 49656530u : ((tv == 2u) ? 48628316u : 48681812u);
-    uint32_t d = (clock + rate / 2u) / rate;             /* 分频值；寄存器取其减一 */
+    uint32_t d = (clock + rate / 2u) / rate;             /* 分频值；寄存器写入该值减一 */
     return 0x41520000u | ((d - 1u) & 0xFFFFu);
 }
 #endif
-/* v12：保持（state_hold）。一个排空了 RSP 和 RDP 工作的垂直消隐时刻：期间挂起的
- * 线路，供头部记录，以及保持开始时的游戏时钟，
- * 冻结结束时会将其归还，好像保持是冻结的一部分。 */
-#define RR_SP           1u          /* 重新引发 SP 线路（单独：该时刻属于 SP） */
-#define RR_DP           2u          /* 重新引发 DP 线路（单独：该时刻属于 DP） */
-#define RR_HOLD         0x10u       /* 保持期间排空的 VI 时刻；位 0/1 表示期间挂起的线路 */
-#define RR_RSP_RUN      0x20u       /* RSP 停在状态等待中：它从等待的第一个字继续运行 */
-#define RR_PI           0x40u       /* 直连卡：该时刻捕获了世界尚未接收的卡带传输结束（
-                                     * 游戏监听的 PI 线路已置起，monitor.S mt_why）：读取时会再次引发它 */
-#define RR_VI           0x80u       /* 带 RR_PI 时：VI 线路也曾置起（VI 事件属于该时刻） */
-#define HOLD_TICKS      (46875u * 90u)   /* 保持最多：五帧半 */
-#define HOLD_SIG_TICKS  (46875u * 4u)    /* 状态等待这么久且其线路挂起，是给 CPU 的 */
-#define HOLD_TRIES      4u          /* 每次请求的保持次数；之后普通等待像以前一样超时 */
-static uint32_t st_hold = 0;         /* 正在捕获的时刻的 RR_*（0：无保持） */
+/* v12：冻结等待（state_hold）。在垂直消隐期间等待 RSP 和 RDP 完成工作；记录期间到达的中断线及等待开始时
+ * 游戏时钟，冻结结束时恢复时钟，使等待时间看起来属于冻结过程。 */
+#define RR_SP           1u          /* 重新触发 SP 中断线（单独置位表示时机来自 SP） */
+#define RR_DP           2u          /* 重新触发 DP 中断线（单独置位表示时机来自 DP） */
+#define RR_HOLD         0x10u       /* VI 时机通过等待排空；位 0/1 表示等待期间挂起的中断 */
+#define RR_RSP_RUN      0x20u       /* RSP 停在状态轮询处；恢复时从轮询首条指令继续 */
+#define RR_PI           0x40u       /* 卡带直连：等待了游戏尚未处理的卡带传输完成（游戏等待处 PI 线有效；见 monitor.S mt_why）；读档后重新触发 */
+#define RR_VI           0x80u       /* 与 RR_PI 同时置位：VI 中断线也有效，该 VI 事件属于此时机 */
+#define HOLD_TICKS      (46875u * 90u)   /* 单次等待上限：约五帧半 */
+#define HOLD_SIG_TICKS  (46875u * 4u)    /* 状态轮询超过此时长且中断挂起时，说明 CPU 正在等待 */
+#define HOLD_TRIES      4u          /* 每个请求最多等待次数；之后沿用原有普通等待方式 */
+static uint32_t st_hold = 0;         /* 当前捕获时机的 RR_* 标志（0 表示未等待） */
 static uint32_t st_hold_tries = 0;
 static uint32_t hold_clock = 0, hold_count0 = 0, hold_compare0 = 0;
-static uint32_t rsp_loop_pc = 0;     /* RSP 被保持在状态等待中暂停：等待的第一个字 */
-static uint32_t vi_frz_ended = 0;                    /* 本次节拍中有冻结结束：对齐恢复位置 */
+static uint32_t rsp_loop_pc = 0;     /* 等待期间在 RSP 状态循环内暂停的程序计数器：循环首条指令 */
+static uint32_t vi_frz_ended = 0;                    /* 本 tick 结束了冻结：对齐恢复时机 */
 #define DBG_VI(x)
 
 static uint32_t vi_line_bytes(uint32_t ctrl) {
     return (*(vu32 *)(VI_BASE + 0x08u) & 0xFFFu) * (((ctrl & 3u) == 3u) ? 4u : 2u);
 }
 
-/* 在 VI 中断节拍，游戏的处理器之前 */
+/* 在 VI 中断 tick 中、游戏中断处理程序运行之前执行。 */
 static void vi_fld_record(void) {
     uint32_t ctrl = *(vu32 *)VI_BASE;
     if (!(ctrl & VI_CTRL_SERRATE)) {
@@ -470,7 +435,7 @@ static void vi_fld_record(void) {
     }
 }
 
-/* 像游戏在其 VI 中断时那样为场 f 瞄准 VI */
+/* 按游戏在 VI 中断时的方式，将 VI 指向第 f 场。 */
 static void vi_frz_aim(uint32_t f) {
     *(vu32 *)(VI_BASE + 0x28u) = vi_fld[f][0];
     *(vu32 *)(VI_BASE + 0x2Cu) = vi_fld[f][1];
@@ -482,8 +447,7 @@ static void vi_frz_aim(uint32_t f) {
     vi_frz_count++;
 }
 
-/* 半行计数器回绕之后：等待游戏 VI 中断触发的那个半行，
- * 以便在与游戏读取相同的相位读取场位 */
+/* 半行计数器回绕后，等待游戏 VI 中断触发的半行位置，以便在与游戏相同的相位读取场标志。 */
 static uint32_t vi_wait_intr_line(void) {
     uint32_t intr = (vi_fld[0][3] & 0x3FFu) >> 1;
     uint32_t t0 = c0_count();
@@ -492,12 +456,11 @@ static uint32_t vi_wait_intr_line(void) {
     return VI_CURRENT;
 }
 
-/* 游戏冻结时，从每个等待循环调用：新场在游戏自己的 VI 中断
- * 本会编程它的时刻获得其寄存器组 */
+/* 游戏冻结期间，从各个等待循环调用：到达新场时，在游戏原本会设置 VI 的时机配置该场。 */
 static void vi_frz_service(void) {
     if (!vi_frz_active) return;
     uint32_t cur = VI_CURRENT;
-    DBG_VI(if ((cur & 1u) != dbg_vi_lastbit) { dbg_vi_lastbit = cur & 1u; dbg_vi_flip = cur; })   /* 探针：场位在何处翻转 */
+    DBG_VI(if ((cur & 1u) != dbg_vi_lastbit) { dbg_vi_lastbit = cur & 1u; dbg_vi_flip = cur; })   /* 调试探测：记录场标志翻转位置 */
     uint32_t line = cur >> 1;
     if (line >= vi_frz_prev) {
         vi_frz_prev = line;
@@ -510,18 +473,17 @@ static void vi_frz_service(void) {
     vi_frz_aim(cur & 1u);
 }
 
-/* at_vi：冻结在 VI 中断处开始，此时游戏会编程
- * 当前场；否则在场中间，已编程完毕 */
+/* at_vi：若为真，冻结从 VI 中断开始，此时游戏本应设置当前场；否则冻结从场中途开始，VI 已设置完毕。 */
 #define AI_DG_EV(i, v)
 #define AI_DG_KICK(v)
 
 static void vi_frz_begin(uint32_t at_vi) {
     uint32_t ctrl = *(vu32 *)VI_BASE;
     vi_frz_frozen = 1;
-    frz_count0 = hold_clock ? hold_count0 : c0_count();     /* 被保持的时刻：保持开始时的时钟 */
+    frz_count0 = hold_clock ? hold_count0 : c0_count();     /* 若捕获时等待过，则使用等待开始时的时钟 */
     frz_compare0 = hold_clock ? hold_compare0 : c0_compare();
 #if AI_REPLAY
-    frz_ai0 = ai_moment;                                    /* 该时刻的 FIFO */
+    frz_ai0 = ai_moment;                                    /* 捕获时机对应的 FIFO 状态 */
 #endif
     vi_frz_active = 0;
     vi_frz_base0 = 0;
@@ -529,7 +491,7 @@ static void vi_frz_begin(uint32_t at_vi) {
     AI_DG_EV(5, AI_DG_SNAP(AI_LEN << 8));
     if (!(ctrl & VI_CTRL_SERRATE) || (vi_fld_seen != 3u)) return;
     uint32_t cur = VI_CURRENT;
-    uint32_t f_cur = (cur & 1u) ^ (at_vi ? 1u : 0u);    /* 这些寄存器所描述的场 */
+    uint32_t f_cur = (cur & 1u) ^ (at_vi ? 1u : 0u);    /* 寄存器描述的场 */
     if (vi_fld_lineoff && (vi_fld_line == vi_line_bytes(ctrl))) {
         uint32_t base = *(vu32 *)(VI_BASE + 0x04u) & 0x00FFFFFFu;
         vi_frz_base0 = base - (f_cur ? (uint32_t)vi_fld_lineoff : 0u);
@@ -542,11 +504,10 @@ static void vi_frz_begin(uint32_t at_vi) {
     }
 }
 
-/* 游戏保持期间的一个完整场：计数器回绕，场服务按游戏本会
- * 做的那样瞄准新场 */
+/* 游戏暂停期间等待完整一场：计数器回绕后，由场服务按游戏本来的方式设置新场。 */
 static void vi_hold_field(void) {
     uint32_t t0 = c0_count();
-    if (!((*(vu32 *)VI_BASE) & 3u)) {                 /* 关闭 VI：仅处理时间 */
+    if (!((*(vu32 *)VI_BASE) & 3u)) {                 /* VI 已关闭：仅等待对应时长 */
         while ((c0_count() - t0) < (46875u * 17u)) {
         }
         return;
@@ -560,13 +521,12 @@ static void vi_hold_field(void) {
     }
 }
 
-/* 冻结在将要处理 VI 中断的位置结束：游戏自己的处理器
- * （恢复或读取后）从那里编程新场 */
+/* 在游戏处理 VI 中断的时机结束冻结：恢复或读档后的游戏处理程序会从这里开始设置新场。 */
 static void vi_frz_end(void) {
     if (!vi_frz_frozen) return;
     AI_DG_EV(6, AI_DG_SNAP((vi_frz_count << 8) | 0x10u));
-    rom_write_set(0);                 /* 卡带 ROM 对游戏来说重新变为只读 */
-    if ((*(vu32 *)VI_BASE) & 3u) {       /* 开启 VI：有界等待计数器回绕 */
+    rom_write_set(0);                 /* 重新将卡带 ROM 设为游戏只读 */
+    if ((*(vu32 *)VI_BASE) & 3u) {       /* VI 已开启：有限时等待计数器回绕 */
         uint32_t t0 = c0_count(), prev = VI_CURRENT >> 1;
         while ((c0_count() - t0) < (46875u * 18u)) {
             uint32_t line = VI_CURRENT >> 1;
@@ -578,14 +538,10 @@ static void vi_frz_end(void) {
             vi_frz_service();
         }
     }
-    /* 就游戏时钟而言，冻结从未发生：Count
-     * 回到原来的位置（加上处理器消耗的几微秒），Compare
-     * 也在原来的位置重新设定。否则以 osGetTime 计时的过场动画（Turok 2）
-     * 会在游戏恢复时跳过冻结的时长，在面板里待一分钟就会丢失
-     * 一分钟的过场动画。读取处理器会在此之后把已保存世界的时钟放回
-     * （它必须最后执行：否则 Episode I Racer 的物理会
-     * 在时间差上运行）。重写 Compare 还会丢弃冻结期间到期的定时器中断；
-     * 它会在相同距离后再次到期。 */
+    /* 对游戏时钟而言，冻结从未发生：Count 恢复到原值（加上处理程序运行的几微秒），Compare 也重新设置为
+     * 原值。否则《Turok 2》等通过 osGetTime 控制节奏的过场会在恢复后跳过冻结期间的时长，在面板停留一分钟
+     * 就会损失一分钟过场。读档处理程序随后恢复存档世界的时钟（必须最后恢复，否则《Episode I Racer》的
+     * 物理运算会将时间差计算进去）。重设 Compare 还会取消冻结期间到期的定时器中断；它会在相同时间间隔后再次触发。 */
     c0_set_count(frz_count0 + 400u);
     c0_set_compare(frz_compare0);
     vi_frz_frozen = 0;
@@ -594,8 +550,8 @@ static void vi_frz_end(void) {
     vi_frz_ended = 1u;
 }
 
-/* 等待 PI 总线空闲。PI_STATUS 本身是 RCP 寄存器，
- * 读取始终安全；位 0/1 表示 DMA/IO 忙。超时返回 0。 */
+/* 等待 PI 总线空闲。PI_STATUS 本身是 RCP 寄存器，可安全读取；位 0/1 表示 DMA/IO 正忙。
+ * 超时则返回 0。 */
 static uint32_t pi_wait(void) {
     if (cart_stalled) {
         return 0;
@@ -610,17 +566,12 @@ static uint32_t pi_wait(void) {
     return 1;
 }
 
-/* PI 会把每次 CPU 访问卡带的地址锁存到 PI_CART_ADDR
- * （实测：钩子的邮箱轮询之后该寄存器读数为 0x1FFE0014，我们的
- * BRAM 地址）。libultra 的 __osPiRawStartDma 先写 PI_DRAM_ADDR、PI_CART_ADDR，
- * 然后在中断开启的情况下单独写长度寄存器，因此一次钩子异常若
- * 落在地址写和长度写之间，就会把游戏的 DMA 发到我们的地址而不是
- * ROM。Star Fox 64 每秒以数千个 128 字节 DMA 流式传输音频，
- * 在音乐开始几秒内就撞上了这个问题（其序列播放器随后
- * 啃坏了一张标志表）。SI 也存在同样的两步操作
- * （先 SI_DRAM_ADDR，然后 PIF 地址寄存器）。
- * 所以：每次进入钩子都记录这三个地址寄存器，并在返回游戏前将它们
- * 放回；保存的状态也会携带它们。 */
+/* PI 会将 CPU 对卡带的每一次访问地址锁存到 PI_CART_ADDR（实测：hook 轮询邮箱后，此寄存器读出
+ * 0x1FFE0014，即 BRAM 地址）。libultra 的 __osPiRawStartDma 会在中断开启时，分别写入 PI_DRAM_ADDR、
+ * PI_CART_ADDR 和长度寄存器；若 hook 恰好在地址写入与长度写入之间进入异常，游戏 DMA 就会访问我们的地址，
+ * 而非 ROM。《Star Fox 64》每秒会传输数千个 128 字节音频块，音乐开始数秒内就可能触发此问题，随后序列
+ * 播放器会将标志表当作音频数据处理。SI 也存在相同的分步写入过程（先写 SI_DRAM_ADDR，再写 PIF 地址寄存器）。
+ * 因此每次进入 hook 时都保存这些地址寄存器，并在返回游戏前恢复；存档也会保存这些寄存器。 */
 static uint32_t pi_saved_dram = 0, pi_saved_cart = 0, pi_touched = 0;
 static uint32_t si_saved_dram = 0, si_touched = 0;
 
@@ -633,8 +584,8 @@ static uint32_t pio_read(uint32_t kseg1_addr, uint32_t *value) {
     return 1;
 }
 
-/* DIAG：卡带写入后等待约 8.5 us，使下一次 PI_STATUS 轮询不会
- * 与 PI 的忙标志竞争（忙时发出的写入会被静默丢弃）。 */
+/* 诊断：卡带写入后等待约 8.5 微秒，避免下一次 PI_STATUS 读取与 PI 忙标志竞争
+ *（PI 忙时发出的写入会被静默丢弃）。 */
 static void pi_settle(void) {
     uint32_t start = c0_count();
     while ((c0_count() - start) < 400u) {
@@ -652,17 +603,15 @@ static uint32_t pio_write(uint32_t kseg1_addr, uint32_t value) {
 }
 
 
-/* 阶段碎屑记录在 BRAM（+0xF40）：即使钩子已经
- * 停止运行也能从 PC 读取，因此可以定位卡死位置。只在罕见事件（状态操作、SD
- * 工作、重入节拍）时写入，绝不每帧写入。 */
+/* 在 BRAM（+0xF40）中记录阶段标记：即使 hook 已停止，PC 仍可读取，以定位卡死位置。
+ * 仅在少数事件发生时写入（存档操作、SD 操作、tick 重入），不会逐帧写入。 */
 #define CRUMB_BASE      0xF40u
-#define CRUMB_MAGIC     0x53544731u /* "STG1" */
+#define CRUMB_MAGIC     0x53544731u /* “STG1” */
 static uint32_t reentry_marked = 0;
-#define crumb(stage, a, b) ((void)0)     /* 阶段碎屑仅由 PC 工具读取 */
+#define crumb(stage, a, b) ((void)0)     /* 阶段标记仅由 PC 工具读取 */
 
 
-/* 始终重放解锁序列（已解锁时幂等，且
- * 锁定时寄存器块读作无），然后验证。 */
+/* 始终重新执行解锁序列（已解锁时重复执行无副作用；锁定时寄存器块读取结果为空），随后验证。 */
 static uint32_t ensure_unlocked(void) {
     uint32_t id;
     if (!pio_write(SC64_KEY, KEY_RESET)) return 0;
@@ -672,7 +621,7 @@ static uint32_t ensure_unlocked(void) {
     return (id == SC64_V2_ID) ? 1u : 0u;
 }
 
-/* 运行一条 SC64 MCU 命令（寄存器已解锁）。有界等待；失败返回 0。 */
+/* 执行 SC64 MCU 命令（寄存器已解锁）。等待有超时限制；失败时返回 0。 */
 static uint32_t sc64_command(uint32_t id, uint32_t arg0, uint32_t arg1, uint32_t *rsp1) {
     uint32_t sr, start;
     if (!pio_write(SC64_DATA0, arg0)) return 0;
@@ -691,10 +640,9 @@ static uint32_t sc64_command(uint32_t id, uint32_t arg0, uint32_t arg1, uint32_t
     return 1;
 }
 
-/* 卡带的 ROM 区域仅在我们需要时（冻结期间做状态、缩略图和帧
- * 复制，以及 PC 快照期间）才可从 N64 写入。
- * 若整个游戏期间都保持开启，针对 ROM 的防拷贝写入会生效，游戏
- * 就会知道自己并非运行在掩膜 ROM 上（Banjo-Kazooie 的开场变黑）。 */
+/* 仅在 hook 需要时允许 N64 写入卡带 ROM 区：冻结期间复制状态、缩略图和画面，以及 PC 快照期间。
+ * 若整个游戏过程中都保持可写，游戏对 ROM 的防拷贝写入会生效，游戏可能发现自己并非运行在掩模 ROM 上
+ *（《Banjo-Kazooie》曾因此在片头黑屏）。 */
 static uint32_t rom_write_set(uint32_t on) {
     uint32_t prev;
     if (rom_write_enabled == on) return 1;
@@ -703,8 +651,8 @@ static uint32_t rom_write_set(uint32_t on) {
     return 1;
 }
 
-/* 将每条脏 D-cache 行推入 RDRAM，使 PI DMA 看到与 CPU
- * 相同的内容（对所有 512 行执行 Index_Writeback_Invalidate；约 100 us）。 */
+/* 将所有脏 D-cache 缓存行写回 RDRAM，确保 PI DMA 读取到的内容与 CPU 一致
+ *（对全部 512 行执行 Index_Writeback_Invalidate，约需 100 微秒）。 */
 static void dcache_writeback_all(void) {
     for (uint32_t a = 0x80000000u; a < 0x80002000u; a += 16u) {
         __asm__ volatile("cache 0x01, 0(%0)" : : "r"(a) : "memory");
@@ -713,87 +661,78 @@ static void dcache_writeback_all(void) {
 
 
 
-/* ---- 存档状态（钩子 v6） --------------------------------------------------
- * 状态就是 CPU 所见的整台机器：作弊引擎之下的 RDRAM
- * （0x80000000..0x807C0000）加上被中断的 CPU 上下文（所有 GPR、HI/LO、
- * FPU、CP0 Status/EPC、Compare 倒计时、TLB）以及 MI 掩码。
- * 它在异常内（EXL=1：其他都不运行）当 RCP 没有自身工作时
- * 捕获：RSP 暂停时的 VI 或 SP 完成中断，
- * RDP/PI/SI 空闲且无其他中断挂起，因此仅 RAM 就能描述一切。
- * 读取时把映像 DMA 回来，恢复硬件位，
- * 丢弃被替换世界的挂起中断（重新引发捕获快照时的
- * SP 完成），然后直接 ERET 到已保存的
- * 上下文。
+/* ---- 即时存档（hook v6） ---------------------------------------------------
+ * 存档记录 CPU 所见的整个机器状态：金手指引擎以下的 RDRAM（0x80000000..0x807C0000），以及被中断时的 CPU
+ * 上下文（所有 GPR、HI/LO、FPU、CP0 Status/EPC、Compare 倒计时、TLB）和 MI 中断屏蔽字。
+ * 存档在异常上下文中进行（EXL=1，其他代码不会运行），并等待 RCP 没有待处理工作时捕获：VI 或 SP 完成中断，
+ * RSP 已暂停，RDP/PI/SI 均空闲，且没有其他挂起中断；此时仅靠 RAM 即可描述完整状态。读档时将镜像 DMA 回 RAM，
+ * 恢复硬件状态，丢弃被替换世界的挂起中断（重新触发快照捕获时对应的 SP 完成中断），然后直接 ERET 到存档上下文。
  *
- * 槽位布局（格式 v2，卡带 SDRAM PI 地址，SD 文件是前
- * STATE_IMAGE_OFF + image_len 字节的副本；docs/state-format.md）：
- *   +0x0000  头（4 KiB，最后写入，因此中断的保存永远不会带有有效魔数）
+ * 存档槽布局（格式 v2，卡带 SDRAM PI 地址；SD 文件复制前 STATE_IMAGE_OFF + image_len 字节；参见 docs/state-format.md）：
+ *   +0x0000  头部（4 KiB，最后写入，避免未完成的存档带有有效标记）
  *   +0x1000  缩略图（80x60 RGBA5551）
- *   +0x3E00  一个清零的扇区：镜像先将其写覆盖文件的头部
- *   +0x4000  RAM 映像，image_len 字节（这里为 7.75 MiB；全 RAM 模式可
- *            写入 8 MiB，加载器接受头部所述能放下的任何大小）
- *   +0x7C7000  SD 文件的区段表，由菜单写入（从不镜像） */
+ *   +0x3E00  清零扇区：镜像写入时先覆盖文件头部
+ *   +0x4000  RAM 镜像，长度为 image_len（当前为 7.75 MiB；全 RAM 模式可能写入 8 MiB，加载器按头部记录的长度恢复）
+ *   +0x7C7000  SD 文件运行表，由菜单写入（不会参与镜像） */
 #define STATE_OP_SAVE   1u
 #define STATE_OP_LOAD   2u
 #define STATE_OP_QUERY  3u
-#define STATE_MAGIC     0x53543634u /* "ST64" */
-#define STATE_FMT       2u          /* v2：头在前；加载器接受任何它能恢复的 >= 2 版本 */
+#define STATE_MAGIC     0x53543634u /* “ST64” */
+#define STATE_FMT       2u          /* v2：头部优先写入；加载器会接受其能够恢复的所有 >= 2 版本 */
 #define STATE_IMAGE_BASE 0x80000000u
-#define STATE_IMAGE_LEN 0x007C0000u /* 本构建保存的内容，以及它最多恢复的内容（钩子位于上方） */
+#define STATE_IMAGE_LEN 0x007C0000u /* 本构建保存和恢复的最大长度（hook 位于其上方） */
 #define STATE_HDR_OFF   0x00000000u
 #define STATE_HDR_LEN   0x1000u
 #define STATE_THUMB_OFF 0x00001000u
 #define STATE_ZERO_OFF  0x00003E00u
 #define STATE_IMAGE_OFF 0x00004000u
-#define STATE_SLOT_LEN  0x007C8000u /* 第一个版本的步幅（头 16 KiB + 映像 7.75 MiB + 备用）；两种放置现在都使用 STATE_SLOT_LEN_B */
-#define STATE_IMAGE_LEN_B 0x00800000u /* 借用模式：全部 RDRAM（钩子之下的区域来自暂存区） */
-#define STATE_SLOT_LEN_B  0x00810000u /* 借用模式：头 16 KiB + 映像 8 MiB + 备用，区段表位于最后 4 KiB */
+#define STATE_SLOT_LEN  0x007C8000u /* 首版的槽位跨度（头部 16 KiB + 镜像 7.75 MiB + 预留空间）；两种布局现均使用 STATE_SLOT_LEN_B */
+#define STATE_IMAGE_LEN_B 0x00800000u /* 借用模式：完整 RDRAM（hook 下方区域从暂存区恢复） */
+#define STATE_SLOT_LEN_B  0x00810000u /* 借用模式：16 KiB 头部 + 8 MiB 镜像 + 预留空间，运行表位于最后 4 KiB */
 #define THUMB_W         80u
 #define THUMB_H         60u
 #define THUMB_BYTES     (THUMB_W * THUMB_H * 2u)
 #define STATE_CHUNK     0x40000u
-/* v10：RSP 的存储器（先 DMEM 后 IMEM，按 CPU 在 0xA4000000 所见）及其
- * PC 作为区域 1 随状态一起保存，紧跟在映像之后。游戏的 osSpTaskLoad 和
- * osSpTaskStartGo 之间的时刻（任务已 DMA 进 RSP 但尚未启动：
- * 暂停在 PC 0）会通过所有空闲检查，而读取这样的状态会在
- * 当时 RSP 所持有的内容上启动任务：Episode I Racer 的 RDP 永远无法完成，
- * 游戏一直等待（从面板保存的状态）。 */
+/* v10：将 RSP 存储器（按 CPU 在 0xA4000000 处看到的 DMEM、IMEM 顺序）及其 PC 作为区域 1 保存在镜像后。
+ * 游戏执行 osSpTaskLoad 后、osSpTaskStartGo 前存在一个安全时机（任务已 DMA 到 RSP，但尚未运行，PC 停在 0）；
+ * 该时机通过所有空闲检查，但读档若只恢复此存档，会在 RSP 保留原有内容的情况下启动任务，导致《Episode I Racer》
+ * 的 RDP 永远无法完成，游戏一直等待（曾在面板内存档后遇到）。 */
 #define REGION_RSP      1u
 #define STATE_RSP_LEN   0x2000u
-#define STATE_DMA_TIMEOUT_TICKS (46875u * 2000u) /* 每块 2 秒 */
-#define STATE_WAIT_MAX  600u                     /* 等待干净时刻的 VI 帧数 */
-#define STATE_PREFER_VI 30u                      /* 在捕获 SP/DP 完成时刻之前，为等待帧边界而最多坚持的 VI 帧数 */
-#define STATE_PIPE_WAIT 90u                      /* RDP 管道标志在时刻判断中最多计入的 VI 帧数；然后放行（不发全同步的游戏） */
-static uint32_t borrow_mi = 0;                   /* 借用模式：监视器时刻对应的 RCP 中断（一个 MI 位） */
+#define STATE_DMA_TIMEOUT_TICKS (46875u * 2000u) /* 每块数据最多等待 2 秒 */
+#define STATE_WAIT_MAX  600u                     /* 等待安全时机的 VI 帧数上限 */
+#define STATE_PREFER_VI 30u                      /* SP/DP 已完成后，最多再等 30 个 VI 帧以优先选择帧边界 */
+#define STATE_PIPE_WAIT 90u                      /* 检查 RDP 管线标志的 VI 帧数上限；之后放弃等待（适用于没有 full sync 的游戏） */
+static uint32_t borrow_mi = 0;                   /* 借用模式：监视器捕获时机对应的 RCP 中断位 */
 #if SC64SS_CARD_DIRECT
-static uint32_t pi_rr_scratch[2] __attribute__((aligned(8))) = {1u, 1u};   /* 常驻读取的 PI 重新引发落在这里（RR_PI；blob 没有 .bss） */
+static uint32_t pi_rr_scratch[2] __attribute__((aligned(8))) = {1u, 1u};   /* 常驻模式读档时将 RR_PI 写到此处重新触发 PI（blob 没有 .bss） */
 #endif
 
-struct state_ctx {                        /* 由 state.S 镜像的偏移 */
-    uint64_t gpr[32];                     /* 0x000：按寄存器编号（0、26、27 未使用） */
+struct state_ctx {                        /* 偏移布局与 state.S 保持一致 */
+    uint64_t gpr[32];                     /* 0x000：按寄存器编号排列（不使用 0、26、27） */
     uint64_t lo, hi;                      /* 0x100 */
-    uint64_t fpr[32];                     /* 0x110：偶数寄存器始终保存，奇数寄存器在 Status.FR 时保存 */
+    uint64_t fpr[32];                     /* 0x110：始终保存偶数寄存器；Status.FR 置位时也保存奇数寄存器 */
     uint32_t status, epc, fcr31, entryhi; /* 0x210 */
     uint32_t tlb[32][4];                  /* 0x220：pagemask、entryhi、entrylo0、entrylo1 */
 };
 
-struct state_hdr {                        /* 读取者需要的一切都在前 512 字节中 */
-    uint32_t magic, version, flags, image_len;            /* 0x00：标志，bit0 有效，bit1 存在缩略图 */
-    uint32_t image_base, rom_crc1, rom_crc2, stamp;       /* 0x10：时间戳 = RTC 日期字 */
+struct state_hdr {                        /* 加载器需要的头部信息均位于前 512 字节 */
+    uint32_t magic, version, flags, image_len;            /* 0x00：flags 第 0 位表示有效，第 1 位表示含缩略图 */
+    uint32_t image_base, rom_crc1, rom_crc2, stamp;       /* 0x10：stamp 为 RTC 日期字 */
     uint32_t cause, badvaddr, compare_delta, mi_mask;     /* 0x20 */
     uint32_t reraise_sp, memsize, dma_ticks, wait_frames; /* 0x30 */
-    uint32_t hook_version, stamp_time, reserved[6];       /* 0x40：保留 = PI_DRAM、PI_CART、SI_DRAM、DPC_STATUS、SP_STATUS、Count */
-    uint32_t hdr_len, image_off, thumb_off, thumb_size;   /* 0x60：布局，因此读取者无需假设它 */
-    uint32_t checksum, slot_len, regions_n, card_slot;    /* 0x70：对头部计算校验和时该字取 0（0 = 无）；
-                                                           * card_slot = 状态写入的卡槽 + 1（1.8 之前为 0） */
+    uint32_t hook_version, stamp_time, reserved[6];       /* 0x40：reserved 依次为 PI_DRAM、PI_CART、SI_DRAM、DPC_STATUS、SP_STATUS、Count */
+    uint32_t hdr_len, image_off, thumb_off, thumb_size;   /* 0x60：显式记录布局，加载器无需猜测 */
+    uint32_t checksum, slot_len, regions_n, card_slot;    /* 0x70：计算头部校验和时此字段置 0（0 表示无校验和）；
+                                                           * card_slot 为存入的存储卡槽位 + 1（1.8 之前版本为 0） */
     uint32_t vi[16];                                      /* 0x80 */
     struct state_ctx ctx;                                 /* 0xC0 */
-    struct { uint32_t kind, off, len, arg; } regions[8];  /* 0x4E0：文件中的额外区域（尚未定义） */
-    uint32_t rcp[8];                                      /* 0x560：v9：时刻的 DPC_START、DPC_END、DPC_CURRENT、SP_PC，然后为零 */
-    uint32_t rsp_gpr[32];                                 /* 0x580：v11：时刻的 RSP 标量寄存器 1..31，[0] = 捕获时的 RSP_GPR_MAGIC */
+    struct { uint32_t kind, off, len, arg; } regions[8];  /* 0x4E0：文件中的扩展区域（目前尚未定义） */
+    uint32_t rcp[8];                                      /* 0x560：v9：当前 DPC_START、DPC_END、DPC_CURRENT、SP_PC，其余为 0 */
+    uint32_t rsp_gpr[32];                                 /* 0x580：v11：当前 RSP 标量寄存器 1..31；捕获时 [0] = RSP_GPR_MAGIC */
     uint8_t pad[0x1000u - 0x600u];
 };
-#define RSP_GPR_MAGIC   0x52535047u   /* "RSPG" */
+#define RSP_GPR_MAGIC   0x52535047u   /* “RSPG” */
 
 _Static_assert(sizeof(struct state_ctx) == 0x420u, "state_ctx layout");
 _Static_assert(__builtin_offsetof(struct state_ctx, fpr) == 0x110u, "state_ctx fpr");
@@ -807,79 +746,79 @@ _Static_assert(__builtin_offsetof(struct state_hdr, rcp) == 0x560u, "state_hdr r
 _Static_assert(__builtin_offsetof(struct state_hdr, rsp_gpr) == 0x580u, "state_hdr rsp_gpr");
 _Static_assert(sizeof(struct state_hdr) == 0x1000u, "state_hdr size");
 
-extern uint64_t save_area[32];   /* entry.S：被中断的 GPR（见 save_map），然后 lo、hi */
+extern uint64_t save_area[32];   /* entry.S：被中断时的 GPR（参见 save_map），后接 lo、hi */
 extern void fpu_save(struct state_ctx *ctx);
 extern void tlb_save(struct state_ctx *ctx);
 extern void tlb_restore(const struct state_ctx *ctx);
 extern void state_resume(const struct state_ctx *ctx) __attribute__((noreturn));
 
-static struct state_hdr st_hdr __attribute__((aligned(16))) = {0};     /* 已初始化：使其不进入 .bss */
-static uint32_t st_pending = 0;      /* 等待干净中断的 STATE_OP_SAVE / STATE_OP_LOAD */
-static uint32_t st_slot = 0;         /* 槽位的卡带 PI 地址（0：在时刻绑定时由 card_bind 确定） */
-static uint32_t st_card = 0;         /* 待处理操作的卡槽 */
-static uint32_t st_prefer = 0xFFu;   /* PC 请求按地址指定的卡带槽（0xFF：任意） */
+static struct state_hdr st_hdr __attribute__((aligned(16))) = {0};     /* 显式初始化，避免进入 .bss */
+static uint32_t st_pending = 0;      /* 等待安全中断时机的 STATE_OP_SAVE / STATE_OP_LOAD 请求 */
+static uint32_t st_slot = 0;         /* 存档槽的卡带 PI 地址（0 表示稍后由 card_bind 分配） */
+static uint32_t st_card = 0;         /* 当前待处理请求对应的存储卡槽位 */
+static uint32_t st_prefer = 0xFFu;   /* PC 请求按地址指定的卡带槽（0xFF 表示任意槽位） */
 #if SC64SS_CARD_DIRECT
-static uint32_t cd_save_body(uint32_t cause, uint32_t mi);   /* 直连卡实现体（在卡槽之后） */
+static uint32_t cd_save_body(uint32_t cause, uint32_t mi);   /* 卡带直连模式的存档主体实现（位于存储卡槽定义之后） */
 static uint32_t cd_load_body(void);
 #if SC64SS_CARD_DIRECT
-static void cd_load_hide(uint32_t ds, uint32_t dl);   /* 关闭读取最后一遍所填充缓冲区上的显示 */
+static void cd_load_hide(uint32_t ds, uint32_t dl);   /* 关闭显示输出，避免读档最后一轮填充缓冲区时出现画面 */
 #endif
 static void borrow_diag_words(uint32_t place);
 #endif
 static uint32_t st_seq = 0;
-static uint32_t st_wait = 0;         /* 等待所花费的 VI 帧数 */
+static uint32_t st_wait = 0;         /* VI frames spent waiting */
 static uint32_t st_dma_ticks = 0;
 static uint32_t st_last_op = 0;
 static uint32_t st_last_status = 0;
 static uint32_t st_last_dma = 0;
 static uint32_t st_last_wait = 0;
-/* 一条命令的 RDP 列表（G_RDPFULLSYNC）：运行它会重新引发捕获快照时的 DP 中断 */
+/* 仅含一条命令的 RDP 列表（G_RDPFULLSYNC）：执行后重新触发快照捕获时对应的 DP 中断。 */
 static uint64_t st_sync_cmd[2] __attribute__((aligned(16))) = {0xE900000000000000ull, 0};
-/* 几采样静音：读取后播放，使 AI 为恢复的世界引发中断 */
+/* 少量静音采样：读档后播放，以便 AI 为恢复后的游戏触发中断。 */
 static uint64_t st_ai_silence[2] __attribute__((aligned(16))) = {0, 0};
-/* 找不到干净时刻的原因：请求入队以来的计数器、最后的寄存器值 */
-#define ST_DBG(x)                   /* （仅 PC 通过开发邮箱读取它们） */
-/* SD 镜像（定义在触发块之后） */
+/* 未找到安全时机的原因：请求排队后的计数器及最近的寄存器值。 */
+#define ST_DBG(x)                   /* 仅供 PC 通过开发邮箱读取 */
+/* SD 镜像逻辑（在触发块之后定义） */
 static uint32_t sd_state;
 static uint32_t sd_read_slot(uint32_t slot_base);
 static uint32_t sd_write_begin(uint32_t slot_base);
-static uint32_t sd_write_card2(uint32_t n, uint32_t base, uint32_t head_only);   /* 卡槽状态镜像（head_only：仅头部的扇区） */
-static void shot_request(void);                  /* 下一个干净帧时的截图（按钮；直连卡邮箱） */
+static uint32_t sd_write_card2(uint32_t n, uint32_t base, uint32_t head_only);   /* 将存档槽状态镜像到 SD（head_only 表示仅写头部扇区） */
+static void shot_request(void);                  /* 请求在下一安全画面截图（手柄按键或卡带直连邮箱命令） */
 static uint32_t card_count(void);
 static uint32_t card_info(uint32_t n, uint32_t *state, uint32_t *date, uint32_t *time);
 static uint32_t card_bind(uint32_t n, uint32_t read, uint32_t prefer);
 static void card_set(uint32_t n, uint32_t flags, uint32_t date, uint32_t time, uint32_t image_len);
 static uint32_t card_of_base(uint32_t base);
 static uint32_t card_map_pi(uint32_t n);
-static uint32_t sd_write_begin_shot(uint32_t len);   /* 从帧暂存区截取一帧，追加到截图文件 */
-static void shot_request(void);                              /* 截图按钮被轻按 */
-static uint32_t shot_state = 0;      /* 1：已请求截图（在下一个新帧捕获） */
-static uint32_t shot_ticks = 0;      /* 为此等待的 VI 节拍数 */
-static uint32_t shot_len = 0;        /* 帧暂存区中 PNG 的长度 */
-static uint32_t shot_fill0 = 0;      /* 进行中的写入之前的 hook_cfg.shot_fill 和 shot_count …… */
-static uint32_t shot_count0 = 0;     /* ……（失败时放回） */
-static uint32_t sd_kind = 0;         /* SD 镜像正在写入的内容：0 状态，1 截图 */
-static uint32_t sd_shot_pending = 0; /* 截图的复制排在状态复制之后 …… */
-static uint32_t sd_shot_len = 0;     /* …… 及其长度 */
-static void pif_poll_block_send(void);         /* 标准轮询块写入 PIF（读取之后） */
-static uint32_t sd_pending_slot;              /* 等待 pak 镜像完成的 状态镜像 */
-static uint32_t st_suspend = 0;               /* 正在保存的状态是挂起状态：下次启动时恢复它 */
-static uint32_t resume_pending = 0;           /* 为恢复而读取的槽位（+1） */
-static uint32_t resume_done = 0;              /* 已尝试启动时恢复 */
-static uint32_t vpak_serve(uint32_t base);    /* 虚拟 Controller Pak（定义在 SD 镜像之后） */
-static void vpak_tramp_apply(uint32_t on);     /* 其在游戏处理器中的跳转：原地跳转，或游戏自己的字 */
-static uint32_t tramp_state = 0;               /* 0 未尝试，1 处理器已修补，2 无 libultra 站点，3 站点已改变 */
-static uint32_t tramp_scheme = 0;              /* 0 常驻：四个字跳到 vpak_tramp；借用：1 就地跳转到存根的 jal 代替
-                                                * 处理器自己的 jal，2 四个字到存根（kuseg 处理器） */
-static uint32_t pak_ctl_ok = 0;                /* 借用：已读取卡带上的控制块（pak_ctl_load） */
+static uint32_t sd_write_begin_shot(uint32_t len);   /* 将帧暂存区中的截图追加到截图文件 */
+static void shot_request(void);                              /* 截图按键已按下 */
+static uint32_t shot_state = 0;      /* 1 表示等待截图（在下一张新画面捕获） */
+static uint32_t shot_ticks = 0;      /* 已等待截图的 VI tick 数 */
+static uint32_t shot_len = 0;        /* 帧暂存区中的 PNG 长度 */
+static uint32_t shot_fill0 = 0;      /* 正在写入前的 hook_cfg.shot_fill 和 shot_count ... */
+static uint32_t shot_count0 = 0;     /* ... 写入失败时恢复原值 */
+static uint32_t sd_kind = 0;         /* SD 镜像写入类型：0 为存档，1 为截图 */
+static uint32_t sd_shot_pending = 0; /* 等待在存档写入后复制的截图 ... */
+static uint32_t sd_shot_len = 0;     /* ... 以及截图长度 */
+static void pif_poll_block_send(void);         /* 读档后向 PIF 发送标准轮询块 */
+static uint32_t sd_pending_slot;              /* 等待记忆卡写入结束后执行的存档镜像 */
+static uint32_t st_suspend = 0;               /* 当前存档为挂起状态：下次启动时恢复 */
+static uint32_t resume_pending = 0;           /* 为恢复启动而加载的槽位（+1） */
+static uint32_t resume_done = 0;              /* 是否已尝试启动时恢复 */
+static uint32_t vpak_serve(uint32_t base);    /* 虚拟 Controller Pak 服务端（定义在 SD 镜像逻辑之后） */
+static void vpak_tramp_apply(uint32_t on);     /* 修改游戏处理程序中的跳转：安装跳板或恢复原始指令 */
+static uint32_t tramp_state = 0;               /* 0 未尝试，1 已修补处理程序，2 未找到 libultra 位置，3 目标位置已变化 */
+static uint32_t tramp_scheme = 0;              /* 0 常驻：4 字跳转到 vpak_tramp；借用：1 用 jal 替换原处理程序跳转，
+                                                * 2 将 4 字跳转写入存根（处理程序位于 kuseg） */
+static uint32_t pak_ctl_ok = 0;                /* 借用模式：已读取卡带中的控制块（pak_ctl_load） */
 static uint32_t pak_ctl_load(void);
 static uint32_t pak_flush_sync(void);
 static void exit_wait_ms(uint32_t ms);
 static uint32_t vpak_loaded;
-/* 覆盖层（ss_overlay.c，包含在 SD 镜像之后） */
+/* 面板层（ss_overlay.c，在 SD 镜像逻辑之后包含） */
 static uint32_t thumb_ready;
 #if SC64SS_CARD_DIRECT
-static uint32_t thumb_buf[THUMB_BYTES / 4u] __attribute__((aligned(16)));   /* （ss_overlay.c；直连卡保存会流式传输它） */
+static uint32_t thumb_buf[THUMB_BYTES / 4u] __attribute__((aligned(16)));   /* 由 ss_overlay.c 使用；卡带直连存档会流式传输此缓冲区 */
 #endif
 static void thumb_capture(void);
 static void thumb_store(uint32_t slot_base);
@@ -890,13 +829,13 @@ static void feedback_show(const char *text);
 static void feedback_reset(uint32_t origin, uint32_t width);
 static uint32_t frame_stash(void);
 static void slot_patch_clean_frame(uint32_t slot_base);
-static uint32_t bufsw_on, bufsw_vo, bufsw_base0;   /* 访问的显示切换（定义在覆盖层之后）：保存记录游戏显示的缓冲区 */
+static uint32_t bufsw_on, bufsw_vo, bufsw_base0;   /* 访问期间的显示缓冲区切换（在面板层之后定义）；存档记录游戏原先显示的缓冲区 */
 static void ov_disp_range(uint32_t *start, uint32_t *len);
 static void feedback_service(void);
-static void view_decline_notice(void);   /* 借用模式：被拒绝的 FreeCam 的消息，在已读取的帧上显示一秒 */
+static void view_decline_notice(void);   /* 借用模式：自由镜头拒绝运行时，在已加载画面上显示提示一秒 */
 #define STATE_OP_MENU   9u
-static uint32_t st_view = 0, st_view_done = 0, st_view_status = 0;   /* 读取后进入冻结帧查看器，然后再次读取 */
-static uint32_t st_view_live = 0;     /* 实时游戏：先保存到临时卡带槽，之后同样 */
+static uint32_t st_view = 0, st_view_done = 0, st_view_status = 0;   /* 读档后启动冻结画面查看器，随后再次读档 */
+static uint32_t st_view_live = 0;     /* 查看当前游戏：先存入卡带临时槽，结束后再恢复 */
 static uint32_t view_run(void);
 static uint32_t cart_scratch_take(void);
 static void cart_scratch_drop(uint32_t base);
@@ -907,10 +846,9 @@ static uint32_t borrowed_mode(void);
 static uint32_t borrow_image_copy(uint32_t slot, uint32_t ioff, uint32_t ilen, uint32_t to_cart);
 static void borrow_diag_words(uint32_t place);
 static void borrow_load_exit(void) __attribute__((noreturn));
-static void borrow_pc_ack(uint32_t status);    /* PC 请求的借用：其答案在卡带上 */
+static void borrow_pc_ack(uint32_t status);    /* PC 请求的借用操作：将结果写回卡带 */
 
-/* 在游戏冻结时跑完一次 PI DMA：屏蔽 PI 中断，
- * 吞掉我们的完成，放回游戏挂起的 PI 地址寄存器。 */
+/* 游戏冻结时等待单次 PI DMA 完成：屏蔽 PI 中断，吞掉本次完成中断，并恢复游戏原先挂起的 PI 地址寄存器。 */
 static uint32_t pi_dma(uint32_t rdram, uint32_t cart, uint32_t len, uint32_t to_cart) {
     if (!pi_wait()) {
         return 0;
@@ -933,7 +871,7 @@ static uint32_t pi_dma(uint32_t rdram, uint32_t cart, uint32_t len, uint32_t to_
             ok = 0;
             break;
         }
-        vi_frz_service();                /* 冻结的隔行游戏仍会获得它的场 */
+        vi_frz_service();                /* 冻结期间仍需让隔行扫描游戏继续切换场 */
     }
     st_dma_ticks += (c0_count() - t0);
     PI_STATUS = ok ? PI_STATUS_W_CLR_INTR : PI_STATUS_W_RESET;
@@ -976,13 +914,11 @@ static void state_capture(uint32_t cause, uint32_t mi) {
     pio_read(0xB0000010u, &h->rom_crc1);
     pio_read(0xB0000014u, &h->rom_crc2);
     ov_stamp_now(&h->stamp, &h->stamp_time);
-    h->flags = 1u | (thumb_ready ? 2u : 0u) | (st_suspend ? 4u : 0u);   /* 第 2 位：下次启动时恢复 */
+    h->flags = 1u | (thumb_ready ? 2u : 0u) | (st_suspend ? 4u : 0u);   /* 第 2 位表示下次启动时恢复 */
     h->cause = cause;
     h->badvaddr = c0_badvaddr();
-    /* 世界的时钟是游戏最后一次看到的时钟：冻结开始时，而不是现在。
-     * 从面板保存已进入冻结数分钟，而状态过去携带的是
-     * 当前 Count；读取后等于把整个访问当成一帧交给游戏
-     * （Episode I Racer 的悬浮艇要么骤停要么飞出）。 */
+    /* 存档记录游戏最近看到的时钟，即冻结开始时的时钟，而不是当前值。面板内存档可能发生在冻结数分钟后，
+     * 若记录当前 Count，读档会让游戏把整段面板停留时间当成一帧（《Episode I Racer》的飞船会停住或突然飞走）。 */
     uint32_t clk_count = vi_frz_frozen ? (frz_count0 + 400u) : c0_count();
     uint32_t clk_compare = vi_frz_frozen ? frz_compare0 : c0_compare();
     h->compare_delta = clk_compare - clk_count;
@@ -990,7 +926,7 @@ static void state_capture(uint32_t cause, uint32_t mi) {
     AI_DG_EV(7, AI_DG_SNAP((AI_LEN << 8) | 0x20u));
     h->reraise_sp = st_hold ? st_hold : ((mi == MI_INTR_SP) ? RR_SP : ((mi == MI_INTR_DP) ? RR_DP : 0u));
 #if SC64SS_CARD_DIRECT
-    if (borrowed_mode() && (borrow_mi & h->mi_mask & MI_INTR_PI)) {   /* 监视器在传输结束时的时刻 */
+    if (borrowed_mode() && (borrow_mi & h->mi_mask & MI_INTR_PI)) {   /* 监视器捕获到卡带传输结束的时机 */
         h->reraise_sp |= RR_PI | ((borrow_mi & h->mi_mask & MI_INTR_VI) ? RR_VI : 0u);
     }
 #endif
@@ -999,33 +935,31 @@ static void state_capture(uint32_t cause, uint32_t mi) {
     for (uint32_t i = 0; i < 14u; i++) {
         h->vi[i] = *(vu32 *)(VI_BASE + 4u * i);
     }
-    if (bufsw_on) h->vi[1] = bufsw_vo;   /* 游戏显示的缓冲区，而不是访问放到屏幕上的缓冲区（面板画在那里：直连卡保存过去会保留面板像素） */
+    if (bufsw_on) h->vi[1] = bufsw_vo;   /* 保存游戏原先显示的缓冲区，而非访问期间显示的缓冲区（面板绘制在后者上，卡带直连存档曾把面板像素存入） */
 #if AI_REPLAY
-    h->vi[14] = vi_frz_frozen ? frz_ai0 : ai_moment;   /* v14：该时刻的音频 FIFO（AI_REC_*） */
-    h->vi[15] = ai_len_typ;                             /* v14：游戏通常的缓冲区长度（0：未测量） */
+    h->vi[14] = vi_frz_frozen ? frz_ai0 : ai_moment;   /* v14：捕获时的音频 FIFO（AI_REC_*） */
+    h->vi[15] = ai_len_typ;                             /* v14：游戏常用缓冲区长度（0 表示未测量） */
 #else
     h->vi[14] = 0;
     h->vi[15] = 0;
 #endif
-    h->reserved[0] = pi_saved_dram;   /* v7：干净时刻游戏的 DMA 地址寄存器 */
+    h->reserved[0] = pi_saved_dram;   /* v7：安全时机下游戏的 DMA 地址寄存器 */
     h->reserved[1] = pi_saved_cart;
     h->reserved[2] = si_saved_dram;
-    h->reserved[3] = DPC_STATUS;      /* v7：RDP 冻结/xbus 和 RSP 信号位：在帧之间冻结 RDP 的
-                                       * 调度器（Rare）在硬件中跟踪它们 */
+    h->reserved[3] = DPC_STATUS;      /* v7：RDP 冻结/XBUS 和 RSP 信号位；在帧间冻结 RDP 的调度器（Rare）会通过硬件跟踪这些状态 */
     h->reserved[4] = SP_STATUS;
-    h->reserved[5] = clk_count;       /* v7：世界的时钟（osGetTime = Count + RAM）；读取时恢复 */
-    h->rcp[0] = DPC_START;            /* v9：该时刻 RDP 的命令指针和 RSP 的 PC。为音频而让出的
-                                       * gfx 任务会从 RDP 离开的位置恢复其命令环；没有它们，
-                                       * Jet Force Gemini 读取后的第一个任务会在命令总线上
-                                       * 卡住，其看门狗会暂停游戏 */
+    h->reserved[5] = clk_count;       /* v7：游戏时钟（osGetTime = Count + RAM）；读档时恢复 */
+    h->rcp[0] = DPC_START;            /* v9：捕获时的 RDP 命令指针和 RSP PC。图形任务让给音频任务后，会从 RDP
+                                       * 上次停下的命令环位置继续；缺少这些数据时，《Jet Force Gemini》读档后的首个任务
+                                       * 会卡在命令总线上，最终触发看门狗停止游戏。 */
     h->rcp[1] = DPC_END;
     h->rcp[2] = DPC_CURRENT;
     h->rcp[3] = SP_PC_REG;
 #if AI_REPLAY
-    h->rcp[4] = ai_rate_word(ai_rate_bytes, ai_rate_ticks);   /* v15：该时刻 AI 的速率（0：未计时） */
-    h->rcp[5] = (((ai_rate_bytes < 4096u) ? ai_rate_bytes : 4095u) << 20) | (ai_rate_ticks & 0xFFFFFu);   /* v15：计时来源 */
+    h->rcp[4] = ai_rate_word(ai_rate_bytes, ai_rate_ticks);   /* v15：捕获时的 AI 采样率（0 表示未计时） */
+    h->rcp[5] = (((ai_rate_bytes < 4096u) ? ai_rate_bytes : 4095u) << 20) | (ai_rate_ticks & 0xFFFFFu);   /* v15：用于计算采样率的计时数据 */
 #endif
-    h->hdr_len = STATE_HDR_LEN;       /* v2：布局随状态一起保存 */
+    h->hdr_len = STATE_HDR_LEN;       /* v2：布局信息随存档保存 */
     h->image_off = STATE_IMAGE_OFF;
     h->thumb_off = STATE_THUMB_OFF;
     h->thumb_size = THUMB_BYTES;
@@ -1041,7 +975,7 @@ static void state_capture(uint32_t cause, uint32_t mi) {
     }
 }
 
-/* 对头部字进行旋转异或，校验和字按 0 处理；结果绝不为 0。 */
+/* 将校验和字段视为 0，对头部各字执行循环移位异或；结果不能为 0。 */
 static uint32_t hdr_checksum(const struct state_hdr *h) {
     const uint32_t *w = (const uint32_t *)h;
     uint32_t s = STATE_MAGIC;
@@ -1052,37 +986,32 @@ static uint32_t hdr_checksum(const struct state_hdr *h) {
     return s ? s : 1u;
 }
 
-/* 本构建能否恢复头部所描述的状态？读取时宽容：接受
- * 从 2 起的任何版本、能放在钩子下方的任何映像长度，仅在写入者
- * 存了校验和时才校验。 */
+/* 当前构建能否恢复头部描述的存档？读取时尽量兼容：接受 2 及以上版本、hook 区域以下可容纳的任意镜像长度，
+ * 并且仅在写入方提供校验和时才验证校验和。 */
 static uint32_t hdr_status(const struct state_hdr *h, uint32_t crc1, uint32_t crc2) {
     if ((h->magic != STATE_MAGIC) || (h->version < 2u)) return ST_NO_STATE;
     if (h->checksum && (hdr_checksum(h) != h->checksum)) return ST_NO_STATE;
     if ((h->rom_crc1 != crc1) || (h->rom_crc2 != crc2)) return ST_BAD_STATE;
-    if (borrowed_mode() && (h->image_len < STATE_IMAGE_LEN_B)) return ST_NEEDS_RESIDENT;   /* 在开启慢动作时保存 */
+    if (borrowed_mode() && (h->image_len < STATE_IMAGE_LEN_B)) return ST_NEEDS_RESIDENT;   /* 存档时启用了慢动作 */
     if ((h->image_base != STATE_IMAGE_BASE) || (h->image_off < STATE_HDR_LEN) || (h->image_off & 0xFu) ||
         (h->image_len == 0) || (h->image_len & 0xFu) || (h->image_len > STATE_IMAGE_LEN_B) ||
         ((h->image_off + h->image_len) > (slot_len_cur() - 0x1000u))) {
-        return ST_NO_STATE;           /* 完全不是本构建能读取的状态 */
+        return ST_NO_STATE;           /* 此构建完全无法读取该存档 */
     }
-    /* 在卡带上的例程开启时保存的全 RAM 状态也能在
-     * 常驻钩子上读取：读取恢复钩子下方放得下的部分，顶部保持原样 */
+    /* 全 RAM 存档（保存时 hook 位于卡带）也能由常驻 hook 加载：只恢复 hook 下方可容纳的部分，顶部区域保持不变。 */
     return ST_OK;
 }
 
-static uint32_t bounce[0x2000u / 4u] __attribute__((aligned(16)));   /* （定义在下方；保存时清零其头部，供镜像的扇区使用） */
+static uint32_t bounce[0x2000u / 4u] __attribute__((aligned(16)));   /* 在下方定义；存档会将其头部清零，供镜像扇区使用 */
 
-/* RSP 的存储器，每次 4 KiB 半边通过此缓冲区（保存或读取所取的任何时刻
- * RSP 都处于暂停状态，因此 CPU 可以访问它们） */
+/* 通过此缓冲区分两次读写 RSP 存储器，每次 4 KiB（捕获或加载存档时 RSP 已暂停，因此 CPU 可以访问）。 */
 static uint32_t st_spmem[1024] __attribute__((aligned(16))) = {0};
-/* 其 4 KiB 轮流使用（blob 空间紧张）：读取在存储器写入后
- * 用来比较 TLB 的实时上下文；RSP 存根的程序及其替换的字，
- * 保存时在读取存储器之前使用，读取时在存储器写入之后使用。
- * 绝不同时使用。 */
-#define st_live             (*(struct state_ctx *)(void *)st_spmem)   /* 偏移 0 处 0x420 字节 */
-#define rsp_stub_prog       (st_spmem + 0x120u)                         /* 0x480 处 40 个字 */
-#define rsp_stub_imem_save  (st_spmem + 0x148u)                         /* 0x520 处 40 个字 */
-#define rsp_stub_dmem_save  (st_spmem + 0x170u)                         /* 0x5C0 处 32 个字 */
+/* 该 4 KiB 区域轮流用作（blob 空间不足）：读档恢复 RSP 存储器后用于比较 TLB 的实时上下文；以及 RSP 存根程序
+ * 和被其覆盖的指令。存档在读取 RSP 存储器前使用，读档则在恢复存储器后使用；两者不会同时占用。 */
+#define st_live             (*(struct state_ctx *)(void *)st_spmem)   /* 0x420 bytes at 0 */
+#define rsp_stub_prog       (st_spmem + 0x120u)                         /* 40 words at 0x480 */
+#define rsp_stub_imem_save  (st_spmem + 0x148u)                         /* 40 words at 0x520 */
+#define rsp_stub_dmem_save  (st_spmem + 0x170u)                         /* 32 words at 0x5C0 */
 
 static uint32_t CD_UNUSED rsp_mem_save(uint32_t cart) {
     for (uint32_t half = 0; half < 2u; half++) {
@@ -1109,13 +1038,10 @@ static uint32_t CD_UNUSED rsp_mem_load(uint32_t cart) {
     return 1u;
 }
 
-/* RSP 的标量寄存器。libdragon 游戏的 RSP 队列在命令之间休眠时
- * 将读取位置保存在寄存器中，因此仅放回 RSP 存储器和 PC 的读取
- * 会将其从原位唤醒（其命令队列随后永远等待）。这些寄存器
- * CPU 够不到，但暂停的 RSP 可以运行我们的几个字：位于 IMEM 最后 160 字节的
- * 程序通过 DMEM 最后 128 字节存储（或加载）它们，然后
- * 中断。之后两个区域和 PC 都会放回；中断于中断的指令和 broke
- * 标志留给调用者（读取自己的恢复会从已保存世界设置它们）。 */
+/* RSP 标量寄存器。libdragon 游戏的 RSP 队列会在命令间暂停，并将读取位置保存在寄存器中；若读档只恢复 RSP
+ * 存储器和 PC，RSP 会从错误位置继续，命令队列可能永久等待。CPU 无法直接访问这些寄存器，但可让已暂停的 RSP
+ * 执行一小段自定义代码：在 IMEM 最后 160 字节放入程序，通过 DMEM 最后 128 字节保存或读取寄存器，然后触发 break。
+ * 操作后恢复这两个区域和 PC；是否启用 break 中断及 BROKE 标志由调用方决定（读档会从存档世界恢复这些标志）。 */
 #define RSP_STUB_IMEM   0x0F60u
 #define RSP_STUB_DMEM   0x0F80u
 #define RSP_STUB_WORDS  40u
@@ -1127,14 +1053,13 @@ static uint32_t rsp_stub_run(void) {
     if (!(sr & SP_HALT) || (sr & (SP_DMA_BUSY | SP_DMA_FULL))) {
         return 0;
     }
-    /* RSP 在取消暂停后的最初取指不可信（libdragon 的队列
-     * 代码就是围绕这一点安排的），而暂停会让流水线保持中断发现它时的
-     * 状态：因此当游戏自己的 break 正好位于其 PC 之前时，用该 break 结束，
-     * 这会把 RSP 恰好停在游戏让它停的位置。否则使用我们的 break。 */
+    /* RSP 解除暂停后的首次取指不可靠（libdragon 队列代码会考虑此情况）；而暂停时流水线状态与触发 break 时相同。
+     * 因此，若游戏原有 break 指令正好位于其 PC 之前，就跳到该指令结束，使 RSP 与游戏原先暂停时完全一致；
+     * 否则使用我们自己的 break 指令。 */
     uint32_t n = RSP_STUB_WORDS - 4u;
     uint32_t brk = pc - 4u;
     if ((pc >= 4u) && (*(vu32 *)(0xA4001000u + brk) == 0x0000000Du) && (brk < RSP_STUB_IMEM)) {
-        rsp_stub_prog[n++] = 0x08000000u | (brk >> 2);   /* j：游戏的 break */
+        rsp_stub_prog[n++] = 0x08000000u | (brk >> 2);   /* j：跳转到游戏原有的 break 指令 */
         rsp_stub_prog[n++] = 0;
     } else {
         rsp_stub_prog[n++] = 0x0000000Du;
@@ -1144,19 +1069,19 @@ static uint32_t rsp_stub_run(void) {
         rsp_stub_imem_save[i] = imem[i];
         imem[i] = rsp_stub_prog[i];
     }
-    SP_STATUS = (1u << 7) | (1u << 5) | (1u << 2);   /* 中断时不产生中断、不单步、清除 broke */
+    SP_STATUS = (1u << 7) | (1u << 5) | (1u << 2);   /* break 不触发中断，关闭单步，清除 BROKE */
     SP_PC_REG = RSP_STUB_IMEM;
-    SP_STATUS = SP_HALT;                              /* （写第 0 位：清除暂停，运行） */
+    SP_STATUS = SP_HALT;                              /* 写入位 0：清除 HALT 并运行 */
     uint32_t t0 = c0_count();
     uint32_t ok = 0;
-    while ((c0_count() - t0) < 46875u * 2u) {         /* 2 ms；该程序耗时不到一微秒 */
+    while ((c0_count() - t0) < 46875u * 2u) {         /* 最多等待 2 ms；程序本身不到 1 微秒 */
         if (SP_STATUS & SP_HALT) {
             ok = 1u;
             break;
         }
     }
     if (!ok) {
-        SP_STATUS = 2u;                               /* 无论如何都暂停它 */
+        SP_STATUS = 2u;                               /* 无论如何都请求暂停 */
         t0 = c0_count();
         while (!(SP_STATUS & SP_HALT) && ((c0_count() - t0) < 46875u * 2u)) {
         }
@@ -1168,8 +1093,7 @@ static uint32_t rsp_stub_run(void) {
     return ok;
 }
 
-/* 程序：两条 nop（RSP 在取消暂停后的最初取指不可信），
- * 对寄存器 1..31 每个通过 DMEM 执行一次存储或加载，一条 break，nop */
+/* 存根程序：两条 nop（解除暂停后的首次取指不可靠），通过 DMEM 对寄存器 1..31 各执行一次读/写，随后 break 和 nop。 */
 static void rsp_stub_build(uint32_t store) {
     uint32_t n = 0;
     rsp_stub_prog[n++] = 0;
@@ -1178,7 +1102,7 @@ static void rsp_stub_build(uint32_t store) {
         rsp_stub_prog[n++] = (store ? 0xAC000000u : 0x8C000000u) | (r << 16) | (RSP_STUB_DMEM + 4u * r);
     }
     while (n < RSP_STUB_WORDS) {
-        rsp_stub_prog[n++] = 0;                       /* （结尾在运行时填入） */
+        rsp_stub_prog[n++] = 0;                       /* 结束指令在运行时填入 */
     }
 }
 
@@ -1197,7 +1121,7 @@ static uint32_t rsp_regs_save(uint32_t *out) {
     for (uint32_t i = 0; i < 32u; i++) {
         dmem[i] = rsp_stub_dmem_save[i];
     }
-    /* 游戏留下的标志：中断于中断，以及 broke（我们的 break 设置了它） */
+    /* 恢复游戏原有标志：break 中断使能状态，以及 BROKE（由我们的 break 指令置位）。 */
     SP_STATUS = (sr & 0x40u) ? (1u << 8) : (1u << 7);
     if (!(sr & 0x2u)) {
         SP_STATUS = 1u << 2;
@@ -1222,17 +1146,17 @@ static uint32_t rsp_regs_load(const uint32_t *in) {
     return ok;
 }
 
-/* ROM 的启动代码是 libdragon 的：其横幅位于 IPL3 中，按 16 字节对齐。 */
-static uint32_t rom_libdragon = 0;   /* 0 尚未查看，1 否，2 是 */
+/* 若 ROM 使用 libdragon 启动代码，其横幅会在 IPL3 中按 16 字节对齐。 */
+static uint32_t rom_libdragon = 0;   /* 0 尚未检查，1 否，2 是 */
 static uint32_t rom_is_libdragon(void) {
     if (rom_libdragon == 0) {
         rom_libdragon = 1u;
         for (uint32_t off = 0x40u; off < 0x1000u; off += 16u) {
             uint32_t a = 0, b = 0;
             if (!pio_read(0xB0000000u + off, &a)) break;
-            if (a != 0x204C6962u) continue;                /* " Lib" */
+            if (a != 0x204C6962u) continue;                /* “ Lib” */
             if (!pio_read(0xB0000000u + off + 4u, &b)) break;
-            if (b == 0x64726167u) {                        /* "drag" */
+            if (b == 0x64726167u) {                        /* “drag” */
                 rom_libdragon = 2u;
                 break;
             }
@@ -1246,7 +1170,7 @@ static uint32_t CD_UNUSED state_do_save_body(uint32_t cause, uint32_t mi) {
     dcache_writeback_all();
     uint32_t ilen = st_hdr.image_len;
     if (borrowed_mode()) {
-        borrow_diag_words(1u);        /* entry.S 阶段标记下方游戏的原始字，用于映像 */
+        borrow_diag_words(1u);        /* 将 entry.S 阶段标记下方的游戏数据写入镜像 */
         if (!borrow_image_copy(st_slot, STATE_IMAGE_OFF, ilen, 1u)) {
             return ST_DMA_FAIL;
         }
@@ -1257,12 +1181,12 @@ static uint32_t CD_UNUSED state_do_save_body(uint32_t cause, uint32_t mi) {
             }
         }
     }
-    /* v11：libdragon 游戏的 RSP 寄存器（在存储器之前，因为存根会借用它们） */
+    /* v11：保存 libdragon 游戏的 RSP 寄存器（存储器由存根暂借，之后再保存） */
     st_hdr.rsp_gpr[0] = 0;
     if (rom_is_libdragon() && rsp_regs_save(st_hdr.rsp_gpr)) {
         st_hdr.rsp_gpr[0] = RSP_GPR_MAGIC;
     }
-    /* v10：RSP 的存储器和 PC，紧跟在映像之后（区域 1） */
+    /* v10：将 RSP 存储器和 PC 保存在镜像之后（区域 1） */
     {
         uint32_t roff = STATE_IMAGE_OFF + ilen;
         if (!rsp_mem_save(st_slot + roff)) {
@@ -1271,11 +1195,11 @@ static uint32_t CD_UNUSED state_do_save_body(uint32_t cause, uint32_t mi) {
         st_hdr.regions[0].kind = REGION_RSP;
         st_hdr.regions[0].off = roff;
         st_hdr.regions[0].len = STATE_RSP_LEN;
-        st_hdr.regions[0].arg = rsp_loop_pc ? rsp_loop_pc : SP_PC_REG;   /* v12：状态等待从其第一个字恢复 */
+        st_hdr.regions[0].arg = rsp_loop_pc ? rsp_loop_pc : SP_PC_REG;   /* v12：若 RSP 在状态等待处暂停，则从首条指令继续 */
         st_hdr.regions_n = 1u;
     }
-    /* 头部：缩略图、供镜像使用的清零扇区（弹跳缓冲区，此处空闲，清零：
-     * 单独的零扇区让 blob 多花了 512 字节），然后最后是头 */
+    /* 写入文件头部：先写缩略图，再写供镜像使用的清零扇区（此时中转缓冲区空闲，直接清零可避免 blob
+     * 为 512 字节零常量额外占用空间），最后写入头部。 */
     thumb_store(st_slot);
     for (uint32_t i = 0; i < 128u; i++) {
         ((vu32 *)bounce)[i] = 0;
@@ -1297,7 +1221,7 @@ static uint32_t CD_UNUSED state_do_save_body(uint32_t cause, uint32_t mi) {
 }
 
 static uint32_t state_do_save(uint32_t cause, uint32_t mi) {
-    vpak_tramp_apply(0);          /* 映像携带游戏自己的处理器字，绝不携带 pak 的跳转 */
+    vpak_tramp_apply(0);          /* 镜像应保留游戏原有处理程序指令，不应包含记忆卡跳板 */
 #if SC64SS_CARD_DIRECT
     uint32_t r = cd_save_body(cause, mi);
 #else
@@ -1307,47 +1231,38 @@ static uint32_t state_do_save(uint32_t cause, uint32_t mi) {
     return r;
 }
 
-/* 异常向量页中作弊引擎的字属于启动，而不属于
- * 状态：0x180 跳到本次启动放置引擎的位置（未加载代码时为向量页，
- * 有代码时为 0x807C5C00），0x090..0x0EF 存放向量页
- * 引擎，0x360..0x3EF 存放其重装存根。在另一种放置下保存的状态
- * 否则会在读取后把每次异常送错方向：代码悄然停止
- * （在开启代码时读取无代码状态），或者游戏跳入垃圾
- * （反过来）。复制期间保留本次启动的字。 */
+/* 异常向量页中的金手指引擎指令属于本次启动，而非存档：0x180 会跳转到本次启动放置引擎的位置
+ *（未加载金手指时位于向量页，有金手指时位于 0x807C5C00）；0x090..0x0EF 存放向量页引擎，
+ * 0x360..0x3EF 存放重装存根。若从另一种布局的存档直接恢复，读档后所有异常都会跳错位置：
+ * 启用金手指时加载无金手指存档会让代码静默失效，反之则会跳入无效数据。复制存档期间必须保留本次启动的指令。 */
 #if SC64SS_CARD_DIRECT
-#define BOOT_WORDS_N    (36u + 4u + 37u + 28u + 20u + 28u)   /* 两种布局中较大者（备选门控为 36 个字） */
+#define BOOT_WORDS_N    (36u + 4u + 37u + 28u + 20u + 28u)   /* 两种布局中较大的一种（备用门控占 36 字） */
 #else
 #define BOOT_WORDS_N    (24u + 4u + 37u + 28u + 20u + 28u)
 #endif
 static uint32_t boot_words[BOOT_WORDS_N] = {0};
-/* RAM 偏移、字数：引擎、0x180 向量、重装存根或借用
- * 门控（借用的监视器的 SIAGE 字随后位于 0x3F0），以及借用模式下
- * 监视器的暂存（0x010）、其助手（0x130）及其数据加上安装前
- * 检查（0x190..0x200） */
+/* RAM 偏移和字数：引擎、0x180 向量、重装存根或借用门控（其后 0x3F0 为监视器 SIAGE 字）；
+ * 借用模式还包括监视器临时区（0x010）、辅助代码（0x130）、数据及安装前检查区域（0x190..0x200）。 */
 static const uint32_t boot_ranges[6][2] = {{0x090u, 24u}, {0x180u, 4u}, {0x360u, 37u},
                                            {0x010u, 28u}, {0x130u, 20u}, {0x190u, 28u}};
 #if SC64SS_CARD_DIRECT
-/* 备选向量页布局（cfg 备用位 17；lowpage.S SC64SS_LP_ALT）：门控位于 0x200，
- * 引擎和前端位于 0x360..0x3EF（之后是 SIAGE） */
+/* 备用向量页布局（cfg spare 第 17 位；lowpage.S SC64SS_LP_ALT）：门控位于 0x200，
+ * 引擎和入口位于 0x360..0x3EF，之后为 SIAGE。 */
 static const uint32_t boot_ranges_alt[6][2] = {{0x200u, 36u}, {0x180u, 4u}, {0x360u, 37u},
                                                {0x010u, 28u}, {0x130u, 20u}, {0x190u, 28u}};
-static uint32_t lp_alt_layout = 0;      /* cfg 备用位 17，由 cd_tables_init 占用（cfg 在后面声明） */
+static uint32_t lp_alt_layout = 0;      /* cd_tables_init 读取 cfg spare 第 17 位（cfg 在后文声明） */
 #define BOOT_RANGES (lp_alt_layout ? boot_ranges_alt : boot_ranges)
 #else
 #define BOOT_RANGES boot_ranges
 #endif
 static void boot_words_copy(uint32_t to_ram) {
     uint32_t k = 0;
-    /* 引擎的观察点覆盖 0x180..0x187，在异常内部对其存储不会被忽略，而是
-     * 被延迟（Cause.WP）：观察异常在 eret 落入已读取世界的那一刻触发，
-     * 携带游戏的 EPC，随后引擎把游戏的指令解码为向量存储，
-     * 并用 0x80000120 覆盖它指定的任一寄存器
-     * （DK64：恢复地址处的 `slt at, t2, s4`，
-     * t2 被破坏，游戏在中断关闭下空转；恢复于 `sll t8, t9, 6`，
-     * rs = zero，侥幸存活）。在写入前后解除武装，并在之后清除
-     * Cause.WP，以防其他东西延迟了异常。观察点也覆盖加载
-     * （在链接到向量之前复制向量的游戏），因此
-     * 保存的读取也做同样处理。 */
+    /* 引擎监视点覆盖 0x180..0x187；异常处理中对此处的写入不会被忽略，而是延迟执行（Cause.WP）。
+     * 因此 eret 返回已加载世界、EPC 已切换为游戏值时，监视异常才会触发；引擎会将游戏指令误认为向量写入，
+     * 并把该指令指定的寄存器覆盖为 0x80000120（《DK64》恢复地址处为 `slt at, t2, s4`，导致 t2 被破坏，
+     * 游戏在关闭中断的情况下循环；若恢复到 `sll t8, t9, 6`，因 rs 为零而侥幸未出错）。复制前暂时关闭监视点，
+     * 结束后清除 Cause.WP，以防其他写入也有延迟。监视点也会监视读取（有些游戏会先复制向量再跳转），
+     * 因此保存时读取向量的操作也采用相同保护。 */
     uint32_t watch = c0_watchlo();
     c0_set_watchlo(0);
     for (uint32_t r = 0; r < 6u; r++) {
@@ -1360,12 +1275,11 @@ static void boot_words_copy(uint32_t to_ram) {
             }
         }
     }
-    c0_set_cause(c0_cause() & ~(1u << 22));       /* WP：被延迟的观察异常 */
+    c0_set_cause(c0_cause() & ~(1u << 22));       /* WP：清除延迟触发的观察异常 */
     c0_set_watchlo(watch);
 }
 
-/* 读取槽位头，当它属于本 ROM 时用映像替换 RAM
- * （过了这一点，失败会让游戏处于半替换状态）。 */
+/* 读取槽位头部；若存档属于当前 ROM，则用镜像替换 RAM（此后若发生错误，游戏内存将处于部分替换状态）。 */
 static uint32_t CD_UNUSED state_do_load_body(void) {
     struct state_hdr *h = &st_hdr;
     uint32_t crc1 = 0, crc2 = 0;
@@ -1377,7 +1291,7 @@ static uint32_t CD_UNUSED state_do_load_body(void) {
     pio_read(0xB0000014u, &crc2);
     uint32_t st = hdr_status(h, crc1, crc2);
     if ((st == ST_NO_STATE) || (st == ST_BAD_STATE)) {
-        /* SDRAM 中没有可用内容（断电、其他 ROM）：SD 文件可能有 */
+        /* SDRAM 中没有可用存档（断电重启或来自另一 ROM）：尝试从 SD 文件读取 */
         if (!sd_read_slot(st_slot)) {
             return st;
         }
@@ -1391,19 +1305,16 @@ static uint32_t CD_UNUSED state_do_load_body(void) {
         return st;
     }
     dcache_writeback_all();
-    boot_words_copy(0);           /* 本次启动的引擎入口字，在复制后放回 */
+    boot_words_copy(0);           /* 保存本次启动的引擎入口指令，镜像复制后恢复 */
     uint32_t ilen = h->image_len, ioff = h->image_off;
     if (ilen > image_len_max()) {
-        ilen = image_len_max();       /* 常驻钩子上的全 RAM 状态：顶部 256 KiB（钩子的
-                                       * 驻地和引擎的驻地）保持运行中游戏的原样 */
+        ilen = image_len_max();       /* 常驻 hook 加载全 RAM 存档时，顶部 256 KiB（hook 和引擎所在区域）保留当前运行内容 */
     }
-    /* 显示的缓冲区最后恢复，因此屏幕上的内容（面板，或
-     * 按下快速组合键时的帧）会保持到已读取时刻出现 */
+    /* 最后恢复当前显示缓冲区，使屏幕现有画面（面板或按下快速组合键时的画面）保持不变，直到加载的状态开始显示。 */
     uint32_t ds, dl;
     ov_disp_range(&ds, &dl);
     if (borrowed_mode()) {
-        /* 钩子下方的区域进入暂存区（收尾段将其放回 RAM）；
-         * 写暂存区需要卡带可写 */
+        /* hook 下方的区域写入暂存区（收尾代码会将其恢复到 RAM）；写暂存区前需要开放卡带写入 */
         if (!rom_write_set(1u) || !borrow_image_copy(st_slot, ioff, ilen, 0u)) {
             return ST_DMA_FAIL;
         }
@@ -1421,10 +1332,10 @@ static uint32_t CD_UNUSED state_do_load_body(void) {
     }
     boot_words_copy(1u);
     if (borrowed_mode()) {
-        borrow_diag_words(0);         /* 阶段标记下方已读取世界的原始字（在启动字放回之后） */
+        borrow_diag_words(0);         /* 启动指令恢复后，将阶段标记下方空间还原为已加载世界的数据 */
     }
-    /* v10：已保存世界当时的 RSP 存储器和 PC（较旧状态不携带：
-     * RSP 保持本次启动的内容，除已加载但未启动的任务外，对每个时刻都正确） */
+    /* v10：恢复存档捕获时的 RSP 存储器和 PC（旧版本存档不包含这些信息；保留本次启动的 RSP 状态适用于
+     * 大多数安全时机，但不适用于任务已加载、尚未启动的情况）。 */
     if (h->regions_n && (h->regions[0].kind == REGION_RSP) && (h->regions[0].len == STATE_RSP_LEN) &&
         ((h->regions[0].off + STATE_RSP_LEN) <= (slot_len_cur() - 0x1000u))) {
         if (!rsp_mem_load(st_slot + h->regions[0].off)) {
@@ -1432,9 +1343,9 @@ static uint32_t CD_UNUSED state_do_load_body(void) {
         }
         SP_PC_REG = h->regions[0].arg;
         if ((h->hook_version >= 11u) && (h->rsp_gpr[0] == RSP_GPR_MAGIC)) {
-            rsp_regs_load(h->rsp_gpr);    /* （之后 RSP 会再次暂停在该 PC） */
+            rsp_regs_load(h->rsp_gpr);    /* 操作完成后，RSP 会再次停在该 PC */
         }
-        rsp_loop_pc = 0;                  /* v12：被保持暂停的 RSP 现在属于已读取世界 */
+        rsp_loop_pc = 0;                  /* v12：RSP 状态循环位置已恢复为存档世界的状态 */
     }
     icache_invalidate_all();
     return ST_OK;
@@ -1446,31 +1357,27 @@ static uint32_t state_do_load(void) {
 #else
     uint32_t r = state_do_load_body();
 #endif
-    vpak_tramp_apply(1u);         /* 站点再次持有游戏的字（若复制提前停止，则仍是我们的） */
+    vpak_tramp_apply(1u);         /* 恢复游戏原始处理程序指令（若复制未完成，则可能仍是我们的指令） */
     return r;
 }
 
-/* ---- 读取后音频接口的静音 -------------------------------
- * 游戏音频驱动在恢复后第一次检查时若发现 AI 空闲，可能
- * 稳定地变成仅在前一个缓冲区结束后才排队每个缓冲区（GoldenEye：每帧一个
- * 两场缓冲区，每帧有几百微秒的间隙，永久如此）。
- * 如果那次检查时 AI 正忙，它会照常补充并保持领先。因此读取时的
- * 静音必须持续超过恢复及游戏第一帧：16 KiB（22 kHz 下 93 ms，
- * 44 kHz 下 46 ms），从已读取世界自身 RAM 中的零块读取，
- * 取最长连续零块的中间（采样后整体验证所选），
- * 位于低 64 KiB、钩子驻地和显示帧前后各半兆字节之外
- * （黑色帧也是零，而游戏会在那里绘制）。0 = 未找到。 */
+/* ---- 读档后为音频接口播放静音 -----------------------------------------------------
+ * 游戏恢复后第一次检查若发现 AI 空闲，音频驱动可能改为等上一块播放完才提交下一块（《GoldenEye》每帧使用两场
+ * 长度的缓冲区，此后每帧都会永久出现数百微秒的间隙）。若检查时 AI 仍忙，驱动会照常补充缓冲区并保持领先。
+ * 因此读档后的静音必须持续到恢复完成并经过游戏首帧：从已加载世界自身 RAM 中选取最长零块区间的中部，
+ * 读取 16 KiB（22 kHz 时 93 ms，44 kHz 时 46 ms；先抽样，再验证所选区域完整为零）。避开低 64 KiB、hook 区域，
+ * 以及当前显示画面上下各半 MiB（黑屏画面也全为零，而且游戏会在该区域绘制）。未找到时返回 0。 */
 #define AI_ZBLK         0x4000u
-static uint32_t ai_zsrc = 0;         /* 上次读取的块（物理地址；0 = 无） */
+static uint32_t ai_zsrc = 0;         /* 最近一次读档使用的静音块（物理地址；0 表示无） */
 #if AI_REPLAY
-/* *need 字节的零：向上取整到块，若没有这么长的连续块则缩减到最长连续块 */
+/* *need 为所需零数据字节数：向上取整到整块；若没有足够长的连续区间，则缩减为最长区间。 */
 static uint32_t ai_silence_find(uint32_t *need) {
     uint32_t b, k, best = 0, best_end = 0, run = 0, n;
 #else
 static uint32_t ai_silence_find(void) {
     uint32_t b, k, best = 0, best_end = 0, run = 0;
 #endif
-    uint32_t fb = st_hdr.vi[1] & 0x00FFFFFFu;   /* 显示的帧：其周围的缓冲区会被绘制 */
+    uint32_t fb = st_hdr.vi[1] & 0x00FFFFFFu;   /* 当前显示画面；绘制时会访问其周围的缓冲区 */
     for (b = 0x00010000u; b < 0x007D0000u; b += AI_ZBLK) {
         uint32_t z = 0;
         if (((b + AI_ZBLK) > (fb - 0x80000u)) && (b < (fb + 0x80000u))) { run = 0; continue; }
@@ -1497,8 +1404,7 @@ static uint32_t ai_silence_find(void) {
     return b;
 }
 
-/* 位于 RAM 之外的位，然后是被替换世界的挂起
- * 中断。 */
+/* 恢复 RAM 之外的硬件状态，再恢复被替换世界的挂起中断。 */
 static void state_finish_load(void) {
     struct state_hdr *h = &st_hdr;
     uint32_t cur = MI_INTR_MASK & 0x3Fu;
@@ -1522,29 +1428,28 @@ static void state_finish_load(void) {
     SI_STATUS = 0;
     AI_DG_EV(8, AI_DG_SNAP((AI_LEN << 8) | 0x40u));
     AI_STATUS = 0;
-    /* v12：被保持的时刻属于 VI，带有保持期间挂起的线路
-     * （带位 0/1 的 RR_HOLD）；较旧状态中的 1 或 2 是单独的 SP 或 DP 时刻 */
+    /* v12：若在等待后捕获，则该时机归属于 VI，并包含等待期间挂起的中断线
+     *（RR_HOLD 及位 0/1）；旧版本中的 1 或 2 单独表示 SP 或 DP 时机。 */
     uint32_t rr = h->reraise_sp;
     uint32_t sp_raise = (rr & RR_SP) != 0u;
     uint32_t dp_raise = (rr & RR_DP) != 0u;
 #if SC64SS_CARD_DIRECT
     if ((rr != 0u) && !(rr & (RR_HOLD | RR_VI))) {
-        VI_CURRENT = 0;               /* SP/DP 时刻，或没有 VI 的传输结束：没有 VI 事件属于它 */
+        VI_CURRENT = 0;               /* SP/DP 时机，或不伴随 VI 的传输结束时机：均不属于 VI 事件 */
     }
 #else
     if ((rr != 0u) && !(rr & RR_HOLD)) {
-        VI_CURRENT = 0;               /* SP/DP 时刻：没有 VI 事件属于它 */
+        VI_CURRENT = 0;               /* SP/DP 时机不属于 VI 事件 */
     }
 #endif
-    /* VI 时刻保持 VI 中断挂起（冻结期间没有任何东西清除它，
-     * 且 vi_frz_end 在下一个 VI 中断处结束）：恢复的 VI 管理器会
-     * 立即运行并瞄准场，而不是晚一个场且时序陈旧 */
+    /* VI 时机保留 VI 中断挂起状态（冻结期间未清除此中断，vi_frz_end 会在下一个 VI 中断到来时结束）：
+     * 恢复后的 VI 管理器会立即运行并设置场参数，而不是等一场后才使用过期时序。 */
     if (sp_raise) {
         SP_STATUS = SP_SET_INTR;
     }
     if (dp_raise) {
-        /* 快照是在 RDP 完成中断上捕获的：让空闲的 RDP 从 RDRAM 退休一次
-         * 全同步，使同一中断在恢复的世界中到达 */
+        /* 快照是在 RDP 完成中断时捕获的：让空闲 RDP 执行 RDRAM 中的 full sync，
+         * 使恢复后的世界也能收到同一个中断。 */
         __asm__ volatile("cache 0x19, 0(%0)" : : "r"(st_sync_cmd) : "memory");   /* Hit_Writeback_D */
         DPC_STATUS = DPC_CLR_XBUS;
         DPC_START = (uint32_t)(uintptr_t)st_sync_cmd & 0x1FFFFFFFu;
@@ -1552,11 +1457,9 @@ static void state_finish_load(void) {
     }
 #if SC64SS_CARD_DIRECT
     if ((rr & RR_PI) && !borrowed_mode()) {
-        /* 在卡带传输结束时捕获的状态，在常驻钩子下读取：我们的每次
-         * 传输都清除了该线路（也就在上方）；从
-         * ROM 首字节到我们暂存区的一字节传输结束时会让它再次置起，保持如此，游戏的
-         * 处理器会处理它（借用：监视器的读取收尾段 mon_pi_owed_exit）。
-         * 世界的地址寄存器在下方放回。 */
+        /* 在卡带传输结束时捕获的状态由常驻 hook 加载时，我们执行的每次传输都会清除 PI 中断线（上方也清过）。
+         * 从 ROM 首字节向临时缓冲区执行一个字节传输，会重新置起中断线；保留该状态，由游戏处理程序接收。
+         * 借用模式则由监视器读档收尾代码 mon_pi_owed_exit 处理。游戏地址寄存器稍后恢复。 */
         uint32_t t1 = c0_count();
         PI_DRAM_ADDR = (uint32_t)(uintptr_t)pi_rr_scratch & 0x1FFFFFFFu;
         PI_CART_ADDR = 0x10000000u;
@@ -1565,69 +1468,60 @@ static void state_finish_load(void) {
         }
     }
 #endif
-    pif_poll_block_send();            /* PIF 持有本次启动的最后命令，不是已读取世界的 */
+    pif_poll_block_send();            /* PIF 中仍是本次启动的最后一条命令，而非已加载世界的命令 */
     if (h->hook_version >= 7u) {
-        /* 恢复的世界可能正处于写入 DMA 地址和长度之间 */
+        /* 恢复后的世界可能正处于已写入 DMA 地址、尚未写入长度的状态 */
         PI_DRAM_ADDR = h->reserved[0];
         PI_CART_ADDR = h->reserved[1];
         SI_DRAM_ADDR = h->reserved[2];
         if (h->reserved[3] || h->reserved[4]) {
-            /* RDP：已保存世界的冻结和命令源位。上方重新引发的
-             * 全同步在 RDP 未冻结时运行；等待它完成，然后设置
-             * 恢复的调度器认为生效的位。 */
+            /* RDP：恢复存档中的冻结和命令来源标志。上方重新触发的 full sync 会在 RDP 解冻状态下运行；
+             * 等待其完成，再设置恢复后的调度器预期状态。 */
             uint32_t t0 = c0_count();
             while ((DPC_STATUS & (DPC_PIPE_BUSY | DPC_CMD_BUSY | DPC_DMA_BUSY)) && ((c0_count() - t0) < 46875u * 20u)) {
             }
             uint32_t dpc = h->reserved[3];
-            DPC_STATUS = (dpc & 2u) ? 8u : 4u;         /* 冻结：设置（位 3）/ 清除（位 2） */
-            DPC_STATUS = (dpc & 1u) ? 2u : 1u;         /* xbus：  设置（位 1）/ 清除（位 0） */
-            /* RSP：信号 0..7（读取位 7..14 -> 从第 9 位起写清除/设置对），
-             * 中断于中断，以及被替换世界残留的 'broke' 标志 */
+            DPC_STATUS = (dpc & 2u) ? 8u : 4u;         /* 冻结：置位（位 3）/清除（位 2） */
+            DPC_STATUS = (dpc & 1u) ? 2u : 1u;         /* XBUS：置位（位 1）/清除（位 0） */
+            /* RSP：信号 0..7（读取位 7..14，再从位 9 起写入清除/设置对）、break 中断使能，以及被替换世界残留的 BROKE 标志 */
             uint32_t sp = h->reserved[4];
             uint32_t w = 0;
             for (uint32_t i = 0; i < 8u; i++) {
                 w |= ((sp >> (7u + i)) & 1u) ? (2u << (9u + 2u * i)) : (1u << (9u + 2u * i));
             }
-            w |= (sp & 0x40u) ? (1u << 8) : (1u << 7);  /* 中断于中断：设置 / 清除 */
+            w |= (sp & 0x40u) ? (1u << 8) : (1u << 7);  /* break 中断：设置/清除 */
             if (!(sp & 0x2u) && (SP_STATUS & 0x2u)) {
-                w |= 1u << 2;                           /* 清除 broke */
+                w |= 1u << 2;                           /* 清除 BROKE */
             }
             SP_STATUS = w;
         }
     }
-    /* v12：对 libdragon 游戏而言管道标志不能说明位置（任何没有全同步的
-     * 列表之后它都保持置起，而 RSP 处于状态等待的保持时刻就有这种列表：
-     * Mysterious Barricades 的 RDP 过去留在本次启动的位置，其下一个
-     * 列表从那里运行，游戏立刻死亡） */
+    /* v12：对 libdragon 游戏而言，管线标志不能说明实际位置（没有 full sync 的列表结束后该标志会一直置位；
+     * 若捕获时 RSP 在状态等待中，标志也会置位。《Mysterious Barricades》读档后 RDP 留在本次启动的位置，
+     * 下一列表从错误处开始运行，游戏随即崩溃）。 */
     uint32_t rdp_busy = rom_is_libdragon() ? (DPC_CMD_BUSY | DPC_DMA_BUSY) : (DPC_PIPE_BUSY | DPC_CMD_BUSY | DPC_DMA_BUSY);
     if ((h->hook_version >= 9u) && !(h->reserved[3] & rdp_busy) && (h->rcp[2] == h->rcp[1])) {
-        /* v9：RDP 的命令指针。已保存世界的 RDP 在 rcp[1] 处空闲；为音频
-         * 让出的 gfx 任务从那里恢复其命令环，并且只写 DPC_END，
-         * 因此 RDP 必须位于已保存世界留下它的位置，而不是
-         * 本次启动最后一个列表结束的位置（Jet Force Gemini：读取后的第一个任务
-         * 在命令总线上卡住，其看门狗暂停了游戏）。
-         * 空列表（START 然后 END，相等）不行：那次踢动会让 PIPE_BUSY
-         * 保持设置直到下一次全同步，而在忙碌位上空转直到下一帧的
-         * 游戏永远到不了下一帧（Wave Race 64、Rayman 2）。在几乎所有游戏中，
-         * 已保存列表的最后一条命令就是该全同步：就地再运行一次，
-         * 它在 rcp[1] 处以管道空闲结束（它引发的中断属于本次运行，
-         * 在下方清除，除非该时刻是 RDP 自己的）。 */
+        /* v9：恢复 RDP 命令指针。存档时 RDP 在 rcp[1] 处空闲；图形任务让给音频后会从该位置恢复命令环，
+         * 并且只写 DPC_END，因此必须让 RDP 回到存档中的位置，而不是本次启动最后一个列表结束的位置
+         *（《Jet Force Gemini》读档后的首个任务曾卡在命令总线上，最终被看门狗停止）。
+         * 若列表为空（START 和 END 相等）则不能执行该 kick：它会使 PIPE_BUSY 一直置位到下次 full sync；
+         * 若游戏在下一帧前一直轮询忙标志，就永远无法继续（《Wave Race 64》《Rayman 2》）。大多数游戏存档列表的
+         * 最后一条命令都是 full sync：在原地址重放它，结束后管线会在 rcp[1] 处空闲（若该时机不是 RDP 中断，
+         * 重放产生的中断会在下方清除）。 */
         uint32_t dpc0 = h->reserved[3];
         uint32_t last = h->rcp[1] - 8u;
         uint32_t cmd = 0;
-        if (dpc0 & 1u) {                          /* xbus：命令环在 DMEM 中（Jet Force Gemini） */
+        if (dpc0 & 1u) {                          /* XBUS：命令环位于 DMEM（《Jet Force Gemini》） */
             if ((h->rcp[1] >= 8u) && (h->rcp[1] <= 0x1000u)) {
-                cmd = *(vu32 *)(0xA4000000u + last);   /* v10 已经放回了已保存的 DMEM */
+                cmd = *(vu32 *)(0xA4000000u + last);   /* v10 已恢复存档中的 DMEM */
             }
         } else if ((h->rcp[1] >= 8u) && (h->rcp[1] <= h->memsize)) {
             cmd = *(vu32 *)(0xA0000000u | last);
         }
         if ((cmd >> 24) == 0xE9u) {
-            /* 在帧之间保持 RDP 冻结的调度器（Rare）在时刻处让它保持冻结，
-             * 且冻结已在上面重新设置：现在在未冻结状态下运行同步，
-             * 之后再冻结（冻结下锁存的踢动会在游戏下次解除冻结时运行，
-             * 其中断会不请自来：Banjo-Tooie 的下一个列表在命令总线上
-             * 卡住） */
+            /* 若游戏调度器会在帧间冻结 RDP（Rare），且捕获时 RDP 已冻结，上方已恢复该状态：先解冻并运行同步，
+             * 完成后再重新冻结（在冻结状态下排队的 kick 会等游戏下次解冻才执行，并产生意外中断；《Banjo-Tooie》
+             * 的下一个列表因此卡在命令总线上）。 */
             if (dpc0 & 2u) {
                 DPC_STATUS = 4u;
             }
@@ -1643,47 +1537,36 @@ static void state_finish_load(void) {
                 DPC_STATUS = 8u;
             }
         } else if (rom_is_libdragon() && !(dpc0 & 1u) && (h->rcp[1] >= 8u) && (h->rcp[1] <= h->memsize)) {
-            /* libdragon 的 RSP 队列通过仅写 DPC_END 向 RDP 列表追加，
-             * 依据其自身副本所说列表结束的位置，并信任
-             * RDP 的 CURRENT 就在那里。因此即使没有可再次运行的全同步，
-             * RDP 也必须位于已保存的结束位置：BotBoy!64 的 RDP 过去留在本次启动
-             * 更晚的位置，读取后写入的第一个结束指针没达到它，
-             * RDP 便一路运行穿过内存直到卡住。空列表
-             * 会设置位置（libdragon 自己的初始化就是这样存储其第一个缓冲区）；
-             * 它留下的管道忙标志是 libdragon 从不等待的。 */
+            /* libdragon 的 RSP 队列通过单独写入 DPC_END 来追加 RDP 列表，使用队列副本中的结束位置，并假定 RDP
+             * 的 CURRENT 也在那里。因此即使列表没有 full sync，RDP 也必须回到存档结束位置以便继续执行。
+             *《BotBoy!64》中 RDP 留在本次启动更靠后的位置，读档后写入的首个结束指针未达到该位置，RDP 便继续
+             * 执行内存内容直至卡死。空列表可用于设置当前位置（libdragon 初始化时也用此方式记录首个缓冲区）；
+             * 它留下的管线忙标志不会被 libdragon 轮询。 */
             DPC_START = h->rcp[1];
             DPC_END = h->rcp[1];
             uint32_t t0 = c0_count();
-            while ((DPC_STATUS & 0x600u) && ((c0_count() - t0) < 46875u)) {   /* START/END_VALID */
+            while ((DPC_STATUS & 0x600u) && ((c0_count() - t0) < 46875u)) {   /* 等待 START/END_VALID 清除 */
             }
         }
-        /* 那里没有全同步（也不是 libdragon）：指针是陈旧的（Rayman 2 的
-         * 指向了帧缓冲区），空踢动只会让管道保持忙碌：RDP
-         * 保持本次启动的位置。 */
+        /* 列表末尾没有 full sync，且并非 libdragon：指针已过期（《Rayman 2》的指针曾指向帧缓冲区）；
+         * 空列表 kick 只会令管线保持忙碌，因此让 RDP 留在本次启动的位置。 */
     }
-    /* v13：在 RDP 管道仍忙且 RSP 任务已完成时捕获的状态（钩子
-     * 版本 7 至 12 会捕获这样的时刻：它们的测试让管道标志通过，见
-     * state_service）。列表的最后一条命令，即其全同步，尚未退休，因此其
-     * 中断仍欠已保存世界，而该世界的调度器正等待它；没有任何东西
-     * 引发它，Wave Race 64 三次读取中有一次会冻结。现在在列表末尾
-     * 就地运行该同步，不冻结，并像 DP 时刻那样让其中断保持挂起：
-     * RDP 以管道空闲结束于已保存的 END，即 v9 踢动留下的形状。
-     * 当列表的最后一条命令不再是同步时（RDP 取走它之后 fifo 的内存
-     * 又属于游戏：Wave Race 64 的保持顶点数据就在那里），那八个字节
-     * 在运行时借给钩子自己的同步，之后再放回。绝不使用钩子自己的缓冲区：
-     * 否则 RDP 之后会留在那里，游戏的下一个任务会从该结束位置
-     * 延续其 fifo，RDP 会一路运行穿过内存（Wave Race 64 在此类
-     * 读取后几秒就冻结）。不适用于 libdragon（没有欠下的同步），
-     * 也不适用于让出的任务（没有 TASKDONE 信号且末尾没有同步：
-     * RDP 像以前一样保持本次启动的位置）。 */
+    /* v13：捕获时 RDP 管线仍忙、但 RSP 任务已完成（hook v7..v12 会接受此类时机：state_service 中的检查会放过管线标志）。
+     * 列表最后一条 full sync 尚未完成，因此存档世界仍欠一个中断；其调度器会一直等待。之前没有任何代码触发该中断，
+     *《Wave Race 64》约三次读档就有一次冻结。现在在列表结束位置解冻并运行该同步，然后保留其 DP 中断：RDP 会在存档的
+     * END 位置结束且管线空闲，与 v9 kick 后的状态一致。若列表末尾已不是同步命令（RDP 取走命令后，FIFO 内存会还给游戏；
+     *《Wave Race 64》会在此处存放顶点数据），则临时借用这 8 字节写入 hook 自己的同步命令，运行后恢复原数据。绝不能用
+     * hook 自己的缓冲区作为命令地址，否则 RDP 会停在那里，游戏的下一任务会从该 FIFO 位置继续，导致 RDP 越界读取内存
+     *（《Wave Race 64》曾在此类读档后数秒冻结）。libdragon（没有待处理同步）和已让出执行权的任务（没有 TASKDONE 信号，
+     * 列表末尾也无同步）不适用此处理，RDP 保持本次启动的位置。 */
     if ((h->hook_version >= 7u) && (h->hook_version < 13u) && !rom_is_libdragon() && !dp_raise &&
         (h->reserved[3] & DPC_PIPE_BUSY) && !(h->reserved[3] & (DPC_CMD_BUSY | DPC_DMA_BUSY)) &&
-        (h->reserved[4] & 0x200u)) {                    /* SP_STATUS 信号 2：任务完成 */
+        (h->reserved[4] & 0x200u)) {                    /* SP_STATUS 信号 2：任务已完成 */
         uint32_t dpc0 = h->reserved[3];
         uint32_t end = (h->hook_version >= 9u) ? h->rcp[1] : 0u;
         vu32 *tail = 0;
         if ((end >= 8u) && (h->rcp[2] == end)) {
-            if (dpc0 & 1u) {                      /* xbus：列表在 DMEM 中（v10 已放回） */
+            if (dpc0 & 1u) {                      /* XBUS：列表位于 DMEM（v10 已恢复） */
                 if (end <= 0x1000u) {
                     tail = (vu32 *)(0xA4000000u + end - 8u);
                 }
@@ -1699,7 +1582,7 @@ static void state_finish_load(void) {
                 tail[1] = 0;
             }
             if (dpc0 & 2u) {
-                DPC_STATUS = 4u;                           /* 运行期间不冻结 */
+                DPC_STATUS = 4u;                           /* 运行期间解冻 */
             }
             DPC_START = end - 8u;
             DPC_END = end;
@@ -1716,48 +1599,32 @@ static void state_finish_load(void) {
             crumb(0x2Bu, dpc0, end | lent);
         }
     }
-    /* 反馈文本绘制到钩子见过的帧缓冲区中。那些
-     * 属于被替换世界：从 GoldenEye 主菜单读取到任务中后，
-     * 它们指向了任务数据，文本便落在那里
-     * （崩溃的坏地址是两个像素值）。从已读取世界
-     * 自己的显示缓冲区重新开始。 */
-    /* 在已替换世界的 VI 管理器运行之前，VI 寄存器描述的是它的视频模式；
-     * 从 GoldenEye 主菜单加载的任务（不同的模式）其第一帧
-     * 通过菜单的几何显示，反馈文本以错误的步幅
-     * 光栅化，直接写入游戏数据。
-     * 现在就放入已读取世界的 VI 设置（VI_CURRENT 保持清零）。 */
-    /* 仅模式、显示缓冲区、宽度和 x 缩放：时序
-     * 寄存器在隔行模式下按场交替（Turok 2 的高分辨率），
-     * 恢复已保存场的值会让画面偏移一帧。 */
+    /* 提示文字会绘制到 hook 最近见过的帧缓冲区中；这些缓冲区可能属于即将被替换的世界。从《GoldenEye》主菜单
+     * 读档进入任务后，旧缓冲区指向任务数据，提示文字因此写坏数据（崩溃地址仅差两个像素）。必须从已加载世界当前显示的
+     * 缓冲区重新开始记录。 */
+    /* 在其 VI 管理器运行前，VI 寄存器仍描述被替换世界的视频模式。从《GoldenEye》主菜单读档进入另一种显示模式的任务时，
+     * 第一帧会按菜单的几何参数显示，提示文字也会用错误跨度栅格化，直接写入游戏数据。此处立即设置已加载世界的 VI 模式
+     *（VI_CURRENT 仍保持清零）。 */
+    /* 只恢复显示模式、显示缓冲区、宽度和水平缩放：隔行模式（如《Turok 2》高分辨率模式）的时序寄存器会逐场切换，
+     * 若直接恢复存档中的场时序，画面会偏移一帧。 */
     *(vu32 *)(VI_BASE + 0x00u) = h->vi[0];
     *(vu32 *)(VI_BASE + 0x04u) = h->vi[1];
     *(vu32 *)(VI_BASE + 0x08u) = h->vi[2];
     *(vu32 *)(VI_BASE + 0x30u) = h->vi[12];
     feedback_reset(h->vi[1] & 0x00FFFFFFu, h->vi[2]);
-    /* AI 是唯一不会重新引发挂起工作的 RCP 单元：读取
-     * 耗时约 1.6 秒，期间音频缓冲区耗尽，完成
-     * 中断在被替换世界中触发（并在上方清除）。
-     * 依赖该中断重新填充的音频引擎（Turok 2）随后会永久静音；
-     * 而通过补充保持领先的驱动（GoldenEye）在恢复后第一次
-     * 检查发现 AI 空闲时，会稳定地变成仅在前一个缓冲区结束后才排队每个缓冲区：
-     * 每帧几百微秒的间隙，永久如此（读取后微妙的卡顿）。所以如果 AI 现在
-     * 空闲，就从已读取世界自身 RAM 的零块播放 16 KiB 静音
-     * （22 kHz 下 93 ms）：中断到达恢复的世界，其驱动
-     * 在第一次检查时无论何时都会发现 AI 正忙。借用模式下
-     * 区域复制回去会吃掉大部分，因此监视器的读取收尾段会在区域
-     * 放回后排队它（borrow_load_exit 交出该块）。若没有零块，
-     * 就用钩子自己的 8 字节，至少为了中断。
-     * 也在仍在播放的 DMA 之后排队（AI 会排队第二个）：Pokemon Stadium 2 的对战
-     * 演示流式传输上百千字节的缓冲区，其中一个在
-     * 三秒读取后的这次检查时仍在进行，在收尾段复制回去期间结束，游戏
-     * 恢复后 AI 空闲且无排队内容，其驱动陷入间隙循环（用
-     * 监视器的探针测量：每个节拍都空闲）。
-     * 只有满 AI（两个已排队）才不接受任何内容。 */
+    /* AI 是唯一不会重新触发其挂起工作的 RCP 单元：读档约需 1.6 秒，其间音频缓冲区会耗尽，完成中断却发给了被替换的世界
+     *（并已在上方清除）。依赖该中断补充缓冲区的音频引擎（《Turok 2》）会永久静音；通过提前补充缓冲区保持领先的驱动
+     *（《GoldenEye》）若在恢复后的首次检查中发现 AI 空闲，也会改为等上一块播放结束后才提交下一块，导致此后每帧永久出现
+     * 数百微秒间隙（读档后的轻微卡顿）。因此若当前 AI 空闲，就从已加载世界 RAM 的零数据块播放 16 KiB 静音
+     *（22 kHz 时 93 ms）：中断会发给恢复后的世界，音频驱动首次检查时会发现 AI 忙。借用模式要在此后复制区域，
+     * 可能耗尽大部分静音，因此由监视器读档收尾代码在区域恢复后提交（borrow_load_exit 会移交缓冲区）。若找不到零数据块，
+     * 至少提交 hook 自身的 8 字节以触发中断。若 AI 仍有 DMA 在播放，也需考虑队列中的第二块：《Pokemon Stadium 2》战斗演示
+     * 会流式播放十万字节以上的缓冲区；一次三秒读档后首次检查时仍有一块播放，恰好在收尾代码复制期间结束，游戏恢复时 AI
+     * 已空闲且没有新数据，驱动卡在等待间隙的循环中（监视器探测显示每个 tick 都空闲）。只有 AI 已满（队列中有两块）时才无需处理。 */
 #if AI_REPLAY
-    /* v15：该时刻 AI 的速率。AI_DACRATE 是只写的，游戏按
-     * 场景设置它：在另一速率的场景上读取会保留该速率（Pokemon Stadium 2：在其菜单的
-     * 32 kHz 上加载对战状态，对战音乐变快，每帧都有间隙）。按
-     * osAiSetFrequency 的方式写入，连同位速率；下方的静音按此播放 */
+    /* v15：恢复捕获时的 AI 采样率。AI_DACRATE 只写，且游戏会按场景设置：若在不同采样率的场景上读档，原采样率会残留
+     *（《Pokemon Stadium 2》在菜单 32 kHz 下加载战斗存档，会导致战斗音乐加速且每帧出现间隙）。按 osAiSetFrequency 的
+     * 写入格式设置采样率和位速率，下方静音也按此速率播放。 */
     if ((h->hook_version >= 15u) && ((h->rcp[4] >> 16) == 0x4152u)) {
         uint32_t r = h->rcp[4] & 0xFFFFu;
         uint32_t b = (r + 1u) / 66u;
@@ -1768,19 +1635,17 @@ static void state_finish_load(void) {
         }
     }
 #endif
-    if (borrowed_mode() || !(AI_STATUS & 0x80000000u)) {   /* 借用：收尾段在复制回去后决定 */
+    if (borrowed_mode() || !(AI_STATUS & 0x80000000u)) {   /* 借用模式由收尾代码在复制回 RAM 后处理 */
         const uint32_t kick = (AI_REPLAY && (h->vi[14] & AI_REC_VALID)) ? 7u : 4u;
 #if AI_REPLAY
         uint32_t need = AI_ZBLK;
         ai_len1 = AI_ZBLK;
         ai_len2 = (kick == 5u) ? AI_ZBLK : 0u;
         if ((kick == 7u) && (h->vi[14] & AI_REC_BUSY)) {
-            /* 将此刻的 FIFO 作为静音：正在播放的 DMA 的剩余字节，然后
-             * 若其后排队了第二个，则使用游戏通常长度的一个（不知道时使用
-             * 一个块：借用放置没有节拍来测量）。空闲时刻没有可重放的内容，
-             * 但仍获得该块，或重放前的 8 字节：读取清除了 AI 的中断，
-             * 依赖它重新填充的驱动会永久等待
-             * （Resident Evil 2：此类读取后静音，下一次换房间卡在声音上） */
+            /* 将捕获时的 FIFO 状态转换为静音：先播放当前 DMA 的剩余字节数；若其后还排有第二块，则再播放一块游戏常用长度
+             *（未知时使用固定块：借用布局没有 tick 可供测量）。若捕获时 AI 空闲，虽然没有 FIFO 内容可重放，仍需播放此块
+             * 或下方的 8 字节，原因与普通重放相同：读档清除了 AI 中断，依赖该中断补充数据的驱动会一直等待
+             *（《Resident Evil 2》曾在此类读档后无声，下一次切换房间时卡在等待音频）。 */
             uint32_t rec = h->vi[14];
             ai_len1 = ((rec & 0x3FFFFu) + 7u) & ~7u;
             if (!ai_len1) ai_len1 = 8u;
@@ -1798,11 +1663,11 @@ static void state_finish_load(void) {
 #if AI_REPLAY
             AI_DRAM_ADDR = ai_zsrc;
             AI_LEN = ai_len1;
-            if (ai_len2 && !(AI_STATUS & 0x80000000u)) {   /* 其后有第二个，如同该时刻所有 */
+            if (ai_len2 && !(AI_STATUS & 0x80000000u)) {   /* 捕获时 FIFO 中排在第一块之后的第二块 */
                 AI_DRAM_ADDR = ai_zsrc;
                 AI_LEN = ai_len2;
             }
-        } else if (!ai_zsrc && !(AI_STATUS & 0x80000000u)) {   /* 没有零块（Resident Evil 2 的 RAM 中没有）：8 字节，用于中断 */
+        } else if (!ai_zsrc && !(AI_STATUS & 0x80000000u)) {   /* 找不到零数据块（《Resident Evil 2》的 RAM 中没有）：播放 8 字节以触发中断 */
 #else
             AI_DRAM_ADDR = ai_zsrc;
             AI_LEN = AI_ZBLK;
@@ -1815,19 +1680,17 @@ static void state_finish_load(void) {
         AI_DG_EV(9, ai_dg[9] + 1u + (kick << 8));
     }
     if ((h->hook_version >= 7u) && h->reserved[5]) {
-        /* 继续已保存世界的时钟：没有这个，游戏下一帧
-         * 会把整个读取（以及保存以来的一切）当作已流逝时间
-         * （GoldenEye 的镜头猛跳，插值骤变） */
+        /* 继续已存档世界的时钟：否则游戏下一帧会把整个读档过程（以及存档之后的时间）视为经过的时间
+         *（《GoldenEye》的镜头会猛跳，插值动画会突然跳帧）。 */
         c0_set_count(h->reserved[5]);
         c0_set_compare(h->reserved[5] + h->compare_delta);
     } else {
         c0_set_compare(c0_count() + h->compare_delta);
     }
     if (rr & RR_RSP_RUN) {
-        /* v12：RSP 停在状态等待中，等待 CPU 处理全同步或
-         * 上方重新引发的同步点：它从等待的第一个字继续（区域 1
-         * 放入了该 PC），恢复的处理器会清除它等待的信号 */
-        SP_STATUS = 1u;               /* 清除暂停 */
+        /* v12：RSP 停在状态等待处，等待 CPU 处理 full sync 或上方重新触发的同步点；从等待首条指令继续运行
+         *（区域 1 已保存该 PC），恢复后的中断处理程序会清除它等待的信号。 */
+        SP_STATUS = 1u;               /* clear halt */
     }
     tlb_save(&st_live);
     uint32_t same = 1;
@@ -1845,14 +1708,11 @@ static void state_finish_load(void) {
     }
 }
 
-/* 恢复状态的“下次启动时恢复”标记被移除：先是卡带上的头，
- * 然后是该文件头部的扇区（映像保持不变）。若中断，槽位从卡上读取
- * 为空，持续几毫秒的窗口。 */
+/* 清除已恢复存档中的“下次启动继续恢复”标记：先写卡带头部，再写入 SD 文件对应头部扇区（镜像本体不变）。
+ * 若写入中断，存储卡上短暂出现空槽的时间窗口约为数毫秒。 */
 static void state_resume_flag_clear(void) {
-    /* 无条件：菜单读到的是文件中的标记，而槽位的头副本
-     * 可能已经清除（较早的清除丢失了其头部镜像，或从槽位读取状态时
-     * 文件仍携带标记）：头部无论如何都要写出，否则每次启动
-     * 都会再次恢复 */
+    /* 无条件清除：菜单读取的是文件中的标记，而卡带槽副本可能已被清除（此前清除时头部镜像丢失，或直接从槽位加载，
+     * 但文件仍保留标记）。无论如何都要写回头部，否则每次启动都会再次恢复。 */
     st_hdr.flags &= ~4u;
     st_hdr.checksum = 0;
     st_hdr.checksum = hdr_checksum(&st_hdr);
@@ -1869,8 +1729,8 @@ static void state_resume_flag_clear(void) {
 
 static void hold_release(void) {
     if (rsp_loop_pc) {
-        SP_PC_REG = rsp_loop_pc;      /* （写操作会让流水线重新干净：等待重新开始） */
-        SP_STATUS = 1u;               /* 清除暂停 */
+        SP_PC_REG = rsp_loop_pc;      /* 写入 PC 会清空流水线，重新开始等待循环 */
+        SP_STATUS = 1u;               /* clear halt */
         rsp_loop_pc = 0;
     }
     st_hold = 0;
@@ -1878,8 +1738,8 @@ static void hold_release(void) {
 }
 
 static void state_done(uint32_t status) {
-    vi_frz_end();                 /* 每次冻结都在这里或紧挨 state_finish_load 之前结束 */
-    hold_release();               /* v12：被保持在状态等待中暂停的 RSP 继续运行 */
+    vi_frz_end();                 /* 所有冻结都在此处或 state_finish_load 前结束 */
+    hold_release();               /* v12：若等待时在 RSP 状态轮询处暂停，则恢复运行 */
     st_last_op = st_pending;
     st_last_status = status;
     st_last_dma = st_dma_ticks;
@@ -1887,20 +1747,16 @@ static void state_done(uint32_t status) {
     st_pending = 0;
 }
 
-/* 恢复的游戏在垂直消隐内处理其 VI 中断。冻结在
- * 中断线处结束，但读取的恢复操作或镜像的一大块紧随其后，等到游戏处理器运行时
- * 电子束已到帧下方（某次读取到达半行 166）：它编程的
- * 帧会晚一个场显示，而 libdragon 调试构建从该处理器内部通过
- * USB 打印警告，打印会拖住它直到下一个迟到中断（
- * 混音器测试的显示等待因此超时）。所以最后再等待一次：计数器
- * 回绕和中断线，最多一帧。仅限常驻放置：
- * 借用收尾段在此之后还有数帧的复制要做。 */
+/* 恢复后的游戏应在垂直消隐期间收到 VI 中断。冻结在中断扫描线结束，但读档恢复或镜像写入会继续占用时间；
+ * 游戏处理程序真正运行时，扫描束可能已深入当前帧（曾有一次读档时到达半行 166），导致处理程序晚一场才设置画面。
+ * libdragon 调试构建还会在该处理程序中通过 USB 输出警告，打印过程可能拖到下一次延迟中断（混音器测试的显示等待因此超时）。
+ * 所以最后再等待一次计数器回绕和中断扫描线，最多一帧。仅适用于常驻布局；借用模式收尾代码之后还要继续复制多帧数据。 */
 static void vi_resume_align(void) {
     vi_frz_ended = 0;
     if (!((*(vu32 *)VI_BASE) & 3u) || borrowed_mode()) return;
     uint32_t intr = (vi_fld[0][3] & 0x3FFu) >> 1;
     uint32_t line = VI_CURRENT >> 1;
-    if ((line >= intr) && (line <= (intr + 3u))) return;    /* 已经在上面了 */
+    if ((line >= intr) && (line <= (intr + 3u))) return;    /* 已处于中断扫描线附近 */
     uint32_t t0 = c0_count(), prev = line;
     while ((c0_count() - t0) < (46875u * 18u)) {
         line = VI_CURRENT >> 1;
@@ -1912,10 +1768,10 @@ static void vi_resume_align(void) {
     }
 }
 
-/* libdragon 的状态等待（rsp_dma.inc，SpStatusWait / DMAWaitLoop）：mfc0 $1,status; and
- * $1,t2; bnez $1,-2; 延迟槽中为 mfc0 $1,status；然后 jr ra。在其中（字
- * 1..3）暂停时，无论流水线持有什么，RSP 都从字 0 重新开始等待（写入
- * 其 PC 会使其干净启动）。返回字 0 的 IMEM 地址，或 0。 */
+/* 识别 libdragon 的状态等待循环（rsp_dma.inc，SpStatusWait / DMAWaitLoop）：mfc0 $1,status；and $1,t2；
+ * bnez $1,-2；延迟槽中再次执行 mfc0 $1,status；随后 jr ra。若 RSP 停在循环内部（第 1..3 条指令），
+ * 无论流水线状态如何，从第 0 条指令重新开始都能继续等待（写入 PC 会清空流水线）。返回循环首条指令在 IMEM 中的地址，
+ * 未找到则返回 0。 */
 static uint32_t rsp_wait_loop(uint32_t pc) {
     const vu32 *imem = (const vu32 *)0xA4001000u;
     for (uint32_t back = 4u; back <= 12u; back += 4u) {
@@ -1927,8 +1783,8 @@ static uint32_t rsp_wait_loop(uint32_t pc) {
             continue;
         }
         uint32_t w0 = imem[top >> 2];
-        if (((w0 & 0xFFE0FFFFu) != 0x40002000u) ||                        /* mfc0 rt, $4（状态） */
-            ((imem[(top >> 2) + 1u] & 0xFC00003Fu) != 0x00000024u) ||      /* 与 */
+        if (((w0 & 0xFFE0FFFFu) != 0x40002000u) ||                        /* mfc0 rt, $4（读取状态） */
+            ((imem[(top >> 2) + 1u] & 0xFC00003Fu) != 0x00000024u) ||      /* and */
             ((imem[(top >> 2) + 2u] & 0xFC1FFFFFu) != 0x1400FFFEu) ||      /* bne rs, zero, -2 */
             (imem[(top >> 2) + 3u] != w0)) {
             continue;
@@ -1938,18 +1794,13 @@ static uint32_t rsp_wait_loop(uint32_t pc) {
     return 0;
 }
 
-/* v12：保持。libdragon 的 RSP 队列运行 RDP，队列为空时自行暂停（一条
- * break：RSPQCmd_WaitNewInput），因此 RSP 在每个垂直消隐时都忙的游戏（全屏
- * 3D：GL 演示、Game Jam 的三个参赛作品）从未出现干净时刻。在这样的
- * 垂直消隐时，CPU 留在这里，直到 RSP 处理完其队列且 RDP 完成。
- * RSP 最终暂停，或停在状态等待中等待 CPU 处理其引发的全同步或
- * 同步点（在此之前它不会引发第二个，因此在 CPU 留在这里时该等待无法结束）：
- * 被我们暂停在那里后，它在已保存世界和当前世界中都从第一个字重新开始等待。
- * 期间挂起的线路由头部在读取时重新引发（同步的 DP、同步点的 SP；
- * AI 的重新填充是读取的静音；Compare 匹配会从冻结归还的时钟
- * 再次到来，即保持的开始）。若结束时 PI 或 SI 挂起（那些不会重新引发），
- * 或存在任何其他线路，则不做；转而等到下一个垂直消隐。
- * 成功时返回 1 并设置 st_hold。 */
+/* v12：在垂直消隐期间等待。libdragon 的 RSP 队列会执行 RDP 命令，队列清空后自行暂停（触发 break：RSPQCmd_WaitNewInput），
+ * 因此若游戏 RSP 每次消隐时都忙（全屏 3D，如 GL 示例及 jam 中的三个项目），就永远找不到安全时机。此时 CPU 留在此处，
+ * 等 RSP 清空队列并等待 RDP 完成。RSP 最终会暂停，或停在等待 CPU 处理 full sync/同步点的状态轮询处（在 CPU 停在此处期间，
+ * 不会产生第二个同步点，因此等待不会自行结束）。若由我们在该处暂停，RSP 会从等待循环首条指令继续；存档世界和当前世界都如此。
+ * 等待期间挂起的中断会写入头部并在读档时重新触发（full sync 对应 DP，同步点对应 SP；AI 补充由读档静音处理；Compare 匹配会从
+ * 冻结结束时恢复的时钟继续，即等待开始时的时刻）。若结束时 PI 或 SI 仍挂起（两者都不重新触发），或存在其他中断，则等下一次
+ * 垂直消隐。成功时返回 1 并设置 st_hold。 */
 static uint32_t state_hold(void) {
     uint32_t t0 = c0_count(), t_sig = 0, ok = 0, halted = 0;
     hold_count0 = t0;
@@ -1963,11 +1814,11 @@ static uint32_t state_hold(void) {
             continue;
         }
         if (sp & SP_HALT) {
-            ok = 1u;                                      /* 自行休眠 */
+            ok = 1u;                                      /* RSP 已自行暂停 */
             break;
         }
         uint32_t mi = MI_INTERRUPT & MI_INTR_MASK & 0x3Fu;
-        if (!(sp & 0x380u) || !(mi & (MI_INTR_SP | MI_INTR_DP))) {   /* 信号 0..2 由 CPU 清除 */
+        if (!(sp & 0x380u) || !(mi & (MI_INTR_SP | MI_INTR_DP))) {   /* 信号 0..2 需要由 CPU 清除 */
             t_sig = 0;
             continue;
         }
@@ -1978,8 +1829,8 @@ static uint32_t state_hold(void) {
         if ((c0_count() - t_sig) < HOLD_SIG_TICKS) {
             continue;
         }
-        /* 从各种迹象看都是状态等待：暂停它并查看 */
-        SP_STATUS = 2u;                                   /* 设置暂停 */
+        /* 所有迹象都表明 RSP 在等待状态寄存器：暂停并进一步检查 */
+        SP_STATUS = 2u;                                   /* 设置 HALT */
         uint32_t t1 = c0_count();
         while ((!(SP_STATUS & SP_HALT) || (SP_STATUS & (SP_DMA_BUSY | SP_DMA_FULL))) && ((c0_count() - t1) < 46875u)) {
         }
@@ -1991,21 +1842,19 @@ static uint32_t state_hold(void) {
                 ok = 1u;
                 break;
             }
-            SP_STATUS = 1u;                               /* 在其他位置：继续运行 */
+            SP_STATUS = 1u;                               /* 不在目标循环：恢复运行 */
         }
         t_sig = 0;
     }
     uint32_t mi = 0, ip = 0;
     if (ok) {
-        /* PI 和 SI 完成它们已有的工作（游戏的一次 DMA：数毫秒） */
+        /* 等待 PI 和 SI 完成当前操作（游戏 DMA 可能持续数毫秒） */
         uint32_t t1 = c0_count();
         while (((PI_STATUS & 3u) || (SI_STATUS & 3u)) && ((c0_count() - t1) < (46875u * 20u))) {
         }
-        /* 冻结在将要处理 VI 中断的位置开始：计数器回绕，然后
-         * 是线路（在此之后读取线路：RSP 最后发送的全同步会在命令标志
-         * 清除后几微秒从管道退休，其中断属于该时刻；
-         * Repairman vs Creatures 丢失了它，其 RSP 等待一个
-         * 永远不会到来的服务） */
+        /* 冻结从游戏处理 VI 中断的位置开始：等待扫描计数回绕到中断扫描线。扫描行数在此之后读取，因为 RSP 最后发送的
+         * full sync 可能在命令标志清除数微秒后才从管线完成，其产生的中断属于此捕获时机；《Repairman vs Creatures》曾漏掉
+         * 该中断，导致 RSP 等待一个永远不会到来的处理。 */
         if ((*(vu32 *)VI_BASE) & 3u) {
             uint32_t prev = VI_CURRENT >> 1;
             t1 = c0_count();
@@ -2020,7 +1869,7 @@ static uint32_t state_hold(void) {
         }
         t1 = c0_count();
         while ((DPC_STATUS & (DPC_PIPE_BUSY | DPC_CMD_BUSY | DPC_DMA_BUSY)) && ((c0_count() - t1) < (46875u * 2u))) {
-        }                                                 /* （没有全同步的列表会保持管道标志：至多 2 ms） */
+        }                                                 /* 没有 full sync 的列表会一直保持管线标志：最多等待 2 ms */
         mi = MI_INTERRUPT & MI_INTR_MASK & 0x3Fu;
         ip = c0_cause() & 0xFF00u;
         if (!(c0_status() & (1u << 15))) {
@@ -2041,7 +1890,7 @@ static uint32_t state_hold(void) {
         return 0;
     }
     if ((ip & (1u << 15)) && ((hold_compare0 - hold_count0) < 1024u)) {
-        hold_count0 = hold_compare0 - 1024u;              /* 匹配落在处理器自身的几微秒内：它会再次到来 */
+        hold_count0 = hold_compare0 - 1024u;              /* 匹配时刻落在处理程序自身耗时内：调整后使其再次触发 */
     }
     st_hold = RR_HOLD | ((mi & MI_INTR_SP) ? RR_SP : 0u) | ((mi & MI_INTR_DP) ? RR_DP : 0u) | (halted ? RR_RSP_RUN : 0u);
     hold_clock = 1u;
@@ -2049,7 +1898,7 @@ static uint32_t state_hold(void) {
     return 1u;
 }
 
-/* 每次异常：挂起的保存/读取占用第一个干净的 RCP 中断。 */
+/* 每次异常都会检查：等待中的存档/读档请求使用第一个安全的 RCP 中断时机。 */
 static void state_service(uint32_t cause) {
     if (!st_pending) {
         return;
@@ -2062,32 +1911,27 @@ static void state_service(uint32_t cause) {
     uint32_t sr = c0_status();
     uint32_t ip = cause & 0xFF00u;
     if (!(sr & (1u << 15))) {
-        ip &= ~(1u << 15);                        /* 被屏蔽的 Compare 匹配：没有人在等待它 */
+        ip &= ~(1u << 15);                        /* 已屏蔽的 Compare 匹配：没有线程在等待 */
     }
     if (borrowed_mode()) {
-        ip &= ~(1u << 15);                        /* 监视器在其时刻没有看到；在借用 DMA 期间
-                                                   * 成熟的匹配属于冻结世界的未来 */
+        ip &= ~(1u << 15);                        /* 监视器捕获时没有 Compare 中断；若在借用期间 DMA 时到期，则属于冻结世界之后的时钟 */
     }
     ST_DBG(st_dbg[7] = cause;)
     ST_DBG(st_dbg[8] = sr;)
     if (ip != CAUSE_IP2_RCP) {
         ST_DBG(st_dbg[2]++;)
-        return;                                   /* 只有 RCP 线路，没有其他挂起 */
+        return;                                   /* 仅 RCP 中断线挂起，没有其他中断 */
     }
-    /* 借用模式：该时刻来自监视器，早于其暂存和钩子 DMA
-     * （数十毫秒，期间下一个 VI 和 AI 的缓冲区交换到来：
-     * 实时位将永远不会再读作单一中断，除非借用从没有音频交换到期的 VI 开始，
-     * 否则每次借用都会超时） */
-    /* 只有游戏已启用的中断才算数：游戏屏蔽并轮询的中断
-     * （libdragon 永久保留 PI 的挂起）不是冻结世界会
-     * 丢失的事件 */
+    /* 借用模式：捕获时机来自监视器，在其暂存 hook 和执行 DMA 之前（这些操作需要数十毫秒，期间会到来新的 VI 和 AI 缓冲区切换；
+     * 实时中断位不可能一直保持为同一组合，因此若不是从没有音频切换的 VI 开始，每次借用都会超时）。 */
+    /* 只计入游戏已启用的中断：游戏若屏蔽某个中断并通过轮询等待（libdragon 会一直保留 PI 挂起位），
+     * 该中断就不是冻结世界会丢失的事件。 */
     uint32_t mi = (borrowed_mode() ? borrow_mi : MI_INTERRUPT) & MI_INTR_MASK & 0x3Fu;
     ST_DBG(st_dbg[9] = mi;)
 #if SC64SS_CARD_DIRECT
-    /* 直连卡监视器也接受卡带传输结束，单独或与 VI 一起（流式
-     * 场景在多数帧边界让 PI 忙碌，monitor.S mt_why）；其退出再次引发该线路
-     * （mon_pi_owed_exit），状态也记录它（RR_PI）：与 VI 一起时时刻属于 VI，
-     * 单独时是帧中时刻，如同 RSP 或 RDP 时刻 */
+    /* 卡带直连监视器也会在卡带传输结束时捕获（可单独捕获或与 VI 同时捕获；流式场景通常只在帧边界让 PI 保持忙碌，
+     * 见 monitor.S mt_why）。监视器退出时会重新触发该中断线（mon_pi_owed_exit），并由状态标记记录（RR_PI）：
+     * 与 VI 同时发生时属于 VI 时机，单独发生则是类似 RSP/DP 的帧中途时机。 */
     if (borrowed_mode() && (mi == (MI_INTR_VI | MI_INTR_PI))) mi = MI_INTR_VI;
     if ((mi != MI_INTR_VI) && (mi != MI_INTR_SP) && (mi != MI_INTR_DP) && !(borrowed_mode() && (mi == MI_INTR_PI))) {
 #else
@@ -2097,7 +1941,7 @@ static void state_service(uint32_t cause) {
         return;
     }
     if (mi & MI_INTR_VI) {
-        st_wait++;                                /* （每帧都计数，因此等待可以结束） */
+        st_wait++;                                /* 逐帧计数，等待最终可以超时结束 */
     }
     uint32_t sp = SP_STATUS;
     uint32_t dp = DPC_STATUS;
@@ -2108,16 +1952,11 @@ static void state_service(uint32_t cause) {
         ST_DBG(st_dbg[4]++;)
         bad = 1;
     }
-    /* RDP 的命令和 DMA 单元空闲，对于列表
-     * 以全同步结束的游戏（所有零售作品）管道也空闲：管道标志会保持置起直到该同步
-     * 退休，因此置起时该帧的 DP 中断仍会到来，在此保存的世界
-     * 读取后会永远等待它（Wave Race 64 在其吸引演示中三次读取有一次冻结，
-     * Banjo-Kazooie 五次中有一次；1.2 到 1.4 的测试为 libdragon
-     * 让该标志通过）。libdragon 游戏在帧末尾没有同步
-     * 并永久保持该标志置起（在没有任何可绘制内容的音频播放器每个节拍都
-     * 置起）；不发送同步的零售游戏也会如此，因此经过
-     * STATE_PIPE_WAIT 帧后再次放行该标志，读取时会自行运行
-     * 此类状态需要的同步。 */
+    /* 要求 RDP 命令单元和 DMA 单元空闲；对显示列表以 full sync 结尾的游戏（所有零售游戏），还要等待管线空闲：
+     * full sync 完成前管线标志会一直置位，因此 DP 中断仍未到来。此时存档会导致读档后的游戏永远等待该中断
+     *（《Wave Race 64》约三分之一的演示读档会冻结，《Banjo-Kazooie》约五分之一；旧版本 1.2..1.4 为兼容 libdragon
+     * 曾放过该标志）。libdragon 游戏的帧不以 sync 结尾，因此该标志会一直置位（曾在无待绘制内容的音频播放器 tick 中观察到）；
+     * 不发送 sync 的零售游戏也会如此。所以等待 STATE_PIPE_WAIT 帧后放宽管线标志检查，读档时自行运行存档所欠的同步。 */
     uint32_t dp_busy = DPC_CMD_BUSY | DPC_DMA_BUSY;
     if (!rom_is_libdragon() && (st_wait < STATE_PIPE_WAIT)) {
         dp_busy |= DPC_PIPE_BUSY;
@@ -2135,7 +1974,7 @@ static void state_service(uint32_t cause) {
     }
     if (bad && !snap_active && (mi == MI_INTR_VI) && !borrowed_mode() && rom_is_libdragon() &&
         (st_hold_tries < HOLD_TRIES)) {
-        st_hold_tries++;              /* v12：保持（见 state_hold） */
+        st_hold_tries++;              /* v12：等待机制（参见 state_hold） */
         if (state_hold()) {
             bad = 0;
         }
@@ -2147,60 +1986,56 @@ static void state_service(uint32_t cause) {
         return;
     }
     if ((mi != MI_INTR_VI) && (st_wait < STATE_PREFER_VI) && !borrowed_mode()) {
-        /* （借用模式：监视器在因 SP/DP 完成时刻进入钩子之前
-         * 已坚持等待帧边界；在此冻结时不会再有 VI 到来） */
-        /* 干净的 SP/DP 完成时刻位于流水线中间：
-         * 在帧之间冻结和
-         * 解冻 RDP 的调度器（Banjo-Tooie）将状态保存在我们未捕获的 RDP 寄存器中，
-         * 在那里读取会在首领过场动画中死锁。先坚持等到 RCP 空闲的 VI 中断；
-         * RDP 在每个 VI 都忙的游戏（SM64 的城堡庭院）
-         * 在 STATE_PREFER_VI 帧后仍会走后备路径。 */
+        /* 借用模式下，监视器在 SP/DP 完成时机进入 hook 前已经等过帧边界；此处冻结期间不会再有 VI 到来。 */
+        /* SP/DP 完成时机位于帧中途：会在帧间冻结/解冻 RDP 的调度器（如《Banjo-Tooie》）会将状态保存在我们未捕获的 RDP
+         * 寄存器中，曾导致读档后 Boss 过场死锁。优先等到 RCP 空闲的 VI 中断；若游戏在每个 VI 时 RDP 都忙
+         *（如《SM64》城堡庭院），则在 STATE_PREFER_VI 帧后仍可回退到 SP/DP 完成时机。 */
         return;
     }
     st_dma_ticks = 0;
     vi_frz_begin(mi == MI_INTR_VI);
     if (st_pending != STATE_OP_LOAD) {
-        rom_write_set(1u);            /* 状态、缩略图和帧复制发送到卡带 */
+        rom_write_set(1u);            /* 将状态、缩略图和画面写入卡带 */
     }
     crumb(2u, st_pending, mi);
     if (st_pending == STATE_OP_MENU) {
         uint32_t r = menu_run(cause, mi);
-        if (r == 3u) {                    /* 这里的 FreeCam：实时世界写入临时槽，然后是查看器 */
+        if (r == 3u) {                    /* 在此启动自由镜头：先将当前世界存入临时槽，再进入查看器 */
             st_view_live = 1u;
             st_pending = STATE_OP_SAVE;
             goto view_live;
         }
         if (r != 1u) {
-            state_done(ST_OK);            /* 已关闭，或从内部保存：返回游戏 */
+            state_done(ST_OK);            /* 面板已关闭或已在面板内存档：返回游戏 */
             return;
         }
-        /* 已选择读取：st_slot 已设置，继续进入读取路径 */
+        /* 用户选择了读档：st_slot 已设置，继续执行下方读档流程 */
     } else if (st_pending == STATE_OP_SAVE) {
 view_live:
         if (st_view_live) {
-            /* 拍照暂停：实时世界写入临时卡带槽（无卡槽、无镜像），
-             * 然后下方读取路径读取它、查看它、再次读取并恢复 */
+            /* 拍照暂停：先将当前世界保存到卡带临时槽（不绑定存储卡槽，也不镜像到 SD），随后由下方读档流程
+             * 加载该状态、进入查看器，再次加载并恢复游戏。 */
             st_slot = cart_scratch_take();
             if (!st_slot) {
-                feedback_show("NO SLOT");
+                feedback_show("无存档槽");
                 state_done(ST_NO_STATE);
                 return;
             }
             uint32_t saved = state_do_save(cause, mi);
             crumb(3u, saved, st_slot);
-            if (saved == ST_OK) slot_patch_clean_frame(st_slot);   /* 从面板：其下方的帧（无暂存：没有） */
+            if (saved == ST_OK) slot_patch_clean_frame(st_slot);   /* 面板内存档：恢复面板下方的画面（无暂存画面时不处理） */
             if (saved != ST_OK) {
                 cart_scratch_drop(st_slot);
-                feedback_show("SAVE FAILED");
+                feedback_show("存档失败");
                 state_done(saved);
                 return;
             }
             st_view = 1u;
             goto load_path;
         }
-        if (!st_slot) st_slot = card_bind(st_card, 0, st_prefer);   /* 为卡槽分配一个卡带槽 */
+        if (!st_slot) st_slot = card_bind(st_card, 0, st_prefer);   /* 为存储卡槽分配对应的卡带槽 */
         if (!st_slot) {
-            feedback_show("NO SLOT");
+                feedback_show("无存档槽");
             state_done(ST_NO_STATE);
             return;
         }
@@ -2208,41 +2043,41 @@ view_live:
         uint32_t saved = state_do_save(cause, mi);
         crumb(3u, saved, st_slot);
         if (saved == ST_OK) {
-            rom_write_set(0);             /* 在镜像之前：卡带忙于该写入的时间
-                                           * 超过一次命令超时，因此后来的“关闭”会丢失 */
+            rom_write_set(0);             /* 镜像开始前关闭 ROM 写入：卡带会因镜像写入忙碌超过命令超时时间，
+                                           * 若之后才发出“关闭”命令，该命令可能丢失 */
             card_set(st_card, st_hdr.flags, st_hdr.stamp, st_hdr.stamp_time, st_hdr.image_len);
             if (!sd_write_card2(st_card, st_slot, 0) && (sd_state == 1u)) {
-                sd_pending_slot = st_slot;    /* pak 的镜像正在流式传输：这个排在它后面 */
+                sd_pending_slot = st_slot;    /* 记忆卡镜像仍在流式写入：本次存档排在其后 */
             }
-            feedback_show("STATE SAVED");
+            feedback_show("存档已保存");
         } else {
-            feedback_show("SAVE FAILED");
+            feedback_show("存档失败");
         }
         state_done(saved);
         return;
     }
 load_path:
-    st_view_done = 0;                 /* 本次读取自己的结论，不是上次查看的 */
-    if (!st_slot) {                   /* 组合键、恢复或 PC：一个卡带槽，文件已读入 */
+    st_view_done = 0;                 /* 清除本次读档的查看结果，不沿用上次查看状态 */
+    if (!st_slot) {                   /* 组合键、恢复启动或 PC 请求：读取文件并分配卡带槽 */
         st_slot = card_bind(st_card, 1u, st_prefer);
         if (!st_slot) {
-            feedback_show("NO STATE");
+            feedback_show("无存档");
             state_done(ST_NO_STATE);
             return;
         }
     }
     uint32_t status = state_do_load();
     if (status != ST_OK) {
-        state_done(status);       /* 头部检查后这会让 RAM 半替换；至少 PC 能知道原因 */
+        state_done(status);       /* 头部检查通过后若读档失败，RAM 可能已被部分替换；至少向 PC 报告失败原因 */
         return;
     }
     if (st_view) {
         st_view = 0;
         st_view_done = 1u;
-        st_view_status = view_run();  /* 已读取的帧，飞行中：RAM 和 RCP 随后任意 */
-        status = state_do_load();     /* 再一次世界，完全如状态所示 */
+        st_view_status = view_run();  /* 飞行查看已加载画面；此后 RAM 和 RCP 状态可能已改变 */
+        status = state_do_load();     /* 再次加载世界，确保完全恢复到存档状态 */
         if (st_view_live) {
-            cart_scratch_drop(st_slot);   /* 临时状态不属于任何人：其头部去除 */
+            cart_scratch_drop(st_slot);   /* 临时状态不属于任何存档槽：清除其头部 */
             st_view_live = 0;
         }
         if (status != ST_OK) {
@@ -2254,95 +2089,80 @@ load_path:
         resume_pending = 0;
         state_resume_flag_clear();
     }
-    vi_frz_end();                 /* 在场开始时，已读取世界的 VI 设置放入之前 */
+    vi_frz_end();                 /* 在场起始处结束冻结，然后设置已加载世界的 VI */
     state_finish_load();
     crumb(11u, st_hdr.ctx.epc, st_hdr.ctx.status);
-    feedback_show((st_view_done && (st_view_status != ST_OK)) ? "NO FRAME TO FLY" : "STATE LOADED");   /* 被拒绝的 FreeCam 会说明：状态仍然被读取 */
+    feedback_show((st_view_done && (st_view_status != ST_OK)) ? "无可用画面" : "已读取存档");   /* 自由镜头无法启动时显示提示，但存档仍已成功加载 */
     if (borrowed_mode() && st_view_done && (st_view_status != ST_OK)) {
-        view_decline_notice();    /* 本次访问之后没有我们的节拍来传递消息：现在就画在帧上，持续一秒 */
+        view_decline_notice();    /* 本次访问结束后不会再有 hook tick 显示提示：将消息绘制到当前画面并停留一秒 */
     }
-    state_done(ST_OK);            /* 回复在世界改变之前发出 */
+    state_done(ST_OK);            /* 在切换回游戏世界前发送操作结果 */
     TR_STAGE = 7;
     reentry = 0;
     vi_resume_align();
     if ((st_hdr.hook_version >= 7u) && st_hdr.reserved[5]) {
-        /* 已保存世界的时钟，最后一次，也是最终一次：state_do_load_body 设置了它，
-         * 然后 vi_frz_end 放回了冻结自己的时钟（当前时钟），因此游戏
-         * 下一帧会把保存以来的一切当作已流逝时间。Episode I Racer
-         * 在该时间差上积分其物理：读取后悬浮艇会爆炸或
-         * 从天上掉下来）。借用模式在此之后还有收尾段的区域复制，
-         * 至多数帧。 */
+        /* 最后再次恢复存档世界的时钟：state_do_load_body 已设置存档时钟，但 vi_frz_end 随后恢复了冻结期间的当前时钟，
+         * 导致游戏下一帧把存档之后的全部时间都算作已流逝。《Episode I Racer》会按该时间差累计物理状态，读档后飞船可能爆炸
+         * 或从空中坠下。借用模式还会在此后由收尾代码复制内存区域，最多再耗时数帧。 */
         c0_set_count(st_hdr.reserved[5]);
         c0_set_compare(st_hdr.reserved[5] + st_hdr.compare_delta);
     }
     if (borrowed_mode()) {
-        borrow_pc_ack(st_view_done ? st_view_status : ST_OK);   /* 查看以查看器的结论作答 */
-        borrow_load_exit();       /* 我们下方的区域属于暂存区：监视器将其放回，然后 eret */
+        borrow_pc_ack(st_view_done ? st_view_status : ST_OK);   /* 若曾启动查看器，则回复其运行结果 */
+        borrow_load_exit();       /* hook 所在区域当前是暂存数据；监视器将其恢复后通过 eret 返回 */
     }
     state_resume(&st_hdr.ctx);
 }
 
 
-/* ---- 手柄触发（无线保存/读取） ------------------------------
- * 游戏通过在其 RAM 缓冲区和 PIF RAM 之间 DMA 一个 64 字节 joybus 块
- * 来轮询手柄。SI 在 SI_DRAM_ADDR 中保留其上次 DMA 的 RDRAM 地址，
- * 因此无需知道 libultra 把它放在哪里就能为任何游戏找到该缓冲区。
- * 每个 VI 节拍从 RDRAM 读取该块一次
- * （非缓存，因此能看到 DMA 的字节），取通道 0 的按键字，
- * 当组合键保持 combo_hold 个节拍后排队保存/读取。
- * 绝不触碰 PIF RAM 本身：当 PIF 正处于事务中间时在那里进行 PIO 读取
- * 会卡住 SI，游戏的手柄读取永远无法完成
- * （在硬件上见过两次）。
- * 在 PIF 作答之前，该块仍持有 libultra 的 0xFF 填充字节，
- * 读起来像“所有按键”：该值会被拒绝。 */
+/* ---- 手柄触发（无需外接设备即可存档/读档） ----------------------------------------
+ * 游戏通过 DMA 在 RAM 缓冲区和 PIF RAM 之间传输 64 字节 joybus 数据块来读取手柄。SI 会在 SI_DRAM_ADDR 中保留
+ * 最近一次 DMA 的 RDRAM 地址，因此无需知道 libultra 将缓冲区放在哪里即可定位。每个 VI tick 从 RDRAM 非缓存段
+ * 读取该数据块（确保看到 DMA 写入的内容），取出通道 0 的按键字；组合键持续按住 combo_hold 个 tick 后排入存档/读档请求。
+ * 绝不直接访问 PIF RAM：若 PIF 正在事务处理中执行 PIO 读取，会卡住 SI，使游戏手柄读取永远无法完成（实机已复现两次）。
+ * PIF 尚未响应时，数据块仍是 libultra 填充的 0xFF，读起来像“所有按键都按下”；此值会被拒绝。 */
 
-/* 启动时配置块。菜单分支在暂存的 blob 中修补它
- * （hook_blob.h 带有其偏移），使用根据 ROM 大小计算出的槽位表；
- * PC 可以通过邮箱重写触发部分。默认值适用于
- * 8 MiB ROM（SM64）。非 static，便于 nm 报告它。 */
-#define CFG_MAGIC       0x43464731u /* "CFG1" */
+/* 启动配置块。菜单分支会在暂存 blob 中修补此结构（偏移由 hook_blob.h 提供），并写入按 ROM 大小计算的槽位表；
+ * PC 也可以通过邮箱修改触发键配置。默认值适用于 8 MiB ROM（SM64）。此结构不能声明为 static，以便 nm 找到其符号。 */
+#define CFG_MAGIC       0x43464731u /* “CFG1” */
 #define CFG_SLOTS_MAX   8u
 struct hook_cfg {
     uint32_t magic;
     uint32_t slots_n;
-    uint32_t slots[CFG_SLOTS_MAX];   /* 8 MiB 状态槽的卡带 PI 地址（0 = 无） */
+    uint32_t slots[CFG_SLOTS_MAX];   /* 8 MiB 存档槽的卡带 PI 地址（0 表示无） */
     uint32_t combo_save;
     uint32_t combo_load;
-    uint32_t combo_hold;             /* 组合键必须保持的节拍数 */
+    uint32_t combo_hold;             /* 组合键必须持续按住的 tick 数 */
     uint32_t combo_enabled;
-    uint32_t cur_slot;               /* 组合键使用的槽位 */
-    uint32_t rom_size;               /* 信息用途，由菜单设置 */
-    uint32_t sd_sectors[CFG_SLOTS_MAX]; /* 槽位的 SD 文件表中的扇区数（0 = 无文件） */
-    uint32_t combo_menu;             /* 打开覆盖层 */
-    uint32_t image_len;              /* 0 = 整个映像，0x400000 = 游戏从不使用扩展 pak */
-    uint32_t feedback;               /* 快速组合键后在屏幕上显示“已保存/已读取状态” */
+    uint32_t cur_slot;               /* 组合键使用的存档槽 */
+    uint32_t rom_size;               /* ROM 大小信息，由菜单设置 */
+    uint32_t sd_sectors[CFG_SLOTS_MAX]; /* 槽位对应 SD 文件表中的扇区数（0 表示没有文件） */
+    uint32_t combo_menu;             /* 打开面板的组合键 */
+    uint32_t image_len;              /* 0 表示完整镜像；0x400000 表示游戏不使用 Expansion Pak */
+    uint32_t feedback;               /* 快速组合键触发后是否显示存档/读档提示 */
     uint32_t spare;
-    uint32_t dev_watch[4];           /* 开发：监视器心跳每个节拍复制的 RAM 字
-                                      * （0 = 无）；PC 在卡带上的暂存副本中设置它们 */
-    uint32_t pc_req;                 /* 来自 PC 通过 USB 的请求，位于暂存副本中：op 在
-                                      * 低字节（1 保存，2 读取，3 面板，5 截图），序列在
-                                      * 高半部；监视器装备它，钩子清除它并作答 */
-    uint32_t pc_ack;                 /* sequence << 16 | 0x100 | 上次请求的状态 */
-    uint32_t pc_shot;                /* 上次截图去向（卡带 PI 地址；0 = 无） */
-    uint32_t pc_pad;                 /* PC 的手柄，覆盖通道 0 的答案：buttons << 16 | x << 8 | y ... */
-    uint32_t pc_padn;                /* …… 用于这些轮询：sequence << 16 | 轮询次数（monitor.S 保持计数） */
+    uint32_t dev_watch[4];           /* 开发诊断：监视器心跳每 tick 复制的 RAM 字（0 表示无）；PC 写入卡带暂存副本 */
+    uint32_t pc_req;                 /* PC 通过 USB 发来的请求，存于暂存副本：低字节为操作（1 存档、2 读档、3 面板、5 截图），
+                                      * 高半字为序号；监视器设置请求，hook 清除并回复 */
+    uint32_t pc_ack;                 /* 序号 << 16 | 0x100 | 上一请求的状态 */
+    uint32_t pc_shot;                /* 最近一张截图的卡带 PI 地址（0 表示无） */
+    uint32_t pc_pad;                 /* PC 虚拟手柄，覆盖通道 0 响应：buttons << 16 | x << 8 | y ... */
+    uint32_t pc_padn;                /* ... 对应轮询序号 << 16 | 轮询次数（monitor.S 保留计数） */
     uint32_t pc_spare[3];
-    uint32_t combo_step;             /* 0xA0：逐帧步进按钮（步进模式；除非菜单另有说明，否则为 L） */
-    uint32_t combo_shot;             /* 0xA4：截图按钮（轻按；0 = 无） */
-    uint32_t shot_sectors;           /* 0xA8：截图文件的扇区大小（0 = 无文件；其区段
-                                      * 表位于 SHOT_TABLE_PI，头块位于 SHOT_HDR_PI） */
-    uint32_t shot_fill;              /* 0xAC：文件的下一个空闲扇区（启动时为 SHOT_HDR_SECTORS） */
-    uint32_t shot_count;             /* 0xB0：其中的截图数（菜单在其下次启动时归档它们） */
-    uint32_t card_n;                 /* 0xB4：索引列出的卡槽（文件）数；cur_slot 也计入其中 */
-    uint32_t resume_card;            /* 0xB8：启动时要恢复的卡槽（+1）（备用位 8 告知监视器） */
-    uint32_t card_flags;             /* 0xBC：位 0 卡已满（空闲槽少于请求），位 1 列表
-                                      * 受映射区域限制 */
+    uint32_t combo_step;             /* 0xA0：逐帧模式的步进键（默认 L，菜单可更改） */
+    uint32_t combo_shot;             /* 0xA4：截图键（轻按触发；0 表示无） */
+    uint32_t shot_sectors;           /* 0xA8：截图文件扇区数（0 表示无文件；运行表位于 SHOT_TABLE_PI，头部块位于 SHOT_HDR_PI） */
+    uint32_t shot_fill;              /* 0xAC：文件下一个空闲扇区（启动时跳过 SHOT_HDR_SECTORS） */
+    uint32_t shot_count;             /* 0xB0：文件中的截图数量（菜单下次启动时整理文件） */
+    uint32_t card_n;                 /* 0xB4：索引中的存储卡槽位/文件数；cur_slot 在其中计数 */
+    uint32_t resume_card;            /* 0xB8：启动时恢复的存储卡槽位（+1；监视器通过 spare 第 8 位获知） */
+    uint32_t card_flags;             /* 0xBC：位 0 表示卡满（空槽少于请求数），位 1 表示列表受映射区容量限制 */
 };
 struct hook_cfg hook_cfg __attribute__((aligned(16))) = {
     CFG_MAGIC, 7u, {0x10800000u, 0x10FC8000u, 0x11790000u, 0x11F58000u, 0x12720000u, 0x12EE8000u, 0x136B0000u, 0u},
-    0x0830u /* L + R + 方向键上 */, 0x0430u /* L + R + 方向键下 */, 12u, 1u, 0u, 0u, {0},
-    0x3010u /* R + Z + Start（L + R + Start 是原装手柄的摇杆复位） */, 0u, 1u, 0u, {0u, 0u, 0u, 0u}, 0u, 0u, 0u, 0u, 0u, {0u, 0u, 0u},
-    0x0020u /* L：逐帧步进 */, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
+     0x0830u /* L + R + 上方向键 */, 0x0430u /* L + R + 下方向键 */, 12u, 1u, 0u, 0u, {0},
+     0x3010u /* R + Z + Start（原版手柄以 L + R + Start 重置摇杆） */, 0u, 1u, 0u, {0u, 0u, 0u, 0u}, 0u, 0u, 0u, 0u, 0u, {0u, 0u, 0u},
+     0x0020u /* L：逐帧步进 */, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
 #define CFG_WORDS       48u
 _Static_assert(sizeof(struct hook_cfg) == CFG_WORDS * 4u, "CFG_WORDS");
 /* monitor.S 按偏移从暂存副本读取这些字段 */
@@ -2365,18 +2185,17 @@ _Static_assert(__builtin_offsetof(struct hook_cfg, resume_card) == 0xB8u, "menu:
 _Static_assert(__builtin_offsetof(struct hook_cfg, card_flags) == 0xBCu, "menu: card_flags");
 _Static_assert(__builtin_offsetof(struct hook_cfg, shot_count) == 0xB0u, "menu: shot_count");
 static uint32_t borrowed_mode(void) {
-    return (hook_cfg.spare & 0x20u) ? 1u : 0u;   /* hook_cfg.spare 位 5：无常驻钩子，监视器借用 */
+    return (hook_cfg.spare & 0x20u) ? 1u : 0u;   /* hook_cfg.spare 第 5 位：不驻留 hook，改由监视器借用其区域 */
 }
 static uint32_t step_button(void) {
-    return hook_cfg.combo_step ? (hook_cfg.combo_step & 0xFFFFu) : 0x0020u;   /* 逐帧步进按钮（除非配置，否则为 L） */
+    return hook_cfg.combo_step ? (hook_cfg.combo_step & 0xFFFFu) : 0x0020u;   /* 逐帧步进键（若未配置则为 L） */
 }
 static uint32_t image_len_max(void) {
     return borrowed_mode() ? STATE_IMAGE_LEN_B : STATE_IMAGE_LEN;
 }
 static uint32_t slot_len_cur(void) {
-    /* 两种放置使用同一种槽位布局（借用方式，较大）：
-     * 无论游戏以何种方式启动，菜单的槽位表和 SD 文件都相同，因此
-     * 可以在不丢失状态的情况下切换慢动作选项（常驻钩子） */
+    /* 两种布局统一使用较大的借用模式槽位尺寸：无论游戏以何种方式启动，菜单槽位表和 SD 文件格式都相同，
+     * 因此切换慢动作选项（需要常驻 hook）不会丢失存档。 */
     return STATE_SLOT_LEN_B;
 }
 static uint32_t image_len(void) {
@@ -2394,11 +2213,11 @@ static inline uint32_t pif_byte(const uint32_t *w, uint32_t i) {
     return (w[i >> 2] >> (24u - 8u * (i & 3u))) & 0xFFu;
 }
 
-static uint32_t pad_buf = 0;            /* 游戏 joybus 块的 RDRAM 地址（诊断） */
-static uint32_t pad_btn_addr = 0;       /* 该块中通道 0 按键字的 RDRAM 地址 */
-static uint32_t pad_si_age = 0;         /* 自上次 SI 完成提供按键以来的 VI 节拍数 */
+static uint32_t pad_buf = 0;            /* 游戏 joybus 数据块在 RDRAM 中的地址（诊断用） */
+static uint32_t pad_btn_addr = 0;       /* 数据块中通道 0 按键字的 RDRAM 地址 */
+static uint32_t pad_si_age = 0;         /* 距上次 SI 传输完成、手柄数据更新以来的 VI tick 数 */
 
-/* 解析 RDRAM 地址 `base` 处的 joybus 块；取得通道 0 按键时返回 1。 */
+/* 解析 RDRAM 地址 `base` 处的 joybus 数据块；成功读取通道 0 按键时返回 1。 */
 static uint32_t pad_parse(uint32_t base) {
     if ((base == 0) || (base & 7u) || (base > 0x007FFFC0u)) {
         return 0;
@@ -2412,14 +2231,14 @@ static uint32_t pad_parse(uint32_t base) {
     while (i < 63u) {
         uint32_t t = pif_byte(w, i);
         if (t == 0xFEu) {
-            break;                       /* 块结束 */
+            break;                       /* 数据块结束 */
         }
         if (t == 0xFFu) {
-            i++;                         /* 填充 */
+            i++;                         /* 填充字节 */
             continue;
         }
         if ((t == 0x00u) || (t == 0xFDu)) {
-            ch++;                        /* 通道跳过 / 复位 */
+            ch++;                        /* 跳过/重置通道 */
             i++;
             continue;
         }
@@ -2429,11 +2248,11 @@ static uint32_t pad_parse(uint32_t base) {
         uint32_t cmd = pif_byte(w, i + 2u);
         if ((ch == 0u) && (cmd == 0x01u) && (rx >= 4u) && ((i + 4u) < 64u)) {
             if (rxb & 0xC0u) {
-                return 1;                /* 无手柄 / 溢出：保留上次的值 */
+                return 1;                /* 无手柄或数据溢出：保留上次读取值 */
             }
             uint32_t b = (pif_byte(w, i + 3u) << 8) | pif_byte(w, i + 4u);
             if (b == 0xFFFFu) {
-                return 1;                /* libultra 的填充字节：PIF 尚未对此块作答 */
+                return 1;                /* libultra 填充值：PIF 尚未完成对此数据块的响应 */
             }
             pad_buttons = b;
             pad_valid = 1;
@@ -2441,19 +2260,17 @@ static uint32_t pad_parse(uint32_t base) {
             pad_btn_addr = 0xA0000000u | (base + i + 3u);
             return 1;
         }
-        i += 2u + tx + rx;          /* 命令字节计入 tx */
+        i += 2u + tx + rx;          /* 命令字节计入 tx 长度 */
         ch++;
     }
     return 0;
 }
 
-/* 每次 SI 传输完成：游戏的块是新鲜的，在 libultra
- * 交给游戏之前读取它。当组合键完全按住时，在块中清除其按键，
- * 使游戏永远不会对它们作出反应（按 Start 不暂停，按 Z 不下蹲）。 */
-/* 完全按住的组合键对游戏隐藏的按键：是组合键自己的按键，而不是所有
- * 组合键共用的按键（按配置的 L 和 R）。游戏已经看到它们被按住，否则会在轻按
- * 方向键或 Start 周围看到它们被释放再按下（Mario 64 会将其
- * 当作镜头按键）。单独的组合键隐藏其全部按键。 */
+/* 每次 SI 传输完成时，游戏的数据块都是最新的；在 libultra 交给游戏前读取。组合键完整按住时，从数据块中清除对应按键，
+ * 让游戏不会响应这些按键（例如按 Start 不会暂停，按 Z 不会蹲下）。 */
+/* 组合键完整按住时要对游戏隐藏的按键：仅隐藏该组合独有的按键，不隐藏各组合共享的按键（例如配置中的 L 和 R）。
+ * 游戏此前已经看到共享键处于按下状态；若在轻点方向键或 Start 时将其释放再按下，可能触发额外操作
+ *（《Mario 64》曾将其识别为镜头按键）。单独配置的组合键则隐藏其全部按键。 */
 static uint32_t pad_combo_hide(void) {
     uint32_t hide = 0, common = 0xFFFFu;
     const uint32_t masks[3] = {hook_cfg.combo_save, hook_cfg.combo_load, hook_cfg.combo_menu};
@@ -2465,7 +2282,7 @@ static uint32_t pad_combo_hide(void) {
     }
     if (hide && (common != hide)) hide &= ~common;
     if (hook_cfg.combo_shot && ((pad_buttons & hook_cfg.combo_shot) == hook_cfg.combo_shot)) {
-        hide |= hook_cfg.combo_shot;      /* 截图按钮仅属于例程本身 */
+        hide |= hook_cfg.combo_shot;      /* 截图组合键仅由此功能使用 */
     }
     return hide;
 }
@@ -2474,19 +2291,18 @@ static void pad_si_tick(void) {
     if (!hook_cfg.combo_enabled && !(hook_cfg.spare & 4u)) {
         return;
     }
-    /* 64 字节传输后，SI 的地址寄存器保存最后一个 8 字节单元的地址
-     * （起始 + 0x38）。先尝试在那里结束的块。 */
+    /* 64 字节传输完成后，SI 地址寄存器保存的是最后一个 8 字节单元的地址（起始地址 + 0x38）。优先尝试以此地址结尾的数据块。 */
     uint32_t a = SI_DRAM_ADDR & 0x00FFFFFFu;
     if ((hook_cfg.spare & 4u) && vpak_loaded && (a >= 0x38u) && (tramp_state != 1u)) {
-        vpak_serve(a - 0x38u);       /* 虚拟 Controller Pak 回答通道 0 的配件命令
-                                      * （回退：游戏的处理器已修补时，从那里提供响应） */
+        vpak_serve(a - 0x38u);       /* 虚拟 Controller Pak 响应通道 0 的附件命令
+                                      *（备用路径：若游戏处理程序已修补，则由该处理程序响应） */
     }
     if (!hook_cfg.combo_enabled) {
         return;
     }
     uint32_t got = ((a >= 0x38u) && pad_parse(a - 0x38u)) || pad_parse(a);
     if (got) {
-        pad_si_age = 0;               /* 本次节拍的刷新退让：下方会从此块中清除按住的组合键 */
+        pad_si_age = 0;               /* 本 tick 不再刷新：下方会从此数据块中清除已按住的组合键 */
     }
     if (got && pad_btn_addr) {
         uint32_t hide = pad_combo_hide();
@@ -2496,19 +2312,16 @@ static void pad_si_tick(void) {
             *(volatile uint8_t *)pad_btn_addr = (uint8_t)(w >> 8);
             *(volatile uint8_t *)(pad_btn_addr + 1u) = (uint8_t)w;
         } else if (speed_div == SPEED_STEP) {
-            uint32_t sb = step_button();                       /* 步进按钮推进帧；游戏永远看不到它 */
+            uint32_t sb = step_button();                       /* 步进键用于推进画面，游戏不会收到该按键 */
             *(volatile uint8_t *)pad_btn_addr &= (uint8_t)~(sb >> 8);
             *(volatile uint8_t *)(pad_btn_addr + 1u) &= (uint8_t)~sb;
         }
     }
 }
 
-/* 每个 VI 节拍也如此：libdragon 游戏在关闭中断且完全没有异常的情况下
- * 处理其大多数手柄传输（其同步 joybus 路径轮询 SI 并自行确认），
- * 因此上面的完成事件永远看不到，按键会停留在启动留下的块中。
- * 当 SI 空闲时，其上次传输的块是完整的：从那里取按键。
- * 最坏晚一帧，而组合键要按住很多
- * 帧。 */
+/* 每个 VI tick 也刷新一次：libdragon 游戏通常会在关闭中断的情况下完成手柄传输，且不会触发异常（同步 joybus 路径会自行
+ * 轮询并确认 SI），因此上方的传输完成处理不会运行，手柄数据会一直停留在启动时遗留的数据块中。SI 空闲时，其最近一次传输
+ * 的数据块已完整，可直接读取；最多延迟一帧，而组合键会持续按住多个 tick。 */
 static void pad_vi_refresh(void) {
     if (!hook_cfg.combo_enabled || (SI_STATUS & 3u)) {
         return;
@@ -2517,9 +2330,8 @@ static void pad_vi_refresh(void) {
         pad_si_age++;
     }
     if (pad_si_age < 4u) {
-        return;                       /* 最近见到过完成事件：其按键有效。每隔一帧才轮询的游戏
-                                       * 否则会在中间帧重新读取其块，
-                                       * 其中持有完成事件清除了的按住的组合键 */
+        return;                       /* 最近刚处理过传输完成，按键数据仍有效。若游戏每隔一帧轮询一次，则在中间帧重新读取数据块；
+                                       * 否则，传输完成处理已清除组合键，持续按住的状态会丢失 */
     }
     uint32_t a = SI_DRAM_ADDR & 0x00FFFFFFu;
     if (!((a >= 0x38u) && pad_parse(a - 0x38u))) {
@@ -2527,28 +2339,28 @@ static void pad_vi_refresh(void) {
     }
 }
 
-/* 主机侧请求（组合键或之后的覆盖层）：无邮箱回复。 */
+/* 主机端请求（组合键或面板请求）：不通过邮箱回复。 */
 static void state_queue(uint32_t op) {
     if (st_pending || snap_active || (sd_state == 1u) || shot_state) {
         return;
     }
     if ((op != STATE_OP_LOAD) && (dbg_unlock_ok == 0)) {
-        return;                       /* 卡带从未作答 */
+        return;                       /* 卡带尚未响应过 */
     }
     {
         uint32_t st = 0;
         if (!card_info(hook_cfg.cur_slot, &st, 0, 0)) {
-            return;                  /* 没有这样的卡槽（或未配置任何卡槽） */
+            return;                  /* 存储卡槽不存在或尚未配置 */
         }
         if ((op == STATE_OP_LOAD) && !(st & 0xFFu)) {
-            return;                  /* 那里没有保存任何内容 */
+            return;                  /* 该槽位没有存档 */
         }
         if ((op == STATE_OP_LOAD) && borrowed_mode() && (st & SLX_RESIDENT)) {
-            return;                  /* 在开启慢动作时保存：需要它（面板会如此说明） */
+            return;                  /* 存档是在开启慢动作时创建的，必须使用该模式（面板会说明原因） */
         }
     }
     st_card = hook_cfg.cur_slot;
-    st_slot = 0;                     /* 在时刻绑定到卡带槽（state_service） */
+    st_slot = 0;                     /* 稍后在 state_service 中绑定到卡带槽 */
     st_prefer = 0xFFu;
     crumb(1u, op, pad_buttons);
     st_seq = 0;
@@ -2585,7 +2397,7 @@ static void combo_service(void) {
     }
     if (hook_cfg.combo_shot && ((pad_buttons & hook_cfg.combo_shot) == hook_cfg.combo_shot)) {
         if (++combo_cnt_shot == 1u) {
-            shot_request();               /* 轻按：按下本身，没有按住 */
+                shot_request();               /* 轻按即触发，不需要持续按住 */
         }
     } else {
         combo_cnt_shot = 0;
@@ -2593,23 +2405,17 @@ static void combo_service(void) {
 }
 
 
-/* ---- SD 持久化 ----------------------------------------------------------
- * 每个槽位都可以在 SD 卡上有文件。菜单只分配一次（8 MiB，
- * 首扇区为标记 "STFR" + ROM CRC + 槽位），并在每次启动时
- * 将文件的区段表（其连续扇区范围）写入槽位的最后
- * 4 KiB，位于镜像范围之外。保存会在 SDRAM 复制后立即镜像到文件，
- * 异步进行（游戏运行时 MCU 流式传输 SDRAM -> SD），
- * 顺序如下：清零扇区覆盖文件的头，映像，头的其余部分，最后是头；
- * 中途断电会留下
- * 一个读起来为空的文件，而不是一个看似合理的损坏状态。
- * 若读取时其 SDRAM 槽位没有有效状态，则先从文件读回。
- * 在读取文件首扇区并发现其带有我们的标记或本 ROM 的状态之前，
- * 绝不写入任何内容，因此错误的表无法触碰
- * 卡上的其他任何东西。 */
-#define SD_TABLE_OFF        0x007C7000u    /* STATE_SLOT_LEN - 0x1000：区段表的旧位置（1.8 之前：每个卡带槽一个） */
-#define SD_RUNS_MAGIC       0x53445231u    /* "SDR1"，然后 n、总扇区数、n x {扇区, file_sector, 计数} */
+/* ---- SD 持久化 ------------------------------------------------------------------
+ * 每个存档槽都可以在 SD 卡上对应一个文件。菜单只需分配一次（8 MiB；首扇区包含“STFR”标记、ROM CRC 和槽号），
+ * 并在每次启动时将文件的运行表（连续扇区范围）写入槽位最后 4 KiB，即镜像范围之外。保存到 SDRAM 后，状态会立即
+ * 异步镜像到文件（游戏运行期间由 MCU 将 SDRAM 数据传输到 SD），顺序为：先将文件头所在扇区清零，再写镜像、其余头部，
+ * 最后写回文件头。若中途断电，文件会被识别为空，而不会成为看似有效的损坏存档。若 SDRAM 槽位中没有有效状态，读档时
+ * 会先从文件读入。只有先读取文件首扇区并确认其中是本程序的标记或当前 ROM 的存档后才会写入，因此错误的运行表不会
+ * 改动卡上的其他数据。 */
+#define SD_TABLE_OFF        0x007C7000u    /* STATE_SLOT_LEN - 0x1000：运行表旧位置（1.8 之前每个卡带槽各有一份） */
+#define SD_RUNS_MAGIC       0x53445231u    /* “SDR1”，后接 n、总扇区数，以及 n 组 {扇区, 文件扇区, 数量} */
 #define SD_RUNS_MAX         64u
-#define SD_FILE_SECTORS     0x3E30u        /* 普通状态文件的扇区数：头（16 KiB）+ 映像（7.75 MiB）+ RSP 的存储器（8 KiB） */
+#define SD_FILE_SECTORS     0x3E30u        /* 普通存档文件的扇区数：头部（16 KiB）+ 镜像（7.75 MiB）+ RSP 存储器（8 KiB） */
 #define SD_MAGIC_FREE       0x53544652u    /* "STFR" */
 #define SC64_CMD_SD_CARD_OP 0x69u          /* 'i' */
 #define SC64_CMD_SD_SECTOR_SET 0x49u       /* 'I' */
@@ -2618,25 +2424,25 @@ static void combo_service(void) {
 #define SD_OP_INIT          1u
 #define SD_INIT_TIMEOUT_TICKS (46875u * 3000u)  /* 3 s */
 #define SD_XFER_TIMEOUT_TICKS (46875u * 8000u)  /* 8 s */
-#define SD_BRAM_SECTOR      (BRAM_BASE + 0x1000u)   /* 数据缓冲区中的暂存扇区 */
+#define SD_BRAM_SECTOR      (BRAM_BASE + 0x1000u)   /* 数据缓冲区中的扇区暂存位置 */
 #define SD_BRAM_SECTOR_PI   0x1FFE1000u
 #define ST_SD_FAIL          11u
-_Static_assert(SD_TABLE_OFF == STATE_SLOT_LEN - 0x1000u, "the run table sits in the slot's last 4 KiB");
+_Static_assert(SD_TABLE_OFF == STATE_SLOT_LEN - 0x1000u, "运行表位于槽位最后 4 KiB");
 _Static_assert(SD_FILE_SECTORS == (STATE_IMAGE_OFF + STATE_IMAGE_LEN + STATE_RSP_LEN) / 512u, "normal file size");
 #define SD_TABLE_OFF_B      0x0080F000u    /* 借用模式：STATE_SLOT_LEN_B - 0x1000 */
-#define SD_FILE_SECTORS_B   0x4030u        /* 借用模式：头（16 KiB）+ 映像（8 MiB）+ RSP 的存储器（8 KiB） */
-_Static_assert(SD_TABLE_OFF_B == STATE_SLOT_LEN_B - 0x1000u, "the run table sits in the borrowed slot's last 4 KiB");
-_Static_assert(SD_FILE_SECTORS_B == (STATE_IMAGE_OFF + STATE_IMAGE_LEN_B + STATE_RSP_LEN) / 512u, "borrowed file size");
-_Static_assert((STATE_ZERO_OFF + 512u) <= STATE_IMAGE_OFF, "the zero sector lies in the head");
+#define SD_FILE_SECTORS_B   0x4030u        /* 借用模式存档文件的扇区数：头部（16 KiB）+ 镜像（8 MiB）+ RSP 存储器（8 KiB） */
+_Static_assert(SD_TABLE_OFF_B == STATE_SLOT_LEN_B - 0x1000u, "运行表位于借用模式槽位最后 4 KiB");
+_Static_assert(SD_FILE_SECTORS_B == (STATE_IMAGE_OFF + STATE_IMAGE_LEN_B + STATE_RSP_LEN) / 512u, "借用模式文件大小");
+_Static_assert((STATE_ZERO_OFF + 512u) <= STATE_IMAGE_OFF, "零扇区必须位于头部区域");
 
 struct sd_run {
-    uint32_t sector;        /* 区段的第一个 SD 扇区 */
-    uint32_t file_sector;   /* 以扇区为单位的文件偏移 */
+    uint32_t sector;        /* 该连续区间在 SD 卡上的首扇区 */
+    uint32_t file_sector;   /* 在文件中的扇区偏移 */
     uint32_t count;
 };
 static struct sd_run sd_runs[SD_RUNS_MAX] = {{0, 0, 0}};
 static uint32_t sd_run_n = 0;
-static uint32_t sd_total = 0;              /* 表覆盖的文件扇区 */
+static uint32_t sd_total = 0;              /* 运行表覆盖的文件扇区数 */
 #if SC64SS_CARD_DIRECT
 static uint32_t cd_xfer(uint32_t fs, uint32_t ram, uint32_t n, uint32_t write);
 static uint32_t cd_begin(uint32_t n, uint32_t scratch);
@@ -2645,45 +2451,40 @@ static uint32_t cd_index[1024] __attribute__((aligned(16)));
 static uint32_t cd_shot_hdr[1024] __attribute__((aligned(16)));
 static uint32_t cd_thumb_slot;
 #endif
-/* 镜像按顺序写入文件段列表（每段是连续的槽位范围） */
+/* 镜像操作按顺序写入文件片段列表（每段对应槽位中的一个连续范围）。 */
 struct sd_seg {
     uint32_t file_sector;
     uint32_t count;
-    uint32_t src;           /* 段首扇区的卡带 PI 地址 */
+    uint32_t src;           /* 该片段首扇区的卡带 PI 地址 */
 };
 static struct sd_seg sd_segs[4] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
 static uint32_t sd_seg_n = 0, sd_seg_i = 0, sd_seg_off = 0;
-/* 镜像分块并限速：一次 8 MiB 写入会独占卡带的 SDRAM，
- * 从卡带流式读取的游戏（Turok 2）在整个写入期间都会卡顿。 */
-#define SD_CHUNK_SECTORS 256u              /* 每条 SD 写命令 128 KiB */
-#define SD_GAP_TICKS     1u                /* 各块在连续的节拍中依次跟随 */
+/* 镜像分块并限速：一次写入 8 MiB 会独占卡带 SDRAM，依赖卡带流式读取的游戏（如《Turok 2》）会在整个写入期间卡顿。 */
+#define SD_CHUNK_SECTORS 256u              /* 每条 SD 写入命令写入 128 KiB */
+#define SD_GAP_TICKS     1u                /* 分块写入安排在连续的空闲 tick 中 */
 static uint32_t sd_chunk_len = 0, sd_gap = 0, sd_inflight = 0;
-/* libdragon 游戏可能自己驱动卡带的命令寄存器（通过 USB 记录日志的
- * 构建），因此在某个节拍发出、在稍后节拍收集的写入在期间对它敞开：
- * 卡带仅在其固件处理命令时才读取命令的两个参数字，而到那时游戏的下一次打印
- * 已将自己的字放在那里。我们的扇区写入带着打印的头作为计数发出，
- * 卡带拒绝了它（参数错误，每个日志构建尝试时都如此）。这样的 ROM
- * 会在节拍内写入每个块，此时游戏无法访问寄存器，并使用更小的块，
- * 使每个节拍的停顿保持短暂。 */
-static uint32_t sd_sync = 0;                 /* 0 尚未决定，1 发出并收集（零售），2 在节拍内 */
+/* libdragon 游戏可能自行操作卡带命令寄存器（例如构建版本通过 USB 输出日志）。若一帧发出写入命令、下一帧才读取结果，
+ * 游戏可能在此期间覆盖命令参数：卡带固件处理到该命令时才读取两个参数字，而游戏下一条日志可能已写入自己的参数。曾因此
+ * 将日志头误当成扇区数量，导致写入命令报参数错误（所有启用日志的构建版本都能复现）。对此类 ROM，在同一 tick 内完成
+ * 每个分块的写入，并缩小分块，以缩短每 tick 的停顿时间。 */
+static uint32_t sd_sync = 0;                 /* 0 尚未确定，1 异步发出并收集结果（零售版），2 在同一 tick 内完成 */
 static uint32_t sd_sync_mode(void) {
     if (sd_sync == 0) sd_sync = rom_is_libdragon() ? 2u : 1u;
     return sd_sync == 2u;
 }
 static void sd_chunk_done(void);
 static void sd_fail(void);
-static uint32_t sd_state = 0;         /* 0 空闲，1 镜像写入进行中，2 上次操作失败 */
+static uint32_t sd_state = 0;         /* 0 空闲，1 正在镜像写入，2 上次操作失败 */
 static uint32_t sd_slot = 0;          /* 正在镜像的槽位（卡带 PI 地址） */
 static uint32_t sd_inited = 0;
-static uint32_t sd_last_error = 0;    /* 失败命令的 DATA0 << 16 | DATA1，或本地代码 */
+static uint32_t sd_last_error = 0;    /* 失败命令的 DATA0 << 16 | DATA1，或本地错误码 */
 static uint32_t sd_writes_done = 0;
 static uint32_t sd_reads_done = 0;
-static uint32_t sd_pending_slot = 0;  /* 等待在 pak 镜像之后的状态镜像 */
+static uint32_t sd_pending_slot = 0;  /* 排在记忆卡镜像之后等待写入的存档槽 */
 
-/* 类似 sc64_command，但有自己的超时并捕获错误字。 */
-/* 游戏可能自己与卡带通信（通过 USB 记录日志的 libdragon 构建共享这些
- * 寄存器）：其自己的命令可能在进行中，或参数已暂存，或结果尚未读取。
- * 等它的命令结束，并在我们的命令之后放回它的两个字。 */
+/* 类似 sc64_command，但使用独立超时时间并捕获错误参数。 */
+/* 游戏可能自行访问卡带（启用 USB 日志的 libdragon 构建会共用这些寄存器）：其命令可能正在执行、参数已写入，或结果尚未读取。
+ * 等待游戏命令完成；执行完我们的命令后，再恢复游戏保存的两个参数字。 */
 static uint32_t sc64_command_long_raw(uint32_t id, uint32_t arg0, uint32_t arg1, uint32_t timeout);
 static uint32_t sc64_foreign_wait(uint32_t timeout) {
     uint32_t sr, start = c0_count();
@@ -2733,7 +2534,7 @@ static uint32_t sc64_command_long_raw(uint32_t id, uint32_t arg0, uint32_t arg1,
     return 1;
 }
 
-/* 发出命令并立即返回；sd_service() 收集结果。 */
+/* 发出命令后立即返回；由 sd_service() 收集结果。 */
 static uint32_t sc64_command_issue(uint32_t id, uint32_t arg0, uint32_t arg1) {
     if (!sc64_foreign_wait(CMD_TIMEOUT_TICKS)) return 0;
     if (!pio_write(SC64_DATA0, arg0)) return 0;
@@ -2757,8 +2558,7 @@ static uint32_t sd_ensure_init(void) {
     return 1;
 }
 
-/* 菜单写入的文件区段表（PIO 读取）：各段必须按顺序从扇区 0
- * 铺满整个文件。 */
+/* 读取菜单写入的文件运行表（通过 PIO 读取）：各连续区间必须按顺序从文件扇区 0 起无缝覆盖文件。 */
 static uint32_t sd_load_runs_at(uint32_t table_pi) {
     uint32_t table = table_pi | 0xA0000000u;
     uint32_t magic = 0, n = 0, total = 0, next = 0;
@@ -2793,7 +2593,7 @@ static uint32_t sd_load_runs_at(uint32_t table_pi) {
 }
 
 
-/* 包含某文件扇区的区段，或 SD_RUNS_MAX */
+/* 返回包含指定文件扇区的连续区间；未找到则返回 SD_RUNS_MAX。 */
 static uint32_t sd_run_of(uint32_t file_sector) {
     for (uint32_t r = 0; r < sd_run_n; r++) {
         if ((file_sector >= sd_runs[r].file_sector) && (file_sector < sd_runs[r].file_sector + sd_runs[r].count)) {
@@ -2808,7 +2608,7 @@ static uint32_t sd_file_sector(uint32_t file_sector) {
     return (r < SD_RUNS_MAX) ? (sd_runs[r].sector + (file_sector - sd_runs[r].file_sector)) : 0;
 }
 
-/* 将文件的首扇区（头）读入 BRAM 暂存扇区。 */
+/* 将文件首扇区（头部）读入 BRAM 扇区暂存区。 */
 static uint32_t sd_read_header_sector(void) {
     uint32_t sec = sd_file_sector(0);
     if (sec == 0) return 0;
@@ -2817,8 +2617,7 @@ static uint32_t sd_read_header_sector(void) {
     return 1;
 }
 
-/* 文件的首扇区必须带有本 ROM 和卡槽的新文件标记，
- * 或是本 ROM 的状态。 */
+/* 文件首扇区必须包含属于当前 ROM 和存储卡槽的新文件标记，或当前 ROM 的存档。 */
 static uint32_t sd_verify_card(uint32_t n) {
     uint32_t w0 = 0, w1 = 0, w2 = 0, w3 = 0, crc1 = 0, crc2 = 0;
     if (!sd_read_header_sector()) return 0;
@@ -2839,7 +2638,7 @@ static uint32_t sd_verify_card(uint32_t n) {
     return 0;
 }
 
-/* 一次 SD_WRITE：当前段的下一个块，绝不跨越区段边界。 */
+/* 执行一次 SD_WRITE：写入当前片段的下一个分块，不能跨越连续区间边界。 */
 static void sd_issue_chunk(void) {
     struct sd_seg *g = &sd_segs[sd_seg_i];
     uint32_t fs = g->file_sector + sd_seg_off;
@@ -2875,12 +2674,11 @@ static void sd_issue_chunk(void) {
     sd_inflight = 1;
 }
 
-/* 开始将卡带槽的状态镜像到卡槽 n 的文件（保存后，或按
- * 请求）；head_only：仅头部的扇区（恢复标记）。 */
+/* 将卡带槽中的存档镜像到存储卡槽 n 对应的文件（存档后或收到请求时）；head_only 为真时仅写入头部扇区（恢复标记）。 */
 #if !SC64SS_CARD_DIRECT
 static uint32_t sd_write_card2(uint32_t n, uint32_t base, uint32_t head_only) {
     uint32_t image_off = 0, image_len = 0, map = card_map_pi(n);
-    if (!map) return 0;                                   /* 此卡槽没有文件 */
+    if (!map) return 0;                                   /* 此存储卡槽没有对应文件 */
     if (sd_state == 1) return 0;
     crumb(4u, base, n);
     if (!sd_ensure_init()) {
@@ -2893,7 +2691,7 @@ static uint32_t sd_write_card2(uint32_t n, uint32_t base, uint32_t head_only) {
         sd_state = 2;
         return 0;
     }
-    /* 槽位的头说明其中有多少是状态 */
+    /* 根据槽位头部确定存档数据的长度 */
     uint32_t hb = base | 0xA0000000u;
     if (!pio_read(hb + 0x0Cu, &image_len) || !pio_read(hb + 0x64u, &image_off) ||
         (image_off < STATE_HDR_LEN) || (image_off & 511u) || (image_len == 0)) {
@@ -2903,13 +2701,11 @@ static uint32_t sd_write_card2(uint32_t n, uint32_t base, uint32_t head_only) {
         return 0;
     }
     uint32_t head = image_off / 512u, isect = (image_len + 511u) / 512u;
-    /* v10 状态将 RSP 的存储器紧跟在映像之后保存（STATE_RSP_LEN）：文件有空间时
-     * 它们随之写入卡（本版本创建的每个文件都有空间；
-     * 在此之前镜像停在映像处，断电后读取的状态从
-     * 卡带存储器仍残留的内容取 RSP 的存储器） */
+    /* v10 起，状态会将 RSP 存储器（STATE_RSP_LEN）保存在镜像之后；文件空间足够时也一并写入存储卡
+     *（本版本创建的所有文件都足够）。此前镜像只写到游戏镜像结束，因此断电后读档会错误地使用卡带内存中残留的 RSP 数据。 */
     if ((head + isect + STATE_RSP_LEN / 512u) <= sd_total) isect += STATE_RSP_LEN / 512u;
     if ((head + isect) > sd_total) {
-        sd_last_error = 0xCCCD0000u | ((head + isect) & 0xFFFFu);   /* 文件对此状态来说太小 */
+        sd_last_error = 0xCCCD0000u | ((head + isect) & 0xFFFFu);   /* 文件空间不足，无法保存此状态 */
         crumb(13u, 15u, sd_last_error);
         sd_state = 2;
         return 0;
@@ -2920,11 +2716,11 @@ static uint32_t sd_write_card2(uint32_t n, uint32_t base, uint32_t head_only) {
         return 0;
     }
     if (head_only) {
-        /* 头部的扇区覆盖文件的，其余文件保持原样 */
+        /* 用槽位头部扇区覆盖文件头部，其余文件内容保持不变 */
         sd_segs[0].file_sector = 0; sd_segs[0].count = STATE_HDR_LEN / 512u; sd_segs[0].src = base;
         sd_seg_n = 1;
     } else {
-        /* 清零扇区先覆盖文件的头，然后是映像、头的其余部分，最后是头 */
+        /* 先用零扇区覆盖文件头部，再写入镜像、头部其余部分，最后写回完整头部 */
         sd_segs[0].file_sector = 0;    sd_segs[0].count = 1;        sd_segs[0].src = base + STATE_ZERO_OFF;
         sd_segs[1].file_sector = head; sd_segs[1].count = isect;    sd_segs[1].src = base + image_off;
         sd_segs[2].file_sector = 1;    sd_segs[2].count = head - 1; sd_segs[2].src = base + 512u;
@@ -2944,7 +2740,7 @@ static uint32_t sd_write_card2(uint32_t n, uint32_t base, uint32_t head_only) {
 }
 
 #else
-/* 直连卡：保存自己写入了文件；恢复标记重写头部的扇区 */
+/* 卡带直连模式：存档时已直接写入文件；设置恢复标记时只需重写头部扇区。 */
 static uint32_t sd_write_card2(uint32_t n, uint32_t base, uint32_t head_only) {
     (void) base;
     if (!head_only) return 1u;
@@ -2953,14 +2749,13 @@ static uint32_t sd_write_card2(uint32_t n, uint32_t base, uint32_t head_only) {
 }
 #endif
 
-/* 按卡带地址：它持有的卡槽（开发邮箱；等待过 pak 镜像的镜像） */
+/* 根据卡带地址查找其中映射的存储卡槽（开发邮箱请求，或等待记忆卡镜像完成的存档）。 */
 static uint32_t CD_UNUSED sd_write_begin(uint32_t slot_base) {
     uint32_t n = card_of_base(slot_base);
     return (n == SLX_NONE) ? 0 : sd_write_card2(n, slot_base, 0);
 }
 
-/* 截图文件的首扇区必须带有本 ROM 和索引的新文件标记：
- * 菜单位于分配文件时写入，之后绝不覆盖其他任何内容。 */
+/* 截图文件首扇区必须包含属于当前 ROM 和索引的新文件标记：该标记由菜单分配文件时写入，之后不会被覆盖。 */
 static uint32_t sd_verify_shot(void) {
     uint32_t w0 = 0, w1 = 0, w2 = 0, crc1 = 0, crc2 = 0;
     if (!sd_read_header_sector()) return 0;
@@ -2974,21 +2769,18 @@ static uint32_t sd_verify_shot(void) {
     return 0;
 }
 
-/* 截图文件中容纳另一帧的空间（单帧 PNG 可能的最大值） */
+/* 检查截图文件是否还有空间保存一帧（按最大 PNG 大小计算）。 */
 static uint32_t shot_room(void) {
     return hook_cfg.shot_sectors && (hook_cfg.shot_count < SHOT_ENTRIES_MAX) &&
            ((hook_cfg.shot_fill + FRAME_STASH_LEN / 512u) <= hook_cfg.shot_sectors);
 }
 
-/* 一张截图（帧暂存区中 len 字节的 PNG）追加到截图文件：
- * PNG 写入填充位置，然后是带有新计数和该截图条目的头块
- * （先更新卡带上的副本；头之前失败的写入会让文件的计数
- * 保持原样）。若状态的镜像正在进行，它等待轮到自己
- * （在其完成之前不会重用暂存区）。 */
+/* 将截图追加到截图文件：先将暂存区中长度为 len 的 PNG 写入当前空闲位置，再写入更新后的头部块（截图数量和条目）。
+ * 先更新卡带上的头部副本；若头部写入前失败，文件中的截图数量仍保持原值。若存档镜像正在进行，则等待其完成后再写入
+ *（在此之前不会复用画面暂存区）。 */
 #if SC64SS_CARD_DIRECT
-/* 直连卡：PNG 已在文件中（shot_capture 在填充位置流式写入）；
- * 头块获得条目、计数和新填充位置，并写入文件的首批扇区，
- * 扇区 0 最后 */
+/* 卡带直连模式：PNG 已由 shot_capture 直接写入文件空闲位置；接下来更新头部块中的条目、截图数量和空闲位置，
+ * 并写入文件起始扇区，扇区 0 最后写入。 */
 static void shot_write_failed(void);
 static uint32_t sd_write_begin_shot(uint32_t len) {
     uint32_t sectors = (len + 511u) / 512u, i = hook_cfg.shot_count;
@@ -3070,7 +2862,7 @@ static uint32_t sd_write_begin_shot(uint32_t len) {
     return (sd_state == 1) ? 1u : 0u;
 }
 
-/* 截图写入失败：文件的头仍显示之前的计数 */
+/* 截图写入失败：文件头部仍保留写入前的截图数量。 */
 static void shot_write_failed(void) {
     hook_cfg.shot_fill = shot_fill0;
     hook_cfg.shot_count = shot_count0;
@@ -3083,22 +2875,22 @@ static void shot_write_failed(void) {
 #endif
 
 
-/* 每个 VI 节拍：收集进行中的写入，启动下一个块。 */
-static uint32_t sd_retry = 0;          /* 错误读取后再次发出的块 */
+/* 每个 VI tick 收集正在执行的写入结果，并开始写入下一个分块。 */
+static uint32_t sd_retry = 0;          /* 读取到错误结果后重新发出的分块次数 */
 
-/* 永久失败的写入：镜像停止，排在后面的截图也会丢失 */
+/* 写入最终失败：停止镜像，排队等待的截图也会丢失。 */
 static void sd_fail(void) {
     sd_state = 2;
     sd_inflight = 0;
     if (sd_kind == 1u) {
         shot_write_failed();
-        feedback_show("SCREENSHOT LOST");
+        feedback_show("截图丢失");
     }
     sd_kind = 0;
     sd_shot_pending = 0;
 }
 
-/* 一块已写入：下一块在下一节拍，或镜像完成（排在后面的开始） */
+/* 一个分块写入完成：下一个 tick 继续写入；全部完成后启动排队等待的镜像操作。 */
 static void sd_chunk_done(void) {
     sd_inflight = 0;
     sd_retry = 0;
@@ -3112,13 +2904,13 @@ static void sd_chunk_done(void) {
         sd_kind = 0;
         sd_writes_done++;
         crumb(12u, sd_writes_done, 0);
-        rom_write_set(0);             /* 以防冻结结束时的“关闭”丢失 */
-        if (sd_shot_pending) {        /* 有截图排在此之后（其帧在暂存区中） */
+        rom_write_set(0);             /* 防止冻结结束时的“关闭写入”命令丢失 */
+        if (sd_shot_pending) {        /* 有截图在此操作后等待写入（画面仍保存在暂存区） */
             sd_shot_pending = 0;
             sd_write_begin_shot(sd_shot_len);
             return;
         }
-        if (sd_pending_slot) {        /* 有状态镜像排在此之后 */
+        if (sd_pending_slot) {        /* 有存档镜像在此操作后等待写入 */
             uint32_t slot = sd_pending_slot;
             sd_pending_slot = 0;
             sd_write_begin(slot);
@@ -3138,8 +2930,7 @@ static void sd_service(void) {
             pio_read(SC64_DATA1, &d1);
             sd_last_error = (d0 << 16) | (d1 & 0xFFFFu);
             if (++sd_retry <= 3u) {
-                sd_inflight = 0;          /* 相同的块再来一次：错误读取可能是游戏自己的
-                                           * 命令（通过 USB 记录日志的构建） */
+                sd_inflight = 0;          /* 重试同一分块：读到的错误可能属于游戏自己的命令（启用了 USB 日志的构建版本） */
                 sd_gap = 0;
                 return;
             }
@@ -3149,11 +2940,11 @@ static void sd_service(void) {
         sd_chunk_done();
         return;
     }
-    if (++sd_gap < SD_GAP_TICKS) return;        /* 放行游戏的卡带读取 */
+    if (++sd_gap < SD_GAP_TICKS) return;        /* 给游戏留出从卡带读取数据的时间 */
     sd_issue_chunk();
 }
 
-/* 将已加载区段的文件扇区 [from, to) 读入基址处的卡带存储器。 */
+/* 将已加载运行表的文件扇区 [from, to) 读取到卡带内存 base 地址处。 */
 static uint32_t sd_read_range(uint32_t base, uint32_t from, uint32_t to) {
     for (uint32_t r = 0; r < sd_run_n; r++) {
         uint32_t f0 = sd_runs[r].file_sector, f1 = f0 + sd_runs[r].count;
@@ -3168,9 +2959,8 @@ static uint32_t sd_read_range(uint32_t base, uint32_t from, uint32_t to) {
     return 1;
 }
 
-/* 将卡槽 n 的文件读入基址处的卡带槽（同步，期间游戏冻结）：
- * 先读扇区 1..，最后读头部扇区，因此中断的读取不会在不完整的映像上
- * 留下有效头。文件不含本 ROM 的状态时返回 0。 */
+/* 将存储卡槽 n 对应的文件读入卡带槽 base（同步执行，期间游戏被冻结）：先读扇区 1 及之后的数据，最后读头部扇区，
+ * 这样若读取中断，部分镜像不会带有有效头部。若文件中没有当前 ROM 的存档则返回 0。 */
 static uint32_t CD_UNUSED sd_read_card(uint32_t n, uint32_t base) {
     uint32_t w0 = 0, ver = 0, image_len = 0, image_off = 0, h1 = 0, h2 = 0, crc1 = 0, crc2 = 0, map = card_map_pi(n);
     if (!map || (sd_state == 1u)) return 0;
@@ -3180,12 +2970,9 @@ static uint32_t CD_UNUSED sd_read_card(uint32_t n, uint32_t base) {
         sd_state = 2;
         return 0;
     }
-    /* 头部扇区说明它是否为状态及长度。长度对照槽位容量
-     * （STATE_IMAGE_LEN_B）检查，而不是此放置的映像：在卡带放置中
-     * 制作的全 RAM 状态也会为常驻钩子读回，其读取将其钳制到
-     * 7.75 MiB（hdr_status 也是如此）；若对照 image_len_max() 检查则会拒绝，
-     * 断电后的恢复或读取会得到
-     * “无状态” */
+    /* 头部扇区用于识别存档并确定其长度。应按槽位容量 STATE_IMAGE_LEN_B 检查，而非按当前布局的镜像容量检查：
+     * 卡带布局创建的全 RAM 存档也必须能由常驻 hook 读取；常驻 hook 会将加载长度限制为 7.75 MiB（hdr_status 也相同）。
+     * 若按 image_len_max() 检查则会拒绝该文件，导致恢复启动或断电后读档时报告“无存档”。 */
     pio_read(SD_BRAM_SECTOR + 0x00, &w0);
     pio_read(SD_BRAM_SECTOR + 0x04, &ver);
     pio_read(SD_BRAM_SECTOR + 0x0C, &image_len);
@@ -3201,7 +2988,7 @@ static uint32_t CD_UNUSED sd_read_card(uint32_t n, uint32_t base) {
         return 0;
     }
     uint32_t total = (image_off + image_len + 511u) / 512u;
-    if ((total + STATE_RSP_LEN / 512u) <= sd_total) total += STATE_RSP_LEN / 512u;   /* 映像之后的 RSP 存储器 */
+    if ((total + STATE_RSP_LEN / 512u) <= sd_total) total += STATE_RSP_LEN / 512u;   /* 镜像之后保存的 RSP 存储器 */
     if (total > sd_total) {
         sd_last_error = 0xCCCE0000u | (total & 0xFFFFu);
         return 0;
@@ -3215,15 +3002,15 @@ static uint32_t CD_UNUSED sd_read_card(uint32_t n, uint32_t base) {
     return 1;
 }
 
-/* 按卡带地址（开发邮箱；读取的后备路径） */
+/* 根据卡带地址读取对应存档（开发邮箱请求或读档备用路径）。 */
 static uint32_t CD_UNUSED sd_read_slot(uint32_t slot_base) {
     uint32_t n = card_of_base(slot_base);
     return (n == SLX_NONE) ? 0 : sd_read_card(n, slot_base);
 }
 
-/* 将文件的头部（头和缩略图）读入暂存区域，供面板使用 */
+/* 将文件头部（头信息和缩略图）读入面板使用的暂存区。 */
 #if SC64SS_CARD_DIRECT
-static uint32_t sd_read_head(uint32_t n) {    /* 直连卡：面板的 thumb_draw 自己读取文件 */
+static uint32_t sd_read_head(uint32_t n) {    /* 卡带直连模式：面板的 thumb_draw 会直接读取文件 */
     if (!cd_begin(n, 0)) return 0;
     cd_thumb_slot = n;
     return 1u;
@@ -3237,14 +3024,11 @@ static uint32_t sd_read_head(uint32_t n) {
 #endif
 
 
-/* ---- 卡槽 ---------------------------------------------------------------
- * 菜单在启动时写入的索引（SLOT_INDEX_PI）和映射（SLOT_MAPS_PI）。
- * 钩子保持索引：保存填充一个条目，删除清除一个条目，卡带
- * 表说明每个卡带槽持有哪个卡槽（即缓存），最近最少使用的
- * 先淘汰。每次写入都是一次 PIO 存储，期间让卡带可写。 */
+/* ---- 存储卡槽 -------------------------------------------------------------------
+ * 启动时由菜单写入索引（SLOT_INDEX_PI）和映射表（SLOT_MAPS_PI）。hook 会维护索引：存档时填充条目，删除时清除条目；
+ * 卡带表则记录每个卡带槽当前缓存的存储卡槽，按最近最少使用策略优先淘汰。每次写入都会在前后开启和关闭卡带写入权限。 */
 #if SC64SS_CARD_DIRECT
-/* 直连卡：索引是菜单构建的索引的 RAM 副本（cd_tables_init）；文件
- * 是真相，菜单每次启动都从文件重建它 */
+/* 卡带直连模式：索引是菜单在 RAM 中创建的副本（cd_tables_init）；文件是权威数据，菜单每次启动时都会据此重建索引。 */
 static uint32_t slx_rd(uint32_t off, uint32_t *v) {
     if (off >= sizeof(cd_index)) return 0;
     *v = cd_index[off / 4u];
@@ -3264,7 +3048,7 @@ static uint32_t slx_wr(uint32_t off, uint32_t v) {
 }
 #endif
 
-/* 索引列出的卡槽（0：无索引） */
+/* 索引记录的存储卡槽数量（0 表示没有索引）。 */
 static uint32_t card_count(void) {
     uint32_t magic = 0, n = 0;
     if (!slx_rd(0, &magic) || (magic != SLX_MAGIC) || !slx_rd(4u, &n)) return 0;
@@ -3272,7 +3056,7 @@ static uint32_t card_count(void) {
     return (n < hook_cfg.card_n) ? n : hook_cfg.card_n;
 }
 
-/* 卡槽的条目：状态（0 = 空；持有它的卡带槽 + 1 位于位 8..15）、日期、时间 */
+/* 存储卡槽条目：状态（0 表示空；位 8..15 为其所在卡带槽编号 + 1）、日期和时间。 */
 static uint32_t card_info(uint32_t n, uint32_t *state, uint32_t *date, uint32_t *time) {
     uint32_t off = SLX_CARD + 12u * n;
     *state = 0;
@@ -3285,7 +3069,7 @@ static uint32_t card_info(uint32_t n, uint32_t *state, uint32_t *date, uint32_t 
     return 1;
 }
 
-/* 卡槽扇区映射的卡带地址（0 = 无）；直连卡：映射在闪存中 */
+/* 存储卡槽扇区映射表的卡带地址（0 表示无）；卡带直连模式下映射表位于闪存。 */
 #if SC64SS_CARD_DIRECT
 #define MAPS_PI_CUR CD_MAPS_PI
 #else
@@ -3301,15 +3085,14 @@ static uint32_t card_map_pi(uint32_t n) {
     return MAPS_PI_CUR + off;
 }
 
-/* 卡带槽持有的卡槽（SLX_NONE：空闲） */
+/* 查询卡带槽缓存的存储卡槽（SLX_NONE 表示空闲）。 */
 static uint32_t cart_card(uint32_t p) {
     uint32_t v = 0;
     if ((p >= hook_cfg.slots_n) || !slx_rd(SLX_CART + 8u * p, &v) || (v == 0)) return SLX_NONE;
     return v - 1u;
 }
 
-/* 卡带地址背后的卡槽：它所持有的那个，否则为其自身编号（开发
- * 邮箱和等待中的镜像按地址指定卡带槽） */
+/* 查询卡带地址对应的存储卡槽：优先返回其中缓存的槽位，否则返回卡带槽编号（开发邮箱请求和等待中的镜像操作使用卡带地址）。 */
 static uint32_t card_of_base(uint32_t base) {
     uint32_t p = sd_slot_index(base);
     if (p >= CFG_SLOTS_MAX) return SLX_NONE;
@@ -3317,7 +3100,7 @@ static uint32_t card_of_base(uint32_t base) {
     return (n != SLX_NONE) ? n : p;
 }
 
-/* 索引写入需要卡带可写；调用者的设置之后恢复 */
+/* 写入索引前需开放卡带写入权限；完成后恢复调用方原有设置。 */
 static uint32_t slx_wren(void) {
     uint32_t was = rom_write_enabled;
     if (!rom_write_set(1u)) return 0xFFu;
@@ -3327,8 +3110,8 @@ static void slx_wrdone(uint32_t was) {
     if ((was != 0xFFu) && !was) rom_write_set(0);
 }
 
-/* 保存到卡槽 n 后：从头部取条目（保留卡带槽字节）；第 16 位
- * 表示映像是常驻放置的 7.75 MiB（在开启慢动作时保存） */
+/* 存档到存储卡槽 n 后更新索引：从头部获取条目信息并保留卡带槽编号；位 16 表示镜像为常驻布局的 7.75 MiB
+ *（即存档时启用了慢动作）。 */
 static void card_set(uint32_t n, uint32_t flags, uint32_t date, uint32_t time, uint32_t image_len) {
     uint32_t st = 0, off = SLX_CARD + 12u * n;
     if (n >= card_count()) return;
@@ -3341,14 +3124,12 @@ static void card_set(uint32_t n, uint32_t flags, uint32_t date, uint32_t time, u
     slx_wrdone(was);
 }
 
-/* 卡槽 n 对应的卡带槽：正在持有它的那个，否则空闲的，否则是
- * 最近最少使用且镜像未在进行或等待中的；`prefer` 指定一个（0xFF：
- * 任意）。被淘汰的卡槽忘记其卡带槽，且卡带槽的头部魔数
- * 首先清零，因此中途停止的保存或读取不会让其他状态的头留在
- * 不完整的映像上。带 `read` 时读入文件。无法取得时返回 0。 */
+/* 为存储卡槽 n 分配卡带槽：优先使用当前缓存它的槽，其次空闲槽，最后选择未参与镜像且最久未使用的槽；`prefer` 指定优先槽
+ *（0xFF 表示任意）。被淘汰的存储卡槽会解除与卡带槽的关联，并先清零卡带槽头部标记；这样保存或读取中途失败时，部分镜像上
+ * 不会留有其他存档的有效头部。`read` 为真时同时从文件读入数据。无可用槽时返回 0。 */
 #if SC64SS_CARD_DIRECT
-/* 直连卡：无需绑定卡带槽；卡槽必须存在（读取时还必须持有状态），
- * 实现体通过 st_card 流式传输。令牌代替卡带地址。 */
+/* 卡带直连模式无需绑定卡带槽：存储卡槽必须存在（读档时还必须有存档），数据主体通过 st_card 流式传输。
+ * 使用令牌代替卡带地址。 */
 static uint32_t card_bind(uint32_t n, uint32_t read, uint32_t prefer) {
     uint32_t st = 0;
     (void) prefer;
@@ -3364,7 +3145,7 @@ static uint32_t card_bind(uint32_t n, uint32_t read, uint32_t prefer) {
     if (k > CFG_SLOTS_MAX) k = CFG_SLOTS_MAX;
     slx_rd(SLX_LRU, &lru);
     lru++;
-    if (st & 0xFF00u) {                                   /* 已在卡带中 */
+        if (st & 0xFF00u) {                                   /* 已缓存在卡带中 */
         p = ((st >> 8) & 0xFFu) - 1u;
         if ((p < k) && hook_cfg.slots[p]) {
             uint32_t was = slx_wren();
@@ -3383,7 +3164,7 @@ static uint32_t card_bind(uint32_t n, uint32_t read, uint32_t prefer) {
         for (uint32_t i = 0; i < k; i++) {
             uint32_t base = hook_cfg.slots[i], c = 0, stamp = 0;
             if (!base) continue;
-            if (((sd_state == 1u) && (sd_slot == base)) || (sd_pending_slot == base)) continue;   /* 其镜像正在流式传输 */
+            if (((sd_state == 1u) && (sd_slot == base)) || (sd_pending_slot == base)) continue;   /* 正在镜像此槽位 */
             slx_rd(SLX_CART + 8u * i, &c);
             if (c == 0) {                                 /* 空闲 */
                 p = i;
@@ -3400,12 +3181,12 @@ static uint32_t card_bind(uint32_t n, uint32_t read, uint32_t prefer) {
     uint32_t base = hook_cfg.slots[p], old = cart_card(p);
     uint32_t was = slx_wren();
     if (was == 0xFFu) return 0;
-    if ((old != SLX_NONE) && (old != n)) {                /* 被淘汰的卡槽忘记其卡带槽 */
+    if ((old != SLX_NONE) && (old != n)) {                /* 被淘汰的存储卡槽解除卡带槽关联 */
         uint32_t ost = 0;
         slx_rd(SLX_CARD + 12u * old, &ost);
         slx_wr(SLX_CARD + 12u * old, ost & 0xFFu);
     }
-    pio_write(0xA0000000u | (base + STATE_HDR_OFF), 0);   /* 不让其他状态的头留在接下来写入的内容上 */
+    pio_write(0xA0000000u | (base + STATE_HDR_OFF), 0);   /* 清除旧头部，防止部分写入伪装成其他存档 */
     slx_wr(SLX_CART + 8u * p, n + 1u);
     slx_wr(SLX_CART + 8u * p + 4u, lru);
     slx_wr(SLX_LRU, lru);
@@ -3425,10 +3206,9 @@ static uint32_t card_bind(uint32_t n, uint32_t read, uint32_t prefer) {
 }
 #endif
 
-/* 删除卡槽 n：新文件标记覆盖其文件的首扇区（在此写出，
- * 游戏冻结），索引条目清除，其卡带槽释放。 */
+/* 删除存储卡槽 n：在游戏冻结期间将新文件标记写到文件首扇区，清除索引条目并释放对应卡带槽。 */
 #if SC64SS_CARD_DIRECT
-/* 直连卡：通过窗口将新文件标记覆盖文件首扇区，清除 RAM 条目 */
+/* 卡带直连模式：通过数据窗口将新文件标记写到文件首扇区，并清除 RAM 中的索引条目。 */
 static uint32_t card_delete(uint32_t n) {
     uint32_t st = 0, crc1 = 0, crc2 = 0;
     if (!card_info(n, &st, 0, 0) || !cd_begin(n, 0)) return 0;
@@ -3462,7 +3242,7 @@ static uint32_t card_delete(uint32_t n) {
     pio_write(s + 4u, crc1);
     pio_write(s + 8u, crc2);
     pio_write(s + 12u, n);
-    if (st & 0xFF00u) {                                   /* 其卡带槽再次空闲 */
+    if (st & 0xFF00u) {                                   /* 重新释放其卡带槽 */
         uint32_t p = ((st >> 8) & 0xFFu) - 1u;
         if ((p < hook_cfg.slots_n) && hook_cfg.slots[p]) {
             pio_write(0xA0000000u | (hook_cfg.slots[p] + STATE_HDR_OFF), 0);
@@ -3497,23 +3277,19 @@ static uint32_t card_delete(uint32_t n) {
 #endif
 
 #if SC64SS_CARD_DIRECT
-/* ---- 直连卡模式：流式传输原语 ------------------------------------------
- * 传输通过数据缓冲区中的窗口在 RAM（PI 可 DMA 的任何 8 字节对齐地址）和
- * 已加载区段的文件之间移动整扇区，每条命令最多
- * CD_WIN_SECTORS，绝不跨越区段边界。卡带在每次传输后按计数推进其扇区，
- * 因此仅当位置变化时才发出 SD_SECTOR_SET。
- * 调用者必须写回（写入）或无效化（读取）RAM 缓冲区的缓存行：
- * dcache_writeback_all 两者都做。 */
+/* ---- 卡带直连模式：流式传输原语 ---------------------------------------------------------
+ * 通过数据缓冲区中的窗口，在 RAM（PI DMA 支持的任意 8 字节对齐地址）与已加载运行表的文件之间传输完整扇区。每条命令最多
+ * 传输 CD_WIN_SECTORS 个扇区，且不能跨越连续区间边界。每次传输后，卡带扇区位置会按传输数量自动递增，因此只有位置变化时
+ * 才发送 SD_SECTOR_SET。调用方必须在写入前回写 RAM 缓存行，或在读取前使其失效；dcache_writeback_all 会同时执行这两项操作。 */
 static uint32_t cd_index[1024] __attribute__((aligned(16))) = {0};
 static uint32_t cd_shot_hdr[1024] __attribute__((aligned(16))) = {0};
 static uint32_t cd_thumb_slot = 0;
 static uint32_t cd_inited = 0;
-static uint32_t cd_next_sec = 0;        /* 上次传输后的卡位置（0：未知） */
-static uint32_t cd_xfers = 0;           /* 诊断：已完成的传输 */
-static uint32_t cd_stash_sec = 0;       /* 卡带借用：暂存文件的首扇区（闪存表） */
-static uint32_t cd_image_xfer = 0;      /* 卡带借用：进行中的传输是映像的（钩子下方的区域
-                                         * 此时来自/去往暂存文件）；钩子自己的缓冲区也位于
-                                         * 该区域中，绝不能走那条路径 */
+    static uint32_t cd_next_sec = 0;        /* 上次传输后的卡片位置（0 表示未知） */
+    static uint32_t cd_xfers = 0;           /* 诊断：已完成传输次数 */
+    static uint32_t cd_stash_sec = 0;       /* 卡带借用模式：暂存文件在卡片上的首扇区（由闪存表提供） */
+    static uint32_t cd_image_xfer = 0;      /* 卡带借用模式：当前传输属于游戏镜像（hook 下方区域改从暂存文件读写）；
+                                             * hook 自身缓冲区也位于该区域，不能走此路径 */
 
 static uint32_t cd_xfer(uint32_t fs, uint32_t ram, uint32_t n, uint32_t write) {
     while (n) {
@@ -3529,20 +3305,19 @@ static uint32_t cd_xfer(uint32_t fs, uint32_t ram, uint32_t n, uint32_t write) {
         uint32_t sec = sd_runs[r].sector + (fs - sd_runs[r].file_sector);
         uint32_t phys = ram & 0x1FFFFFFFu;
         if (borrowed_mode() && cd_image_xfer && (phys < 0x00800000u)) {
-            /* 卡带借用：钩子下方的区域本次访问在暂存文件中，因此
-             * 其字节通过窗口在两个文件之间移动，不涉及 RAM；块
-             * 在区域边缘停止 */
+            /* 卡带借用模式：本次访问期间 hook 下方区域保存在暂存文件中，因此在两个文件之间通过窗口复制数据，不经由 RAM；
+             * 每个分块都在该区域边界处停止。 */
             if ((phys < 0x007D0000u) && ((phys + k * 512u) > 0x007D0000u)) k = (0x007D0000u - phys) / 512u;
             if ((phys < 0x007F0000u) && (phys >= 0x007D0000u) && ((phys + k * 512u) > 0x007F0000u)) k = (0x007F0000u - phys) / 512u;
             if ((phys >= 0x007D0000u) && (phys < 0x007F0000u)) {
                 uint32_t ss = cd_stash_sec + (phys - 0x007D0000u) / 512u;
                 if (!cd_stash_sec) { sd_last_error = 0xEEEA0000u; cd_next_sec = 0; return 0; }
-                if (write) {                          /* 暂存区的扇区 -> 窗口 -> 文件的扇区 */
+                if (write) {                          /* 暂存文件扇区 -> 窗口 -> 目标文件 */
                     if (!sc64_command_long(SC64_CMD_SD_SECTOR_SET, ss, 0, CMD_TIMEOUT_TICKS) ||
                         !sc64_command_long(SC64_CMD_SD_READ, CD_WIN_PI, k, SD_XFER_TIMEOUT_TICKS) ||
                         !sc64_command_long(SC64_CMD_SD_SECTOR_SET, sec, 0, CMD_TIMEOUT_TICKS) ||
                         !sc64_command_long(SC64_CMD_SD_WRITE, CD_WIN_PI, k, SD_XFER_TIMEOUT_TICKS)) { cd_next_sec = 0; return 0; }
-                } else {                              /* 文件的扇区 -> 窗口 -> 暂存区的扇区 */
+                } else {                              /* 目标文件扇区 -> 窗口 -> 暂存文件 */
                     if (!sc64_command_long(SC64_CMD_SD_SECTOR_SET, sec, 0, CMD_TIMEOUT_TICKS) ||
                         !sc64_command_long(SC64_CMD_SD_READ, CD_WIN_PI, k, SD_XFER_TIMEOUT_TICKS) ||
                         !sc64_command_long(SC64_CMD_SD_SECTOR_SET, ss, 0, CMD_TIMEOUT_TICKS) ||
@@ -3577,30 +3352,27 @@ static uint32_t cd_xfer(uint32_t fs, uint32_t ram, uint32_t n, uint32_t write) {
     return 1u;
 }
 
-/* 卡槽 n 的文件（或临时文件）：已加载其区段，已检查其首扇区
- * （本 ROM 的状态，或它的新文件标记） */
+/* 加载存储卡槽 n（或临时文件）的运行表，并验证首扇区（必须是当前 ROM 的存档或新文件标记）。 */
 static uint32_t cd_begin(uint32_t n, uint32_t scratch) {
     uint32_t map = scratch ? CD_SCRATCH_TABLE_PI : card_map_pi(n);
     cd_next_sec = 0;
     if (!map || !sd_ensure_init() || !sd_load_runs_at(map)) return 0;
     if (!sd_verify_card(scratch ? CD_SCRATCH_N : n)) return 0;
-    cd_next_sec = 0;                    /* （读取头部扇区移动了卡的位置） */
+    cd_next_sec = 0;                    /* 读取头部扇区后，卡片位置已改变 */
     return 1u;
 }
 
-/* st_hdr 覆盖文件的前 4 KiB：扇区 1..7，然后 0（其校验和由调用者计算） */
+/* 将 st_hdr 写入文件起始 4 KiB：先写扇区 1..7，再写扇区 0（校验和由调用方计算）。 */
 static uint32_t cd_write_header(void) {
     dcache_writeback_all();
     return cd_xfer(1u, (uint32_t)(uintptr_t)&st_hdr + 512u, STATE_HDR_LEN / 512u - 1u, 1u) &&
            cd_xfer(0, (uint32_t)(uintptr_t)&st_hdr, 1u, 1u);
 }
 
-/* 从闪存副本读入索引和截图头，仅一次；供 PC 使用的 cfg 镜像。
- * 卡带借用：每次访问都从 blob 的新副本开始，因此 cfg 来自
- * 镜像（访问之间的真相），索引从文件的首扇区重建，
- * 截图头从其文件读取，暂存文件的扇区从闪存表读取。 */
+/* 从闪存副本读取一次索引和截图头部，并为 PC 保存配置镜像。卡带借用模式下每次访问都从 blob 的新副本开始，因此配置从镜像
+ * 恢复（镜像在两次访问间保存真实状态）；索引根据各文件首扇区重建，截图头部从文件读取，暂存文件扇区号从闪存表读取。 */
 static void cd_tables_init(void) {
-    lp_alt_layout = (hook_cfg.spare >> 17) & 1u;   /* 备选向量页布局：启动的字位于别处 */
+    lp_alt_layout = (hook_cfg.spare >> 17) & 1u;   /* 备用向量页布局：启动指令位于其他位置 */
     if (cd_inited) return;
     for (uint32_t i = 0; i < 1024u; i++) {
         uint32_t v = 0;
@@ -3654,20 +3426,18 @@ static void cd_tables_init(void) {
     cd_inited = 1u;
 }
 
-/* 直连卡：状态直接写入卡上的文件（卡槽 st_card，或实时 FreeCam 的临时
- * 文件），通过窗口，全程游戏冻结。文件布局
- * 与每个构建写入的相同：清零扇区先覆盖头（中断的写入
- * 不留下有效状态），然后是映像、RSP 的存储器、缩略图和头部
- * 的零、头部的扇区 1..7，最后是扇区 0。 */
+/* 卡带直连模式：游戏全程冻结时，通过窗口将存档直接写入存储卡文件（存储卡槽 st_card，或实时自由镜头的临时文件）。
+ * 所有构建版本使用相同文件布局：先用零扇区覆盖头部（写入中断时不会留下有效存档），再写入镜像、RSP 存储器、缩略图和头部
+ * 剩余零数据，最后写入头部扇区 1..7，再写扇区 0。 */
 static uint32_t cd_save_body(uint32_t cause, uint32_t mi) {
     uint32_t scratch = st_view_live;
     state_capture(cause, mi);
-    if (borrowed_mode()) borrow_diag_words(1u);   /* entry.S 阶段标记下方游戏的原始字，用于映像 */
+    if (borrowed_mode()) borrow_diag_words(1u);   /* 保存游戏在 entry.S 阶段标记下方的原始数据，作为镜像内容 */
     dcache_writeback_all();
     uint32_t ilen = st_hdr.image_len, roff = STATE_IMAGE_OFF + ilen;
     if (!cd_begin(st_card, scratch)) return ST_SD_FAIL;
     if (((roff + STATE_RSP_LEN) / 512u) > sd_total) {
-        sd_last_error = 0xCCCD0000u | (((roff + STATE_RSP_LEN) / 512u) & 0xFFFFu);   /* 文件对此状态来说太小 */
+        sd_last_error = 0xCCCD0000u | (((roff + STATE_RSP_LEN) / 512u) & 0xFFFFu);   /* 文件空间不足，无法容纳此状态 */
         return ST_SD_FAIL;
     }
     st_hdr.rsp_gpr[0] = 0;
@@ -3680,17 +3450,17 @@ static uint32_t cd_save_body(uint32_t cause, uint32_t mi) {
     st_hdr.regions[0].arg = rsp_loop_pc ? rsp_loop_pc : SP_PC_REG;
     st_hdr.regions_n = 1u;
     st_hdr.card_slot = scratch ? 0 : (st_card + 1u);
-    /* 1. 清零扇区覆盖文件的头 */
+    /* 1. 用零扇区覆盖文件头部 */
     for (uint32_t i = 0; i < sizeof(bounce) / 4u; i++) {
         ((vu32 *)bounce)[i] = 0;
     }
     dcache_writeback_all();
     if (!cd_xfer(0, (uint32_t)(uintptr_t)bounce, 1u, 1u)) return ST_SD_FAIL;
-    /* 2. 映像，来自 RAM（卡带借用：钩子下方的区域来自暂存文件） */
+    /* 2. 从 RAM 写入镜像（卡带借用模式下，hook 下方区域从暂存文件复制） */
     cd_image_xfer = 1u;
     if (!cd_xfer(STATE_IMAGE_OFF / 512u, STATE_IMAGE_BASE, ilen / 512u, 1u)) { cd_image_xfer = 0; return ST_SD_FAIL; }
     cd_image_xfer = 0;
-    /* 3. RSP 的存储器（先 DMEM，后 IMEM），通过 RSP 缓冲区 */
+    /* 3. 通过 RSP 缓冲区写入 RSP 存储器（先 DMEM，再 IMEM） */
     for (uint32_t half = 0; half < 2u; half++) {
         const vu32 *src = (const vu32 *)(0xA4000000u + half * 0x1000u);
         for (uint32_t i = 0; i < 1024u; i++) {
@@ -3699,7 +3469,7 @@ static uint32_t cd_save_body(uint32_t cause, uint32_t mi) {
         dcache_writeback_all();
         if (!cd_xfer(roff / 512u + half * 8u, (uint32_t)(uintptr_t)st_spmem, 8u, 1u)) return ST_SD_FAIL;
     }
-    /* 4. 头的扇区 8..31：缩略图（19 个扇区），然后零直到映像 */
+    /* 4. 写入头部扇区 8..31：先写缩略图（19 个扇区），再用零填充至镜像起始位置 */
     if (thumb_ready) {
         dcache_writeback_all();
         if (!cd_xfer(STATE_THUMB_OFF / 512u, (uint32_t)(uintptr_t)thumb_buf, (THUMB_BYTES + 511u) / 512u, 1u)) return ST_SD_FAIL;
@@ -3710,7 +3480,7 @@ static uint32_t cd_save_body(uint32_t cause, uint32_t mi) {
         if (!cd_xfer(STATE_THUMB_OFF / 512u + sizeof(bounce) / 512u, (uint32_t)(uintptr_t)bounce,
                      STATE_IMAGE_OFF / 512u - STATE_THUMB_OFF / 512u - sizeof(bounce) / 512u, 1u)) return ST_SD_FAIL;
     }
-    /* 5. 头：扇区 1..7，然后扇区 0 */
+    /* 5. 写入头部：先写扇区 1..7，再写扇区 0 */
     st_hdr.dma_ticks = st_dma_ticks;
     st_hdr.wait_frames = st_wait;
     st_hdr.checksum = 0;
@@ -3719,9 +3489,8 @@ static uint32_t cd_save_body(uint32_t cause, uint32_t mi) {
     return ST_OK;
 }
 
-/* 直连卡：状态从卡上的文件通过窗口进入 RAM：先读头以进行检查
- * （标记或其他 ROM 的状态在此停止，RAM 不受影响），然后是映像
- * （显示缓冲区的块最后），然后 RSP 的存储器。 */
+/* 卡带直连模式：通过窗口将存储卡文件中的状态读入 RAM。先读取头部并进行校验（若是标记或其他 ROM 的存档，则在此停止且不改动
+ * RAM），再读取镜像，最后读取当前显示缓冲区所在分块，之后读取 RSP 存储器。 */
 static uint32_t cd_load_body(void) {
     struct state_hdr *h = &st_hdr;
     uint32_t crc1 = 0, crc2 = 0, ds, dl;
@@ -3737,15 +3506,15 @@ static uint32_t cd_load_body(void) {
         return ST_NO_STATE;
     }
     dcache_writeback_all();
-    boot_words_copy(0);           /* 本次启动的引擎入口字，在复制后放回 */
+    boot_words_copy(0);           /* 暂存本次启动的引擎入口指令，复制后恢复 */
     uint32_t ilen = h->image_len, ioff = h->image_off;
     if (ilen > image_len_max()) {
         ilen = image_len_max();
     }
-    ov_disp_range(&ds, &dl);      /* 显示的缓冲区最后：画面保持到已读取时刻出现 */
-    cd_image_xfer = 1u;           /* （卡带借用：钩子下方的区域进入暂存文件） */
+    ov_disp_range(&ds, &dl);      /* 最后写入显示缓冲区：当前画面保持不变，直到加载的画面出现 */
+    cd_image_xfer = 1u;           /* 卡带借用模式下，hook 下方区域写入暂存文件 */
     for (uint32_t pass = 0; pass < 2u; pass++) {
-        if (pass == 1u) cd_load_hide(ds, dl);   /* 显示缓冲区的块在数帧内陆续写入：期间关闭屏幕 */
+        if (pass == 1u) cd_load_hide(ds, dl);   /* 显示缓冲区分块会跨多个画面写入：期间先将显示切换到屏幕外的缓冲区 */
         for (uint32_t off = 0; off < ilen; off += CD_WIN_SECTORS * 512u) {
             uint32_t n = ((ilen - off) < (CD_WIN_SECTORS * 512u)) ? (ilen - off) : (CD_WIN_SECTORS * 512u);
             uint32_t overlaps = dl && (off < ds + dl) && (ds < off + n);
@@ -3759,7 +3528,7 @@ static uint32_t cd_load_body(void) {
     }
     cd_image_xfer = 0;
     boot_words_copy(1u);
-    if (borrowed_mode()) borrow_diag_words(0);    /* 阶段标记下方已读取世界的原始字，用于收尾段 */
+    if (borrowed_mode()) borrow_diag_words(0);    /* 将已加载世界在阶段标记下方的数据交给收尾代码 */
     if (h->regions_n && (h->regions[0].kind == REGION_RSP) && (h->regions[0].len == STATE_RSP_LEN) &&
         ((h->regions[0].off + STATE_RSP_LEN) <= (slot_len_cur() - 0x1000u)) &&
         (((h->regions[0].off + STATE_RSP_LEN) / 512u) <= sd_total)) {
@@ -3784,44 +3553,35 @@ static uint32_t cd_load_body(void) {
 #endif /* SC64SS_CARD_DIRECT */
 
 
-/* ---- 虚拟 Controller Pak ---------------------------------------------------
- * 一个 32 KiB 的 pak 映像驻留在钩子中（vpak_img），从卡带加载一次，
- * 菜单位于此处放置游戏的 pak 文件，并在每个 SI 中断时从 RAM 作答：
- * 在游戏的处理器运行之前重写游戏自己的 joybus 块，因此
- * 配件读取（命令 2）得到映像的块及其 CRC，配件
- * 写入（命令 3）落入映像并返回其 CRC，识别
- * 命令（0 或 0xFF）报告存在 pak。地址 0x8000 及以上（bank 选择和
- * 震动探测）读作零，这正是 Controller Pak 的
- * 回答；因此开启此项时永远看不到 Rumble Pak。仅端口 1。
- * 脏映像按节拍以 4 KiB 块写回卡带，在最后一次写入后一秒半，
- * 然后通过镜像写入 SD 文件。 */
-#define VPAK_TABLE_OFF    0x8000u          /* pak 文件的区段表，位于映像之后 */
+/* ---- 虚拟 Controller Pak ---------------------------------------------------------
+ * hook 在此保存一份 32 KiB 的记忆卡镜像（vpak_img），启动时从菜单写入的卡带文件中读取一次；每次 SI 中断时都从 RAM
+ * 响应命令：在游戏处理程序运行前改写其 joybus 数据块，使附件读取（命令 2）返回镜像数据及 CRC，附件写入（命令 3）写入
+ * 镜像并返回 CRC，识别命令（0 或 0xFF）报告记忆卡已插入。0x8000 及以上地址（银行选择和震动包检测）返回零，与 Controller
+ * Pak 的行为一致；因此启用后游戏不会识别为 Rumble Pak。仅支持 1 号接口。镜像变更后等待 1.5 秒，再按每 tick 4 KiB 的分块
+ * 写回卡带，随后通过镜像操作写入 SD 文件。 */
+#define VPAK_TABLE_OFF    0x8000u          /* 记忆卡文件中的运行表位于镜像之后 */
 #define VPAK_BLOCKS       (VPAK_LEN / 32u)
 #define VPAK_SETTLE_TICKS 90u
 #if SC64SS_CARD_DIRECT
-static uint32_t vpak_img[4] __attribute__((aligned(16))) = {0};   /* 直连卡：无虚拟 pak（菜单从不设置其位） */
+static uint32_t vpak_img[4] __attribute__((aligned(16))) = {0};   /* 卡带直连模式不启用虚拟记忆卡（菜单不会设置对应标志） */
 #else
 static uint32_t vpak_img[VPAK_LEN / 4u] __attribute__((aligned(16))) = {0};
 #endif
 static uint32_t vpak_loaded = 0;
 static uint32_t vpak_dirty = 0, vpak_dirty_tick = 0, vpak_flushing = 0, vpak_sd_pending = 0;
-static uint32_t vpak_dirty_mask = 0, vpak_flush_mask = 0;   /* 自上次刷新以来写入的 / 本次刷新中仍待复制的 2 KiB 区域 */
-static uint32_t vpak_reads = 0, vpak_writes = 0, vpak_probes = 0;   /* 诊断 */
-/* pak 的端口和存在状态，实时：面板的 VIRTUAL PAK 行在游戏内
- * 改变它们（开发时 PC 也可以）。移除后，通道留给真实插槽中的内容：
- * 游戏随后会找到 Rumble Pak，或什么都找不到。变更后
- * 通道上的下一次识别会报告一次“pak changed”，如同 PIF 在
- * 交换后所做，因此保留自己对插槽认知的游戏会再次查看。借用模式下
- * 相同的位位于控制块的 +0x38 字中（PAK_CTL_LIVE），菜单
- * 在启动时写入，监视器的服务器在每个块读取，面板的
- * 借用重写它（pak_live_store）。 */
+static uint32_t vpak_dirty_mask = 0, vpak_flush_mask = 0;   /* 上次写回后修改的 2 KiB 区域 / 本次仍待复制的区域 */
+static uint32_t vpak_reads = 0, vpak_writes = 0, vpak_probes = 0;   /* 诊断计数 */
+/* 实时记录记忆卡接口及插入状态：面板中的“虚拟记忆卡”选项可在游戏中更改（开发版 PC 也可以）。拔出后不再拦截该通道，
+ * 游戏会识别真实接口中插入的设备（可能是 Rumble Pak，也可能为空）。状态变更后，该通道下一次识别命令会报告一次“记忆卡已更换”，
+ * 与 PIF 更换附件后的行为一致，使自行缓存接口状态的游戏重新检测。借用模式下，同一组标志保存在控制块 +0x38 的
+ * PAK_CTL_LIVE 字段中；菜单启动时写入，监视器服务每个数据块时读取，面板借用区域时则通过 pak_live_store 更新。 */
 #define PAK_LIVE_IN     0x10u          /* 已插入 */
-#define PAK_LIVE_PULL   0x20u          /* 下一次识别报告“pak changed” */
-#define PAK_LIVE_FAKE   0x40u          /* 开发：空插槽回答为 Rumble Pak（仅常驻钩子） */
-static uint32_t vpak_ch = 0;           /* 虚拟 pak 所在的通道（port - 1） */
-static uint32_t vpak_in = 1;           /* 1 已插入；0 已移除 */
-static uint32_t vpak_pull = 0;         /* 通道下一次识别时挂起的“pak changed” */
-static uint32_t vpak_live_init = 0;    /* 端口从 hook_cfg 取一次（常驻钩子） */
+#define PAK_LIVE_PULL   0x20u          /* 下次识别命令报告“记忆卡已更换” */
+#define PAK_LIVE_FAKE   0x40u          /* 开发用途：空接口模拟 Rumble Pak（仅常驻 hook） */
+static uint32_t vpak_ch = 0;           /* 虚拟记忆卡所在通道（接口编号 - 1） */
+static uint32_t vpak_in = 1;           /* 1 表示已插入，0 表示已拔出 */
+static uint32_t vpak_pull = 0;         /* 等待在该通道下次识别时报告“记忆卡已更换” */
+static uint32_t vpak_live_init = 0;    /* 常驻 hook 首次从 hook_cfg 读取接口配置 */
 static uint32_t pak_live_word(void) {
     uint32_t w = (vpak_ch & 3u) | (vpak_in ? PAK_LIVE_IN : 0u) | (vpak_pull ? PAK_LIVE_PULL : 0u);
     return w;
@@ -3832,12 +3592,12 @@ static void pak_live_set(uint32_t w) {
     vpak_pull = (w & PAK_LIVE_PULL) ? 1u : 0u;
     vpak_live_init = 1u;
 }
-/* 常驻钩子：端口来自启动配置（备用位 12..13），已插入 */
+/* 常驻 hook：读取启动配置中的接口编号（spare 位 12..13），并设为已插入。 */
 static void pak_live_from_cfg(void) {
     if (vpak_live_init) return;
     pak_live_set(((hook_cfg.spare >> 12) & 3u) | PAK_LIVE_IN);
 }
-/* 来自面板或 PC 的变更：拔出（端口 0）或在端口 1..4 插入；“pak changed”一次 */
+/* 面板或 PC 请求更改状态：接口 0 表示拔出，接口 1..4 表示插入；只报告一次“记忆卡已更换”。 */
 static void pak_live_change(uint32_t port) {
     if (port == 0) {
         vpak_in = 0;
@@ -3850,7 +3610,7 @@ static void pak_live_change(uint32_t port) {
 }
 #define VPAK_TRACE(cmd, rxb, d0, blk) do { } while (0)
 
-/* 配件数据 CRC，按 libdragon 和 libultra 的计算方式 */
+/* 计算附件数据 CRC，与 libdragon 和 libultra 的算法一致。 */
 static uint32_t vpak_crc(const uint8_t *d) {
     uint32_t crc = 0;
     for (uint32_t i = 0; i < 32u; i++) {
@@ -3868,9 +3628,8 @@ static uint32_t vpak_crc(const uint8_t *d) {
     return crc & 0xFFu;
 }
 
-/* RDRAM `base` 处的 joybus 块（非缓存）：pak 所在通道的
- * 配件命令就地回答；移除后，通道保持原样，除了
- * 那一次“pak changed”报告。返回回答了多少条。 */
+/* 处理 RDRAM 非缓存地址 `base` 处的 joybus 数据块：原位响应虚拟记忆卡所在通道的附件命令；拔出后不再处理该通道，
+ * 但仍会报告一次“记忆卡已更换”。返回已响应的命令数。 */
 static uint32_t vpak_serve(uint32_t base) {
     if ((base == 0) || (base & 7u) || (base > 0x007FFFC0u)) return 0;
     volatile uint8_t *b = (volatile uint8_t *)(0xA0000000u | base);
@@ -3878,39 +3637,37 @@ static uint32_t vpak_serve(uint32_t base) {
     uint32_t i = 0, ch = 0, served = 0;
     while (i < 63u) {
         uint32_t t = b[i];
-        if (t == 0xFEu) break;                       /* 块结束 */
+        if (t == 0xFEu) break;                       /* 数据块结束 */
         if (t == 0xFFu) { i++; continue; }           /* 填充 */
-        if ((t == 0x00u) || (t == 0xFDu)) { ch++; i++; continue; }   /* 通道跳过 / 复位 */
+        if ((t == 0x00u) || (t == 0xFDu)) { ch++; i++; continue; }   /* 跳过/重置通道 */
         uint32_t rxb = b[i + 1u];
         uint32_t tx = t & 0x3Fu, rx = rxb & 0x3Fu, cmd = b[i + 2u];
         if ((tx == 0) || ((i + 2u + tx + rx) > 64u)) {
-            break;                                                    /* 终究不是块 */
+            break;                                                    /* 数据块格式无效 */
         }
-        if ((ch == vpak_ch) && !(rxb & 0xC0u)) {   /* pak 的通道，且那里有手柄作答（没有手柄的端口
-                                                     * 保持 PIF 报告的样子：无手柄） */
+        if ((ch == vpak_ch) && !(rxb & 0xC0u)) {   /* 虚拟记忆卡所在通道，且该通道有手柄响应（无手柄时保留 PIF 的结果） */
             uint32_t ident = ((cmd == 0x00u) || (cmd == 0xFFu)) && (tx == 1u) && (rx == 3u);
             uint32_t rd = (cmd == 0x02u) && (tx == 3u) && (rx == 33u);
             uint32_t wr = (cmd == 0x03u) && (tx == 35u) && (rx == 1u);
-            uint32_t answer = vpak_in;             /* 已移除：真实插槽自己作答 …… */
+            uint32_t answer = vpak_in;             /* 已拔出：由真实接口自行响应 */
             if ((cmd == 0x02u) || (cmd == 0x03u)) {
                 VPAK_TRACE(cmd, rxb, b[i + 5u], (((uint32_t)b[i + 3u] << 8) | b[i + 4u]) >> 5);
             }
             if (ident) {
                 if (answer) {
                     b[i + 1u] = (uint8_t)rx;                                /* 无接收错误 */
-                    b[i + 5u] = (uint8_t)((b[i + 5u] | 0x01u | (vpak_pull ? 0x02u : 0u)) & (vpak_pull ? 0xFFu : 0xFDu));   /* 存在 pak；变更后报告一次“pulled” */
+                    b[i + 5u] = (uint8_t)((b[i + 5u] | 0x01u | (vpak_pull ? 0x02u : 0u)) & (vpak_pull ? 0xFFu : 0xFDu));   /* 记忆卡已插入；状态变更后仅报告一次更换 */
                     vpak_probes++;
                     served++;
                 } else if (vpak_pull) {
-                    b[i + 5u] |= 0x02u;                                     /* “pak changed”：游戏再次查看 */
+                    b[i + 5u] |= 0x02u;                                     /* “记忆卡已更换”：通知游戏重新检测 */
                     served++;
                 }
                 vpak_pull = 0;
             } else if ((rd || wr) && answer) {
                 uint32_t blk = (((uint32_t)b[i + 3u] << 8) | b[i + 4u]) >> 5;
-                uint32_t img = (answer == 1u) && (blk < VPAK_BLOCKS);      /* 映像；0x8000 及以上读作零，如同
-                                                                            * Controller Pak（回显 bank 字节是 Rumble Pak 的
-                                                                            * 回答，会让 osMotorInit 将此 pak 当作它） */
+                uint32_t img = (answer == 1u) && (blk < VPAK_BLOCKS);      /* 镜像数据；0x8000 及以上地址读取为零，与 Controller Pak 一致。
+                                                                            * 若回显银行字节，游戏会将其误认成 Rumble Pak，并由 osMotorInit 初始化为震动包。 */
                 uint8_t *p = (uint8_t *)vpak_img + blk * 32u;
                 if (rd) {
                     uint8_t fill = 0;
@@ -3925,7 +3682,7 @@ static uint32_t vpak_serve(uint32_t base) {
                         for (uint32_t k = 0; k < 32u; k++) p[k] = tmp[k];
                         vpak_dirty = 1;
                         vpak_dirty_tick = ticks;
-                        vpak_dirty_mask |= 1u << (blk >> 6);       /* 其 2 KiB 区域：刷新只复制这些 */
+                        vpak_dirty_mask |= 1u << (blk >> 6);       /* 标记所属 2 KiB 区域，写回时只复制这些区域 */
                     }
                     vpak_writes++;
                 }
@@ -3934,38 +3691,29 @@ static uint32_t vpak_serve(uint32_t base) {
                 served++;
             }
         }
-        i += 2u + tx + rx;          /* 命令字节计入 tx */
+        i += 2u + tx + rx;          /* 命令字节计入 tx 长度 */
         ch++;
     }
     return served;
 }
 
-/* ---- 从游戏处理器内部提供服务 ----------------------------------------
- * 该块在 SI 中断时、游戏的处理器运行之前得到回答。这会
- * 漏掉 libultra 的 __osException 在处理另一个中断时发现已经挂起的完成事件
- * （每个挂起的 MI 位在一次处理中全部服务，不会为第二个引发
- * 异常，钩子永远看不到它），随后游戏读取真实控制器对 pak 命令的
- * 回答：没有 pak。在每个异常时等待进行中的传输能堵住这一点，代价至多一次 joybus 事务
- * （约 1 ms），且当异常是 VI 时表现为抖动；在传输进行中时
- * 在 MI 中屏蔽 SI 会泄漏进 libultra 的每线程掩码（每个异常时从
- * 硬件保存，每次分派时恢复）并把每次传输都拖到下一节拍。因此处理器本身被修补：
- * 在其 SI 确认处，字
+/* ---- 在游戏中断处理程序内部响应 -----------------------------------------------------
+ * 当前在 SI 中断到来时、游戏处理程序运行前响应数据块。但这会漏掉 libultra 的 __osException 在处理其他中断时发现的已挂起
+ * SI 完成事件（一次遍历会处理所有挂起的 MI 位，第二个中断不会再次触发异常，因此 hook 看不到它），游戏随后便会读取真实手柄
+ * 对记忆卡命令的响应，结果是“未插入记忆卡”。若在每次异常中等待正在进行的传输结束，最长会阻塞一个 joybus 事务（约 1 ms），
+ * VI 中断期间还会造成画面抖动；若在传输期间屏蔽 MI 中的 SI 中断，该屏蔽状态会泄漏到 libultra 的线程中断掩码（每次异常时
+ * 从硬件保存，线程调度时恢复），导致后续传输都延迟到下一个 tick。因此直接修补游戏处理程序：将 SI 确认处的指令
  *     lui rX, 0xa480 / sw zero, 0x18(rX) / jal send_mesg / li a0, OS_EVENT_SI*8
- * 变成跳转到 vpak_tramp（entry.S），它回答该块，然后执行
- * 那些字原本做的事。该站点通过从游戏原始 0x180 向量（由启动修补器
- * 移到 0x120）按模式查找；通过 TLB 映射运行处理器的游戏
- * （Turok 2，位于 0x0029xxxx）通过物理页读取和修补。
- * 存档状态携带游戏自己的字（复制时提升该跳转，读取后
- * 放回），因此状态适用于任何构建。没有匹配时（自定义
- * 处理器），上述异常时服务
- * 仍然保留。 */
+ * 替换为跳转到 vpak_tramp（entry.S），由它响应数据块并完成原指令的工作。修补位置通过扫描游戏原始 0x180 向量（由启动修补器
+ * 移至 0x120）识别；若处理程序通过 TLB 映射运行（如《Turok 2》的 0x0029xxxx），则通过其物理页读取和修补。存档会保存游戏原始
+ * 指令（复制存档前暂时移除跳转，读档后再恢复），因此不同构建版本的存档都可用。若无法匹配（自定义处理程序），则继续使用
+ * 上方的异常时响应方式。 */
 static uint32_t tramp_site_va = 0, tramp_site_pa = 0, tramp_hits = 0;
-static uint32_t tramp_orig[8] = {0};    /* [4..7]：找到的四个被替换的字 */
-uint32_t vpak_tramp_vec[4] = {0, 0, 0, 0};   /* 由 entry.S 读取：send_mesg、返回字、send_mesg 的 a0、rX | 其低半部 << 16 */
+static uint32_t tramp_orig[8] = {0};    /* [4..7]：扫描到的被替换四条原始指令 */
+uint32_t vpak_tramp_vec[4] = {0, 0, 0, 0};   /* entry.S 读取：send_mesg 地址、返回指令、send_mesg 的 a0 参数、rX | 低 16 位 << 16 */
 extern void vpak_tramp(void);
 
-/* 虚拟地址背后的 RAM：kseg0/1 直接访问，其他通过 TLB
- * （探测；寄存器按发现时放回）。未映射时返回 0。 */
+/* 将虚拟地址转换为对应 RAM 地址：kseg0/1 直接映射，其他地址通过 TLB 查询（查询后恢复寄存器原值）。未映射时返回 0。 */
 static uint32_t tlb_translate(uint32_t va) {
     if ((va >= 0x80000000u) && (va < 0xC0000000u)) return va & 0x1FFFFFFFu;
     uint32_t s_ehi, s_lo0, s_lo1, s_pm, s_idx, idx, lo0, lo1, pm, pa = 0;
@@ -3982,7 +3730,7 @@ static uint32_t tlb_translate(uint32_t va) {
         __asm__ volatile("mfc0 %0, $2\n\tnop" : "=r"(lo0));
         __asm__ volatile("mfc0 %0, $3\n\tnop" : "=r"(lo1));
         __asm__ volatile("mfc0 %0, $5\n\tnop" : "=r"(pm));
-        uint32_t psize = ((pm >> 13) + 1u) << 12;               /* 4 KiB、16 KiB、…… */
+        uint32_t psize = ((pm >> 13) + 1u) << 12;               /* 4 KiB、16 KiB 等 */
         uint32_t lo = (va & psize) ? lo1 : lo0;
         if (lo & 2u) {                                           /* 有效 */
             pa = ((lo >> 6) << 12) | (va & (psize - 1u));
@@ -3996,7 +3744,7 @@ static uint32_t tlb_translate(uint32_t va) {
     return pa;
 }
 
-/* 游戏处理器的一个字，无论其页在哪里（非缓存；未映射时为 0） */
+/* 读取游戏处理程序所在页的一个指令字（非缓存访问；未映射时返回 0）。 */
 static uint32_t code_page_va = 0xFFFFFFFFu, code_page_pa = 0;
 static uint32_t code_word(uint32_t va, uint32_t *w) {
     if ((va & 0xFFFFF000u) != code_page_va) {
@@ -4008,18 +3756,15 @@ static uint32_t code_word(uint32_t va, uint32_t *w) {
     return 1;
 }
 
-/* 汇编器留下的 libultra SI 分支：`andi t1, s1, 2 / beqz t1`，然后以某种
- * 顺序（包括分支延迟槽和 jal 的延迟槽）出现确认
- * （lui rX, 0xa480 [/ ori rX, rX, 0x18] / sw zero, 0x18|0(rX)）、`andi s1, s1, ~2`、send_mesg 的
- * a0（addiu/ori a0, zero, n）和 nop，其中夹着 `jal send_mesg`。Turok 2
- * 有 nop / andi / lui / sw / jal / li；Robotron 64 有 lui / andi / sw / jal / li。以 jal 的延迟槽
- * 结尾的四个字是被替换的那些；它们原本包含的任何其他内容，
- * 跳板都会全部重做（每个重复执行都无害）。返回 jal 的
- * 索引（5..9）或 0；填充 rx/lo（rX 及其低半部）和 a0。 */
+/* 匹配汇编器生成的 libultra SI 分支：`andi t1, s1, 2 / beqz t1`，随后按不同顺序执行（包括分支和 jal 的延迟槽）确认中断
+ *（lui rX, 0xa480 [/ ori rX, rX, 0x18] / sw zero, 0x18|0(rX)）、`andi s1, s1, ~2`、send_mesg 的 a0 参数
+ *（addiu/ori a0, zero, n）和若干 nop，其中包含 `jal send_mesg`。《Turok 2》顺序为 nop / andi / lui / sw / jal / li；
+ *《Robotron 64》为 lui / andi / sw / jal / li。替换 jal 及其延迟槽结束处的四条指令；无论其间还有哪些指令，跳板都会重新执行全部
+ * 指令（重复执行均安全）。返回 jal 的索引（5..9），未匹配则返回 0；同时写出 rx/lo（rX 及低位）和 a0。 */
 static uint32_t tramp_match(const uint32_t *w, uint32_t *rx_out, uint32_t *lo_out, uint32_t *a0_out) {
     if ((w[0] != 0x32290002u) || ((w[1] >> 16) != 0x1120u)) return 0;
     uint32_t j = 0;
-    for (uint32_t k = 5; k <= 9u; k++) {           /* 被替换的字从 j-2 >= 3 开始：越过分支及其延迟槽 */
+    for (uint32_t k = 5; k <= 9u; k++) {           /* 被替换指令从 j-2 开始且不早于 3，即位于分支及其延迟槽之后 */
         if ((w[k] >> 26) == 3u) { j = k; break; }
     }
     if (!j) return 0;
@@ -4034,7 +3779,7 @@ static uint32_t tramp_match(const uint32_t *w, uint32_t *rx_out, uint32_t *lo_ou
         if (x == 0x3231003Du) { n_andi++; continue; }                                          /* andi s1, s1, ~MI_INTR_SI */
         if ((x >> 16) == 0x2404u) { a0 = (uint32_t)(int32_t)(int16_t)(x & 0xFFFFu); n_a0++; continue; }   /* addiu a0, zero, n */
         if ((x >> 16) == 0x3404u) { a0 = x & 0xFFFFu; n_a0++; continue; }                      /* ori a0, zero, n */
-        return 0;                                                                               /* 路上有其他东西 */
+        return 0;                                                                               /* 遇到其他指令，匹配失败 */
     }
     if ((n_lui != 1u) || (n_sw != 1u) || (n_andi != 1u) || (n_a0 != 1u)) return 0;
     if ((rx != 1u) && (rx != 8u) && (rx != 9u)) return 0;                                       /* at、t0 或 t1 */
@@ -4044,11 +3789,11 @@ static uint32_t tramp_match(const uint32_t *w, uint32_t *rx_out, uint32_t *lo_ou
     return j;
 }
 
-#define TRAMP_SCAN_WORDS 0x200u        /* 从处理器入口起 2 KiB（rcp 段大约在 +0x400） */
+#define TRAMP_SCAN_WORDS 0x200u        /* 从处理程序入口开始扫描 2 KiB（RCP 代码段约位于 +0x400） */
 static void vpak_tramp_install(void) {
     if (tramp_state != 0) return;
     tramp_state = 2;
-    vu32 *pre = (vu32 *)0xA0000120u;   /* 游戏原始的 0x180 字：lui k0 / addiu k0 / jr k0 / nop */
+    vu32 *pre = (vu32 *)0xA0000120u;   /* 游戏原始 0x180 向量指令：lui k0 / addiu k0 / jr k0 / nop */
     uint32_t w0 = pre[0], w1 = pre[1];
     if (((w0 >> 16) != 0x3C1Au) || ((w1 >> 16) != 0x275Au) || (pre[2] != 0x03400008u)) {
         crumb(16u, 1u, w0);
@@ -4066,15 +3811,11 @@ static void vpak_tramp_install(void) {
         uint32_t j = tramp_match(w, &rx, &lo, &a0);
         if (!j) continue;
         uint32_t sva = va + 4u * (j - 2u);
-        /* 借用模式：服务器在卡带上（monitor.S mon_pak_hit），位于
-         * PAK_STUB_ADDR 的 RAM 存根之后（pak_stub_place）。kseg0 中的处理器
-         * 放弃其 `jal send_mesg / li a0`，改为 `jal stub / nop`，并保留
-         * 自己的确认和 andi，libultra 把它们放在 jal 正前方（方案 3）：
-         * 服务器自己发送消息，存根可以在 PI 忙时
-         * 不发送消息而让处理器继续。（方案 1，jal 前的两个字和处理器自己的 jal
-         * 在返回时执行，保留在代码中但不再选用。）通过 TLB 运行的
-         * 处理器（Turok 2）无法 jal 到 kseg0，因此其四个字走常驻
-         * 方式，跳到存根（方案 2），服务器自己调用 send_mesg。 */
+        /* 借用模式下，服务程序位于卡带（monitor.S mon_pak_hit），由 PAK_STUB_ADDR 处的 RAM 存根跳转调用（pak_stub_place）。
+         * 若处理程序位于 kseg0，则将 `jal send_mesg / li a0` 替换为 `jal stub / nop`，保留其自身的确认指令和 libultra 放在 jal
+         * 之前的 andi（方案 3）：服务程序自行发送消息；PI 忙时存根可不发消息而直接返回，让处理程序继续运行。旧方案 1
+         *（jal 前的两条指令，并在返回时调用处理程序自己的 jal）保留在代码中，但不再选择。若处理程序通过 TLB 运行
+         *（《Turok 2》），则无法 jal 到 kseg0，因此将四条指令按常驻模式替换为跳转到存根（方案 2），由服务程序自行调用 send_mesg。 */
         uint32_t scheme = 0, nw = 4u, first = j - 2u;
         if (borrowed_mode()) {
             if ((sva & 0xF0000000u) != 0x80000000u) {
@@ -4083,19 +3824,19 @@ static void vpak_tramp_install(void) {
                 scheme = 3u; nw = 2u; first = j; sva = va + 4u * first;
             }
         }
-        if ((sva & 0xFFFu) > (0x1000u - 4u * nw)) { crumb(16u, 3u, sva); return; }   /* 这些字会跨越页 */
+        if ((sva & 0xFFFu) > (0x1000u - 4u * nw)) { crumb(16u, 3u, sva); return; }   /* 指令会跨越页边界 */
         uint32_t spa = tlb_translate(sva & 0xFFFFF000u);
         if ((spa == 0) || (spa >= 0x00800000u)) { crumb(16u, 4u, sva); return; }
         spa |= sva & 0xFFFu;
         for (uint32_t k = 0; k < 4u; k++) {
             tramp_orig[k] = w[k];
-            tramp_orig[4u + k] = ((first + k) < 12u) ? w[first + k] : 0u;   /* 超过 nw：未使用 */
+            tramp_orig[4u + k] = ((first + k) < 12u) ? w[first + k] : 0u;   /* 超出 nw 的位置不会使用 */
         }
         tramp_site_va = sva;
         tramp_site_pa = spa;
         tramp_scheme = scheme;
-        vpak_tramp_vec[0] = (sva & 0xF0000000u) | ((w[j] & 0x03FFFFFFu) << 2);   /* send_mesg，位于处理器自己的区域 */
-        vpak_tramp_vec[1] = va + 4u * (j + 2u);                                    /* jal 原本会返回的位置 */
+        vpak_tramp_vec[0] = (sva & 0xF0000000u) | ((w[j] & 0x03FFFFFFu) << 2);   /* send_mesg 位于处理程序自身区域 */
+        vpak_tramp_vec[1] = va + 4u * (j + 2u);                                    /* jal 返回后的地址 */
         vpak_tramp_vec[2] = a0;
         vpak_tramp_vec[3] = rx | (lo << 16);
         tramp_state = 1;
@@ -4106,43 +3847,34 @@ static void vpak_tramp_install(void) {
     crumb(16u, 5u, hva);
 }
 
-/* 借用模式：被修补站点跳转到的存根，位于向量页（0x060..0x080，
- * 自 EXIT 移出后我们的其他东西都不住在那里；跨借用的游戏 Count/Compare
- * 为此去了卡带）。游戏 DMA 下的卡带取指会冻结主机，
- * 因此服务器仅可在 PI 空闲时运行。at 和 a0 在站点处无论如何都已无用。
- * 方案 3（处理器保留确认和 andi，服务器发送消息）：当
- * PI 忙时存根标记 PAK_DEFER_ADDR 并返回处理器而不发送消息，
- * 因此处理器完成，游戏线程继续运行（其中包括 VI 管理器，
- * 其交换必须准时）；监视器在 PI 空闲的下一次入口（
- * 门控允许为此的 PI 中断：DMA 结束）再次将 PIF RAM 的 SI 读取运行到
- * 块中，该完成会带着原样的块把处理器带回这里
- * （没有其他东西使用 SI：libultra 的 SI 访问由等待中的 pak 线程持有）。
- * 在这里关闭中断空转的存根会让 VI 停顿 DMA 的时长，而让 SI
- * 中断保持挂起的存根会拖住 VI 管理器线程：THPS3 的加载画面两种方式都会抖动，
- * 其四分之一的 VI 中断晚 1 到 2.4 ms（开发构建的 VI 延迟直方图）。
- * 八个字：服务器的入口在卡带上位于 64 KiB 边界（MON_PAKTRAMP_PI，
- * 在此写入的跳板），
- * 空闲路径的 jr at / nop 位于 PAK_STUB_JR。
- * 方案 1 和 2：空转存根，和以前一样。 */
+/* 借用模式下，修补位置跳转到向量页（0x060..0x080）中的存根；EXIT 已移出，因此该区域不再存放其他 hook 代码（借用期间
+ * 游戏的 Count/Compare 状态由卡带保存）。游戏 DMA 期间从卡带取指会冻结主机，因此只有 PI 空闲时才能运行服务程序；无论采用
+ * 哪种方案，at 和 a0 在此处都可覆盖。方案 3（处理程序保留确认指令和 andi，服务程序发送消息）：若 PI 忙，存根设置
+ * PAK_DEFER_ADDR 标志并不发送消息，直接返回处理程序，使其完成工作并让游戏线程继续运行（包括必须按时切换画面的 VI 管理器）。
+ * 之后 PI DMA 完成时，门控会允许 PI 中断；监视器下次在 PI 空闲时进入，会重新发起 SI 对 PIF RAM 的读取，并使处理程序再次
+ * 到达此处，此时数据块内容未改变（等待中的记忆卡线程持有 SI，期间没有其他代码使用它）。若存根在关闭中断状态下自旋，VI
+ * 会被 DMA 阻塞；若存根留下 SI 中断挂起状态，VI 管理器线程也会被阻塞。《THPS3》加载画面两种情况都会抖动：开发版 VI 延迟
+ * 直方图中，四分之一的 VI 中断延迟了 1 至 2.4 ms。共需 8 条指令：服务程序入口位于卡带 64 KiB 边界
+ *（MON_PAKTRAMP_PI，此处写入跳板），空闲路径的 jr at / nop 位于 PAK_STUB_JR。方案 1 和 2 仍使用原来的自旋存根。 */
 static void pak_stub_place(void) {
     uint32_t t = MONITOR_KSEG1 + MON_PAK_OFF;
     vu32 *s = (vu32 *)(0xA0000000u | (PAK_STUB_ADDR & 0x1FFFFFFFu));
-    dcache_writeback_all();                  /* 该页的任何脏行之后不得落到它上面 */
+    dcache_writeback_all();                  /* 防止该页的脏缓存行之后覆盖刚写入的代码 */
     if (tramp_scheme == 3u) {
         vu32 *j = (vu32 *)(0xA0000000u | (PAK_STUB_JR & 0x1FFFFFFFu));
         if (rom_write_set(1u)) {
-            pio_write(MON_PAKTRAMP_KSEG1 + 0u, 0x3C010000u | (t >> 16));       /* lui at, hi(mon_pak_hit) */
-            pio_write(MON_PAKTRAMP_KSEG1 + 4u, 0x34210000u | (t & 0xFFFFu));   /* ori at, at, lo */
+            pio_write(MON_PAKTRAMP_KSEG1 + 0u, 0x3C010000u | (t >> 16));       /* lui at, mon_pak_hit 高位 */
+            pio_write(MON_PAKTRAMP_KSEG1 + 4u, 0x34210000u | (t & 0xFFFFu));   /* ori at, at, 低位 */
             pio_write(MON_PAKTRAMP_KSEG1 + 8u, 0x00200008u);                   /* jr at */
             pio_write(MON_PAKTRAMP_KSEG1 + 12u, 0);                            /* nop */
             rom_write_set(0);
         }
         s[0] = 0x3C01A460u;                               /* lui at, 0xA460 */
         s[1] = 0x8C240010u;                               /* lw a0, PI_STATUS(at) */
-        s[2] = 0x30840003u;                               /* andi a0, a0, 3（DMA 或 IO 忙） */
-        s[3] = 0x10800000u | (((PAK_STUB_JR - (PAK_STUB_ADDR + 0x10u)) >> 2) & 0xFFFFu);   /* beqz a0, PAK_STUB_JR（空闲：服务器） */
-        s[4] = 0x3C010000u | (MON_PAKTRAMP_KSEG1 >> 16);   /* lui at, 0xB3F9（延迟槽，两条路径都是：跳板） */
-        s[5] = 0x3C048000u;                               /* lui a0, 0x8000（忙：标志，不带消息返回） */
+        s[2] = 0x30840003u;                               /* andi a0, a0, 3（DMA 或 IO 忙碌） */
+        s[3] = 0x10800000u | (((PAK_STUB_JR - (PAK_STUB_ADDR + 0x10u)) >> 2) & 0xFFFFu);   /* PI 空闲则跳到 PAK_STUB_JR（服务程序） */
+        s[4] = 0x3C010000u | (MON_PAKTRAMP_KSEG1 >> 16);   /* lui at, 0xB3F9（延迟槽：无论哪条路径都装入跳板地址） */
+        s[5] = 0x3C048000u;                               /* lui a0, 0x8000（PI 忙：设置标志，不发送消息便返回） */
         s[6] = 0x03E00008u;                               /* jr ra */
         s[7] = 0xAC810000u | (PAK_DEFER_ADDR & 0xFFFFu);  /* sw at, D_DEFER(a0)（延迟槽） */
         j[0] = 0x00200008u;                               /* jr at */
@@ -4151,15 +3883,15 @@ static void pak_stub_place(void) {
     }
     s[0] = 0x3C04A460u;                      /* 1: lui a0, 0xA460 */
     s[1] = 0x8C840010u;                      /*    lw a0, PI_STATUS(a0) */
-    s[2] = 0x30840003u;                      /*    andi a0, a0, 3（DMA 或 IO 忙） */
+    s[2] = 0x30840003u;                      /*    andi a0, a0, 3（DMA 或 IO 忙碌） */
     s[3] = 0x1480FFFCu;                      /*    bnez a0, 1b */
-    s[4] = 0x3C010000u | (t >> 16);          /*    lui at, hi（延迟槽） */
-    s[5] = 0x34210000u | (t & 0xFFFFu);      /*    ori at, at, lo */
+    s[4] = 0x3C010000u | (t >> 16);          /*    lui at, 高位（延迟槽） */
+    s[5] = 0x34210000u | (t & 0xFFFFu);      /*    ori at, at, 低位 */
     s[6] = 0x00200008u;                      /*    jr at */
     s[7] = 0;                                /*    nop */
 }
 
-/* 开启：站点跳转到跳板；关闭：游戏自己的字（用于状态的复制） */
+/* on 为真时让修补位置跳转到跳板；否则恢复游戏原始指令（用于复制存档）。 */
 static void vpak_tramp_apply(uint32_t on) {
     if (tramp_state != 1u) return;
     vu32 *s = (vu32 *)(0xA0000000u | tramp_site_pa);
@@ -4182,7 +3914,7 @@ static void vpak_tramp_apply(uint32_t on) {
         if (s[k] != tramp_orig[4u + k]) is_orig = 0;
         if (s[k] != j[k]) is_jump = 0;
     }
-    if (!is_orig && !is_jump) {                    /* 不是曾被修补的处理器：别管它 */
+    if (!is_orig && !is_jump) {                    /* 当前处理程序并非被修补的版本：保持不变 */
         tramp_state = 3;
         crumb(16u, 6u, s[0]);
         return;
@@ -4191,12 +3923,12 @@ static void vpak_tramp_apply(uint32_t on) {
         s[k] = on ? j[k] : tramp_orig[4u + k];
     }
     if (on && tramp_scheme) {
-        pak_stub_place();                          /* 始终随站点一起：已读取的映像带来了它自己的 0x060 */
+        pak_stub_place();                          /* 每次修补位置时都重新布置存根：加载的镜像会覆盖 0x060 区域 */
     }
     icache_invalidate_all();
 }
 
-/* 来自 vpak_tramp，在游戏处理器的 SI 确认处内部：块刚刚到达。 */
+/* 由 vpak_tramp 在游戏处理程序的 SI 确认位置调用：此时数据块刚刚传输完成。 */
 void vpak_si_hit(void) {
     tramp_hits++;
     if (!vpak_loaded) return;
@@ -4204,7 +3936,7 @@ void vpak_si_hit(void) {
     if (a >= 0x38u) vpak_serve(a - 0x38u);
 }
 
-/* pak 文件，从卡带（菜单写在那里）到 SD 卡 */
+/* 将卡带中的记忆卡文件（由菜单预先写入）镜像到 SD 卡。 */
 static uint32_t sd_write_begin_pak(void) {
     if (sd_state == 1u) return 0;
     if (!sd_ensure_init() || !sd_load_runs_at(VPAK_PI + VPAK_TABLE_OFF)) {
@@ -4230,7 +3962,7 @@ static uint32_t sd_write_begin_pak(void) {
     return (sd_state == 1) ? 1u : 0u;
 }
 
-/* VI 节拍、PI 空闲、卡带解锁：加载一次映像；刷新脏映像 */
+/* VI tick 时若 PI 空闲且卡带已解锁，则首次加载镜像；有修改时将其写回。 */
 static void vpak_service(void) {
     if (!(hook_cfg.spare & 4u)) return;
     if (!vpak_loaded) {
@@ -4239,15 +3971,14 @@ static void vpak_service(void) {
         if (pi_dma((uint32_t)(uintptr_t)vpak_img, VPAK_PI, VPAK_LEN, 0u)) {
             vpak_loaded = 1;
             crumb(15u, VPAK_PI, 0);
-            sd_ensure_init();           /* 现在就在启动时处理卡，而不是在之后的节拍中：初始化可能
-                                         * 耗时数百毫秒，期间游戏冻结 */
-            vpak_tramp_install();       /* 游戏处理器从现在起从此处提供服务 */
+            sd_ensure_init();           /* 在启动时初始化存储卡，而非稍后的 tick：初始化可能耗时数百毫秒，此时游戏已冻结 */
+            vpak_tramp_install();       /* 从此由游戏处理程序响应 */
         }
         return;
     }
     if (vpak_flushing) {
-        /* 每个节拍写入一个 2 KiB 区域（开启写使能的往返约 0.5 ms）：
-         * 游戏通常的突发写入（FAT 和一个笔记）只需两三个节拍，而不是整帧卡顿 */
+        /* 每个 tick 写入一个 2 KiB 区域（含写入权限切换约 0.5 ms）：游戏通常一次写入的数据，如 FAT 和存档记录，只需两三个
+         * tick，而不是让画面停顿整帧。 */
         uint32_t r = 0;
         while ((r < 16u) && !(vpak_flush_mask & (1u << r))) r++;
         if (r >= 16u) {
@@ -4262,7 +3993,7 @@ static void vpak_service(void) {
         rom_write_set(0);
         if (!ok) {
             vpak_flushing = 0;
-            vpak_dirty = 1;                       /* 稍后重试，全部重来 */
+            vpak_dirty = 1;                       /* 稍后重试，并重新写入全部待处理数据 */
             vpak_dirty_mask |= vpak_flush_mask;
             return;
         }
@@ -4286,16 +4017,12 @@ static void vpak_service(void) {
     }
 }
 
-/* ---- 借用模式下的虚拟 Controller Pak ------------------------------------
- * 映像从不进入 RAM：监视器的服务器（monitor.S mp_serve）从卡带作答，
- * 在节拍的 SI 完成时，以及游戏处理器被修补后，从
- * 处理器本身通过 PAK_STUB_ADDR 的存根作答。
- * 任何属于钩子的东西在借用后都不留存，
- * 因此站点的字位于卡带上的控制块中（VPAK_CTL_PI：
- * 菜单在启动时写入 'VPK1' 和零），并在每次访问时回到常驻全局变量。服务借用
- * （op 6，pak_borrow）在游戏轮询其控制器后安装站点，
- * 并在监视器的脏标记达到 90 个节拍时把映像镜像到卡；面板退出时也会镜像它。 */
-#define PAK_CTL_MAGIC   0x56504B31u   /* 'VPK1' */
+/* ---- 借用模式下的虚拟 Controller Pak -----------------------------------------------
+ * 镜像不会读入 RAM：监视器服务程序（monitor.S mp_serve）直接从卡带响应每次 SI 传输完成；游戏处理程序修补后，也会通过
+ * PAK_STUB_ADDR 处的存根调用服务程序。每次借用结束后 hook 状态都会丢失，因此修补位置的指令保存在卡带控制块 VPAK_CTL_PI
+ * 中（菜单启动时写入“VPK1”标记和初始数据），每次进入 hook 时再恢复到全局变量。服务借用操作（op 6，pak_borrow）会在游戏
+ * 完成一次手柄轮询后安装修补；监视器的脏标记达到 90 tick 后将镜像写入存储卡，退出面板时也会执行写回。 */
+#define PAK_CTL_MAGIC   0x56504B31u   /* “VPK1” */
 #define PAK_CTL_KSEG1   (0xA0000000u | VPAK_CTL_PI)
 
 #define PAK_CTL_LIVE_OFF 0x38u
@@ -4308,13 +4035,13 @@ static uint32_t pak_ctl_load(void) {
     }
     if (w[0] != PAK_CTL_MAGIC) return 0;
     pak_ctl_ok = 1;
-    pak_live_set(w[14]);                /* +38：端口、已插入、挂起的“pak changed” */
-    tramp_state = w[1];                 /* +4 状态，+8 脏标记，+C bank 字节（监视器的） */
+    pak_live_set(w[14]);                /* +38：接口、插入状态和待报告的“记忆卡已更换”标记 */
+    tramp_state = w[1];                 /* +4 状态，+8 脏标记时间，+C 银行字节（监视器） */
     tramp_scheme = w[4];                /* +10 */
     tramp_site_pa = w[5];               /* +14 */
     for (uint32_t k = 0; k < 4u; k++) {
-        tramp_orig[4u + k] = w[6u + k]; /* +18..+24：站点自己的字 */
-        vpak_tramp_vec[k] = w[10u + k]; /* +28..+34：send_mesg、返回字、a0、rX | lo << 16 */
+        tramp_orig[4u + k] = w[6u + k]; /* +18..+24：修补位置的原始指令 */
+        vpak_tramp_vec[k] = w[10u + k]; /* +28..+34：send_mesg、返回指令、a0、rX | lo << 16 */
     }
     return 1;
 }
@@ -4333,8 +4060,7 @@ static uint32_t pak_ctl_store(void) {
     return ok;
 }
 
-/* 仅实时字（在借用模式下来自面板或 PC 的变更：借用结束后
- * 监视器立即从它提供服务） */
+/* 仅写入实时状态字段（借用模式下由面板或 PC 请求更改；借用结束后监视器立即使用新值）。 */
 static uint32_t pak_live_store(void) {
     if (!borrowed_mode()) return 1u;
     if (!pak_ctl_ok || !rom_write_set(1u)) return 0;
@@ -4343,7 +4069,7 @@ static uint32_t pak_live_store(void) {
     return ok;
 }
 
-/* 卡带上的映像写入卡，直到结束，并清除脏标记 */
+/* 将卡带镜像完整写入存储卡，并清除脏标记。 */
 static uint32_t pak_flush_sync(void) {
     uint32_t dirty = 0, st = ST_OK;
     if (!pak_ctl_ok || !pio_read(PAK_CTL_KSEG1 + 0x08u, &dirty) || !dirty) return ST_OK;
@@ -4366,22 +4092,22 @@ static uint32_t pak_flush_sync(void) {
     return st;
 }
 
-/* op 6：站点一次，脏时镜像 */
+/* op 6：安装一次修补位置，并在镜像有修改时写回。 */
 static uint32_t pak_borrow(void) {
     if (!pak_ctl_ok) return ST_BAD_ARGS;
     if (tramp_state == 0) {
-        vpak_tramp_install();               /* 修补站点并放置存根，或说明为何不行 */
+        vpak_tramp_install();               /* 修补调用位置并布置存根；失败时记录原因 */
         if (tramp_state == 0) tramp_state = 2;
         pak_ctl_store();
         crumb(0x66u, tramp_state | (tramp_scheme << 8), tramp_site_pa);
-        sd_ensure_init();                   /* 现在处理卡，而不是在第一次刷新时 */
+        sd_ensure_init();                   /* 立即初始化存储卡，不等到首次写回 */
     }
     return pak_flush_sync();
 }
 
 
-/* ---- 冻结游戏的 I/O：面板读取的 VI 寄存器，以及通过
- * 我们自己的 SI 传输进行的手柄轮询（游戏冻结，因此 SI 此刻归我们）。 */
+/* ---- 游戏冻结期间的 IO：VI 寄存器供面板读取，手柄轮询由我们发起 SI 传输
+ *（游戏已冻结，因此此时 SI 由我们独占）。 */
 #define VI_STATUS_REG   (*(vu32 *)0xA4400000u)
 #define VI_ORIGIN_REG   (*(vu32 *)0xA4400004u)
 #define VI_WIDTH_REG    (*(vu32 *)0xA4400008u)
@@ -4406,20 +4132,19 @@ static uint32_t si_wait(void) {
     return 1;
 }
 
-/* 通过我们自己的 SI DMA 进行一次手柄轮询（游戏冻结，SI 归我们）；
- * 清除我们引发的中断，使游戏永远看不到它们。 */
+/* 使用 SI DMA 轮询一次手柄（游戏已冻结，SI 由我们使用）；清除产生的中断，避免游戏收到这些中断。 */
 static uint32_t pad_dma_poll(uint32_t *buttons) {
     uint32_t phys = (uint32_t)(uintptr_t)pif_block & 0x1FFFFFFFu;
     vu32 *blk = (vu32 *)(0xA0000000u | phys);
     for (uint32_t ch = 0; ch < 4u; ch++) {
-        blk[2u * ch] = 0xFF010401u;            /* 手柄、tx 1、rx 4、cmd 1（读取按键） */
-        blk[2u * ch + 1u] = 0xFFFFFFFFu;       /* 应答空间 */
+        blk[2u * ch] = 0xFF010401u;            /* 手柄：tx 1、rx 4、命令 1（读取按键） */
+        blk[2u * ch + 1u] = 0xFFFFFFFFu;       /* 响应缓冲区 */
     }
-    blk[8] = 0xFE000000u;                      /* 块结束 */
+    blk[8] = 0xFE000000u;                      /* 数据块结束 */
     for (uint32_t i = 9; i < 15u; i++) {
         blk[i] = 0;
     }
-    blk[15] = 0x00000001u;                     /* PIF：运行 joybus 命令 */
+    blk[15] = 0x00000001u;                     /* PIF：执行 joybus 命令 */
     if (!si_wait()) return 0;
     SI_DRAM_ADDR = phys;
     si_touched = 1;
@@ -4432,39 +4157,35 @@ static uint32_t pad_dma_poll(uint32_t *buttons) {
     if (!si_wait()) return 0;
     SI_STATUS = 0;
     uint32_t w0 = blk[0], w1 = blk[1];
-    if ((w0 & 0x00C00000u) != 0) return 0;     /* rx 错误位：无手柄 */
+    if ((w0 & 0x00C00000u) != 0) return 0;     /* rx 错误位：未检测到手柄 */
     *buttons = w1 >> 16;
     pif_stick_x = (w1 >> 8) & 0xFFu;
     pif_stick_y = w1 & 0xFFu;
     return 1;
 }
 
-/* PIF 的命令块是 RAM 之外的硬件状态。libultra 仅在其最后命令改变时
- * 才重新发送其轮询块（__osContLastCmd），因此一个最后命令是轮询的世界
- * 被读取到一个 PIF 持有其他内容的启动中（Mario 64 开始半秒时：
- * 对其存档的 EEPROM 读取），会通过该命令永远轮询：按键得到 EEPROM
- * 字节，游戏和钩子的组合键都没有输入。在已读取世界运行之前
- * 把标准的四通道轮询块放进去；正处于其他操作中间的世界
- * 无论如何都会重新发送自己的块。 */
+/* PIF 命令块属于 RAM 之外的硬件状态。libultra 只有在上次命令变化时（__osContLastCmd）才会重新发送手柄轮询块。因此若存档
+ * 世界上次执行的是手柄轮询，而当前启动环境的 PIF 中保存着其他命令（例如《Mario 64》存档时正读取 EEPROM），恢复后会一直按该命令
+ * 轮询：游戏和 hook 读到的是 EEPROM 数据而非手柄输入。运行已加载世界前先写入标准四通道轮询块；若存档时正在执行其他操作，
+ * 游戏会自行重新发送对应命令块。 */
 static void pif_poll_block_send(void) {
     uint32_t phys = (uint32_t)(uintptr_t)pif_block & 0x1FFFFFFFu;
     vu32 *blk = (vu32 *)(0xA0000000u | phys);
     for (uint32_t ch = 0; ch < 4u; ch++) {
-        blk[2u * ch] = 0xFF010401u;            /* 手柄、tx 1、rx 4、cmd 1（读取按键） */
+        blk[2u * ch] = 0xFF010401u;            /* 手柄：tx 1、rx 4、命令 1（读取按键） */
         blk[2u * ch + 1u] = 0xFFFFFFFFu;
     }
     blk[8] = 0xFE000000u;
     for (uint32_t i = 9; i < 15u; i++) {
         blk[i] = 0;
     }
-    blk[15] = 0x00000001u;                     /* PIF：运行 joybus 命令 */
+    blk[15] = 0x00000001u;                     /* PIF：执行 joybus 命令 */
     if (!si_wait()) return;
     SI_DRAM_ADDR = phys;
     SI_PIF_AD_WR64B = PIF_RAM_PHYS;
     si_wait();
-    SI_STATUS = 0;                             /* 该完成是我们的，不是已读取世界的 */
-    /* 以及把答案收回来：PIF 的轮询随后完成，因此已读取游戏对 PIF RAM 的第一次
-     * 读取会看到本次轮询，而不是面板的最后一次 */
+    SI_STATUS = 0;                             /* 此次传输由我们发起，不属于已加载世界 */
+    /* 再将响应读回：此时 PIF 手柄轮询已完成，游戏首次读取 PIF RAM 时会看到本次结果，而不是面板上次的轮询数据 */
     SI_DRAM_ADDR = phys;
     si_touched = 1;
     SI_PIF_AD_RD64B = PIF_RAM_PHYS;
@@ -4472,32 +4193,23 @@ static void pif_poll_block_send(void) {
     SI_STATUS = 0;
 }
 
-/* ---- 慢动作与逐帧步进 ---------------------------------------------
- * 从面板的游戏页设置。在 VI 中断时，游戏在异常内保持
- * 再 div-1 个场，画面由场服务保持稳定，然后
- * 在将要处理 VI 中断的位置释放：游戏每个 div 场看到一个 VI
- * 事件，以 60/div Hz 运行而屏幕以 60 刷新，
- * 每个游戏帧显示 div 次。Count 在保持期间回滚，因此
- * 游戏时钟随之变慢。游戏产生的音频少于主机在保持期间播放的量，
- * 因此声音会卡顿；这就是代价。STEP 保持到轻按 Z（由 pad_si_tick
- * 对游戏隐藏）或面板组合键请求面板为止。绝不
- * 在排队的状态操作或进行中的镜像期间启用。 */
-/* 慢动作的声音：游戏每个 div 场产生一个音频缓冲区，AI
- * 每个场播放一个，因此要么声音有间隙，要么 AI 随游戏一起减速。
- * DAC 速率寄存器是只写的，因此从 AI_LEN 排空的速度
- * 测量游戏速率，用主机电视类型的 AI 时钟换算，然后
- * 按 div 缩放：连续的声音，音高为 1/div。速度恢复时放回。
- * 测量需要 AI 正忙于一个新鲜缓冲区。正常速度下
- * 总是如此；慢动作下仅在游戏帧内、刚排队一个缓冲区后
- * （到下一个 VI 节拍时 AI 已完成它）。因此它从任何发现 AI
- * 忙且至少还剩 1.5 KiB 的异常运行，最多将游戏保持 12 ms，
- * 由冻结机制维持画面和时钟。 */
+/* ---- 慢动作和逐帧模式 -------------------------------------------------------------
+ * 在面板的“游戏”页面中设置。VI 中断到来时，在异常处理程序中额外等待 div-1 场，由场同步服务保持画面不变，然后在原本处理
+ * VI 中断的位置恢复游戏：游戏每 div 场只收到一次 VI 事件，以 60/div Hz 运行，而屏幕仍以 60 Hz 刷新，每个游戏画面会显示 div 次。
+ * 等待期间回退 Count 计数器，因此游戏时钟也会减慢。慢动作期间游戏生成的音频少于主机播放量，声音会出现卡顿，这是该模式的代价。
+ * 逐帧模式会暂停游戏，直到按下 Z（pad_si_tick 会对游戏隐藏该按键）或按下打开面板的组合键。若有存档/读档请求排队，
+ * 或正在执行镜像写入，则不会启动该功能。 */
+/* 慢动作音频：游戏每 div 场生成一个音频缓冲区，而 AI 每场播放一个，因此声音要么出现间隔，要么随游戏一起减速。DAC 采样率
+ * 寄存器只写，因此根据 AI_LEN 缓冲区的消耗速度测量游戏采样率，再按主机电视制式对应的 AI 时钟换算，并除以 div：以 1/div 的
+ * 音高连续播放。速度恢复正常时恢复原采样率。测量时 AI 必须正忙于播放新缓冲区：正常速度下始终如此；慢动作下仅在游戏运行的一帧
+ * 内、刚提交缓冲区后满足条件（到下一个 VI tick 时 AI 已播放完毕）。因此在任何发现 AI 正忙且至少还剩 1.5 KiB 的异常中测量，
+ * 最多暂停游戏 12 ms，并由冻结机制保持画面和时钟不变。 */
 #define AI_LEN_REG      (*(vu32 *)0xA4500004u)
 #define AI_DACRATE_REG  (*(vu32 *)0xA4500010u)
-static uint32_t ai_game_dacrate = 0;    /* 游戏自己的值（0 = 未测量） */
+static uint32_t ai_game_dacrate = 0;    /* 游戏原始采样率（0 表示尚未测量） */
 static uint32_t ai_slow_applied = 0;
-static uint32_t ai_measure_pending = 0; /* 降调的慢速等待测量 */
-static uint32_t ai_measure_tries = 0, ai_measured_bps = 0;   /* 诊断 */
+static uint32_t ai_measure_pending = 0; /* 降低音高的慢动作模式正在等待采样率测量 */
+static uint32_t ai_measure_tries = 0, ai_measured_bps = 0;   /* 诊断数据 */
 
 static void ai_measure_now(void) {
     uint32_t prev = AI_LEN_REG, bytes = 0, t0 = c0_count(), t_last = t0;
@@ -4506,7 +4218,7 @@ static void ai_measure_now(void) {
     while ((c0_count() - t0) < (46875u * 12u)) {
         uint32_t l = AI_LEN_REG;
         if (l != prev) {
-            if (l > prev) break;                        /* 下一个缓冲区开始：干净的结束 */
+            if (l > prev) break;                        /* 下一个缓冲区已开始：测量区间完整 */
             bytes += prev - l;
             prev = l;
             t_last = c0_count();
@@ -4515,14 +4227,14 @@ static void ai_measure_now(void) {
     }
     vi_frz_end();
     uint32_t dt = t_last - t0;
-    if ((bytes < 1024u) || (dt < (46875u * 6u))) return;   /* 太少：在之后的异常重试 */
-    uint32_t tv = *(vu32 *)0x80000300u;                 /* osTvType：0 PAL，1 NTSC，2 MPAL */
+    if ((bytes < 1024u) || (dt < (46875u * 6u))) return;   /* 测量数据不足：稍后在其他异常中重试 */
+    uint32_t tv = *(vu32 *)0x80000300u;                 /* osTvType：0 PAL、1 NTSC、2 MPAL */
     uint32_t clock = (tv == 0u) ? 49656530u : ((tv == 2u) ? 48628316u : 48681812u);
-    uint32_t bps = (bytes * 46875u) / (dt / 1000u);     /* 每秒字节数；每个立体声采样 4 字节 */
+    uint32_t bps = (bytes * 46875u) / (dt / 1000u);     /* 每秒字节数；每个立体声采样占 4 字节 */
     if (bps < 16000u) return;
     ai_measured_bps = bps;
-    /* 测量精度约半个百分点；游戏使用几个标准速率，
-     * 因此在 1.5% 内吸附到某个标准速率（恢复便精确），否则保留所见值 */
+    /* 测量精度约为 0.5%；游戏通常使用标准采样率，因此若测量结果与某个标准值相差不超过 1.5%，就取该标准值
+     *（之后恢复时可以精确还原），否则保留测量值。 */
     static const uint32_t rates[8] = {8000u, 11025u, 16000u, 22050u, 24000u, 32000u, 44100u, 48000u};
     uint32_t rate = bps / 4u;
     for (uint32_t i = 0; i < 8u; i++) {
@@ -4532,7 +4244,7 @@ static void ai_measure_now(void) {
             break;
         }
     }
-    uint32_t d = clock / rate;                           /* dacrate + 1 = 时钟 / 速率，按 libultra 的计算方式 */
+    uint32_t d = clock / rate;                           /* 与 libultra 一样：dacrate + 1 = clock / rate */
     if (d < 2u) return;
     ai_game_dacrate = d - 1u;
     ai_measure_pending = 0;
@@ -4541,7 +4253,7 @@ static void ai_measure_now(void) {
 static void ai_slow_set(uint32_t on) {
     if (on) {
         if (!ai_game_dacrate) {
-            ai_measure_pending = 1;                     /* 下一个忙异常进行测量；之前会有间隙 */
+            ai_measure_pending = 1;                     /* 下一个 AI 忙碌异常时进行测量；此前声音会有间隔 */
             return;
         }
         uint32_t r = (ai_game_dacrate + 1u) * speed_div - 1u;
@@ -4554,7 +4266,7 @@ static void ai_slow_set(uint32_t on) {
             AI_DACRATE_REG = ai_game_dacrate;
             ai_slow_applied = 0;
         }
-        ai_game_dacrate = 0;                            /* 下次重新测量：游戏可能重新调音 */
+        ai_game_dacrate = 0;                            /* 游戏可能调整采样率；下次重新测量 */
     }
 }
 
@@ -4564,19 +4276,18 @@ static void speed_hold(void) {
     }
     if ((speed_div <= 1u) || st_pending || (sd_state == 1u) || vi_frz_frozen) return;
     if ((speed_div == SPEED_STEP) && step_run) {
-        /* 步进进行中：游戏运行直到显示新帧（30 fps 游戏需要
-         * 两个节拍显示一帧），最多五个节拍（暂停或静止画面） */
+        /* 正在执行一步：让游戏运行到显示新画面为止（30 fps 游戏每帧需两个 tick），最多等待五个 tick
+         *（例如游戏已暂停或画面静止）。 */
         if (((VI_ORIGIN_REG & 0x00FFFFFFu) == step_origin) && (++step_run <= 5u)) return;
         step_run = 0;
     }
     vi_frz_begin(1u);
     if ((speed_div != SPEED_STEP) && !slow_sound) {
-        ai_slow_set(1u);                                /* 每次保持：游戏可能已重写速率 */
+        ai_slow_set(1u);                                /* 每次暂停时都重新设置：游戏可能改写了采样率 */
     }
     if (speed_div == SPEED_STEP) {
-        /* 步进按钮：按一次放行一帧（游戏运行直到显示新帧，
-         * 见上方 step_run）；按住超过半秒后每秒重复十次。
-         * 每 4 ms 轮询，因此轻按会在一帧内被接收。 */
+        /* 按下逐帧步进键后放行一帧（游戏会运行到显示新画面为止，参见上方 step_run）；持续按住半秒后改为每秒步进十次。
+         * 每 4 ms 轮询一次，因此轻按可在一帧内识别。 */
         uint32_t stepb = step_button();
         uint32_t held = 0;
         for (;;) {
@@ -4608,19 +4319,16 @@ static void speed_hold(void) {
             while ((c0_count() - t1) < (46875u * 4u)) { vi_frz_service(); }
         }
     } else {
-        for (uint32_t f = 2u; f < speed_div; f++) vi_hold_field();   /* vi_frz_end 保持最后一个 */
+        for (uint32_t f = 2u; f < speed_div; f++) vi_hold_field();   /* 最后一场由 vi_frz_end 保持 */
     }
     vi_frz_end();
 }
 
-/* ---- 退出到 SC64 菜单 ----------------------------------------------------------
- * 复位按钮在软件中做的事情。仍在写往卡的一切会先写完
- * （pak 的区域及其文件、状态镜像、卡带自己的保存写回，
- * SC64 会在游戏最后一次写入后片刻自行完成），然后
- * 按菜单在启动 ROM 之前静默硬件的方式静默硬件，把 SC64 的
- * 引导加载程序切回 0x10000000，并用菜单在 IMEM 中的启动例程
- * （reboot_blob，entry.S）以及 PIF 本会设置的寄存器，从 SP DMEM 运行其 IPL3。
- * 随后引导加载程序像复位后一样从卡加载 sc64menu.n64。 */
+/* ---- 退出到 SC64 菜单 ----------------------------------------------------------------
+ * 以软件方式执行复位键操作。先完成仍在写入存储卡的数据（记忆卡脏区域及其文件、存档镜像，以及卡带自身的存档回写；SC64 会在游戏
+ * 最后一次写入后稍作延迟自动回写），然后像菜单启动 ROM 前那样关闭硬件，将 SC64 引导程序切回 0x10000000，并通过 SP DMEM 中的
+ * IPL3、菜单放在 IMEM 中的启动例程（reboot_blob、entry.S）及 PIF 应设置的寄存器重新启动。之后引导程序会像复位后一样从存储卡
+ * 加载 sc64menu.n64。 */
 #define SC64_CFG_BOOTLOADER_SWITCH 0u
 #define SC64_CMD_WRITEBACK_PENDING 0x77u /* 'w' */
 #define VI_V_INTR_REG    (*(vu32 *)0xA440000Cu)
@@ -4631,13 +4339,12 @@ static void speed_hold(void) {
 #define PI_DOM0_RLS      (*(vu32 *)0xA4600020u)
 extern const uint32_t reboot_blob[];
 extern char reboot_blob_size[], reboot_blob_entry_off[];
-static uint32_t bounce[0x2000u / 4u] __attribute__((aligned(16)));   /* （定义在下方） */
-#define ipl3w bounce                      /* 引导加载程序的 IPL3（4032 字节），用于其 CIC 种子：读入
-                                           * 8 KiB 弹跳缓冲区，其自身用途（借用模式下的状态复制、
-                                           * 截图）在退出读取它时已结束；占用 blob 4 KiB */
+static uint32_t bounce[0x2000u / 4u] __attribute__((aligned(16)));   /* 下方定义并使用 */
+#define ipl3w bounce                      /* 引导程序 IPL3（4032 字节），用于检测 CIC 种子：读入 8 KiB 暂存缓冲区。
+                                           * 退出时借用模式的状态复制和截图已完成；另有 4 KiB 空间供 blob 使用 */
 static uint32_t exit_stage = 0;
 
-/* 各 CIC 验证的 IPL3 校验和，按菜单的计算方式（src/boot/cic.c） */
+/* 计算 CIC 验证的 IPL3 校验和，与菜单 src/boot/cic.c 中的实现一致。 */
 static uint32_t cic_sum3(uint32_t a0, uint32_t a1, uint32_t a2) {
     uint64_t prod = (uint64_t)a0 * (uint64_t)((a1 == 0) ? a2 : a1);
     uint32_t hi = (uint32_t)(prod >> 32), lo = (uint32_t)prod, diff = hi - lo;
@@ -4700,16 +4407,15 @@ static void exit_wait_ms(uint32_t ms) {
     while ((c0_count() - t) < 46875u * ms) vi_frz_service();
 }
 
-/* 来自面板，游戏冻结。卡带未切换时返回 0（此时尚未停止
- * 任何东西：返回面板）；否则永不返回。 */
+/* 从面板调用，游戏已被冻结。若卡带未切换则返回 0（此时尚未停止任何硬件，可返回面板）；否则不会返回。 */
 static uint32_t menu_exit(void) {
     uint32_t t0, w, name0 = 0, name1 = 0;
     exit_stage = 1;
     crumb(17u, 1u, 0);
     if (borrowed_mode()) {
-        pak_flush_sync();                                    /* 映像已在卡带上：处理卡上的副本 */
+        pak_flush_sync();                                    /* 镜像已写入卡带：此处写入存储卡副本 */
     }
-    if (vpak_loaded && (vpak_dirty || vpak_dirty_mask)) {   /* 立即写入 pak 的已写区域，不等待稳定 */
+    if (vpak_loaded && (vpak_dirty || vpak_dirty_mask)) {   /* 立即写回记忆卡修改区域，不再等待稳定时间 */
         vpak_dirty = 0;
         vpak_flushing = 1;
         vpak_flush_mask |= vpak_dirty_mask;
@@ -4719,11 +4425,11 @@ static uint32_t menu_exit(void) {
     while (vpak_flushing || vpak_sd_pending || (sd_state == 1u) || sd_pending_slot) {
         vpak_service();
         sd_service();
-        if ((c0_count() - t0) > 46875u * 20000u) break;   /* 20 s：卡住的东西就让它卡住 */
+        if ((c0_count() - t0) > 46875u * 20000u) break;   /* 最多等待 20 秒；仍未完成的操作将保持未完成状态 */
         exit_wait_ms(1u);
     }
     t0 = c0_count();
-    for (;;) {                                              /* 卡带自己的保存写回 */
+    for (;;) {                                              /* 等待卡带自身的存档回写 */
         uint32_t pend = 0;
         if (!sc64_command(SC64_CMD_WRITEBACK_PENDING, 0, 0, 0) || !pio_read(SC64_DATA0, &pend) || !pend) break;
         if ((c0_count() - t0) > 46875u * 5000u) break;
@@ -4731,7 +4437,7 @@ static uint32_t menu_exit(void) {
     }
     rom_write_set(0);
     exit_stage = 2;
-    /* SC64 的引导加载程序回到 0x10000000；启动模式保持菜单设置的值 */
+    /* 将 SC64 引导程序切回 0x10000000；启动模式沿用菜单设置 */
     pio_read(0xB0000020u, &name0);
     pio_read(0xB0000024u, &name1);
     if (!sc64_command(SC64_CMD_CONFIG_SET, SC64_CFG_BOOTLOADER_SWITCH, 1u, 0)) {
@@ -4741,7 +4447,7 @@ static uint32_t menu_exit(void) {
     pio_read(0xB0000020u, &w);
     if (w == name0) {
         pio_read(0xB0000024u, &w);
-        if (w == name1) {                                   /* 相同映像：此卡带不切换 */
+        if (w == name1) {                                   /* 镜像未改变：卡带未执行切换 */
             sc64_command(SC64_CMD_CONFIG_SET, SC64_CFG_BOOTLOADER_SWITCH, 0, 0);
             crumb(17u, 0xEu, 2u);
             return 0;
@@ -4749,9 +4455,9 @@ static uint32_t menu_exit(void) {
     }
     exit_stage = 3;
     crumb(17u, 3u, w);
-    /* 安静：无中断、RSP 暂停、DP 排空、音频和视频停止 */
+    /* 关闭硬件：屏蔽中断、暂停 RSP、等待 DP 完成，并停止音频和视频 */
     MI_INTR_MASK = 0x555u;
-    SP_STATUS = 0x00AAAAAEu;                                /* 暂停；清除 broke、intr、sstep、intr-break、信号 */
+    SP_STATUS = 0x00AAAAAEu;                                /* 暂停；清除 BROKE、中断、单步、break 中断及各信号 */
     t0 = c0_count();
     while ((SP_STATUS & SP_DMA_BUSY) && ((c0_count() - t0) < 46875u * 100u)) {}
     SP_SEMAPHORE_REG = 0;
@@ -4768,7 +4474,7 @@ static uint32_t menu_exit(void) {
         t0 = c0_count();
         while ((DPC_STATUS & 0x20u) && ((c0_count() - t0) < 46875u * 100u)) {}
     }
-    /* 启动例程写入 IMEM，PI 时序和来自新映像的 IPL3 */
+    /* 将启动例程写入 IMEM，并设置 PI 时序、读取新镜像的 IPL3 */
     {
         uint32_t nw = (uint32_t)(uintptr_t)reboot_blob_size / 4u;
         for (uint32_t i = 0; i < nw; i++) *(vu32 *)(0xA4001000u + 4u * i) = reboot_blob[i];
@@ -4782,30 +4488,27 @@ static uint32_t menu_exit(void) {
         *(vu32 *)(0xA4000000u + 4u * i) = w;
     }
     uint32_t seed = cic_seed_detect();
-    /* 主机自身的电视类型，按菜单启动时的类型（cfg 备用位 22 和位 20..21）；
-     * osTvType 是游戏的，PAL 游戏在 NTSC 主机上，或 ROM 的电视类型选项，
-     * 会将其设为别的：菜单会以游戏的模式回来。没有该位时（较旧菜单的 cfg），
-     * 像以前一样使用 osTvType。0 PAL，1 NTSC，2 MPAL */
+    /* 使用主机自身的电视制式（菜单启动时记录在 cfg spare 位 22 和位 20..21）。osTvType 通常属于游戏：例如 PAL 游戏运行在 NTSC
+     * 主机上时，或 ROM 电视制式选项生效时，二者可能不同；此时返回菜单应恢复菜单启动时的主机制式。旧版菜单配置未设置该标志，
+     * 则沿用 osTvType。0 PAL、1 NTSC、2 MPAL。 */
     uint32_t tv = (hook_cfg.spare & 0x400000u) ? ((hook_cfg.spare >> 20) & 3u) : ((*(vu32 *)0xA0000300u) & 3u);
     uint32_t ver = (tv == 0) ? 6u : ((tv == 1u) ? 1u : 4u);
     crumb(17u, 4u, seed);
     exit_stage = 4;
-    /* 接下来出现的菜单是被请求的（退出到菜单、挂起），而不是复位按钮的：
-     * 两者都以热启动到达它，而复位按钮可能重启游戏（菜单的复位
-     * 按钮设置）。菜单在其开始时读取并清除它；数据缓冲区的 +0x1EF8 没有
-     * 其他用途 */
+    /* 标记本次是用户请求返回菜单（退出到菜单或挂起），而不是按下复位键：两者都会以热启动方式进入菜单，复位键也可能按菜单
+     * 设置重新启动游戏。菜单启动时读取并清除此标志；数据缓冲区 +0x1EF8 没有其他用途。 */
     pio_write(BRAM_BASE + 0x1EF8u, 0x45584954u);   /* 'EXIT' */
     {
-        register uint32_t r_s1 __asm__("s1") = 0;           /* 清除 RDRAM：否 */
-        register uint32_t r_a0 __asm__("a0") = 0;           /* 保持 RDRAM 上电：否，冷启动复位 */
+        register uint32_t r_s1 __asm__("s1") = 0;           /* 不清除 RDRAM */
+        register uint32_t r_a0 __asm__("a0") = 0;           /* 不保留 RDRAM：按冷启动复位 */
         register uint32_t r_s3 __asm__("s3") = 0;           /* 启动设备：卡带 */
         register uint32_t r_s4 __asm__("s4") = tv;
-        register uint32_t r_s5 __asm__("s5") = 0;           /* 复位类型：冷启动 */
+        register uint32_t r_s5 __asm__("s5") = 0;           /* 复位类型：冷复位 */
         register uint32_t r_s6 __asm__("s6") = seed;
         register uint32_t r_s7 __asm__("s7") = ver;
         uint32_t entry = 0xA4001000u + (uint32_t)(uintptr_t)reboot_blob_entry_off;
         __asm__ volatile(
-            "lui $t3, 0x3400\n\t"                          /* Status：CU1、CU0、FR；无中断，无 EXL */
+            "lui $t3, 0x3400\n\t"                          /* Status：启用 CU1、CU0、FR；关闭中断且不设置 EXL */
             "mtc0 $t3, $12\n\t"
             "nop\n\tnop\n\tnop\n\t"
             ".set push\n\t.set hardfloat\n\t"
@@ -4821,29 +4524,25 @@ static uint32_t menu_exit(void) {
 
 #include "ss_overlay.c"
 
-/* 伸入我们驻地的帧缓冲区会一直在地部显示我们自己的字节，
- * 只要我们还在其中（Pokemon Stadium 2 将其缓冲区放在 RAM 顶部：面板下出现噪点，
- * 贯穿读取的三秒或保存的五秒）。借用访问开始时，显示切到
- * 游戏另一个完整的缓冲区，来自监视器的历史记录（ov_other_buffer），并保留
- * 场的行偏移；访问结束时切回。读取永不返回到这里：
- * 已读取世界的寄存器保持不变（state_do_load_body 写入它们）。 */
+/* 若帧缓冲区延伸到 hook 所在区域，访问期间其底部会显示 hook 自身数据（《Pokemon Stadium 2》的缓冲区位于 RAM 顶部：面板下方会出现
+ * 噪点，读档期间持续三秒，存档期间持续五秒）。借用模式开始时，根据监视器历史记录（ov_other_buffer）将显示切换到游戏的另一完整
+ * 缓冲区，并保留当前场的行偏移；访问结束时再切回。读档不会返回此处：继续使用已加载世界的寄存器（由 state_do_load_body 写入）。 */
 static uint32_t bufsw_on = 0, bufsw_vo = 0, bufsw_base0 = 0;
 #if SC64SS_CARD_DIRECT
-static uint32_t bufsw_copy_from = 0, bufsw_copy_to = 0, bufsw_copy_len = 0;   /* 面板的：在所绘制缓冲区之上显示帧 */
-static uint32_t bufsw_home = 0;      /* 显示的缓冲区伸入我们的驻地：结束时不放回屏幕 */
+static uint32_t bufsw_copy_from = 0, bufsw_copy_to = 0, bufsw_copy_len = 0;   /* 面板显示的画面，复制到面板绘制过的缓冲区 */
+static uint32_t bufsw_home = 0;      /* 当前显示缓冲区延伸到 hook 区域：结束时不切回该缓冲区 */
 #endif
-/* 总是：直连卡模式下的面板，它没有帧暂存区来为从面板
- * 保存提供干净帧：画在游戏的另一个缓冲区上，保存记录显示的那个 */
+/* always 为真时始终切换缓冲区：卡带直连模式没有画面暂存区，无法让面板存档获得干净画面；面板绘制到游戏的另一缓冲区，
+ * 存档则记录当前显示的缓冲区。 */
 static void bufsw_begin(uint32_t always) {
     struct ov_screen s;
     uint32_t other;
     bufsw_on = 0;
     ov_screen_read(&s);
 #if SC64SS_CARD_DIRECT
-    /* 检查模式，而不是显示的缓冲区：一个完全位于我们驻地内的缓冲区
-     * 已没有属于自己的行（Pokemon Stadium 2 的对战轮换三个 320x240 缓冲区，
-     * 第三个在 0x7DA000：在某时刻位于其上时切换放弃，面板自己的检查也以同样方式失败，
-     * 访问结束时没有面板，期间屏幕上是钩子的字节） */
+    /* 检查显示模式而非当前缓冲区：完全位于 hook 区域内的缓冲区已没有可供显示的扫描行（《Pokemon Stadium 2》战斗时循环使用三个
+     * 320x240 缓冲区，第三个位于 0x7DA000；若捕获时正使用该缓冲区，切换和面板自身检查都会失败，导致访问结束时面板未能显示，
+     * 屏幕上却留下 hook 数据）。 */
     if (!ov_mode_ok(&s) || (!always && (s.height_all <= s.height))) return;
     bufsw_home = (s.height < s.height_all) ? 1u : 0u;
 #else
@@ -4854,10 +4553,9 @@ static void bufsw_begin(uint32_t always) {
     bufsw_vo = VI_ORIGIN_REG;
     bufsw_base0 = vi_frz_base0;
 #if SC64SS_CARD_DIRECT
-    /* 面板在另一个缓冲区上绘制；帧中时刻可能在那里发现游戏接下来要显示的
-     * 已完成帧（关闭后面板又回来一帧，Conker 的血条）：结束时它
-     * 获得显示的帧，而面板从未画过它（当显示的帧伸入
-     * 我们驻地时则不是：那些行在访问期间属于我们） */
+    /* 面板绘制到另一缓冲区；若在帧中途捕获，该处可能已有游戏下一帧即将显示的完整画面（《Conker's Bad Fur Day》关闭面板后曾多显示
+     * 一帧面板）。访问结束时将当前显示画面复制到未被面板绘制的缓冲区；若显示缓冲区延伸到 hook 区域，则不复制这些扫描行，因为访问期间
+     * 其中存放的是 hook 数据。 */
     bufsw_copy_len = 0;
     if (always && (s.height_all == s.height)) {
         bufsw_copy_from = s.fb & 0x00FFFFFFu;
@@ -4865,7 +4563,7 @@ static void bufsw_begin(uint32_t always) {
         bufsw_copy_len = s.width * s.height * s.bpp;
     }
 #endif
-    other += (bufsw_vo & 0x00FFFFFFu) - (s.fb & 0x00FFFFFFu);   /* 场的行进入位置，按寄存器所述 */
+    other += (bufsw_vo & 0x00FFFFFFu) - (s.fb & 0x00FFFFFFu);   /* 根据寄存器保留当前场的行偏移 */
     if (vi_frz_active && vi_frz_base0) vi_frz_base0 = other;
     VI_ORIGIN_REG = other;
     bufsw_on = 1u;
@@ -4882,9 +4580,8 @@ static void bufsw_end(void) {
 #endif
 #if SC64SS_CARD_DIRECT
     if (bufsw_home) {
-        /* 显示的缓冲区在我们驻地中的行在监视器放回区域之前属于我们：
-         * 它停留在屏幕之外（游戏下一次 VI 编程会再次显示它，届时
-         * 已完整）；期间切换到的缓冲区承载画面） */
+        /* 监视器恢复该区域前，显示缓冲区中位于 hook 区域内的扫描行仍是 hook 数据，因此继续保持屏幕外；游戏下次设置 VI 时会重新显示
+         * 该缓冲区，届时其中的数据已完整恢复。期间由切换后的缓冲区保持画面。 */
         bufsw_home = 0;
         bufsw_on = 0;
         return;
@@ -4896,9 +4593,8 @@ static void bufsw_end(void) {
 }
 
 #if SC64SS_CARD_DIRECT
-/* 已读取映像中一段足够长到一帧的连续零（黑色画面），位于低
- * 64 KiB、钩子驻地和给定范围之外：像 ai_silence_find 那样每 16 KiB 块采样，
- * 然后整体验证所选。0 = 无。 */
+/* 在已加载镜像中查找一段足以容纳一帧画面的零数据（黑屏），避开低 64 KiB、hook 区域和指定范围。与 ai_silence_find 一样按 16 KiB
+ * 分块抽样，找到后再验证整个区域。0 表示未找到。 */
 static uint32_t zero_run_find(uint32_t bytes, uint32_t avoid_lo, uint32_t avoid_hi) {
     uint32_t need = (bytes + AI_ZBLK - 1u) / AI_ZBLK + 1u, b, k, run = 0;
     for (b = 0x00010000u; b < 0x007D0000u; b += AI_ZBLK) {
@@ -4917,10 +4613,8 @@ static uint32_t zero_run_find(uint32_t bytes, uint32_t avoid_lo, uint32_t avoid_
     return 0;
 }
 
-/* 读取的最后一遍填充屏幕上的缓冲区，在数帧内每次 4 KiB，
- * 期间画面逐片变化。显示切到游戏另一个完整的缓冲区
- * （此时为已读取世界的另一个帧），或已读取映像中的一段连续零（黑色），
- * 持续该遍；state_finish_load 之后设置已读取世界自己的寄存器。 */
+/* 读档最后一轮会跨多帧、每次 4 KiB 地填充当前显示缓冲区，期间画面会逐块变化。此时将显示切换到游戏的另一个完整缓冲区
+ *（此时已成为加载世界的另一帧），或切换到加载镜像中的一段零数据（黑屏）；完成后由 state_finish_load 设置新世界自己的寄存器。 */
 static void cd_load_hide(uint32_t ds, uint32_t dl) {
     struct ov_screen s;
     uint32_t to, size;
@@ -4929,7 +4623,7 @@ static void cd_load_hide(uint32_t ds, uint32_t dl) {
     size = s.width * s.bpp * s.height_all;
     to = ov_other_buffer(&s);
     if (to) {
-        to += (VI_ORIGIN_REG & 0x00FFFFFFu) - (s.fb & 0x00FFFFFFu);   /* 场的行进入位置，按寄存器所述 */
+        to += (VI_ORIGIN_REG & 0x00FFFFFFu) - (s.fb & 0x00FFFFFFu);   /* 根据寄存器保留当前场的行偏移 */
     } else {
         to = zero_run_find(size, ds, ds + dl);
     }
@@ -4940,15 +4634,11 @@ static void cd_load_hide(uint32_t ds, uint32_t dl) {
 #endif
 
 
-/* ---- 借用 RAM 模式 --------------------------------------------------------
- * 用满 8 MiB 的游戏（DK64、Perfect Dark）没有常驻钩子。卡带上的监视器
- * （monitor.S，原地运行）从向量页的门控（lowpage.S）监视
- * 组合键；触发时将我们 128 KiB 的驻地暂存到 STASH_PI，从暂存副本
- * DMAs 钩子进来，并像引擎尾部那样进入它，然后 entry.S
- * 返回监视器的收尾段（borrow_epilogue）而不是游戏，收尾段把
- * 区域放回。以下一切都在那一次访问内发生：请求来自
- * 向量页，映像复制将我们下方的区域经由暂存区路由，
- * 我们的任何东西都不会留存到下次访问，除了写入卡带的内容。 */
+/* ---- 借用 RAM 模式 ----------------------------------------------------------------
+ * 对使用全部 8 MiB RAM 的游戏（如《DK64》《Perfect Dark》）不驻留 hook。卡带上的监视器（monitor.S，原位运行）通过向量页门控
+ *（lowpage.S）监测组合键；触发后先将 hook 所在的 128 KiB 区域保存到 STASH_PI，再通过 DMA 从暂存副本加载 hook，并像引擎尾部
+ * 一样跳转执行。随后 entry.S 会返回监视器收尾例程 borrow_epilogue，而不是返回游戏；收尾代码再恢复被借用区域。下方所有操作都在
+ * 单次借用期间完成：请求来自向量页，镜像复制时将 hook 下方区域经由暂存区读写；除写入卡带的内容外，不会有 hook 状态保留到下次访问。 */
 #define BORROW_GUARD    (*(vu32 *)0xA0000190u)
 #define BORROW_REQ      (*(vu32 *)0xA0000194u)
 #define BORROW_DIAG0    (*(vu32 *)0xA00001A8u)
@@ -4956,20 +4646,19 @@ static void cd_load_hide(uint32_t ds, uint32_t dl) {
 #define BORROW_LO       0x007D0000u
 #define BORROW_HI       0x007F0000u
 #if SC64SS_CARD_DIRECT
-#define CTX_PI_CUR          CD_CTX_PI          /* 卡带借用：数据缓冲区中的上下文 */
-#define MONITOR_KSEG1_CUR   CD_MONITOR_KSEG1   /* ……以及闪存表块中的监视器 */
-#define CFG_STAGED_CUR      CD_CFG_MIRROR      /* ……以及暂存 cfg 的实时副本：镜像 */
+#define CTX_PI_CUR          CD_CTX_PI          /* 卡带借用模式：数据缓冲区中的上下文 */
+#define MONITOR_KSEG1_CUR   CD_MONITOR_KSEG1   /* 监视器位于闪存表所在块 */
+#define CFG_STAGED_CUR      CD_CFG_MIRROR      /* 暂存配置的实时副本（镜像） */
 #else
 #define CTX_PI_CUR          CTX_PI
 #define MONITOR_KSEG1_CUR   MONITOR_KSEG1
 #define CFG_STAGED_CUR      (0xA0000000u | (HOOK_STAGING_PI + ((uint32_t)(uintptr_t)&hook_cfg - 0x807D0000u)))
 #endif
-extern uint32_t borrow_epilogue;          /* entry.S：去哪里而不是游戏，0 = 游戏 */
-static uint32_t bounce[0x2000u / 4u] __attribute__((aligned(16))) = {0};   /* 卡带 <-> 卡带，每次 8 KiB */
+extern uint32_t borrow_epilogue;          /* entry.S：替代游戏返回地址；0 表示返回游戏 */
+static uint32_t bounce[0x2000u / 4u] __attribute__((aligned(16))) = {0};   /* 卡带到卡带复制的 8 KiB 暂存区 */
 
-/* 0x807FFFF8/FC 处的字：entry.S 在此保留其阶段标记，游戏自己的
- * 值位于向量页（监视器保存了它们）。1：把游戏的放入 RAM
- * 用于映像复制；0：取出已读取映像的，供收尾段放回。 */
+/* entry.S 将阶段标记保存在 0x807FFFF8/FC；游戏原始数据保存在向量页（由监视器暂存）。place 为 1 时将游戏数据写入 RAM，
+ * 供镜像复制使用；为 0 时从已加载镜像中取回游戏数据，交由收尾代码恢复。 */
 static void borrow_diag_words(uint32_t place) {
     if (place) {
         *(vu32 *)0xA07FFFF8u = BORROW_DIAG0;
@@ -4980,11 +4669,10 @@ static void borrow_diag_words(uint32_t place) {
     }
 }
 
-/* 映像，其中钩子下方的区域从暂存区取回 / 放入暂存区。 */
+/* 复制镜像时，将 hook 下方区域从暂存区取出或写入暂存区。 */
 static uint32_t borrow_image_copy(uint32_t slot, uint32_t ioff, uint32_t ilen, uint32_t to_cart) {
-    /* 读取在已读取时刻出现之前显示被替换世界的帧：其
-     * 缓冲区最后恢复（如同常驻路径的两遍所做；DK64 的菜单 <->
-     * 过场读取期间通过旧几何显示传入的数据） */
+    /* 读档完成前继续显示被替换世界的画面，因此最后才恢复显示缓冲区（与常驻模式的两轮复制相同；《DK64》从菜单读档进入过场时，
+     * 曾通过旧画面几何参数显示正在写入的数据）。 */
     uint32_t ds = 0, dl = 0;
     if (!to_cart) {
         ov_disp_range(&ds, &dl);
@@ -5013,27 +4701,24 @@ static uint32_t borrow_image_copy(uint32_t slot, uint32_t ioff, uint32_t ilen, u
     return 1u;
 }
 
-/* 读取结束：state_resume 本会从钩子的上下文副本 eret 到
- * 已读取世界，但钩子下方的区域仍须变成已读取世界的（它正在
- * 暂存区中）。因此上下文送到卡带，监视器的读取收尾段
- * 从那里恢复区域，然后恢复上下文。永不返回。 */
+/* 读档收尾：state_resume 会从 hook 中的上下文副本 eret 回已加载世界，但 hook 下方区域仍需恢复为该世界的数据（目前保存在暂存区）。
+ * 因此先将上下文写入卡带，再由监视器读档收尾例程从卡带恢复该区域和上下文。本函数不会返回。 */
 static void borrow_load_exit(void) {
-    *(vu32 *)0x800001D0u = st_hdr.reserved[0];   /* 已读取世界的 PI 地址寄存器：监视器的 */
-    *(vu32 *)0x800001D4u = st_hdr.reserved[1];   /* 读取收尾段和 RAM 退出存根最后将它们放回 */
+    *(vu32 *)0x800001D0u = st_hdr.reserved[0];   /* 已加载世界的 PI 地址寄存器：监视器 */
+    *(vu32 *)0x800001D4u = st_hdr.reserved[1];   /* 读档收尾例程和 RAM 退出存根最后恢复这些寄存器 */
     rom_write_set(1u);
     dcache_writeback_all();
     pi_dma((uint32_t)(uintptr_t)&st_hdr.ctx, CTX_PI_CUR, 0x220u, 1u);
-    /* 供监视器的读取收尾段在区域放回后排队的静音（0：无；
-     * 第一个长度的位 31：其后有第二个，长度位于 +0x230） */
+    /* 供监视器读档收尾例程在区域恢复后播放的静音（0 表示无；第一个长度的位 31 表示后面还有第二段，长度保存在 +0x230） */
     pio_write(0xA0000000u | (CTX_PI_CUR + 0x228u), ai_zsrc);
 #if SC64SS_CARD_DIRECT
-    pio_write(0xA0000000u | (CTX_PI_CUR + 0x238u), (st_hdr.reraise_sp & RR_PI) ? 1u : 0u);   /* 已读取时刻的 PI 线路：收尾段再次引发它（mon_pi_owed_exit） */
+    pio_write(0xA0000000u | (CTX_PI_CUR + 0x238u), (st_hdr.reraise_sp & RR_PI) ? 1u : 0u);   /* 存档时挂起的 PI 中断线：由收尾例程重新触发（mon_pi_owed_exit） */
 #endif
 #if AI_REPLAY
     pio_write(0xA0000000u | (CTX_PI_CUR + 0x22Cu), ai_zsrc ? (ai_len1 | (ai_len2 ? 0x80000000u : 0u)) : 0u);
     pio_write(0xA0000000u | (CTX_PI_CUR + 0x230u), ai_zsrc ? ai_len2 : 0u);
 #elif AI_DIAG
-    if ((ai_kick_mode & 7u) == 3u) {   /* （探针）来自该块的两段短静音，收尾段的两次 DMA */
+    if ((ai_kick_mode & 7u) == 3u) {   /*（探测模式）从该数据块播放两段短静音，由收尾例程执行两次 DMA */
         pio_write(0xA0000000u | (CTX_PI_CUR + 0x22Cu), ai_zsrc ? (1968u | 0x80000000u) : 0u);
         pio_write(0xA0000000u | (CTX_PI_CUR + 0x230u), ai_zsrc ? 1968u : 0u);
     } else {
@@ -5050,19 +4735,16 @@ static void borrow_load_exit(void) {
     }
 }
 
-/* ---- PC 的请求（借用模式） ---------------------------------------
- * PC 通过 USB 在卡带上的暂存副本中写入 hook_cfg.pc_req；监视器
- * 为其装备一次借用（monitor.S），此块副本会携带它进入。答案以同样
- * 方式回去：pc_req 清除，pc_ack = 请求的序列带 0x100 和结果，
- * pc_shot = 截图的去向。 */
+/* ---- PC 请求（借用模式） ----------------------------------------------------------
+ * PC 通过 USB 将请求写入卡带暂存副本中的 hook_cfg.pc_req；监视器（monitor.S）据此启动借用，并将该配置块副本传入 hook。
+ * 回复也按相同路径写回：清除 pc_req，pc_ack 写入请求序号、0x100 和执行结果，pc_shot 写入截图保存位置。 */
 static uint32_t borrow_pc = 0;
 
 static void borrow_pc_ack(uint32_t status) {
     if (!borrow_pc) return;
     uint32_t base = CFG_STAGED_CUR;
-    if (rom_write_set(1u)) {          /* 暂存副本是 ROM 空间：仅当卡带的
-                                       * ROM 写使能开启时写入才生效（没有它，请求会保留，
-                                       * 监视器会一张接一张地截图） */
+    if (rom_write_set(1u)) {          /* 暂存副本位于 ROM 空间，只有开启卡带写入权限后才能写入；若未开启，请求不会清除，
+                                       * 监视器就会不断重复截图 */
         pio_write(base + 0x88u, hook_cfg.pc_shot);
         pio_write(base + 0x80u, 0);
         pio_write(base + 0x84u, (borrow_pc & 0xFFFF0000u) | 0x100u | (status & 0xFFu));
@@ -5071,19 +4753,16 @@ static void borrow_pc_ack(uint32_t status) {
     borrow_pc = 0;
 }
 
-/* 截图（op 5）：VI 所显示的显示帧，写入卡带上最后一个状态槽
- * 上方的位置：16 字节头（'SHOT'、stride | visible << 16、
- * height | bpp << 16、RDRAM 起始地址）以及按其步幅排列的行。 */
-/* 显示帧的一个连续段（src：RDRAM 物理地址）写入卡带。借用模式下
- * 钩子驻地之下的行在本次访问中属于暂存区（为钩子已将该区域移出），
- * 因此它们经由弹跳缓冲区从那里取得：位于 RAM 高处的高分辨率缓冲区
- * （Rush 2049 的 pak 画面、Indiana Jones 的菜单）在截图中完整无缺。 */
+/* 截图请求（op 5）：按 VI 当前显示内容，将画面写入最后一个存档槽上方的卡带区域。包含 16 字节头部（“SHOT”、stride | visible << 16、
+ * height | bpp << 16、RDRAM 起始地址），之后按 stride 写入各行。 */
+/* 将显示画面的一段数据从 RDRAM 物理地址 src 复制到卡带。借用模式下，hook 所在区域的数据已移入本次访问的暂存区，因此从暂存区
+ * 经由 bounce 读取；这样高分辨率缓冲区即使位于 RAM 高端（如《Rush 2049》的记忆卡画面、《Indiana Jones》的菜单），也能完整截图。 */
 static uint32_t shot_copy(uint32_t src, uint32_t dst, uint32_t n) {
     while (n) {
         uint32_t piece = (n < STATE_CHUNK) ? n : STATE_CHUNK;
         if (borrowed_mode() && (src < BORROW_HI) && ((src + piece) > BORROW_LO)) {
             if (src < BORROW_LO) {
-                piece = BORROW_LO - src;                        /* 直到驻地：直接传输 */
+                piece = BORROW_LO - src;                        /* 直接复制至 hook 区域起始处 */
             } else {
                 if (piece > (BORROW_HI - src)) piece = BORROW_HI - src;
                 uint32_t b = (uint32_t)(uintptr_t)bounce;
@@ -5103,9 +4782,9 @@ static uint32_t shot_copy(uint32_t src, uint32_t dst, uint32_t n) {
 
 static uint32_t CD_UNUSED shot_take(void) {
     struct ov_screen s;
-    static uint32_t hdr[4] __attribute__((aligned(16))) = {0x53484F54u, 0, 0, 0};   /* 已初始化：.data，而非 .bss */
+    static uint32_t hdr[4] __attribute__((aligned(16))) = {0x53484F54u, 0, 0, 0};   /* 显式初始化，放入 .data 而非 .bss */
     ov_screen_read(&s);
-    uint32_t height = borrowed_mode() ? s.height_all : s.height;   /* 驻地的行也来自暂存区 */
+    uint32_t height = borrowed_mode() ? s.height_all : s.height;   /* 借用模式下也包含从暂存区恢复的 hook 区域扫描行 */
     if (((s.fb & 0x00FFFFFFu) == 0) || (s.width < 256u) || (s.width > 640u) || (s.vis < 256u) || (height < 160u)) {
         return ST_BAD_ARGS;
     }
@@ -5113,7 +4792,7 @@ static uint32_t CD_UNUSED shot_take(void) {
     if (!n || (n > CFG_SLOTS_MAX) || !hook_cfg.slots[n - 1u]) return ST_NO_ROOM;
     uint32_t dst = hook_cfg.slots[n - 1u] + slot_len_cur();
     uint32_t len = (s.width * height * s.bpp + 15u) & ~15u;
-    if ((dst + 16u + len) > FRAME_STASH_PI) return ST_NO_ROOM;   /* 帧暂存区位于暂存副本下方 */
+    if ((dst + 16u + len) > FRAME_STASH_PI) return ST_NO_ROOM;   /* 画面暂存区位于 hook 暂存区下方 */
     hdr[0] = 0x53484F54u;
     hdr[1] = s.width | (s.vis << 16);
     hdr[2] = height | (s.bpp << 16);
@@ -5126,23 +4805,19 @@ static uint32_t CD_UNUSED shot_take(void) {
     return ok ? ST_OK : ST_DMA_FAIL;
 }
 
-/* ---- 截图 -----------------------------------------------------------------
- * 轻按截图按钮会把显示帧作为 PNG 写入卡：各行作为 24 位 RGB
- * 放在存储（未压缩）deflate 块中，因此这里不需要压缩器，
- * 任何查看器都能打开。该文件是菜单在
- * sd:/screenshots/pending 中分配的少数文件之一（每个 SHOT_FILE_LEN，其区段表位于 SHOT_TABLE_PI）；
- * 菜单在下次启动时按游戏命名它们并移到其文件夹。PNG
- * 在卡带上的帧暂存区中通过 8 KiB 弹跳缓冲区构建，然后
- * 由 SD 镜像机制从那里复制。320x240 帧在游戏保持下约需十分之一秒，
- * 640x480 约需半秒。 */
+/* ---- 截图 ---------------------------------------------------------------------------
+ * 轻按截图键会将当前画面以 PNG 格式保存到存储卡：每行编码为 24 位 RGB，并使用未压缩的 deflate 数据块，因此无需压缩器，所有图片
+ * 查看器均可打开。文件由菜单预先分配在 sd:/screenshots/pending 下（每个文件长 SHOT_FILE_LEN，运行表位于 SHOT_TABLE_PI）；
+ * 菜单下次启动时会按游戏命名并移入对应文件夹。PNG 先通过 8 KiB bounce 缓冲区生成到卡带画面暂存区，再由 SD 镜像机制复制。
+ * 游戏冻结时，320x240 画面约需 0.1 秒，640x480 约需 0.5 秒。 */
 #define PNG_BLOCK_MAX   65535u
 static const uint32_t crc_nib[16] = {0, 0x1DB71064u, 0x3B6E20C8u, 0x26D930ACu, 0x76DC4190u, 0x6B6B51F4u, 0x4DB26158u, 0x5005713Cu,
                                      0xEDB88320u, 0xF00F9344u, 0xD6D6A3E8u, 0xCB61B38Cu, 0x9B64C2B0u, 0x86D3D2D4u, 0xA00AE278u, 0xBDBDF21Cu};
 static uint32_t pw_dst = 0, pw_fill = 0, pw_total = 0, pw_len = 0, pw_crc = 0, pw_ok = 1;
-static uint32_t pw_a = 1, pw_b = 0, pw_an = 0;          /* Adler-32 和，以及自上次取模以来的字节数 */
+static uint32_t pw_a = 1, pw_b = 0, pw_an = 0;          /* Adler-32 累加值，以及自上次取模以来的字节数 */
 static uint32_t png_raw_left = 0, png_blk_left = 0, png_first = 0;
 
-static uint32_t mod65521(uint32_t x) {                 /* 2^16 = 15（模 65521） */
+static uint32_t mod65521(uint32_t x) {                 /* 2^16 ≡ 15 (mod 65521) */
     x = (x & 0xFFFFu) + (x >> 16) * 15u;
     x = (x & 0xFFFFu) + (x >> 16) * 15u;
     while (x >= 65521u) x -= 65521u;
@@ -5151,7 +4826,7 @@ static uint32_t mod65521(uint32_t x) {                 /* 2^16 = 15（模 65521�
 
 static void pw_flush(uint32_t all) {
 #if SC64SS_CARD_DIRECT
-    /* 直连卡：截图文件的整扇区，从 pw_dst（一个文件扇区）开始 */
+    /* 卡带直连模式：从文件扇区 pw_dst 起写入完整扇区 */
     uint32_t n = pw_fill;
     (void) all;
     if (n == 0) return;
@@ -5160,7 +4835,7 @@ static void pw_flush(uint32_t all) {
     pw_total += (n + 511u) & ~511u;
     pw_fill = 0;
 #else
-    uint32_t n = all ? ((pw_fill + 15u) & ~15u) : pw_fill;   /* 最后一块被填充（文件本来就更长） */
+    uint32_t n = all ? ((pw_fill + 15u) & ~15u) : pw_fill;   /* 最后一段补齐到 16 字节（文件后续仍有空间） */
     if (n == 0) return;
     dcache_writeback_all();
     if (!pi_dma((uint32_t)(uintptr_t)bounce, pw_dst + pw_total, n, 1u)) pw_ok = 0;
@@ -5181,7 +4856,7 @@ static void pw_be32(uint32_t w) {
     pw_byte(w >> 24); pw_byte((w >> 16) & 0xFFu); pw_byte((w >> 8) & 0xFFu); pw_byte(w & 0xFFu);
 }
 
-static void pw_chunk_open(const char *type, uint32_t len) {   /* 长度，然后类型（CRC 从那里开始） */
+static void pw_chunk_open(const char *type, uint32_t len) {   /* 先写长度，再写类型（CRC 从类型字段开始计算） */
     pw_be32(len);
     pw_crc = 0xFFFFFFFFu;
     pw_byte((uint32_t)(uint8_t)type[0]); pw_byte((uint32_t)(uint8_t)type[1]);
@@ -5193,24 +4868,24 @@ static void pw_chunk_close(void) {
     pw_be32(c);
 }
 
-/* 一个存储 deflate 块位于其自己的 IDAT 块中 */
+/* 每个 IDAT 块只包含一个未压缩的 deflate 数据块。 */
 static void png_block_open(void) {
     uint32_t len = (png_raw_left > PNG_BLOCK_MAX) ? PNG_BLOCK_MAX : png_raw_left;
     uint32_t last = (len == png_raw_left) ? 1u : 0u;
     pw_chunk_open("IDAT", (png_first ? 2u : 0u) + 5u + len + (last ? 4u : 0u));
-    if (png_first) { pw_byte(0x78u); pw_byte(0x01u); png_first = 0; }   /* zlib 头 */
+    if (png_first) { pw_byte(0x78u); pw_byte(0x01u); png_first = 0; }   /* zlib 头部 */
     pw_byte(last); pw_byte(len & 0xFFu); pw_byte(len >> 8); pw_byte(~len & 0xFFu); pw_byte((~len >> 8) & 0xFFu);
     png_blk_left = len;
 }
 
 static void png_block_close(void) {
-    if (png_raw_left == 0) {                           /* 流结束：原始字节的 Adler-32 */
+    if (png_raw_left == 0) {                           /* 数据流结束：写入原始数据的 Adler-32 */
         pw_be32((mod65521(pw_b) << 16) | mod65521(pw_a));
     }
     pw_chunk_close();
 }
 
-/* 一个原始字节（滤波类型或像素）：进入当前块，满时进入下一块 */
+/* 写入一个原始字节（滤镜类型或像素数据）；当前块写满后自动开始下一块。 */
 static void png_raw(uint32_t b) {
     if (png_blk_left == 0) {
         png_block_close();
@@ -5224,14 +4899,13 @@ static void png_raw(uint32_t b) {
     png_raw_left--;
 }
 
-static void png_rgb5(uint32_t p) {                     /* 一个 RGBA5551 像素转为三个字节 */
+static void png_rgb5(uint32_t p) {                     /* 将一个 RGBA5551 像素转换为三个字节 */
     uint32_t r = p >> 11, g = (p >> 6) & 31u, b = (p >> 1) & 31u;
     png_raw((r << 3) | (r >> 2)); png_raw((g << 3) | (g >> 2)); png_raw((b << 3) | (b >> 2));
 }
 
-/* 一行的字节，可读取：来自 RAM（非缓存，如 VI 所见），或在借用模式下，
- * 钩子驻地之下的部分来自本次访问的暂存区（Rush 2049 的 pak 画面
- * 将高分辨率缓冲区保持在那里） */
+/* 读取一行像素：普通模式从 RAM 非缓存段读取（与 VI 看到的数据一致）；借用模式下，hook 所在区域的数据从本次访问的暂存区读取
+ *（《Rush 2049》的记忆卡画面使用位于 RAM 高端的高分辨率缓冲区）。 */
 static const uint8_t *shot_row(uint32_t phys, uint32_t bytes) {
     if (!borrowed_mode() || (phys >= BORROW_HI) || ((phys + bytes) <= BORROW_LO)) {
         return (const uint8_t *)(0xA0000000u | phys);
@@ -5245,7 +4919,7 @@ static const uint8_t *shot_row(uint32_t phys, uint32_t bytes) {
     }
     uint32_t rest = bytes - below;
 #if SC64SS_CARD_DIRECT
-    if (rest) {                           /* 卡带借用：暂存文件的扇区进入窗口，然后取字节 */
+    if (rest) {                           /* 卡带借用模式：先将暂存文件扇区读入窗口，再复制所需字节 */
         uint32_t off = phys + below - BORROW_LO, s0 = off / 512u, cnt = (off % 512u + rest + 511u) / 512u;
         if (!cd_stash_sec || (cnt > CD_WIN_SECTORS) ||
             !sc64_command_long(SC64_CMD_SD_SECTOR_SET, cd_stash_sec + s0, 0, CMD_TIMEOUT_TICKS) ||
@@ -5259,7 +4933,7 @@ static const uint8_t *shot_row(uint32_t phys, uint32_t bytes) {
     return d;
 }
 
-/* 显示帧作为 PNG 写入卡带上的帧暂存区；长度存入 shot_len */
+/* 将显示画面编码为 PNG 并写入卡带画面暂存区；编码长度保存在 shot_len。 */
 static uint32_t shot_capture(void) {
     struct ov_screen s;
     char stamp[24];
@@ -5272,8 +4946,7 @@ static uint32_t shot_capture(void) {
     ov_stamp_now(&date, &time);
     if (!rom_write_set(1u)) return ST_NO_ROM_WRITE;
 #if SC64SS_CARD_DIRECT
-    /* 直连卡：PNG 在构建时直接写入截图文件的填充位置
-     * （sd_write_begin_shot 随后写入头）；先加载文件的区段和标记 */
+    /* 卡带直连模式：生成 PNG 时直接写入截图文件的空闲位置（随后由 sd_write_begin_shot 写入头部）；先加载运行表并验证文件标记。 */
     if (!hook_cfg.shot_sectors || !shot_room()) return ST_NO_ROOM;
     cd_next_sec = 0;
     if (!sd_ensure_init() || !sd_load_runs_at(CD_SHOT_TABLE_PI) || !sd_verify_shot()) return ST_SD_FAIL;
@@ -5288,15 +4961,15 @@ static uint32_t shot_capture(void) {
     pw_chunk_open("IHDR", 13u);
     pw_be32(w); pw_be32(h); pw_byte(8u); pw_byte(2u); pw_byte(0); pw_byte(0); pw_byte(0);   /* 8 位 RGB */
     pw_chunk_close();
-    if (date) {                                        /* 卡带的时钟，用于文件名 */
-        ov_stamp_text(stamp, date, time);              /* "20YY-MM-DD HH:MM" */
+    if (date) {                                        /* 用于文件名的卡带时钟 */
+        ov_stamp_text(stamp, date, time);              /* 日期格式：20YY-MM-DD HH:MM */
         uint32_t n = 0;
         while (stamp[n]) n++;
         pw_chunk_open("tEXt", 14u + n + 3u);
         const char *k = "Creation Time";
-        for (uint32_t i = 0; i < 14u; i++) pw_byte((uint32_t)(uint8_t)k[i]);   /* 关键字及其 NUL */
+        for (uint32_t i = 0; i < 14u; i++) pw_byte((uint32_t)(uint8_t)k[i]);   /* 关键字及其结尾的 NUL */
         for (uint32_t i = 0; i < n; i++) pw_byte((uint32_t)(uint8_t)stamp[i]);
-        pw_byte(':'); pw_byte('0' + ((time >> 4) & 0xFu)); pw_byte('0' + (time & 0xFu));   /* 秒数（BCD） */
+        pw_byte(':'); pw_byte('0' + ((time >> 4) & 0xFu)); pw_byte('0' + (time & 0xFu));   /* 秒（BCD 编码） */
         pw_chunk_close();
     }
     png_raw_left = h * (1u + 3u * w);
@@ -5304,7 +4977,7 @@ static uint32_t shot_capture(void) {
     png_block_open();
     for (uint32_t y = 0; y < h; y++) {
         const uint8_t *row = shot_row(phys + y * stride, rowb);
-        png_raw(0);                                    /* 滤波：无 */
+        png_raw(0);                                    /* 无滤镜 */
         if (s.bpp == 2u) {
             const vu32 *src = (const vu32 *)row;
             for (uint32_t x = 0; x < w; x += 2u) {
@@ -5330,36 +5003,31 @@ static uint32_t shot_capture(void) {
     return ST_OK;
 }
 
-/* 截图按钮被轻按（常驻钩子的组合键服务） */
+/* 常驻 hook 的组合键服务检测到截图键轻按。 */
 static void shot_request(void) {
     if (shot_state || st_pending || snap_active) return;
     if (!hook_cfg.shot_sectors) {
-        feedback_show("NO SCREENSHOT FILE");
+        feedback_show("没有截图文件");
         return;
     }
     if (!shot_room()) {
-        feedback_show("SCREENSHOTS FULL");    /* 文件在下次访问菜单时清空 */
+        feedback_show("截图空间已满");    /* 下次进入菜单时会清空截图文件 */
         return;
     }
     if (((sd_state == 1u) && (sd_kind == 1u)) || sd_shot_pending) {
-        feedback_show("SCREENSHOT BUSY");     /* 暂存区仍保留最后一张 */
+        feedback_show("截图处理中");     /* 暂存区仍保存着上一张截图 */
         return;
     }
     shot_state = 1u;
     shot_ticks = 0;
 }
 
-/* 可以截图的时刻，按状态路径选择自己时刻的方式
- * （state_service）挑选：一次中断，只有 RCP 线路挂起（游戏监听的
- * Compare 匹配必须到达它：冻结会重新设定 Compare，已经到期的会被
- * 丢弃），并且在游戏已启用的线路中只有 VI、RSP 或 RDP 的，
- * 且 PI 和 SI 空闲。帧复制的 DMA 在完成时清除 PI 线路：
- * 若在游戏自己的 DMA 完成异常时或有一个挂起时截图，复制会吞掉
- * 游戏某线程正在等待的完成事件，该线程永远不会醒来。音频
- * 引擎通过此类 DMA 流式传输样本，在每次保持后突发，因此连续
- * 快速轻按会在几次截图内碰到这样的异常：音乐停止，或
- * 游戏停止。返回时刻对应的线路（MI_INTR_VI、_SP 或 _DP），无则 0。 */
-#define SHOT_WAIT_MAX   120u     /* 等待一个的 VI 节拍数；之后放弃截图，并显示消息 */
+/* 截图时机按 state_service 的规则选择：必须是异常，且只有 RCP 中断线挂起；若游戏正在等待 Compare 匹配，必须让该中断正常送达
+ *（冻结结束时会重新设置 Compare，若吞掉已到期的匹配则游戏会丢失该事件）。游戏启用的中断中只能有 VI、SP 或 DP 单独挂起，
+ * 同时 PI 和 SI 必须空闲。画面复制 DMA 完成时会清除 PI 中断线：若在游戏自己的 DMA 完成异常中截图，或 PI 中断已挂起时截图，
+ * 复制操作会吞掉游戏线程正在等待的完成事件，导致该线程永远无法唤醒。音频引擎会在每次暂停后通过 DMA 突发式传输采样数据，
+ * 连续快速截图时很快就会遇到此类异常，进而导致音乐或游戏停止。返回捕获时机的中断类型（MI_INTR_VI、_SP 或 _DP）；无合适时机时返回 0。 */
+#define SHOT_WAIT_MAX   120u     /* 最多等待 120 个 VI tick；超时后取消截图并显示提示 */
 static uint32_t shot_moment(void) {
     uint32_t cz = c0_cause();
     if ((cz & CAUSE_EXC_MASK) != 0) return 0;
@@ -5373,10 +5041,8 @@ static uint32_t shot_moment(void) {
 }
 
 
-/* 在干净时刻截图（前几帧为帧边界，之后还有 RSP 或 RDP 完成：
- * Perfect Dark 在每个 VI 都忙），在显示帧没有绘制消息之后
- * （每个异常都会查看，因此新缓冲区在反馈文本画上去之前
- * 被捕获） */
+/* 在安全时机截图：优先等帧边界，之后也接受 RSP/RDP 完成时机（《Perfect Dark》每次 VI 时 RCP 都忙）。还要确保当前显示画面上
+ * 没有提示文字（每次异常都会检查，因此可在提示文字绘制到新缓冲区之前捕获该缓冲区）。 */
 static void shot_service(void) {
     if (shot_state != 1u) return;
     uint32_t mi = shot_moment();
@@ -5385,31 +5051,30 @@ static void shot_service(void) {
         if (shot_ticks > SHOT_WAIT_MAX) {
             shot_state = 0;
             crumb(0x69u, ST_TIMEOUT, shot_ticks);
-            feedback_show("SCREENSHOT FAILED");
+            feedback_show("截图失败");
         }
         return;
     }
     uint32_t o = VI_ORIGIN_REG & 0x00FFFFFFu;
     if (msg_ticks && (shot_ticks < 4u) && (fb_same_buffer(o) == fb_drawn)) return;
-    vi_frz_begin(mi == MI_INTR_VI);                   /* 在 VI 中断时，冻结按游戏本会做的那样瞄准场 */
+    vi_frz_begin(mi == MI_INTR_VI);                   /* VI 中断时按游戏原计划选择目标场 */
     uint32_t r = shot_capture();
     vi_frz_end();
     shot_state = 0;
     crumb(0x69u, r, shot_len);
     if (r != ST_OK) {
-        feedback_show("SCREENSHOT FAILED");
+        feedback_show("截图失败");
         return;
     }
     if (!sd_write_begin_shot(shot_len)) {
         crumb(0x6Au, sd_last_error, hook_cfg.shot_count);
-        feedback_show("SCREENSHOT FAILED");
+        feedback_show("截图失败");
         return;
     }
-    feedback_show("SCREENSHOT SAVED");
+    feedback_show("截图已保存");
 }
 
-/* 借用模式：轻按来自监视器（op 7）；帧被捕获，其复制到卡的操作
- * 在该次访问内跑到结束。无文本：我们的任何东西都不会留下来绘制它。 */
+/* 借用模式：截图轻按请求由监视器传入（op 7）；在本次访问内完成截图并将数据写入存储卡。不会显示提示，因为访问结束后没有 hook 留下绘制文字。 */
 static uint32_t shot_borrow(void) {
     if (!shot_room()) {
         crumb(0x69u, ST_NO_ROOM, hook_cfg.shot_count);
@@ -5427,26 +5092,24 @@ static uint32_t shot_borrow(void) {
     return ST_OK;
 }
 
-/* 一次访问：同步执行监视器请求的动作。 */
+/* 单次借用：同步执行监视器请求的操作。 */
 static void borrow_run(void) {
     uint32_t op = BORROW_REQ & 0xFFu;
-    borrow_mi = (BORROW_REQ >> 8) & 0x3Fu;   /* 监视器的时刻（mt_trigger） */
+    borrow_mi = (BORROW_REQ >> 8) & 0x3Fu;   /* 监视器捕获的时机（mt_trigger） */
     uint32_t cause = c0_cause();
-    uint32_t c_in = c0_count(), cmp_in = c0_compare();   /* 我们发现时的游戏时钟 */
+    uint32_t c_in = c0_count(), cmp_in = c0_compare();   /* 捕获时游戏的时钟 */
     uint32_t slot0 = hook_cfg.cur_slot, shot_fill0_in = hook_cfg.shot_fill;
     BORROW_REQ = 0;
     borrow_epilogue = MONITOR_KSEG1_CUR;  /* +0：mon_epilogue */
 #if SC64SS_CARD_DIRECT
-    /* 首先把显示切离我们驻地之下的缓冲区：下方各表要从卡读取每个卡槽
-     * 的头（数十毫秒），在切换之前显示缓冲区在我们驻地中的行会显示
-     * 我们自己的字节（Pokemon Stadium 2 的对战：面板打开时顶部或底部出现一条噪点带）。
-     * 切换只读取 VI 和监视器的
-     * 历史；面板总是如此（op 3），恢复则作为它变成的读取（op 4） */
+    /* 首先将显示切换到 hook 区域之外的缓冲区：下方代码会从存储卡读取每个槽位的头部（耗时数十毫秒）；切换前，当前显示缓冲区中
+     * 位于 hook 区域的扫描行会显示 hook 自身数据（《Pokemon Stadium 2》战斗画面的顶部或底部曾在打开面板时出现噪声条）。切换时
+     * 只读取 VI 寄存器和监视器历史记录；打开面板（op 3）时始终执行，恢复启动最终会转为读档（op 4）。 */
     if ((op == 1u) || (op == 2u) || (op == 3u) || (op == 4u) || (op == 7u)) bufsw_begin(op == 3u);
 #endif
     crumb(0x60u, op, BORROW_GUARD);
     if (ensure_unlocked()) {
-        dbg_unlock_ok++;                  /* state_queue 希望已收到卡带的回应 */
+        dbg_unlock_ok++;                  /* state_queue 要求卡带至少响应过一次 */
     } else {
         crumb(0x61u, 0, 0);
 #if SC64SS_CARD_DIRECT
@@ -5455,10 +5118,10 @@ static void borrow_run(void) {
         return;
     }
 #if SC64SS_CARD_DIRECT
-    cd_tables_init();                     /* cfg 来自镜像，索引来自文件，暂存文件的扇区 */
+    cd_tables_init();                     /* 从镜像恢复配置，根据文件重建索引并读取暂存文件扇区 */
 #endif
-    if (op == 4u) {                       /* 挂起状态：如同常驻钩子的恢复 */
-        uint32_t slot = hook_cfg.resume_card;   /* 卡槽 + 1（菜单在其文件中找到了标记） */
+    if (op == 4u) {                       /* 恢复挂起的存档，与常驻 hook 的恢复流程相同 */
+        uint32_t slot = hook_cfg.resume_card;   /* 存储卡槽编号 + 1（菜单在文件中找到恢复标记） */
         if (!slot || (slot > card_count())) {
 #if SC64SS_CARD_DIRECT
             bufsw_end();
@@ -5469,37 +5132,36 @@ static void borrow_run(void) {
         resume_pending = slot;
         op = 2u;
     }
-    pak_ctl_load();                   /* 虚拟 pak 的站点字，用于状态复制（以及 op 6） */
-    if (op != 6u) {                   /* （pak 自己的借用不回答 PC 请求：挂起的请求
-                                       * 留在卡带上，供监视器在其之后装备） */
-        borrow_pc = hook_cfg.pc_req;  /* PC 的请求，若本次借用是其一：在结束时回答 */
+    pak_ctl_load();                   /* 读取虚拟记忆卡修补位置指令，供存档复制和 op 6 使用 */
+    if (op != 6u) {                   /* 记忆卡专用借用不响应 PC 请求；待处理请求保留在卡带上，之后由监视器启动 */
+        borrow_pc = hook_cfg.pc_req;  /* 若本次借用由 PC 请求触发，则在结束时回复 */
         AI_DG_KICK((hook_cfg.pc_req >> 8) & 0xFu);
-        hook_cfg.pc_req = 0;          /* （对块的写回不得重复它） */
+        hook_cfg.pc_req = 0;          /* 避免写回配置块后重复执行该请求 */
     }
 #if !SC64SS_CARD_DIRECT
-    if ((op == 1u) || (op == 2u) || (op == 3u) || (op == 7u)) bufsw_begin((op == 3u) && SC64SS_CARD_DIRECT);   /* 显示切离我们驻地之下的缓冲区；面板总是如此，直连卡 */
+    if ((op == 1u) || (op == 2u) || (op == 3u) || (op == 7u)) bufsw_begin((op == 3u) && SC64SS_CARD_DIRECT);   /* 显示切换到 hook 区域之外的缓冲区；卡带直连模式下面板始终切换 */
 #endif
     uint32_t pc_status = ST_OK;
     if (op == 5u) {
 #if SC64SS_CARD_DIRECT
-        pc_status = ST_BAD_ARGS;      /* PC 的原始帧写入卡带槽：此模式下没有卡带槽 */
+        pc_status = ST_BAD_ARGS;      /* PC 请求将原始画面写入卡带槽：此模式没有卡带槽 */
 #else
-        pc_status = shot_take();      /* 给 PC 的截图：不涉及状态机制 */
+        pc_status = shot_take();      /* PC 请求截图：不经过存档状态流程 */
 #endif
         crumb(0x64u, pc_status, hook_cfg.pc_shot);
     } else if (op == 7u) {
-        pc_status = shot_borrow();    /* 截图按钮（或 PC 的请求）：帧写入卡 */
+        pc_status = shot_borrow();    /* 截图键或 PC 请求：将画面写入存储卡 */
     } else if (op == 6u) {
-        pc_status = pak_borrow();     /* 虚拟 pak 的服务：站点、卡镜像 */
+        pc_status = pak_borrow();     /* 虚拟记忆卡服务：安装修补位置并镜像到存储卡 */
         crumb(0x65u, pc_status, tramp_state);
     } else if (op == 1u) {
         if ((borrow_pc & 0xFF00u) == 0x5700u) {
-            st_view_live = 1u;        /* PC 的拍照暂停走保存操作 */
+            st_view_live = 1u;        /* PC 的拍照暂停请求附加在存档操作中 */
         }
         state_queue(STATE_OP_SAVE);
     } else if (op == 2u) {
         if ((borrow_pc & 0xFF00u) == 0x5600u) {
-            st_view = 1u;             /* PC 的查看请求走读取操作 */
+            st_view = 1u;             /* PC 的查看请求附加在读档操作中 */
         }
         state_queue(STATE_OP_LOAD);
     } else if (op == 3u) {
@@ -5507,8 +5169,7 @@ static void borrow_run(void) {
     } else {
         return;
     }
-    /* 监视器在干净的 VI 时刻触发（RCP 空闲，VI 是唯一挂起的
-     * 中断），因此第一次查看应该能捕获它；短暂等待覆盖罕见情况 */
+    /* 监视器会在干净的 VI 时机触发（RCP 空闲，且只有 VI 中断挂起），因此通常第一次检查就会启动操作；短暂等待用于处理例外情况。 */
     uint32_t t0 = c0_count();
     while (st_pending) {
         state_service(cause);
@@ -5519,7 +5180,7 @@ static void borrow_run(void) {
         }
         exit_wait_ms(1u);
     }
-    /* 保存的 SD 镜像，直到结束 */
+    /* 等待存档完成写入 SD 镜像 */
     t0 = c0_count();
     while ((sd_state == 1u) || sd_pending_slot || sd_shot_pending) {
         sd_service();
@@ -5528,8 +5189,7 @@ static void borrow_run(void) {
     }
     rom_write_set(0);
     if ((hook_cfg.cur_slot != slot0) || (hook_cfg.shot_fill != shot_fill0_in)) {
-        /* 面板上选中的槽位，或截图在文件中的位置，写入暂存
-         * 副本：下次访问从它开始（访问的静态变量不会留存） */
+        /* 将面板选择的槽位或截图文件的空闲位置写回暂存副本，供下次访问继续使用（本次访问的静态变量不会保留）。 */
 #if SC64SS_CARD_DIRECT
         const uint32_t *cw = (const uint32_t *)&hook_cfg;
         for (uint32_t i = 0; i < CFG_WORDS; i++) {
@@ -5543,14 +5203,10 @@ static void borrow_run(void) {
         }
 #endif
     }
-    /* 游戏时钟：整个借用从未发生。状态机制的冻结
-     * 只隐藏自身跨度（vi_frz_end），而在借用模式下保存的 SD 镜像
-     * 必须在游戏取回 RAM 之前跑到结束：
-     * 一秒或更久，游戏被保持且 Count 仍在走。
-     * Episode I Racer 在该间隙上积分物理，每次保存后悬浮艇都会向前传送）；
-     * 截图也以同样方式泄漏了自身跨度。Count 和 Compare
-     * 回到借用的第一瞬间（监视器围绕此处的副本以及
-     * 收尾段的副本至多数帧）。读取永不走到这里。 */
+    /* 恢复游戏时钟，使整个借用过程仿佛从未发生。状态流程中的冻结（vi_frz_end）只隐藏自身耗时；借用模式下必须等存档完整镜像到 SD
+     * 后才能归还 RAM，这期间游戏暂停而 Count 仍在运行，可能持续一秒以上。《Episode I Racer》会按该时间差积分物理状态，曾在每次
+     * 存档后让飞船向前瞬移；截图也会产生同样的时钟偏移。将 Count 和 Compare 恢复到借用开始时（监视器在进入和退出收尾时记录的时间
+     * 差最多几帧）。读档不会执行到此处。 */
     c0_set_count(c_in + 400u);
     c0_set_compare(cmp_in);
     bufsw_end();
@@ -5567,11 +5223,11 @@ void hook_tick(void) {
         return;
     }
     reentry = 1;
-    TR_STAGE = 3; /* DIAG：C 进入 */
+    TR_STAGE = 3; /* DIAG: C entered */
     dbg_entries++;
     if (borrowed_mode()) {
-        /* 监视器在它自己的卡带取指和传输替换它们之前
-         * 取得了游戏的 PI 地址寄存器（向量字 0x1D0/0x1D4，lowpage.S） */
+        /* 在监视器执行卡带取指和传输、覆盖这些寄存器之前，先保存游戏的 PI 地址寄存器
+         *（lowpage.S 中向量页 0x1D0/0x1D4 处的指令）。 */
         pi_saved_dram = *(vu32 *)0x800001D0u;
         pi_saved_cart = *(vu32 *)0x800001D4u;
     } else {
@@ -5581,13 +5237,12 @@ void hook_tick(void) {
     si_saved_dram = SI_DRAM_ADDR;
 #if AI_REPLAY
     if (borrowed_mode()) {
-        /* 监视器在借用的第一瞬间取得它（CTX+0x234）：现在，经过暂存
-         * 和钩子自己的传输后，一个小 DMA 已排空 */
+        /* 监视器在借用开始时将其保存到 CTX+0x234；经过暂存和 hook 自身传输后，少量音频 DMA 已经消耗 */
         pio_read(0xA0000000u | (CTX_PI_CUR + 0x234u), &ai_moment);
-        pio_read(0xA0000000u | (CTX_PI_CUR + 0x23Cu), &ai_rate_bytes);   /* 以及在那里计时的 DMA 排空（mon_airate） */
+        pio_read(0xA0000000u | (CTX_PI_CUR + 0x23Cu), &ai_rate_bytes);   /* 以及监视器计时得到的 DMA 消耗量（mon_airate） */
         pio_read(0xA0000000u | (CTX_PI_CUR + 0x240u), &ai_rate_ticks);
     } else {
-        ai_moment = (AI_STATUS & (AI_REC_FULL | AI_REC_BUSY)) | AI_REC_VALID | (AI_LEN & 0x3FFFFu);   /* 游戏留下的音频 FIFO */
+        ai_moment = (AI_STATUS & (AI_REC_FULL | AI_REC_BUSY)) | AI_REC_VALID | (AI_LEN & 0x3FFFFu);   /* 游戏留下的音频 FIFO 状态 */
         ai_rate_bytes = 0;
         ai_rate_ticks = 0;
     }
@@ -5598,7 +5253,7 @@ void hook_tick(void) {
     cart_stalled = 0;
 
     if (borrowed_mode()) {
-        borrow_run();                     /* 卡带监视器为一次操作进入我们 */
+        borrow_run();                     /* 卡带监视器为执行单项操作而进入 hook */
         goto out;
     }
 
@@ -5606,43 +5261,42 @@ void hook_tick(void) {
     {
         uint32_t cz = c0_cause();
         if (((cz & CAUSE_EXC_MASK) != 0) && (((cz >> 2) & 0x1Fu) != 11u)) {
-            flt_cause = cz;          /* 诊断：游戏故障（不是惰性 FPU 启用） */
+            flt_cause = cz;          /* 诊断：游戏异常（非延迟启用 FPU） */
             flt_epc = c0_epc();
             flt_bad = c0_badvaddr();
             flt_count = c0_count();
             flt_n++;
             if (flt_n <= 8u) {
-                crumb(0xFAu, flt_epc, cz);   /* 启动最初几次故障：崩溃后可从 BRAM 读取 */
+                crumb(0xFAu, flt_epc, cz);   /* 本次启动最初几次异常：崩溃后可从 BRAM 读取 */
             }
         }
-        state_service(cz);           /* v6：挂起的保存/读取占用第一个干净的 RCP 中断 */
+        state_service(cz);           /* v6：等待中的存档/读档使用第一个安全的 RCP 中断时机 */
         if (ai_measure_pending && !st_pending && !vi_frz_frozen && (AI_STATUS & 0x40000000u) && (AI_LEN_REG >= 1536u)) {
-            ai_measure_now();        /* 慢动作声音：游戏音频速率，一次 */
+            ai_measure_now();        /* 慢动作音频：测量一次游戏的采样率 */
         }
         if (((cz & CAUSE_EXC_MASK) == 0) && (cz & CAUSE_IP2_RCP) && (MI_INTERRUPT & (1u << 1))) {
-            pad_si_tick();           /* 游戏的手柄块刚刚到达 */
+            pad_si_tick();           /* 游戏的手柄数据块刚刚传输完成 */
         }
     }
 
     {
         SEC_T0();
-        shot_service();                  /* 请求截图：显示帧，在任何文本画上去之前 */
-        feedback_service();              /* 消息写入刚成为显示缓冲区的缓冲区 */
+        shot_service();                  /* 处理截图请求：在画面上绘制提示前捕获当前显示画面 */
+        feedback_service();              /* 将提示绘制到刚刚成为显示缓冲区的画面 */
         SEC_END(dbg_sec_fb);
     }
 
 
     uint32_t cause = c0_cause();
     dbg_last_cause = cause;
-    if ((cause & CAUSE_EXC_MASK) != 0) goto out;   /* 不是中断 */
+    if ((cause & CAUSE_EXC_MASK) != 0) goto out;   /* not an interrupt */
     if (cause & CAUSE_IP4_PRENMI) {
-        /* 按下复位：放手，并在数据缓冲区的 +0x1EFC 写入 'RSET' 供菜单使用，
-         * 菜单在其开始时读取并清除它（其复位按钮设置可能随后重启游戏；
-         * 上电不会留下字） */
+        /* 按下复位键：不干预复位流程；在数据缓冲区 +0x1EFC 写入“RSET”，供菜单启动时读取并清除。菜单的“复位按钮”设置可能会
+         * 在之后重新启动游戏；上电启动时此处不会留下标记。 */
         pio_write(BRAM_BASE + 0x1EFCu, 0x52534554u);
         goto out;
     }
-    if (!(cause & CAUSE_IP2_RCP)) goto out;        /* RCP 线路未挂起 */
+    if (!(cause & CAUSE_IP2_RCP)) goto out;        /* RCP 中断线未挂起 */
     dbg_last_mi = MI_INTERRUPT;
     if (!(dbg_last_mi & MI_INTR_VI)) goto out;     /* 不是 VI 中断 */
 
@@ -5654,33 +5308,32 @@ void hook_tick(void) {
     }
     ticks++;
 #if AI_REPLAY
-    {   /* 游戏通常的音频缓冲区：见到的最大剩余长度，缓慢衰减 */
+    {   /* 游戏常用音频缓冲区长度：记录观察到的最大剩余长度，并缓慢衰减 */
         uint32_t l = AI_LEN & 0x3FFFFu;
         if (l > ai_len_typ) ai_len_typ = l; else if (!(ticks & 63u)) ai_len_typ -= ai_len_typ >> 3;
     }
 #endif
-    vi_fld_record();                                 /* 游戏为刚结束的场写入的寄存器组 */
+    vi_fld_record();                                 /* 记录游戏为刚结束的场写入的 VI 寄存器 */
     dbg_gate_pass++;
-    TR_STAGE = 4; /* DIAG：通过 VI 门控 */
-    cart_stalled = 0; /* 每个节拍重试卡带 */
-    pad_vi_refresh();                                /* 来自上次传输块的按键，用于 SI 完成不引发异常的游戏 */
-    combo_service();                                 /* v6：保存/读取/菜单组合键（在手柄读取时于 SI 时刻读取） */
+    TR_STAGE = 4; /* DIAG: VI gate passed */
+    cart_stalled = 0; /* 每个 tick 都重新尝试访问卡带 */
+    pad_vi_refresh();                                /* 为 SI 完成不会触发异常的游戏，读取上次传输数据块中的按键 */
+    combo_service();                                 /* v6：处理存档/读档/菜单组合键（手柄数据在 SI 时读取） */
     if (shot_state) shot_ticks++;
     {
         SEC_T0();
         feedback_tick();
         SEC_END(dbg_sec_fb);
     }
-    speed_hold();                                    /* 慢动作 / 逐帧步进：游戏在此等待 */
+    speed_hold();                                    /* 慢动作/逐帧模式：游戏在此处等待 */
 
 
     dbg_last_pi = PI_STATUS;
-    if (dbg_last_pi & 3u) goto out; /* 有游戏 PI 操作在进行中：礼貌地跳过 */
+    if (dbg_last_pi & 3u) goto out; /* 游戏正在执行 PI 操作：暂不访问卡带 */
     {
         SEC_T0();
-        sd_service();               /* 进行中的 SD 镜像（如有）。仅从这里：它的轮询过去
-                                     * 会等待游戏自己的传输（处理程序中最多 2 ms，
-                                     * Turok 2 流式传输时每帧都如此），镜像感觉像延迟 */
+        sd_service();               /* 若有 SD 镜像则继续处理。只在此处执行：此前在游戏处理程序中轮询会等待游戏自身传输
+                                     *（《Turok 2》流式读取时每帧最多阻塞 2 ms），导致镜像操作表现为卡顿 */
         SEC_END(dbg_sec_sd);
     }
 
@@ -5696,19 +5349,18 @@ void hook_tick(void) {
     }
     dbg_unlock_ok++;
 #if SC64SS_CARD_DIRECT
-    cd_tables_init();                /* 从闪存读入索引和截图头，一次 */
+    cd_tables_init();                /* 从闪存加载一次索引和截图头部 */
 #endif
 
     {
         SEC_T0();
-        vpak_service();              /* 虚拟 Controller Pak：加载一次，脏时刷新 */
+        vpak_service();              /* 虚拟 Controller Pak：启动时加载，有修改时写回 */
         SEC_END(dbg_sec_vp);
     }
     if (!resume_done && hook_cfg.resume_card && !st_pending && !snap_active &&
         (((ticks >= 60u) && pad_valid) || (ticks >= 600u))) {
-        /* 挂起状态（菜单在槽位文件中找到了其标记）：像
-         * 组合键那样读取它，在游戏启动并轮询其控制器之后（至少一秒，
-         * 至多十秒），以便其硬件已设置好 */
+        /* 恢复挂起的存档（菜单在槽位文件中找到恢复标记）：等游戏启动并开始轮询手柄后再像组合键读档一样加载，
+         * 至少等待 1 秒、最多 10 秒，以便游戏完成硬件初始化。 */
         resume_done = 1;
         uint32_t slot = hook_cfg.resume_card - 1u;
         if (slot < card_count()) {
@@ -5717,12 +5369,12 @@ void hook_tick(void) {
             state_queue(STATE_OP_LOAD);
         }
     }
-    /* ROM 写入在此保持关闭；仅在冻结或快照时调用 rom_write_set(1) */
+    /* 此处保持 ROM 写入关闭；仅在冻结或快照期间调用 rom_write_set(1) */
 
 out:
-    TR_STAGE = 5; /* DIAG：C 离开 */
+    TR_STAGE = 5; /* DIAG: C leaving */
     if (vi_frz_ended) {
-        vi_resume_align();        /* 游戏的 VI 处理器在垂直消隐中运行，而不是帧中间 */
+        vi_resume_align();        /* 游戏的 VI 处理程序应在垂直消隐期运行，而非帧中途 */
     }
     if (pi_touched && pi_wait()) {
         PI_DRAM_ADDR = pi_saved_dram;
@@ -5734,4 +5386,4 @@ out:
     reentry = 0;
 }
 
-#include "ff_view.c"      /* 冻结帧查看器：对已读取状态按 VIEW（在其使用的所有内容之后） */
+#include "ff_view.c"      /* 冻结画面查看器：加载存档后可选择 VIEW（需放在其所有依赖之后） */

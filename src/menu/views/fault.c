@@ -4,7 +4,6 @@
  */
 
 #include "views.h"
-#include "../lang.h"
 
 /* =========================
    界面绘制
@@ -18,10 +17,10 @@ static void draw(menu_t *menu, surface_t *d) {
 
     /* 固件版本要求提示 */
     const char *firmware_message =
-        _T(STR_FAULT_FIRMWARE_MSG);
+        "最低支持的固件版本：\n64Drive：2.05 及以上\nEverDrive-64：??? 及以上\nSummerCart64：2.17.0 及以上";
 
     ui_components_messagebox_draw(
-        _T(STR_FAULT_TITLE),
+        "⚠ 发生致命错误 ⚠\n\n%s\n\n%s",
         flashcart_convert_error_message(menu->flashcart_err),
         (menu->flashcart_err == FLASHCART_ERR_OUTDATED)
             ? firmware_message

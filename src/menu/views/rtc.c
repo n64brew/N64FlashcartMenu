@@ -9,7 +9,6 @@
 #include <libdragon.h>
 #include <sys/time.h>
 #include "../sound.h"
-#include "../lang.h"
 #include "views.h"
 
 /* =========================
@@ -41,6 +40,10 @@
 
 #define YEAR_MIN 1996
 #define YEAR_MAX 2095
+
+static const char *rtc_week_days[] = {
+    "周日", "周一", "周二", "周三", "周四", "周五", "周六",
+};
 
 /* =========================
    枚举与状态
@@ -128,19 +131,19 @@ static void rtc_ui_component_editdatetime_draw(
     snprintf(str_sec, sizeof(str_sec), "%02d",
              CLAMP(t.tm_sec, 0, 59));
 
-    char str_dow[4];
+    char str_dow[16];
     snprintf(str_dow, sizeof(str_dow), "%s",
-             _T(STR_RTC_DAY_SUN + CLAMP(t.tm_wday, 0, 6)));
+             rtc_week_days[CLAMP(t.tm_wday, 0, 6)]);
 
     ui_component_value_editor(
         (const char *[]){
-            _T(STR_RTC_EDITOR_LABEL_YEAR),
-            _T(STR_RTC_EDITOR_LABEL_MONTH),
-            _T(STR_RTC_EDITOR_LABEL_DAY),
-            _T(STR_RTC_EDITOR_LABEL_HOUR),
-            _T(STR_RTC_EDITOR_LABEL_MIN),
-            _T(STR_RTC_EDITOR_LABEL_SEC),
-            _T(STR_RTC_EDITOR_LABEL_DOW),
+            "年",
+            "月",
+            "日",
+            "时",
+            "分",
+            "秒",
+            "星期",
         },
         (const char *[]){
             str_year, str_month, str_day,
@@ -196,10 +199,10 @@ static void process(menu_t *menu) {
                 };
 
                 if (settimeofday(&new_time, NULL) != 0) {
-                    menu_show_error(menu, _T(STR_RTC_ERR_SET_FAILED));
+                    menu_show_error(menu, "无法设置 RTC 时间");
                 }
             } else {
-                menu_show_error(menu, _T(STR_RTC_ERR_NOT_WRITABLE));
+                menu_show_error(menu, "RTC 不可写入");
             }
             is_editing_mode = false;
         } else if (menu->actions.back) { /* B 键：取消 */
@@ -229,8 +232,8 @@ static void draw(menu_t *menu, surface_t *d) {
                 STL_DEFAULT,
                 ALIGN_CENTER, VALIGN_TOP,
                 "%s\n\n%s\n\n%s",
-                _T(STR_RTC_TITLE),
-                _T(STR_RTC_INSTRUCTION),
+                "调整实时时钟（RTC）",
+                "按 A 键可设置日期与时间。\n也可通过 USB 终端工具或支持 RTC 的 N64 游戏进行设置。",
                 time_line
             );
 
@@ -238,24 +241,24 @@ static void draw(menu_t *menu, surface_t *d) {
                 STL_DEFAULT,
                 ALIGN_LEFT, VALIGN_TOP,
                 "%s",
-                _T(STR_RTC_ACT_ADJUST)
+                "A：调整时间\nB：返回"
             );
         } else {
             ui_components_main_text_draw(
                 STL_DEFAULT,
                 ALIGN_CENTER, VALIGN_TOP,
                 "%s\n\n%s\n\n%s%s\n",
-                _T(STR_RTC_TITLE),
-                _T(STR_RTC_UNSUPPORTED),
-                _T(STR_RTC_CURRENT_TIME),
-                _T(STR_RTC_UNKNOWN)
+                "调整实时时钟（RTC）",
+                "此烧录卡不支持实时时钟。",
+                "当前日期与时间：%s\n",
+                "未知"
             );
 
             ui_components_actions_bar_text_draw(
                 STL_DEFAULT,
                 ALIGN_LEFT, VALIGN_TOP,
                 "%s",
-                _T(STR_RTC_ACT_BACK_ONLY)
+                "\nB：返回"
             );
         }
     } else {
@@ -263,14 +266,14 @@ static void draw(menu_t *menu, surface_t *d) {
             STL_DEFAULT,
             ALIGN_RIGHT, VALIGN_TOP,
             "%s",
-            _T(STR_RTC_EDIT_ACT_ADJUST)
+            "↑↓：调整数值\n◀▶：切换字段"
         );
 
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
             "%s",
-            _T(STR_RTC_EDIT_ACT_SAVE)
+            "R：保存\nB：取消"
         );
     }
 

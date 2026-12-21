@@ -582,20 +582,25 @@ void audioplayer_deinit (void) {
     p = NULL;
 }
 
-audioplayer_err_t audioplayer_load (char *path) {
+audioplayer_err_t audioplayer_load_ex (char *path, bool extract_cover_art) {
     if (!p) return AUDIOPLAYER_ERR_OUT_OF_MEM;
     if (p->current.loaded) {
         audioplayer_stop();
         track_unload(&p->current);
     }
 
-    audioplayer_err_t err = track_load(&p->current, path, ID3_FLAG_EXTRACT_ART);
+    audioplayer_err_t err = track_load(&p->current, path,
+                                       extract_cover_art ? ID3_FLAG_EXTRACT_ART : 0);
     if (err != AUDIOPLAYER_OK) return err;
 
     p->wave.channels = p->current.channels;
     p->wave.frequency = p->current.samplerate;
 
     return AUDIOPLAYER_OK;
+}
+
+audioplayer_err_t audioplayer_load (char *path) {
+    return audioplayer_load_ex(path, true);
 }
 
 void audioplayer_unload (void) {

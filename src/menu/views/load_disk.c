@@ -9,7 +9,6 @@
 #include "../disk_info.h"
 #include "boot/boot.h"
 #include "../sound.h"
-#include "../lang.h"
 #include "views.h"
 #include "../bookkeeping.h"
 
@@ -41,13 +40,13 @@ static uint16_t swap_disk_count = 0;
 static char *convert_disk_error_message(disk_err_t err) {
     switch (err) {
         case DISK_ERR_IO:
-            return _T(STR_LOAD_DISK_ERR_IO);
+            return "加载 64DD 磁盘信息时发生 I/O 错误";
         case DISK_ERR_NO_FILE:
-            return _T(STR_LOAD_DISK_ERR_NO_FILE);
+            return "无法打开 64DD 磁盘文件";
         case DISK_ERR_INVALID:
-            return _T(STR_LOAD_DISK_ERR_INVALID);
+            return "无效的 64DD 磁盘文件";
         default:
-            return _T(STR_LOAD_DISK_ERR_UNKNOWN);
+            return "未知的磁盘加载错误";
     }
 }
 
@@ -55,13 +54,13 @@ static char *convert_disk_error_message(disk_err_t err) {
 static char *convert_rom_error_message(rom_err_t err) {
     switch (err) {
         case ROM_ERR_LOAD_IO:
-            return _T(STR_LOAD_DISK_ERR_ROM_IO);
+            return "加载 ROM 信息或配置时发生 I/O 错误";
         case ROM_ERR_SAVE_IO:
-            return _T(STR_LOAD_DISK_ERR_ROM_SAVE_IO);
+            return "保存 ROM 配置时发生 I/O 错误";
         case ROM_ERR_NO_FILE:
-            return _T(STR_LOAD_DISK_ERR_ROM_NO_FILE);
+            return "无法打开 ROM 文件";
         default:
-            return _T(STR_LOAD_DISK_ERR_ROM_UNKNOWN);
+            return "未知的 ROM 加载错误";
     }
 }
 
@@ -69,13 +68,13 @@ static char *convert_rom_error_message(rom_err_t err) {
 static char *format_disk_region(disk_region_t region) {
     switch (region) {
         case DISK_REGION_DEVELOPMENT:
-            return _T(STR_LOAD_DISK_REGION_DEV);
+            return "开发版";
         case DISK_REGION_JAPANESE:
-            return _T(STR_LOAD_DISK_REGION_JP);
+            return "日本";
         case DISK_REGION_USA:
-            return _T(STR_LOAD_DISK_REGION_USA);
+            return "美国";
         default:
-            return _T(STR_LOAD_DISK_REGION_UNKNOWN);
+            return "未知";
     }
 }
 
@@ -93,12 +92,12 @@ static void add_favorite(menu_t *menu, void *arg) {
 }
 
 /* =========================
-   上下文菜单定义（.text 在 _text_init 里用 strdup(_T()) 填充）
+   上下文菜单定义
    ========================= */
 
 static component_context_menu_t options_context_menu = {
     .list = {
-        { NULL, add_favorite },
+        { "添加到收藏夹", add_favorite },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
@@ -239,7 +238,7 @@ static void draw(menu_t *menu, surface_t *d) {
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_CENTER, VALIGN_TOP,
-            _T(STR_LOAD_DISK_TITLE),
+            "64DD 磁盘信息\n%s",
             disk_filename
         );
 
@@ -247,17 +246,17 @@ static void draw(menu_t *menu, surface_t *d) {
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            _T(STR_LOAD_DISK_NO_DESC),
-            _T(STR_ROM_DESC_NONE)
+            "\n\n\n\t%.120s\n",
+            "暂无描述信息。"
         );
 
         /* 关联 ROM 信息 */
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            _T(STR_LOAD_DISK_WITH_ROM),
+            "\n\n\n\n\n\n\n\n%s%s\n",
             menu->load.rom_path
-                ? _T(STR_LOAD_DISK_WITH_ROM_LABEL)
+                ? "使用 Game Pak：\t"
                 : "",
             menu->load.rom_path
                 ? path_last_get(menu->load.rom_path)
@@ -268,7 +267,7 @@ static void draw(menu_t *menu, surface_t *d) {
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            _T(STR_LOAD_DISK_INFO),
+            "\n\n\n\n\n\n\n\n\n%s%s\n",
             format_disk_region(
                 menu->load.disk_slots.primary.disk_info.region),
             menu->load.disk_slots.primary.disk_info.id,
@@ -282,22 +281,22 @@ static void draw(menu_t *menu, surface_t *d) {
             ui_components_main_text_draw(
                 STL_DEFAULT,
                 ALIGN_LEFT, VALIGN_TOP,
-                _T(STR_LOAD_DISK_SWAP_SLOTS),
+                "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\t\t1：%s\n\t\t2：%s\n\t\t3：%s\n",
                 swap_disk_count > 0
                     ? path_last_get(
                           menu->load.disk_slots.swap_slot[0]
                               .disk_path)
-                    : _T(STR_LOAD_DISK_EMPTY_SLOT),
+                    : "空",
                 swap_disk_count > 1
                     ? path_last_get(
                           menu->load.disk_slots.swap_slot[1]
                               .disk_path)
-                    : _T(STR_LOAD_DISK_EMPTY_SLOT),
+                    : "空",
                 swap_disk_count > 2
                     ? path_last_get(
                           menu->load.disk_slots.swap_slot[2]
                               .disk_path)
-                    : _T(STR_LOAD_DISK_EMPTY_SLOT)
+                    : "空"
             );
         }
 
@@ -306,7 +305,7 @@ static void draw(menu_t *menu, surface_t *d) {
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
             "%s",
-            _T(STR_LOAD_DISK_ACT_LOAD)
+            "A：加载并运行 64DD 磁盘\nB：退出\n"
         );
 
         if (menu->load.rom_path) {
@@ -314,14 +313,14 @@ static void draw(menu_t *menu, surface_t *d) {
                 STL_DEFAULT,
                 ALIGN_RIGHT, VALIGN_TOP,
                 "%s",
-                _T(STR_LOAD_DISK_ACT_COMBINED)
+                "L｜Z：与 ROM 一起加载\n  R：选项\n"
             );
         } else {
             ui_components_actions_bar_text_draw(
                 STL_DEFAULT,
                 ALIGN_RIGHT, VALIGN_TOP,
                 "%s",
-                _T(STR_LOAD_DISK_ACT_OPTIONS_ONLY)
+                "\nR：选项\n"
             );
         }
 
@@ -349,7 +348,7 @@ static void draw_progress(float progress) {
 
         ui_components_background_draw();
         ui_components_loader_draw(
-            progress, _T(STR_LOAD_DISK_PROGRESS));
+            progress, "正在加载 64DD 磁盘...");
         rdpq_detach_show();
     }
 }
@@ -365,7 +364,7 @@ static void load(menu_t *menu) {
     if (menu->load.rom_path &&
         menu->load.combined_disk_rom) {
 
-        err = cart_load_n64_rom_and_save(menu, draw_progress, NULL);
+        err = cart_load_n64_rom_and_save(menu, draw_progress, NULL, NULL);
         if (err != CART_LOAD_OK) {
             menu_show_error(
                 menu,
@@ -469,15 +468,6 @@ static bool load_rom(menu_t *menu, path_t *rom_path) {
 }
 
 /* =========================
-   文本初始化（多语言注入）
-   ========================= */
-
-void view_load_disk_text_init(void) {
-    options_context_menu.list[0].text =
-        strdup(_T(STR_LOAD_DISK_MENU_FAVORITE));
-}
-
-/* =========================
    视图初始化
    ========================= */
 
@@ -488,8 +478,6 @@ void view_load_disk_init(menu_t *menu) {
     }
 
     menu->load_pending.disk_file = false;
-
-    /* 注意：菜单文本在 view_load_disk_text_init() 中赋值 */
 
     /* 从历史 / 收藏夹加载 */
     if (menu->load.load_history_id != -1 ||
@@ -513,7 +501,7 @@ void view_load_disk_init(menu_t *menu) {
         menu->load.load_favorite_id = -1;
 
         if (item_id < 0 || item_id >= max_count) {
-            menu_show_error(menu, _T(STR_LOAD_DISK_ERR_INVALID_INDEX));
+            menu_show_error(menu, "无效的选中索引");
             return;
         }
 
@@ -521,7 +509,7 @@ void view_load_disk_init(menu_t *menu) {
                 BOOKKEEPING_TYPE_EMPTY ||
             !path_has_value(
                 items[item_id].primary_path)) {
-            menu_show_error(menu, _T(STR_LOAD_DISK_ERR_EMPTY_ITEM));
+            menu_show_error(menu, "选中项为空或没有磁盘路径");
             return;
         }
 

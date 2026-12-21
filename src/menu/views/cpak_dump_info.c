@@ -10,7 +10,6 @@
 #include "views.h"
 #include "../sound.h"
 #include "../fonts.h"
-#include "../lang.h"
 #include "utils/cpakfs_utils.h"
 
 /* =========================
@@ -49,7 +48,7 @@ static bool restore_controller_pak(int controller) {
     if (!has_cpak(controller)) {
         snprintf(failure_message,
                  sizeof(failure_message),
-                 _T(STR_CPAK_DUMP_ERR_NO_CPAK),
+                 "端口 %d 未检测到手柄记忆卡",
                  controller + 1);
         return false;
     }
@@ -62,7 +61,7 @@ static bool restore_controller_pak(int controller) {
     if (!data) {
         snprintf(failure_message,
                  sizeof(failure_message),
-                 _T(STR_CPAK_DUMP_ERR_ALLOC));
+                 "内存分配失败");
         return false;
     }
 
@@ -71,7 +70,7 @@ static bool restore_controller_pak(int controller) {
     if (!fp) {
         snprintf(failure_message,
                  sizeof(failure_message),
-                 _T(STR_CPAK_DUMP_ERR_OPEN_FILE));
+                 "无法打开记忆卡镜像文件");
         free(data);
         return false;
     }
@@ -80,7 +79,7 @@ static bool restore_controller_pak(int controller) {
     if (fseek(fp, 0, SEEK_END) != 0) {
         snprintf(failure_message,
                  sizeof(failure_message),
-                 _T(STR_CPAK_DUMP_ERR_SEEK));
+                 "文件定位失败");
         fclose(fp);
         free(data);
         return false;
@@ -90,7 +89,7 @@ static bool restore_controller_pak(int controller) {
     if (filesize < 0) {
         snprintf(failure_message,
                  sizeof(failure_message),
-                 _T(STR_CPAK_DUMP_ERR_FILESIZE));
+                 "无法获取文件大小");
         fclose(fp);
         free(data);
         return false;
@@ -108,7 +107,7 @@ static bool restore_controller_pak(int controller) {
     if (banks_on_device < 1) {
         snprintf(failure_message,
                  sizeof(failure_message),
-                 _T(STR_CPAK_DUMP_ERR_PROBE),
+                 "检测记忆卡存储区块失败（%d）",
                  banks_on_device);
         fclose(fp);
         free(data);
@@ -119,7 +118,7 @@ static bool restore_controller_pak(int controller) {
     if (total_banks > banks_on_device) {
         snprintf(failure_message,
                  sizeof(failure_message),
-                 _T(STR_CPAK_DUMP_ERR_TOO_LARGE),
+                 "镜像太大：需要 %d 个区块，但记忆卡只有 %d 个区块",
                  total_banks, banks_on_device);
         fclose(fp);
         free(data);
@@ -137,7 +136,7 @@ static bool restore_controller_pak(int controller) {
         if (bytes_read == 0 && ferror(fp)) {
             snprintf(failure_message,
                      sizeof(failure_message),
-                     _T(STR_CPAK_DUMP_ERR_READ));
+                     "读取镜像文件失败");
             fclose(fp);
             free(data);
             return false;
@@ -158,7 +157,7 @@ static bool restore_controller_pak(int controller) {
         if (written < 0) {
             snprintf(failure_message,
                      sizeof(failure_message),
-                     _T(STR_CPAK_DUMP_ERR_WRITE),
+                     "写入记忆卡失败（区块 %d，错误 %d）",
                      bank, written);
             fclose(fp);
             free(data);
@@ -168,7 +167,7 @@ static bool restore_controller_pak(int controller) {
         if ((size_t)written != bytes_read) {
             snprintf(failure_message,
                      sizeof(failure_message),
-                     _T(STR_CPAK_DUMP_ERR_WRITE_INCOMPLETE),
+                     "写入记忆卡不完整（区块 %d：已写入 %d / %d 字节）",
                      bank, written, bytes_read);
             fclose(fp);
             free(data);
@@ -181,7 +180,7 @@ static bool restore_controller_pak(int controller) {
 
     snprintf(failure_message,
              sizeof(failure_message),
-             _T(STR_CPAK_DUMP_SUCCESS),
+             "已恢复到端口 %d 的手柄记忆卡",
              controller + 1);
 
     return true;
@@ -222,7 +221,7 @@ static void draw (menu_t *menu, surface_t *d) {
         STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
         "%s\n",
-        _T(STR_CPAK_DUMP_TITLE)
+        "恢复手柄记忆卡存档"
     );
 
     /* 镜像路径 */
@@ -249,14 +248,14 @@ static void draw (menu_t *menu, surface_t *d) {
 
     /* 确认对话框 */
     ui_components_messagebox_draw(
-        _T(STR_CPAK_DUMP_RESTORE_CONFIRM),
+        "将存档恢复到端口 %d 的手柄记忆卡？\n\nA: 是    B: 否",
         controller_selected + 1
     );
 
     /* 执行恢复 */
     if (start_complete_restore) {
         ui_components_loader_draw(
-            0.0f, _T(STR_CPAK_DUMP_WRITING));
+            0.0f, "正在写入手柄记忆卡...");
         rdpq_detach_show();
 
         if (restore_controller_pak(controller_selected) &&

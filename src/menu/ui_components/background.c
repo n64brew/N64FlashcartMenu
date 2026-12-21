@@ -1,46 +1,68 @@
 /**
  * @file background.c
- * @brief 背景 UI 组件的实现。
+ * @brief Implementation of the background UI component.
  * @ingroup ui_components
  */
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "../ui_components.h"
 #include "constants.h"
 #include "utils/fs.h"
 
 #define CACHE_METADATA_MAGIC    (0x424B4731)
+#define BACKGROUND_CACHE_READ_CHUNK (32 * 1024)
 
 /**
- * @brief 表示背景组件的结构体。
+ * @brief Structure for background image cache metadata.
  */
 typedef struct {
-    char *cache_location;      /**< 缓存文件位置的路径。 */
-    surface_t *image;          /**< 指向已加载图像表面的指针。 */
-    rspq_block_t *image_display_list; /**< 用于渲染图像的显示列表。 */
-} component_background_t;
-
-/**
- * @brief 背景图像缓存元数据的结构体。
- */
-typedef struct {
-    uint32_t magic;    /**< 用于缓存校验的魔数。 */
-    uint32_t width;    /**< 图像宽度（像素）。 */
-    uint32_t height;   /**< 图像高度（像素）。 */
-    uint32_t size;     /**< 图像缓冲区大小（字节）。 */
+    uint32_t magic;    /**< Magic number for cache validation. */
+    uint32_t width;    /**< Image width in pixels. */
+    uint32_t height;   /**< Image height in pixels. */
+    uint32_t size;     /**< Image buffer size in bytes. */
 } cache_metadata_t;
+
+/**
+ * @brief Structure representing the background component.
+ */
+typedef struct {
+    char *cache_location;      /**< Path to the cache file location. */
+    surface_t decode_buffer;   /**< Reusable full-resolution decode buffer. */
+    surface_t *image;          /**< Pointer to the loaded image surface. */
+    rspq_block_t *image_display_list; /**< Display list for rendering the image. */
+    FILE *cache_file;          /**< Cache being incrementally restored. */
+    cache_metadata_t cache_metadata; /**< Metadata for the pending cache restore. */
+    uint32_t cache_bytes_read;  /**< Bytes read from the pending cache. */
+} component_background_t;
 
 static component_background_t *background = NULL;
 
+static void background_cache_cancel(component_background_t *c) {
+    if (c->cache_file) {
+        fclose(c->cache_file);
+        c->cache_file = NULL;
+    }
+    c->cache_bytes_read = 0;
+}
+
+static void expand_cache_rows(component_background_t *c, const cache_metadata_t *metadata) {
+    size_t row_size = metadata->width * 2;
+    uint8_t *buffer = c->decode_buffer.buffer;
+    for (uint32_t y = metadata->height; y-- > 0;) {
+        memmove(buffer + y * c->decode_buffer.stride, buffer + y * row_size, row_size);
+    }
+}
+
 /**
- * @brief 从缓存文件加载背景图像（若可用）。
+ * @brief Load background image from cache file if available.
  *
- * @param c 指向背景组件结构的指针。
+ * @param c Pointer to the background component structure.
  */
 static void load_from_cache(component_background_t *c) {
-    if (!c->cache_location) {
+    if (!c->cache_location || c->decode_buffer.buffer == NULL) {
         return;
     }
 
@@ -57,35 +79,41 @@ static void load_from_cache(component_background_t *c) {
         return;
     }
 
-    if (cache_metadata.magic != CACHE_METADATA_MAGIC || cache_metadata.width > DISPLAY_WIDTH || cache_metadata.height > DISPLAY_HEIGHT) {
+    if (cache_metadata.magic != CACHE_METADATA_MAGIC
+            || cache_metadata.width == 0 || cache_metadata.height == 0
+            || cache_metadata.width > c->decode_buffer.width
+            || cache_metadata.height > c->decode_buffer.height) {
         fclose(f);
         return;
     }
+
+    uint32_t expected_size = cache_metadata.width * cache_metadata.height * 2;
+    if (cache_metadata.size != expected_size) {
+        fclose(f);
+        return;
+    }
+
+    if (fread(c->decode_buffer.buffer, cache_metadata.size, 1, f) != 1) {
+        fclose(f);
+        return;
+    }
+
+    expand_cache_rows(c, &cache_metadata);
 
     c->image = calloc(1, sizeof(surface_t));
-    *c->image = surface_alloc(FMT_RGBA16, cache_metadata.width, cache_metadata.height);
-
-    if (cache_metadata.size != (c->image->height * c->image->stride)) {
-        surface_free(c->image);
-        free(c->image);
-        c->image = NULL;
-        fclose(f);
-        return;
-    }
-
-    if (fread(c->image->buffer, cache_metadata.size, 1, f) != 1) {
-        surface_free(c->image);
-        free(c->image);
-        c->image = NULL;
+    if (c->image != NULL) {
+        *c->image = surface_make(c->decode_buffer.buffer, FMT_RGBA16,
+                                 cache_metadata.width, cache_metadata.height,
+                                 c->decode_buffer.stride);
     }
 
     fclose(f);
 }
 
 /**
- * @brief 将背景图像保存到缓存文件。
+ * @brief Save background image to cache file.
  *
- * @param c 指向背景组件结构的指针。
+ * @param c Pointer to the background component structure.
  */
 static void save_to_cache(component_background_t *c) {
     if (!c->cache_location || !c->image) {
@@ -102,26 +130,30 @@ static void save_to_cache(component_background_t *c) {
         .magic = CACHE_METADATA_MAGIC,
         .width = c->image->width,
         .height = c->image->height,
-        .size = (c->image->height * c->image->stride),
+        .size = c->image->width * c->image->height * 2,
     };
 
-    fwrite(&cache_metadata, sizeof(cache_metadata), 1, f);
-    fwrite(c->image->buffer, cache_metadata.size, 1, f);
+    if (fwrite(&cache_metadata, sizeof(cache_metadata), 1, f) == 1) {
+        for (int y = 0; y < c->image->height; y++) {
+            uint8_t *row = (uint8_t *) c->image->buffer + y * c->image->stride;
+            if (fwrite(row, c->image->width * 2, 1, f) != 1) break;
+        }
+    }
 
     fclose(f);
 }
 
 /**
- * @brief 准备背景图像以供显示（变暗并居中）。
+ * @brief Prepare the background image for display (darken and center).
  *
- * @param c 指向背景组件结构的指针。
+ * @param c Pointer to the background component structure.
  */
 static void prepare_background(component_background_t *c) {
     if (!c->image || c->image->width == 0 || c->image->height == 0) {
         return;
     }
 
-    // 使图像变暗
+    // Darken the image
     rdpq_attach(c->image, NULL);
     rdpq_mode_push();
         rdpq_set_mode_standard();
@@ -132,53 +164,53 @@ static void prepare_background(component_background_t *c) {
     rdpq_mode_pop();
     rdpq_detach();
 
-    // SC64SS：图像按比例缩放以适应屏幕并保持宽高比（320x240 的截图
-    // 可填满 640x480 的菜单；整数倍时清晰绘制，其余情况则过滤），其旁侧
-    // 或上方的边带会被填充
-    float scale_x = (float) DISPLAY_WIDTH / c->image->width;
-    float scale_y = (float) DISPLAY_HEIGHT / c->image->height;
-    float scale = (scale_x < scale_y) ? scale_x : scale_y;
-    int disp_w = (int) (c->image->width * scale);
-    int disp_h = (int) (c->image->height * scale);
-    int x0 = (DISPLAY_WIDTH - disp_w) / 2;
-    int y0 = (DISPLAY_HEIGHT - disp_h) / 2;
-    bool whole = (scale == (float) (int) scale);
+    uint16_t image_center_x = (c->image->width / 2);
+    uint16_t image_center_y = (c->image->height / 2);
 
-    // 准备显示列表
+    // Prepare display list
     rspq_block_begin();
     rdpq_mode_push();
-        if ((disp_w != DISPLAY_WIDTH) || (disp_h != DISPLAY_HEIGHT)) {
+        if ((c->image->width != DISPLAY_WIDTH) || (c->image->height != DISPLAY_HEIGHT)) {
             rdpq_set_mode_fill(BACKGROUND_EMPTY_COLOR);
         }
-        if (disp_w != DISPLAY_WIDTH) {
-            rdpq_fill_rectangle(0, y0, x0, y0 + disp_h);
-            rdpq_fill_rectangle(x0 + disp_w, y0, DISPLAY_WIDTH, y0 + disp_h);
+        if (c->image->width != DISPLAY_WIDTH) {
+            rdpq_fill_rectangle(
+                0,
+                DISPLAY_CENTER_Y - image_center_y,
+                DISPLAY_CENTER_X - image_center_x,
+                DISPLAY_CENTER_Y + image_center_y
+            );
+            rdpq_fill_rectangle(
+                DISPLAY_CENTER_X + image_center_x - (c->image->width % 2),
+                DISPLAY_CENTER_Y - image_center_y,
+                DISPLAY_WIDTH,
+                DISPLAY_CENTER_Y + image_center_y
+            );
         }
-        if (disp_h != DISPLAY_HEIGHT) {
-            rdpq_fill_rectangle(0, 0, DISPLAY_WIDTH, y0);
-            rdpq_fill_rectangle(0, y0 + disp_h, DISPLAY_WIDTH, DISPLAY_HEIGHT);
+        if (c->image->height != DISPLAY_HEIGHT) {
+            rdpq_fill_rectangle(
+                0,
+                0,
+                DISPLAY_WIDTH,
+                DISPLAY_CENTER_Y - image_center_y
+            );
+            rdpq_fill_rectangle(
+                0,
+                DISPLAY_CENTER_Y + image_center_y - (c->image->height % 2),
+                DISPLAY_WIDTH,
+                DISPLAY_HEIGHT
+            );
         }
-        if (scale == 1.0f) {
-            rdpq_set_mode_copy(false);
-            rdpq_tex_blit(c->image, x0, y0, NULL);
-        } else {
-            rdpq_set_mode_standard();
-            rdpq_mode_filter(whole ? FILTER_POINT : FILTER_BILINEAR);
-            rdpq_mode_combiner(RDPQ_COMBINER_TEX);
-            rdpq_tex_blit(c->image, x0, y0, &(rdpq_blitparms_t) {
-                .scale_x = scale,
-                .scale_y = scale,
-                .filtering = !whole,
-            });
-        }
+        rdpq_set_mode_copy(false);
+        rdpq_tex_blit(c->image, DISPLAY_CENTER_X - image_center_x, DISPLAY_CENTER_Y - image_center_y, NULL);
     rdpq_mode_pop();
     c->image_display_list = rspq_block_end();
 }
 
 /**
- * @brief 释放背景图像的显示列表。
+ * @brief Free the display list for the background image.
  *
- * @param arg 指向显示列表的指针（rspq_block_t *）。
+ * @param arg Pointer to the display list (rspq_block_t *).
  */
 static void display_list_free(void *arg) {
     rspq_block_free((rspq_block_t *) (arg));
@@ -190,31 +222,101 @@ static void surface_image_free(void *arg) {
     free(image);
 }
 
+static void begin_cache_restore(component_background_t *c) {
+    if (!c->cache_location || c->decode_buffer.buffer == NULL || c->image || c->cache_file) {
+        return;
+    }
+
+    FILE *f = fopen(c->cache_location, "rb");
+    if (!f) {
+        return;
+    }
+
+    cache_metadata_t metadata;
+    if (fread(&metadata, sizeof(metadata), 1, f) != 1
+            || metadata.magic != CACHE_METADATA_MAGIC
+            || metadata.width == 0 || metadata.height == 0
+            || metadata.width > c->decode_buffer.width
+            || metadata.height > c->decode_buffer.height
+            || metadata.size != metadata.width * metadata.height * 2) {
+        fclose(f);
+        return;
+    }
+
+    c->cache_file = f;
+    c->cache_metadata = metadata;
+    c->cache_bytes_read = 0;
+}
+
+static void poll_cache_restore(component_background_t *c) {
+    if (!c->cache_file) {
+        return;
+    }
+
+    uint32_t remaining = c->cache_metadata.size - c->cache_bytes_read;
+    size_t chunk_size = remaining < BACKGROUND_CACHE_READ_CHUNK
+        ? remaining : BACKGROUND_CACHE_READ_CHUNK;
+    uint8_t *buffer = c->decode_buffer.buffer;
+    if (fread(buffer + c->cache_bytes_read, chunk_size, 1, c->cache_file) != 1) {
+        debugf("[Background] Failed to read background cache\n");
+        background_cache_cancel(c);
+        return;
+    }
+    c->cache_bytes_read += chunk_size;
+    if (c->cache_bytes_read < c->cache_metadata.size) {
+        return;
+    }
+
+    cache_metadata_t metadata = c->cache_metadata;
+    background_cache_cancel(c);
+    expand_cache_rows(c, &metadata);
+
+    c->image = calloc(1, sizeof(surface_t));
+    if (!c->image) {
+        debugf("[Background] Unable to allocate cached image surface\n");
+        return;
+    }
+    *c->image = surface_make(c->decode_buffer.buffer, FMT_RGBA16,
+                             metadata.width, metadata.height,
+                             c->decode_buffer.stride);
+    prepare_background(c);
+}
+
 /**
- * @brief 初始化背景组件并从缓存加载。
+ * @brief Initialize the background component and load from cache.
  *
- * @param cache_location 缓存文件位置的路径。
+ * @param cache_location Path to the cache file location.
  */
 void ui_components_background_init(char *cache_location) {
     if (!background) {
         background = calloc(1, sizeof(component_background_t));
+        if (!background) {
+            debugf("[Background] Unable to allocate component\n");
+            return;
+        }
         background->cache_location = strdup(cache_location);
+        background->decode_buffer = surface_alloc(FMT_RGBA16, DISPLAY_WIDTH, DISPLAY_HEIGHT);
+        if (background->decode_buffer.buffer == NULL) {
+            debugf("[Background] Unable to reserve decode buffer\n");
+        }
         load_from_cache(background);
         prepare_background(background);
     }
 }
 
 /**
- * @brief 释放背景组件及其资源。
+ * @brief Free the background component and its resources.
  */
 void ui_components_background_free(void) {
     if (background) {
+        background_cache_cancel(background);
         rspq_wait();
         if (background->image) {
             surface_free(background->image);
             free(background->image);
             background->image = NULL;
         }
+        surface_free(&background->decode_buffer);
         if (background->image_display_list) {
             rspq_block_free(background->image_display_list);
             background->image_display_list = NULL;
@@ -231,11 +333,12 @@ void ui_components_background_clear(void) {
     if (!background) {
         return;
     }
+    background_cache_cancel(background);
     if (background->cache_location) {
         remove(background->cache_location);
     }
-    // 释放图像和显示列表，但保留结构体和 cache_location，以便
-    // 无需重启即可设置新的背景
+    // Free image and display list but keep the struct and cache_location so
+    // a new background can be set without rebooting
     rspq_wait();
     if (background->image) {
         surface_free(background->image);
@@ -249,14 +352,15 @@ void ui_components_background_clear(void) {
 }
 
 /**
- * @brief 替换背景图像并更新缓存/显示列表。
+ * @brief Replace the background image and update cache/display list.
  *
- * @param image 指向新背景图像表面的指针。
+ * @param image Pointer to the new background image surface.
  */
 void ui_components_background_replace_image(surface_t *image) {
     if (!background) {
         return;
     }
+    background_cache_cancel(background);
 
     if (background->image) {
         rdpq_call_deferred(surface_image_free, background->image);
@@ -274,9 +378,12 @@ void ui_components_background_replace_image(surface_t *image) {
 }
 
 /**
- * @brief 绘制背景图像，若不可用则清屏。
+ * @brief Draw the background image or clear the screen if not available.
  */
 void ui_components_background_draw(void) {
+    if (background) {
+        poll_cache_restore(background);
+    }
     if (background && background->image_display_list) {
         rspq_block_run(background->image_display_list);
     } else {
@@ -292,9 +399,15 @@ void ui_components_background_reload(void) {
     if (!background || !background->cache_location) {
         return;
     }
-    if (!background->image) {
-        load_from_cache(background);
-        prepare_background(background);
+    if (background->decode_buffer.buffer == NULL) {
+        background->decode_buffer = surface_alloc(FMT_RGBA16, DISPLAY_WIDTH, DISPLAY_HEIGHT);
+        if (background->decode_buffer.buffer == NULL) {
+            debugf("[Background] Unable to reserve decode buffer\n");
+            return;
+        }
+    }
+    if (!background->image && !background->cache_file) {
+        begin_cache_restore(background);
     }
 }
 
@@ -302,7 +415,8 @@ void ui_components_background_image_free_only(void) {
     if (!background) {
         return;
     }
-    // 释放图像和显示列表，保留 struct+cache_location 以便重新加载
+    background_cache_cancel(background);
+    // Free image and display list, keep struct+cache_location so it can be reloaded
     rspq_wait();
     if (background->image) {
         surface_free(background->image);
@@ -313,4 +427,11 @@ void ui_components_background_image_free_only(void) {
         rspq_block_free(background->image_display_list);
         background->image_display_list = NULL;
     }
+}
+
+surface_t *ui_components_background_get_decode_buffer(void) {
+    if (!background || background->decode_buffer.buffer == NULL) {
+        return NULL;
+    }
+    return &background->decode_buffer;
 }

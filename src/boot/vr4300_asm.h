@@ -1,6 +1,6 @@
 /**
  * @file vr4300_asm.h
- * @brief 关于 v4300 CPU 相关定义的头文件。
+ * @brief VR4300 CPU 相关定义。
  * @ingroup boot
  */
 
@@ -10,9 +10,9 @@
 #include <stdint.h>
 
 /**
- * @brief VR4300 指令结构
+ * @brief VR4300 指令结构。
  * 
- * 该结构体表示一条 VR4300 指令，可以具有不同类型（R 型、I 型、J 型等）。
+ * 此结构表示 VR4300 指令，可为 R 型、I 型、J 型等不同格式。
  */
 typedef union {
     uint32_t raw; /**< 原始 32 位指令 */
@@ -21,7 +21,7 @@ typedef union {
         uint32_t op : 6;    /**< 操作码字段 */
         uint32_t rs : 5;    /**< 源寄存器 */
         uint32_t rt : 5;    /**< 目标寄存器 */
-        uint32_t imm : 16; /**< 立即数值 */
+        uint32_t imm : 16; /**< 立即数字段 */
     } i_type; /**< I 型指令格式 */
 
     struct {
@@ -36,7 +36,7 @@ typedef union {
         uint32_t rd : 5;    /**< 目的寄存器 */
         uint32_t sa : 5;    /**< 移位量 */
         uint32_t funct : 6; /**< 功能字段 */
-    } r_type; /**< 替代 R 型指令格式 */
+    } r_type; /**< 另一种 R 型指令格式 */
 
     struct {
         uint32_t op : 6;    /**< 操作码字段 */
@@ -46,9 +46,9 @@ typedef union {
 } vr4300_instruction_t;
 
 /**
- * @brief VR4300 操作码枚举
+ * @brief VR4300 操作码枚举。
  * 
- * 用于 VR4300 指令中不同操作码的枚举。
+ * VR4300 指令所使用的各类操作码。
  */
 typedef enum {
     OP_SPECIAL,

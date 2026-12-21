@@ -8,7 +8,6 @@
 #include "boot/boot.h"
 #include "utils/fs.h"
 #include "../sound.h"
-#include "../lang.h"
 #include "views.h"
 
 /* =========================
@@ -56,17 +55,17 @@ static cart_load_emu_type_t emu_type;
 static char *format_emulator_name(cart_load_emu_type_t emulator_info) {
     switch (emulator_info) {
         case CART_LOAD_EMU_TYPE_NES:
-            return _T(STR_LOAD_EMU_NAME_NES);
+            return "任天堂 Famicom（NES）";
         case CART_LOAD_EMU_TYPE_SNES:
-            return _T(STR_LOAD_EMU_NAME_SNES);
+            return "任天堂 Super Famicom（SNES）";
         case CART_LOAD_EMU_TYPE_GAMEBOY:
-            return _T(STR_LOAD_EMU_NAME_GB);
+            return "任天堂 GAMEBOY";
         case CART_LOAD_EMU_TYPE_GAMEBOY_COLOR:
-            return _T(STR_LOAD_EMU_NAME_GBC);
+            return "任天堂 GAMEBOY Color";
         case CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT:
-            return _T(STR_LOAD_EMU_NAME_SEGA_8BIT);
+            return "世嘉 8 位主机";
         case CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF:
-            return _T(STR_LOAD_EMU_NAME_CHANNELF);
+            return "Fairchild Channel F";
         case CART_LOAD_EMU_TYPE_SINCLAIR_ZXSPECTRUM:
             return "Sinclair ZX Spectrum";
         case CART_LOAD_EMU_TYPE_MICROSOFT_MSX:
@@ -74,7 +73,7 @@ static char *format_emulator_name(cart_load_emu_type_t emulator_info) {
         case CART_LOAD_EMU_TYPE_DEV:
             return "Development Emulator";
         default:
-            return _T(STR_LOAD_EMU_NAME_UNKNOWN);
+            return "未知平台";
     }
 }
 
@@ -109,13 +108,13 @@ static void draw(menu_t *menu, surface_t *d) {
             STL_DEFAULT,
             ALIGN_CENTER, VALIGN_TOP,
             "%s",
-            _T(STR_LOAD_EMU_TITLE)
+            "加载模拟器 ROM\n"
         );
 
         /* 先拼好 info 文本，展开翻译文本里的 %s */
         char info_text[256];
         snprintf(info_text, sizeof(info_text),
-                 _T(STR_LOAD_EMU_INFO),
+                 "\n\n模拟平台：%s\nROM 名称：%s",
                  format_emulator_name(emu_type),
                  menu->browser.entry->name);
 
@@ -130,7 +129,7 @@ static void draw(menu_t *menu, surface_t *d) {
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
             "%s",
-            _T(STR_LOAD_EMU_ACT_LOAD)
+            "A：加载并运行模拟器 ROM\nB：退出"
         );
     }
 
@@ -152,7 +151,7 @@ static void draw_progress(float progress) {
         ui_components_background_draw();
         ui_components_loader_draw(
             progress,
-            _T(STR_LOAD_EMU_PROGRESS)
+            "正在加载模拟器 ROM..."
         );
 
         rdpq_detach_show();
@@ -216,7 +215,7 @@ void view_load_emulator_init(menu_t *menu) {
     } else if (file_has_extensions_ex(ext, emu_dev_rom_extensions)) {
         emu_type = CART_LOAD_EMU_TYPE_DEV;
     } else {
-        menu_show_error(menu, _T(STR_LOAD_EMU_ERR_UNSUPPORTED));
+        menu_show_error(menu, "不支持的 ROM 类型");
     }
 
     path_free(path);

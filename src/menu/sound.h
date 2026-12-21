@@ -45,6 +45,15 @@ void sound_init_default(void);
  */
 void sound_init_audioplayer_playback(void);
 
+/** @brief Suspend audio DMA while the cartridge ROM window is being overwritten. */
+void sound_suspend_for_rom_load(void);
+
+/** @brief Mark cartridge-backed sound data as unavailable after a ROM write begins. */
+void sound_invalidate_rom_sources(void);
+
+/** @brief Resume audio DMA using the already-resident sample data. */
+void sound_resume_after_rom_load(void);
+
 /**
  * @brief Initialize the sound effects system.
  * 
@@ -61,27 +70,32 @@ void sound_init_sfx(void);
 void sound_use_sfx(bool enable);
 
 /**
- * @brief Initialize the background music system.
- * 
- * This function initializes the background music system, setting up
- * necessary resources and configurations for playing background music.
+ * @brief 设置背景音乐文件（位于 SD:/menu/bgm 目录）。
  */
-void sound_init_bgm(void);
+void sound_set_bgm_file(const char *storage_prefix, const char *filename);
 
 /**
- * @brief Select the background music track.
+ * @brief 暂停并释放背景音乐播放器（进入音乐/视频播放器前使用）。
+ */
+void sound_bgm_suspend(void);
+
+/**
+ * @brief 恢复背景音乐播放（离开音乐/视频播放器后使用）。
+ */
+void sound_bgm_resume(void);
+
+/**
+ * @brief 停止并释放背景音乐播放器（菜单退出/启动 ROM 前使用）。
+ */
+void sound_bgm_shutdown(void);
+
+
+/**
+ * @brief 设置背景音乐播放模式。
  *
- * @param track The selected built-in background music track.
+ * @param mode 关闭、循环单首或循环全部。
  */
-void sound_set_bgm_track(bgm_track_t track);
-
-
-/**
- * @brief Enable or disable background music.
- * 
- * @param enable True to enable background music, false to disable.
- */
-void sound_use_bgm(bool enable);
+void sound_use_bgm(bgm_mode_t mode);
 
 /**
  * @brief Play a specified sound effect.

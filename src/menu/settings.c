@@ -3,7 +3,6 @@
 
 #include "settings.h"
 #include "utils/fs.h"
-#include "lang.h"
 
 /** @brief 当前设置文件的完整路径（由 settings_init 设置） */
 static char *settings_path = NULL;
@@ -11,9 +10,9 @@ static char *settings_path = NULL;
 /** @brief 设置的默认值（工厂初始化值） */
 static settings_t init = {
     .schema_revision = 1,                  // 设置结构版本号
-    .language = LANG_ZH_CN,                // 默认简体中文
     .first_run = true,                     // 首次运行标志
     .pal60_enabled = true,                 // PAL 主机是否启用 60Hz
+    .joybus_rtc_enabled = true,            // 启动 ROM 时保持 Joybus RTC 运行
     .force_progressive_scan = false,       // 强制逐行扫描（240p）
     .show_protected_entries = false,       // 是否显示受保护文件
     .default_directory = "/",              // 默认启动目录（根目录）
@@ -24,10 +23,9 @@ static settings_t init = {
     .show_cheat_files = false,             // 是否显示金手指文件
     .show_rom_configuration_files = false, // 是否显示 ROM 配置文件
     .soundfx_enabled = true,               // 是否启用菜单音效
-    .bgm_enabled = false,                  // 是否启用背景音乐
-    .bgm_track = BGM_TRACK_FLYING_DREAMS,  // 内置背景音乐曲目
+    .bgm_mode = BGM_MODE_OFF,              // 背景音乐播放模式（默认关闭）
+    .bgm_file = "",                        // 背景音乐文件名（/menu/bgm）
     .preview_enabled = false,              // 是否启用自定义预览图
-    .preview_type = 0,                     // 预览图来源：0=boxart，1=A3D 标签
 
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     .rom_autoload_enabled = false,         // 是否启用 ROM 自动加载
@@ -42,8 +40,9 @@ static settings_t init = {
     .show_browser_file_extensions = true,  // 是否显示文件扩展名
     .show_browser_rom_tags = true,          // 是否显示 ROM 标签
     .rumble_enabled = false,               // 是否启用震动反馈
-    .wrap_file_list_scrolling = false,
+    .wrap_file_list_scrolling = true,
     .show_full_rom_descriptions = false,
+    .shadow_cpak_enabled = false,
     /* SC64SS: 存档状态快捷键 */
     .ss_key_save = "L+R+Up",
     .ss_key_load = "L+R+Down",
@@ -65,8 +64,6 @@ void settings_init (char *path) {
 
 /** @brief 从 SD 卡加载设置到内存 */
 void settings_load (settings_t *settings) {
-    settings->joybus_rtc_enabled = true;
-
     /* 如果配置文件不存在，则创建并写入默认值 */
     if (!file_exists(settings_path)) {
         settings_save(&init);
@@ -77,13 +74,12 @@ void settings_load (settings_t *settings) {
     settings->schema_revision =
         ini_get_int(ini, "menu", "schema_revision", init.schema_revision);
 
-    settings->language =
-        ini_get_int(ini, "menu", "language", init.language);
-
     settings->first_run =
         ini_get_bool(ini, "menu", "first_run", init.first_run);
     settings->pal60_enabled =
         ini_get_bool(ini, "menu", "pal60", init.pal60_enabled);
+    settings->joybus_rtc_enabled =
+        ini_get_bool(ini, "menu", "joybus_rtc_enabled", init.joybus_rtc_enabled);
     settings->force_progressive_scan =
         ini_get_bool(ini, "menu", "force_progressive_scan", init.force_progressive_scan);
     settings->show_protected_entries =
@@ -106,21 +102,22 @@ void settings_load (settings_t *settings) {
 
     settings->soundfx_enabled =
         ini_get_bool(ini, "menu", "soundfx_enabled", init.soundfx_enabled);
-    settings->bgm_enabled =
-        ini_get_bool(ini, "menu", "bgm_enabled", init.bgm_enabled);
-    int bgm_track = ini_get_int(ini, "menu", "bgm_track", init.bgm_track);
-    if (bgm_track < BGM_TRACK_FLYING_DREAMS || bgm_track >= BGM_TRACK_AVAILABLE_COUNT) {
-        bgm_track = BGM_TRACK_FLYING_DREAMS;
+    int bgm_mode = ini_get_int(ini, "menu", "bgm_mode", -1);
+    if (bgm_mode < BGM_MODE_OFF) {
+        /* 兼容旧配置：bgm_enabled=true 视为循环单首。 */
+        bgm_mode = ini_get_bool(ini, "menu", "bgm_enabled", false)
+            ? BGM_MODE_LOOP_ONE : BGM_MODE_OFF;
     }
-    settings->bgm_track = (bgm_track_t)bgm_track;
+    if (bgm_mode > BGM_MODE_LOOP_ALL) {
+        bgm_mode = BGM_MODE_OFF;
+    }
+    settings->bgm_mode = (bgm_mode_t)bgm_mode;
+    free(settings->bgm_file);
+    settings->bgm_file =
+        strdup(ini_get_string(ini, "menu", "bgm_file", init.bgm_file));
 
     settings->preview_enabled =
         ini_get_bool(ini, "menu", "preview_enabled", init.preview_enabled);
-    settings->preview_type =
-        ini_get_int(ini, "menu", "preview_type", init.preview_type);
-    if (settings->preview_type < 0 || settings->preview_type > 1) {
-        settings->preview_type = init.preview_type;
-    }
 
     free(settings->font_file);
     settings->font_file =
@@ -156,6 +153,8 @@ void settings_load (settings_t *settings) {
         ini_get_bool(ini, "menu", "wrap_file_list_scrolling", init.wrap_file_list_scrolling);
     settings->show_full_rom_descriptions =
         ini_get_bool(ini, "menu", "show_full_rom_descriptions", init.show_full_rom_descriptions);
+    settings->shadow_cpak_enabled =
+        ini_get_bool(ini, "menu", "shadow_cpak_enabled", init.shadow_cpak_enabled);
 
     /* SC64SS: 存档状态快捷键 */
     free(settings->ss_key_save);
@@ -180,9 +179,6 @@ void settings_load (settings_t *settings) {
     settings->reset_rom_path = strdup(ini_get_string(ini, "reset", "rom_path", init.reset_rom_path));
 
     ini_free(ini);
-
-    /* 加载完设置后同步语言 */
-    lang_set(settings->language);
 }
 
 /** @brief 将当前设置保存到 SD 卡 */
@@ -190,9 +186,9 @@ void settings_save (settings_t *settings) {
     ini_t *ini = ini_create();
 
     ini_set_int(ini, "menu", "schema_revision", settings->schema_revision);
-    ini_set_int(ini, "menu", "language", settings->language);
     ini_set_bool(ini, "menu", "first_run", settings->first_run);
     ini_set_bool(ini, "menu", "pal60", settings->pal60_enabled);
+    ini_set_bool(ini, "menu", "joybus_rtc_enabled", settings->joybus_rtc_enabled);
     ini_set_bool(ini, "menu", "force_progressive_scan", settings->force_progressive_scan);
     ini_set_bool(ini, "menu", "show_protected_entries", settings->show_protected_entries);
     ini_set_string(ini, "menu", "default_directory", settings->default_directory);
@@ -204,10 +200,10 @@ void settings_save (settings_t *settings) {
     ini_set_bool(ini, "menu", "show_rom_configuration_files", settings->show_rom_configuration_files);
 
     ini_set_bool(ini, "menu", "soundfx_enabled", settings->soundfx_enabled);
-    ini_set_bool(ini, "menu", "bgm_enabled", settings->bgm_enabled);
-    ini_set_int(ini, "menu", "bgm_track", settings->bgm_track);
+    ini_set_int(ini, "menu", "bgm_mode", (int)settings->bgm_mode);
+    ini_set_bool(ini, "menu", "bgm_enabled", settings->bgm_mode != BGM_MODE_OFF);
+    ini_set_string(ini, "menu", "bgm_file", settings->bgm_file);
     ini_set_bool(ini, "menu", "preview_enabled", settings->preview_enabled);
-    ini_set_int(ini, "menu", "preview_type", settings->preview_type);
     ini_set_string(ini, "menu", "font_file", settings->font_file);
 
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
@@ -224,6 +220,7 @@ void settings_save (settings_t *settings) {
     // ini_set_bool(ini, "menu", "show_browser_rom_tags", settings->show_browser_rom_tags);
     ini_set_bool(ini, "menu", "wrap_file_list_scrolling", settings->wrap_file_list_scrolling);
     ini_set_bool(ini, "menu", "show_full_rom_descriptions", settings->show_full_rom_descriptions);
+    ini_set_bool(ini, "menu", "shadow_cpak_enabled", settings->shadow_cpak_enabled);
     // ini_set_bool(ini, "menu_beta_flag", "rumble_enabled", settings->rumble_enabled);
 
     /* SC64SS: 存档状态快捷键 */
@@ -234,9 +231,9 @@ void settings_save (settings_t *settings) {
     ini_set_int(ini, "savestates", "hotkey_save_set", settings->ss_key_set_save);
     ini_set_int(ini, "savestates", "hotkey_load_set", settings->ss_key_set_load);
     ini_set_int(ini, "savestates", "hotkey_panel_set", settings->ss_key_set_panel);
+    ini_set_int(ini, "savestates", "hotkey_step_set", settings->ss_key_set_step);
     ini_set_bool(ini, "menu", "reset_restarts_rom", settings->reset_restarts_rom);   /* SC64SS: 重置按钮 */
     ini_set_string(ini, "reset", "rom_path", settings->reset_rom_path);
-    ini_set_int(ini, "savestates", "hotkey_step_set", settings->ss_key_set_step);
     ini_set_string(ini, "savestates", "screenshot_button", settings->ss_key_shot);
     ini_set_int(ini, "savestates", "screenshot_button_set", settings->ss_key_set_shot);
 

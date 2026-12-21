@@ -10,9 +10,7 @@
 #include "../ui_components/constants.h"
 #include "../datel_codes.h"
 #include "../sound.h"
-#include "../lang.h"
 #include "views.h"
-#include "utils/fs.h"
 
 /* =========================
    静态状态变量
@@ -150,24 +148,24 @@ static void enable_all_cheats(
 }
 
 /* =========================
-   上下文菜单定义（.text 在 _text_init 里用 strdup(_T()) 填充）
+   上下文菜单定义
    ========================= */
 
 static component_context_menu_t cm_edit_selected_cheat = {
     .list = {
-        { NULL, edit_selected_cheat_address },
-        { NULL, edit_selected_cheat_value },
+        { "编辑地址", edit_selected_cheat_address },
+        { "编辑数值", edit_selected_cheat_value },
         COMPONENT_CONTEXT_MENU_LIST_END
     }
 };
 
 static component_context_menu_t options_context_menu = {
     .list = {
-        { NULL, toggle_enable_selected_cheat },
-        { NULL, disable_all_cheats },
-        { NULL, enable_all_cheats },
-        { NULL, .submenu = &cm_edit_selected_cheat },
-        { NULL, reset_selected_cheat },
+        { "启用 / 禁用", toggle_enable_selected_cheat },
+        { "禁用所有", disable_all_cheats },
+        { "启用所有", enable_all_cheats },
+        { "编辑选中项", .submenu = &cm_edit_selected_cheat },
+        { "重置选中项", reset_selected_cheat },
         COMPONENT_CONTEXT_MENU_LIST_END
     }
 };
@@ -291,16 +289,29 @@ static void process(menu_t *menu) {
         } else if (menu->actions.enter) {
 
             if (show_message_save_confirm) {
-                path_t *rom_datel_filepath =
-                    get_cheat_datel_path(menu->load.rom_path);
-                save_cheats_to_file(
-                    path_get(rom_datel_filepath));
-                path_free(rom_datel_filepath);
+                bool saved;
+                if (menu->datel_editor.standalone_path) {
+                    saved = save_cheats_to_file(
+                        path_get(menu->datel_editor.standalone_path));
+                } else {
+                    path_t *rom_datel_filepath =
+                        get_cheat_datel_path(menu->load.rom_path);
+                    saved = save_cheats_to_file(path_get(rom_datel_filepath));
+                    path_free(rom_datel_filepath);
+                }
+                if (!saved) {
+                    menu_show_error(menu, (char *)"保存金手指文件失败");
+                }
                 sound_play_effect(SFX_SETTING);
                 show_message_save_confirm = false;
+            } else if (menu->datel_editor.standalone_path) {
+                show_message_save_confirm = true;
+                sound_play_effect(SFX_SETTING);
             } else {
                 set_cheat_codes(cheat_codes);
-                menu->next_mode = MENU_MODE_LOAD_ROM;
+                menu->next_mode = menu->datel_editor.standalone_path
+                    ? menu->datel_editor.return_mode
+                    : MENU_MODE_LOAD_ROM;
                 debugf("金手指编辑器：应用金手指\n");
                 sound_play_effect(SFX_ENTER);
             }
@@ -357,7 +368,7 @@ void cheat_code_list_draw(
             STL_RED,
             ALIGN_LEFT, VALIGN_TOP,
             "\n%s",
-            _T(STR_DATEL_NO_CODES)
+            "^%02X** 未找到金手指 **"
         );
         return;
     }
@@ -502,8 +513,8 @@ void cheat_code_list_draw(
                  sizeof(str_enabled_buffer),
                  "%s",
                  entry->enabled
-                     ? _T(STR_DATEL_STATUS_ENABLED)
-                     : _T(STR_DATEL_STATUS_DISABLED));
+                     ? "启用"
+                     : "关闭");
 
         rdpq_paragraph_builder_span(
             str_enabled_buffer,
@@ -545,7 +556,7 @@ static void draw(menu_t *menu, surface_t *display) {
         STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
         "%s\n",
-        _T(STR_DATEL_TITLE)
+        "Datel 金手指编辑器"
     );
 
     cheat_code_list_draw(
@@ -557,14 +568,14 @@ static void draw(menu_t *menu, surface_t *display) {
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
         "%s\n",
-        _T(STR_DATEL_ACT_APPLY)
+        "A：应用到 ROM\nB：返回"
     );
 
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_RIGHT, VALIGN_TOP,
         "%s\n",
-        _T(STR_DATEL_ACT_SAVE)
+        "L｜Z：保存修改\n  R：选项"
     );
 
     ui_components_context_menu_draw(
@@ -587,7 +598,7 @@ static void draw(menu_t *menu, surface_t *display) {
     if (show_message_save_confirm) {
         ui_components_messagebox_draw(
             "%s",
-            _T(STR_DATEL_SAVE_CONFIRM)
+            "是否覆盖文件？\n\nA：是    B：否"
         );
     }
 
@@ -595,34 +606,12 @@ static void draw(menu_t *menu, surface_t *display) {
 }
 
 /* =========================
-   文本初始化（多语言注入）
-   ========================= */
-
-void view_datel_code_editor_text_init(void) {
-    options_context_menu.list[0].text =
-        strdup(_T(STR_DATEL_MENU_TOGGLE));
-    options_context_menu.list[1].text =
-        strdup(_T(STR_DATEL_MENU_DISABLE_ALL));
-    options_context_menu.list[2].text =
-        strdup(_T(STR_DATEL_MENU_ENABLE_ALL));
-    options_context_menu.list[3].text =
-        strdup(_T(STR_DATEL_MENU_EDIT));
-    options_context_menu.list[4].text =
-        strdup(_T(STR_DATEL_MENU_RESET));
-
-    cm_edit_selected_cheat.list[0].text =
-        strdup(_T(STR_DATEL_MENU_EDIT_ADDRESS));
-    cm_edit_selected_cheat.list[1].text =
-        strdup(_T(STR_DATEL_MENU_EDIT_VALUE));
-}
-
-/* =========================
    视图生命周期
    ========================= */
 
 void view_datel_code_editor_init(menu_t *menu) {
-    if (!is_memory_expanded()) {
-        menu_show_error(menu, "Datel Cheats require an Expansion Pak");
+    if (!menu->datel_editor.standalone_path && !is_memory_expanded()) {
+        menu_show_error(menu, (char*)"Datel 金手指需要扩展内存卡（Expansion Pak）");
         return;
     }
     is_editing_mode_address = false;
@@ -632,32 +621,28 @@ void view_datel_code_editor_init(menu_t *menu) {
     ui_components_context_menu_init(
         &cm_edit_selected_cheat);
 
-    /* 注意：菜单文本在 view_datel_code_editor_text_init() 中赋值 */
-
-    cheat_codes = get_cheat_codes();
-
-    path_t *rom_datel_filepath =
-        get_cheat_datel_path(menu->load.rom_path);
-    path_t *rom_datel_txt_filepath =
-        get_cheat_datel_txt_path(menu->load.rom_path);
-
-    if (file_exists(path_get(rom_datel_filepath))) {
-        debugf("金手指编辑器：从 %s 加载\n",
-               path_get(rom_datel_filepath));
-        load_cheats_from_file(
-            path_get(rom_datel_filepath));
-    } else if (file_exists(
-                   path_get(rom_datel_txt_filepath))) {
-        debugf("金手指编辑器：从 %s 加载\n",
-               path_get(rom_datel_txt_filepath));
-        load_cheats_from_file(
-            path_get(rom_datel_txt_filepath));
-    } else {
-        debugf("金手指编辑器：未找到文件，使用空列表\n");
+    item_selected = 0;
+    show_message_save_confirm = false;
+    if (menu->datel_editor.standalone_path) {
+        bool loaded = load_cheats_from_file(
+            path_get(menu->datel_editor.standalone_path));
+        invalidate_cheats_sync();
+        if (!loaded) {
+            set_cheat_codes(NULL);
+            menu->text_viewer.return_mode = MENU_MODE_BROWSER;
+            menu->text_viewer.content = NULL;
+            menu->next_mode = MENU_MODE_TEXT_VIEWER;
+            path_free(menu->datel_editor.standalone_path);
+            menu->datel_editor.standalone_path = NULL;
+            return;
+        }
+    } else if (!cheats_loaded_for_rom_path(menu->load.rom_path) &&
+               !load_cheats_for_rom_path(menu->load.rom_path)) {
+        menu_show_error(menu, (char *)"无法读取金手指文件，原文件未更改");
+        return;
     }
 
-    path_free(rom_datel_filepath);
-    path_free(rom_datel_txt_filepath);
+    cheat_codes = get_cheat_codes();
 }
 
 void view_datel_code_editor_display(
@@ -665,4 +650,10 @@ void view_datel_code_editor_display(
 
     process(menu);
     draw(menu, display);
+
+    if (menu->next_mode != MENU_MODE_DATEL_CODE_EDITOR &&
+        menu->datel_editor.standalone_path) {
+        path_free(menu->datel_editor.standalone_path);
+        menu->datel_editor.standalone_path = NULL;
+    }
 }

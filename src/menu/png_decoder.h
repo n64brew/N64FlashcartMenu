@@ -1,6 +1,6 @@
 /**
  * @file png_decoder.h
- * @brief PNG å›¾ç‰‡è§£ç å™¨
+ * @brief PNG Í¼Æ¬½âÂëÆ÷
  * @ingroup menu
  */
 
@@ -10,36 +10,36 @@
 #include <surface.h>
 
 /**
- * @brief PNG è§£ç å™¨é”™è¯¯ç 
+ * @brief PNG ½âÂëÆ÷´íÎóÂë
  */
 typedef enum {
-    PNG_OK,               /**< è§£ç æˆåŠŸï¼Œæ— é”™è¯¯ */
-    PNG_ERR_INT,          /**< è§£ç å™¨å†…éƒ¨é”™è¯¯ */
-    PNG_ERR_BUSY,         /**< è§£ç å™¨æ­£å¿™ */
-    PNG_ERR_OUT_OF_MEM,   /**< å†…å­˜ä¸è¶³ */
-    PNG_ERR_NO_FILE,      /**< æœªæ‰¾åˆ°æ–‡ä»¶ */
-    PNG_ERR_BAD_FILE,     /**< æ–‡ä»¶æ ¼å¼æŸåæˆ–æ— æ•ˆ */
-    PNG_ERR_ABORTED,     /**< è§£ç ä¸­æ–­ */
+    PNG_OK,               /**< ½âÂë³É¹¦£¬ÎŞ´íÎó */
+    PNG_ERR_INT,          /**< ½âÂëÆ÷ÄÚ²¿´íÎó */
+    PNG_ERR_BUSY,         /**< ½âÂëÆ÷ÕıÃ¦ */
+    PNG_ERR_OUT_OF_MEM,   /**< ÄÚ´æ²»×ã */
+    PNG_ERR_NO_FILE,      /**< Î´ÕÒµ½ÎÄ¼ş */
+    PNG_ERR_BAD_FILE,     /**< ÎÄ¼ş¸ñÊ½Ëğ»µ»òÎŞĞ§ */
+    PNG_ERR_ABORTED,     /**< ½âÂëÖĞ¶Ï */
 } png_err_t;
 
 /**
- * @brief PNG è§£ç å®Œæˆå›è°ƒå‡½æ•°ç±»å‹
+ * @brief PNG ½âÂëÍê³É»Øµ÷º¯ÊıÀàĞÍ
  *
- * @param err è§£ç ç»“æœé”™è¯¯ç 
- * @param decoded_image è§£ç å®Œæˆåçš„å›¾åƒç¼“å†²åŒº
- * @param callback_data ç”¨æˆ·è‡ªå®šä¹‰æ•°æ®
+ * @param err ½âÂë½á¹û´íÎóÂë
+ * @param decoded_image ½âÂëÍê³ÉºóµÄÍ¼Ïñ»º³åÇø
+ * @param callback_data ÓÃ»§×Ô¶¨ÒåÊı¾İ
  */
 typedef void png_callback_t (png_err_t err, surface_t *decoded_image, void *callback_data);
 
 /**
- * @brief å¯åŠ¨ PNG å¼‚æ­¥è§£ç 
+ * @brief Æô¶¯ PNG Òì²½½âÂë
  *
- * @param path PNG æ–‡ä»¶è·¯å¾„
- * @param max_width æœ€å¤§å®½åº¦ï¼ˆè¶…å‡ºä¼šç¼©æ”¾ï¼‰
- * @param max_height æœ€å¤§é«˜åº¦ï¼ˆè¶…å‡ºä¼šç¼©æ”¾ï¼‰
- * @param callback è§£ç å®Œæˆå›è°ƒå‡½æ•°
- * @param callback_data å›è°ƒè‡ªå®šä¹‰æ•°æ®
- * @return png_err_t å¯åŠ¨ç»“æœé”™è¯¯ç 
+ * @param path PNG ÎÄ¼şÂ·¾¶
+ * @param max_width ×î´ó¿í¶È£¨³¬³ö»áËõ·Å£©
+ * @param max_height ×î´ó¸ß¶È£¨³¬³ö»áËõ·Å£©
+ * @param callback ½âÂëÍê³É»Øµ÷º¯Êı
+ * @param callback_data »Øµ÷×Ô¶¨ÒåÊı¾İ
+ * @return png_err_t Æô¶¯½á¹û´íÎóÂë
  */
 png_err_t png_decoder_start (char *path, int max_width, int max_height, png_callback_t *callback, void *callback_data);
 
@@ -71,14 +71,14 @@ png_err_t png_decoder_start_mem (void *buf, size_t buf_size, int max_width, int 
 void png_decoder_abort (void);
 
 /**
- * @brief è·å–è§£ç è¿›åº¦
+ * @brief »ñÈ¡½âÂë½ø¶È
  *
- * @return float è¿›åº¦ 0.0 ~ 100.0
+ * @return float ½ø¶È 0.0 ~ 100.0
  */
 float png_decoder_get_progress (void);
 
 /**
- * @brief è½®è¯¢è§£ç å™¨ï¼ˆé©±åŠ¨è§£ç æµç¨‹ï¼‰
+ * @brief ÂÖÑ¯½âÂëÆ÷£¨Çı¶¯½âÂëÁ÷³Ì£©
  */
 void png_decoder_poll (void);
 

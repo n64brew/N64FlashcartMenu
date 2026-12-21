@@ -10,12 +10,14 @@
 #include "../path.h"
 #include "../rom_info.h"
 #include "../sound.h"
+#include "../shadow_cpak.h"
 #include "boot/boot.h"
 #include "utils/fs.h"
 #include "views.h"
 #include "../fonts.h"
 #include "../ui_components/constants.h"
 #include "../../boot/hook_blob.h"
+#include "../../boot/hook/ss_font_cn.h"
 #include "../../flashcart/flashcart.h"
 #include "../../flashcart/flashcart_utils.h"
 #include "../../../libdragon/src/joybus/joybus_rtc.h"
@@ -31,7 +33,6 @@ extern int sc64_ll_set_config (int cfg, uint32_t value);
 #include <stdlib.h>
 #include <strings.h>
 #include <string.h>
-
 
 // SC64SS：SD 卡上每个卡槽对应一个文件（sd:/savestates/<checkcode>.stN，8 MiB，
 // 一次分配完成，其首个扇区带有新文件标记；状态头也位于
@@ -327,7 +328,7 @@ static void draw_states_progress (float progress) {
 
         ui_components_background_draw();
 
-        ui_components_loader_draw(1.0f, "Loading ROM...");
+        ui_components_loader_draw(1.0f, "正在加载 ROM...");
         ui_components_border_draw(LOADER_X, y0, LOADER_X + LOADER_WIDTH, y0 + LOADER_HEIGHT);
         ui_components_progressbar_draw(LOADER_X, y0, LOADER_X + LOADER_WIDTH, y0 + LOADER_HEIGHT, progress);
         rdpq_text_printf(
@@ -340,7 +341,7 @@ static void draw_states_progress (float progress) {
             FNT_DEFAULT,
             LOADER_X,
             y0,
-            "Loading save states..."
+            "正在加载存档状态..."
         );
 
         rdpq_detach_show();
@@ -1097,6 +1098,9 @@ static char vpak_file_text[320];
 static bool show_extra_info_message = false;
 static bool show_advanced_info_message = false;
 static bool show_expansion_pak_warning = false;
+static bool show_shadow_cpak_warning = false;
+static bool launch_without_shadow_cpak = false;
+static bool boot_without_cheats = false;
 static bool show_autoload_message = false;          // SC64SS：“Set ROM to autoload”之后的框
 static component_boxart_t *boxart;
 static char *rom_filename = NULL;
@@ -1189,35 +1193,35 @@ static const char *format_rom_description(menu_t *menu) {
         rom_description = menu->load.rom_info.meta.short_description;
     }
 
-    return rom_description ? rom_description : "No description available.";
+    return rom_description ? rom_description : "暂无描述信息。";
 }
 
 static char *convert_error_message (rom_err_t err) {
     switch (err) {
-        case ROM_ERR_LOAD_IO: return "I/O error during loading ROM information and/or options";
-        case ROM_ERR_SAVE_IO: return "I/O error during storing ROM options";
-        case ROM_ERR_NO_FILE: return "Couldn't open ROM file";
-        default: return "Unknown ROM info load error";
+        case ROM_ERR_LOAD_IO: return "加载 ROM 信息或配置时发生 I/O 错误";
+        case ROM_ERR_SAVE_IO: return "保存 ROM 配置时发生 I/O 错误";
+        case ROM_ERR_NO_FILE: return "无法打开 ROM 文件";
+        default: return "未知的 ROM 加载错误";
     }
 }
 
 static const char *format_rom_endianness (rom_endianness_t endianness) {
     switch (endianness) {
-        case ENDIANNESS_BIG: return "Big (default)";
-        case ENDIANNESS_LITTLE: return "Little (unsupported)";
-        case ENDIANNESS_BYTE_SWAP: return "Byte swapped";
-        default: return "Unknown";
+        case ENDIANNESS_BIG: return "大端序（默认）";
+        case ENDIANNESS_LITTLE: return "小端序（不支持）";
+        case ENDIANNESS_BYTE_SWAP: return "字节交换";
+        default: return "未知";
     }
 }
 
 static const char *format_rom_media_type (rom_category_type_t media_type) {
     switch (media_type) {
-        case N64_CART: return "Cartridge";
-        case N64_DISK: return "Disk";
-        case N64_CART_EXPANDABLE: return "Cartridge (Expandable)";
-        case N64_DISK_EXPANDABLE: return "Disk (Expandable)";
+        case N64_CART: return "卡带";
+        case N64_DISK: return "磁盘";
+        case N64_CART_EXPANDABLE: return "卡带（可扩展）";
+        case N64_DISK_EXPANDABLE: return "磁盘（可扩展）";
         case N64_ALECK64: return "Aleck64";
-        default: return "Unknown";
+        default: return "未知";
     }
 }
 
@@ -1225,41 +1229,41 @@ static const char *format_rom_destination_market (rom_destination_type_t market_
     // TODO: 这些都只是假设，如有需要应予以纠正。
     // From http://n64devkit.square7.ch/info/submission/pal/01-01.html
     switch (market_type) {
-        case MARKET_JAPANESE_MULTI: return "Japanese & English"; // 1080 单板滑雪 日版
-        case MARKET_BRAZILIAN: return "Brazilian (Portuguese)";
-        case MARKET_CHINESE: return "Chinese";
-        case MARKET_GERMAN: return "German";
-        case MARKET_NORTH_AMERICA: return "American English";
-        case MARKET_FRENCH: return "French";
-        case MARKET_DUTCH: return "Dutch";
-        case MARKET_ITALIAN: return "Italian";
-        case MARKET_JAPANESE: return "Japanese";
-        case MARKET_KOREAN: return "Korean";
-        case MARKET_CANADIAN: return "Canadaian (English & French)";
-        case MARKET_SPANISH: return "Spanish";
-        case MARKET_AUSTRALIAN: return "Australian (English)";
-        case MARKET_SCANDINAVIAN: return "Scandinavian";
-        case MARKET_GATEWAY64_NTSC: return "LodgeNet/Gateway (NTSC)";
-        case MARKET_GATEWAY64_PAL: return "LodgeNet/Gateway (PAL)";
-        case MARKET_EUROPEAN_BASIC: return "PAL (includes English)"; // 主要为欧版，但也用于部分澳大利亚 ROM
-        case MARKET_OTHER_X: return "Regional (non specific)"; // FIXME: 澳大利亚版 HSV Racing ROM 和亚洲版 Top Gear Rally 也使用它，因此不只是欧版
-        case MARKET_OTHER_Y: return "European (non specific)";
-        case MARKET_OTHER_Z: return "Regional (unknown)";
-        default: return "Unknown";
+        case MARKET_JAPANESE_MULTI: return "日文 & 英文"; // 1080 单板滑雪 日版
+        case MARKET_BRAZILIAN: return "巴西（葡萄牙文）";
+        case MARKET_CHINESE: return "中文";
+        case MARKET_GERMAN: return "德文";
+        case MARKET_NORTH_AMERICA: return "美式英文";
+        case MARKET_FRENCH: return "法文";
+        case MARKET_DUTCH: return "荷兰文";
+        case MARKET_ITALIAN: return "意大利文";
+        case MARKET_JAPANESE: return "日文";
+        case MARKET_KOREAN: return "韩文";
+        case MARKET_CANADIAN: return "加拿大（英文 & 法文）";
+        case MARKET_SPANISH: return "西班牙文";
+        case MARKET_AUSTRALIAN: return "澳洲（英文）";
+        case MARKET_SCANDINAVIAN: return "斯堪的纳维亚";
+        case MARKET_GATEWAY64_NTSC: return "LodgeNet / Gateway（NTSC）";
+        case MARKET_GATEWAY64_PAL: return "LodgeNet / Gateway（PAL）";
+        case MARKET_EUROPEAN_BASIC: return "PAL（含英文）"; // 主要为欧版，但也用于部分澳大利亚 ROM
+        case MARKET_OTHER_X: return "区域（非特定）"; // FIXME: 澳大利亚版 HSV Racing ROM 和亚洲版 Top Gear Rally 也使用它，因此不只是欧版
+        case MARKET_OTHER_Y: return "欧洲（非特定）";
+        case MARKET_OTHER_Z: return "区域（未知）";
+        default: return "未知";
     }
 }
 
 static const char *format_rom_save_type (rom_save_type_t save_type, bool supports_cpak) {
     switch (save_type) {
-        case SAVE_TYPE_NONE: return supports_cpak ? "Controller PAK" : "None";
-        case SAVE_TYPE_EEPROM_4KBIT: return supports_cpak ?   "EEPROM 4kbit | Controller PAK" : "EEPROM 4kbit";
-        case SAVE_TYPE_EEPROM_16KBIT: return supports_cpak ?  "EEPROM 16kbit | Controller PAK" : "EEPROM 16kbit";
-        case SAVE_TYPE_SRAM_256KBIT: return supports_cpak ?   "SRAM 256kbit | Controller PAK" : "SRAM 256kbit";
-        case SAVE_TYPE_SRAM_BANKED: return supports_cpak ?    "SRAM 768kbit / 3 banks | Controller PAK" : "SRAM 768kbit / 3 banks";
-        case SAVE_TYPE_SRAM_1MBIT: return supports_cpak ?     "SRAM 1Mbit | Controller PAK" : "SRAM 1Mbit";
-        case SAVE_TYPE_FLASHRAM_1MBIT: return supports_cpak ? "FlashRAM 1Mbit | Controller PAK" : "FlashRAM 1Mbit";
-        case SAVE_TYPE_FLASHRAM_PKST2: return supports_cpak ? "FlashRAM (Pokemon Stadium 2) | Controller PAK" : "FlashRAM (Pokemon Stadium 2)";
-        default: return "Unknown";
+        case SAVE_TYPE_NONE: return supports_cpak ? "手柄记忆卡" : "无";
+        case SAVE_TYPE_EEPROM_4KBIT: return supports_cpak ?   "EEPROM 4kbit | 手柄记忆卡" : "EEPROM 4kbit";
+        case SAVE_TYPE_EEPROM_16KBIT: return supports_cpak ?  "EEPROM 16kbit | 手柄记忆卡" : "EEPROM 16kbit";
+        case SAVE_TYPE_SRAM_256KBIT: return supports_cpak ?   "SRAM 256kbit | 手柄记忆卡" : "SRAM 256kbit";
+        case SAVE_TYPE_SRAM_BANKED: return supports_cpak ?    "SRAM 768kbit / 3 Bank | 手柄记忆卡" : "SRAM 768kbit / 3 Bank";
+        case SAVE_TYPE_SRAM_1MBIT: return supports_cpak ?     "SRAM 1Mbit | 手柄记忆卡" : "SRAM 1Mbit";
+        case SAVE_TYPE_FLASHRAM_1MBIT: return supports_cpak ? "FlashRAM 1Mbit | 手柄记忆卡" : "FlashRAM 1Mbit";
+        case SAVE_TYPE_FLASHRAM_PKST2: return supports_cpak ? "FlashRAM（口袋妖怪竞技场2）| 手柄记忆卡" : "FlashRAM（口袋妖怪竞技场2）";
+        default: return "未知";
     }
 }
 
@@ -1268,24 +1272,24 @@ static const char *format_rom_tv_type (rom_tv_type_t tv_type) {
         case ROM_TV_TYPE_PAL: return "PAL";
         case ROM_TV_TYPE_NTSC: return "NTSC";
         case ROM_TV_TYPE_MPAL: return "MPAL";
-        default: return "Unknown";
+        default: return "未知";
     }
 }
 
 static const char *format_rom_expansion_pak_info (rom_expansion_pak_t expansion_pak_info) {
     switch (expansion_pak_info) {
-        case EXPANSION_PAK_REQUIRED: return "Required";
-        case EXPANSION_PAK_RECOMMENDED: return "Recommended";
-        case EXPANSION_PAK_FAULTY: return "May require ROM patch";
-        default: return "Not required";
+        case EXPANSION_PAK_REQUIRED: return "必须";
+        case EXPANSION_PAK_RECOMMENDED: return "推荐";
+        case EXPANSION_PAK_FAULTY: return "可能需要 ROM 补丁";
+        default: return "不需要";
     }
 }
 
 static const char *format_rom_pak_feature_info (bool pak_feature_info) {
     if (pak_feature_info) {
-        return "Supported";
+        return "支持";
     } else {
-        return "Not used";
+        return "不使用";
     }
 }
 
@@ -1304,36 +1308,36 @@ static const char *format_cic_type (rom_cic_type_t cic_type) {
         case ROM_CIC_TYPE_8303: return "8303";
         case ROM_CIC_TYPE_8401: return "8401";
         case ROM_CIC_TYPE_8501: return "8501";
-        default: return "Unknown";
+        default: return "未知";
     }
 }
 
 static const char *format_age_rating (uint32_t age_rating) {
     if (age_rating >= 18) {
-        return "Adults Only";
+        return "仅限成人";
     }
     else if (age_rating >= 17) {
-        return "Mature";
+        return "成熟";
     }
     else if (age_rating >= 13) {
-        return "Teen";
+        return "青少年";
     }
     else if (age_rating >= 10) {
-        return "Everyone 10+";
+        return "10 岁以上";
     }
     else if (age_rating > 0) {
-        return "Everyone";
+        return "全年龄";
     }
     else if (age_rating == 0) {
-        return "None";
+        return "无";
     }
     else {
-        return "Unknown";
+        return "未知";
     }
 }
 
 static inline const char *format_boolean_type (bool bool_value) {
-    return bool_value ? "On" : "Off";
+    return bool_value ? "开启" : "关闭";
 }
 
 // 默认选择辅助函数的前向声明（定义位于上下文菜单结构体之后）
@@ -1343,6 +1347,7 @@ static int get_rom_tv_override_current_selection (menu_t *menu);
 static int get_rom_cheat_override_current_selection (menu_t *menu);
 static int get_rom_savestate_current_selection (menu_t *menu);
 static int get_rom_vpak_current_selection (menu_t *menu);
+static int get_rom_slowmotion_current_selection (menu_t *menu);
 #ifdef FEATURE_PATCHER_GUI_ENABLED
 static int get_rom_patch_override_current_selection (menu_t *menu);
 #endif
@@ -1400,12 +1405,19 @@ static void set_cheat_option(menu_t *menu, void *arg) {
     if (!is_memory_expanded()) {
         // 如果未安装扩展 pak，则无法使用金手指，强制将其关闭（以防万一）。
         rom_config_setting_set_cheats(menu->load.rom_path, &menu->load.rom_info, false);
-        menu_show_error(menu, "Datel Cheats require an Expansion Pak");
+        menu_show_error(menu, "Datel 金手指需要 Expansion Pak");
         menu->browser.reload = true;
     }
     else {
         bool enabled = (bool)arg;
         rom_config_setting_set_cheats(menu->load.rom_path, &menu->load.rom_info, enabled);
+        if (enabled && !cheats_loaded_for_rom_path(menu->load.rom_path)) {
+            // Load the cheat list right away so it's ready to apply without requiring a
+            // separate Datel Code Editor visit first. Skipped if the user already applied
+            // (possibly unsaved) changes via the editor for this exact ROM, so enabling
+            // the setting afterwards doesn't discard them.
+            load_cheats_for_rom_path(menu->load.rom_path);
+        }
         menu->browser.reload = true;
     }
 }
@@ -1416,7 +1428,7 @@ static void set_savestate_option (menu_t *menu, void *arg) {
     bool enabled = (bool)arg;
     if (enabled && !is_memory_expanded()) {
         rom_config_setting_set_savestates(menu->load.rom_path, &menu->load.rom_info, false);
-        menu_show_error(menu, "Save States require an Expansion Pak");
+        menu_show_error(menu, "存档状态需要 Expansion Pak");
         menu->browser.reload = true;
         return;
     }
@@ -1426,7 +1438,7 @@ static void set_savestate_option (menu_t *menu, void *arg) {
         if (!sc64ss_card_direct_rom(menu, rom_size) &&
             (sc64ss_slot_table(rom_size, slots, SC64SS_STATE_SLOT_LEN_B, menu->load.rom_info.libdragon) == 0)) {
             rom_config_setting_set_savestates(menu->load.rom_path, &menu->load.rom_info, false);
-            menu_show_error(menu, "No room for save states:\nthe ROM fills the cartridge memory");
+            menu_show_error(menu, "没有空间保存存档状态：\nROM 已占满卡带内存");
             menu->browser.reload = true;
             return;
         }
@@ -1454,13 +1466,13 @@ static void set_vpak_option (menu_t *menu, void *arg) {
     bool enabled = (port != 0);
     if (enabled && !is_memory_expanded()) {
         rom_config_setting_set_vpak(menu->load.rom_path, &menu->load.rom_info, false);
-        menu_show_error(menu, "The virtual Controller Pak requires an Expansion Pak");
+        menu_show_error(menu, "虚拟手柄记忆卡需要 Expansion Pak");
         menu->browser.reload = true;
         return;
     }
     if (enabled && vpak_port_holds_pak(port)) {
         snprintf(vpak_conflict_text, sizeof(vpak_conflict_text),
-                 "A Controller Pak is plugged into port %d. The game's writes would land in it as well as in the virtual pak.\nTake it out to use this port, or pick another.", port);
+                 "端口 %d 中插有手柄记忆卡。游戏的写入数据会同时写入该卡和虚拟记忆卡。\n请将其拔出以使用此端口，或选择其他端口。", port);
         menu_show_error(menu, vpak_conflict_text);
         menu->browser.reload = true;
         return;
@@ -1476,9 +1488,9 @@ static void set_vpak_option (menu_t *menu, void *arg) {
 static const char *format_vpak_info (rom_info_t *rom_info) {
     static char text[12];
     if (!rom_info->settings.vpak_enabled) {
-        return "Off";
+        return "关闭";
     }
-    snprintf(text, sizeof(text), "port %d", rom_info->settings.vpak_port);
+    snprintf(text, sizeof(text), "端口 %d", rom_info->settings.vpak_port);
     return text;
 }
 
@@ -1508,6 +1520,35 @@ static bool sc64ss_full_ram_title (const rom_info_t *rom_info) {
         }
     }
     return false;
+}
+
+// Pokemon Stadium 2 清除常驻 hook 所在的低页内存，只能使用借用引擎。
+static bool sc64ss_lp_alt_title (const rom_info_t *rom_info) {
+    return memcmp(rom_info->game_code, "NP3", 3) == 0;
+}
+
+static void set_slowmotion_option (menu_t *menu, void *arg) {
+    bool enabled = (bool)arg;
+    if (enabled && !is_memory_expanded()) {
+        rom_config_setting_set_hook_borrowed(menu->load.rom_path, &menu->load.rom_info, true);
+        menu_show_error(menu, "慢动作需要 Expansion Pak。");
+        menu->browser.reload = true;
+        return;
+    }
+    if (enabled && sc64ss_full_ram_title(&menu->load.rom_info)) {
+        rom_config_setting_set_hook_borrowed(menu->load.rom_path, &menu->load.rom_info, true);
+        menu_show_error(menu, "此游戏占用全部扩展内存，无法启用慢动作。");
+        menu->browser.reload = true;
+        return;
+    }
+    if (enabled && sc64ss_lp_alt_title(&menu->load.rom_info)) {
+        rom_config_setting_set_hook_borrowed(menu->load.rom_path, &menu->load.rom_info, true);
+        menu_show_error(menu, "此游戏启动时会清除 hook 驻留区，只能使用借用引擎。");
+        menu->browser.reload = true;
+        return;
+    }
+    rom_config_setting_set_hook_borrowed(menu->load.rom_path, &menu->load.rom_info, !enabled);
+    menu->browser.reload = true;
 }
 
 // SC64SS：此 ROM 自身的快捷键及其截图键
@@ -1546,7 +1587,7 @@ static uint16_t sc64ss_key_effective (const char *rom_text, const char *menu_tex
 }
 
 // SC64SS：当游戏自身的快捷键文本有效时使用它（设置时间不早于菜单对所有游戏最近一次设置
-// 该快捷键的时间），否则为空；k = 0 保存、1 加载、2 面板、3 逐帧、4 截图
+// 该快捷键的时间），否则为空；k = 0 保存、1 加载、2 面板、3 逐帧步进、4 截图
 static const char *sc64ss_rom_key (menu_t *menu, int k) {
     const char *t;
     int menu_set;
@@ -1565,21 +1606,13 @@ static void open_datel_code_editor (menu_t *menu, void *arg) {
 
     if (!is_memory_expanded()) {
         rom_config_setting_set_cheats(menu->load.rom_path, &menu->load.rom_info, false);
-        menu_show_error(menu, "Datel Cheats require an Expansion Pak");
+        menu_show_error(menu, "Datel 金手指需要 Expansion Pak");
         menu->browser.reload = true;
         return;
     }
 
     menu->next_mode = MENU_MODE_DATEL_CODE_EDITOR;
 }
-
-#ifdef FEATURE_PATCHER_GUI_ENABLED
-static void set_patcher_option(menu_t *menu, void *arg) {
-    bool enabled = (bool)arg;
-    rom_config_setting_set_patches(menu->load.rom_path, &menu->load.rom_info, enabled);
-    menu->browser.reload = true;
-}
-#endif
 
 static void set_clear_rdram_option(menu_t *menu, void *arg) {
     bool enabled = (bool)arg;
@@ -1590,7 +1623,7 @@ static void set_clear_rdram_option(menu_t *menu, void *arg) {
 static void add_favorite (menu_t *menu, void *arg) {
     // SC64SS：新收藏项会放到列表末尾，列表容量为 FAVORITES_COUNT
     if (bookkeeping_favorite_add(&menu->bookkeeping, menu->load.rom_path, NULL, BOOKKEEPING_TYPE_ROM) == BOOKKEEPING_FAVORITE_FULL) {
-        menu_show_error(menu, "Favorites are full: remove one first");
+        menu_show_error(menu, "收藏夹已满：请先移除一项");
     }
 }
 
@@ -1640,7 +1673,7 @@ static void iterate_metadata_image(menu_t *menu, int direction) {
                     );
                 }
                 if (boxart == NULL) {
-                    menu_show_error(menu, "Could not swap boxart image");
+                    menu_show_error(menu, "切换封面图片失败");
                 }
                 break;
             }
@@ -1652,7 +1685,7 @@ static void iterate_metadata_image(menu_t *menu, int direction) {
 static component_context_menu_t set_cic_type_context_menu = {
     .get_default_selection = get_rom_cic_override_current_selection,
     .list = {
-    {.text = "Automatic", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_AUTOMATIC), .stay = true },
+    {.text = "自动", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_AUTOMATIC), .stay = true },
     {.text = "CIC-6101", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_6101), .stay = true },
     {.text = "CIC-7102", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_7102), .stay = true },
     {.text = "CIC-6102 / CIC-7101", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_x102), .stay = true },
@@ -1660,7 +1693,7 @@ static component_context_menu_t set_cic_type_context_menu = {
     {.text = "CIC-6105 / CIC-7105", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_x105), .stay = true },
     {.text = "CIC-6106 / CIC-7106", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_x106), .stay = true },
     {.text = "Aleck64 CIC-5101", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_5101), .stay = true },
-    {.text = "64DD ROM conversion CIC-5167", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_5167), .stay = true },
+    {.text = "64DD ROM 转换 CIC-5167", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_5167), .stay = true },
     {.text = "NDDJ0 64DD IPL", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_8301), .stay = true },
     {.text = "NDDJ1 64DD IPL", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_8302), .stay = true },
     {.text = "NDDJ2 64DD IPL", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_8303), .stay = true },
@@ -1672,12 +1705,12 @@ static component_context_menu_t set_cic_type_context_menu = {
 static component_context_menu_t set_save_type_context_menu = {
     .get_default_selection = get_rom_save_override_current_selection,
     .list = {
-    { .text = "Automatic", .action = set_save_type, .arg = (void *) (SAVE_TYPE_AUTOMATIC), .stay = true },
-    { .text = "None", .action = set_save_type, .arg = (void *) (SAVE_TYPE_NONE), .stay = true },
+    { .text = "自动", .action = set_save_type, .arg = (void *) (SAVE_TYPE_AUTOMATIC), .stay = true },
+    { .text = "无", .action = set_save_type, .arg = (void *) (SAVE_TYPE_NONE), .stay = true },
     { .text = "EEPROM 4kbit", .action = set_save_type, .arg = (void *) (SAVE_TYPE_EEPROM_4KBIT), .stay = true },
     { .text = "EEPROM 16kbit", .action = set_save_type, .arg = (void *) (SAVE_TYPE_EEPROM_16KBIT), .stay = true },
     { .text = "SRAM 256kbit", .action = set_save_type, .arg = (void *) (SAVE_TYPE_SRAM_256KBIT), .stay = true },
-    { .text = "SRAM 768kbit / 3 banks", .action = set_save_type, .arg = (void *) (SAVE_TYPE_SRAM_BANKED), .stay = true },
+    { .text = "SRAM 768kbit / 3 Bank", .action = set_save_type, .arg = (void *) (SAVE_TYPE_SRAM_BANKED), .stay = true },
     { .text = "SRAM 1Mbit", .action = set_save_type, .arg = (void *) (SAVE_TYPE_SRAM_1MBIT), .stay = true },
     { .text = "FlashRAM 1Mbit", .action = set_save_type, .arg = (void *) (SAVE_TYPE_FLASHRAM_1MBIT), .stay = true },
     COMPONENT_CONTEXT_MENU_LIST_END,
@@ -1686,7 +1719,7 @@ static component_context_menu_t set_save_type_context_menu = {
 static component_context_menu_t set_tv_type_context_menu = {
     .get_default_selection = get_rom_tv_override_current_selection,
     .list = {
-    { .text = "Automatic", .action = set_tv_type, .arg = (void *) (ROM_TV_TYPE_AUTOMATIC), .stay = true },
+    { .text = "自动", .action = set_tv_type, .arg = (void *) (ROM_TV_TYPE_AUTOMATIC), .stay = true },
     { .text = "PAL", .action = set_tv_type, .arg = (void *) (ROM_TV_TYPE_PAL), .stay = true },
     { .text = "NTSC", .action = set_tv_type, .arg = (void *) (ROM_TV_TYPE_NTSC), .stay = true },
     { .text = "MPAL", .action = set_tv_type, .arg = (void *) (ROM_TV_TYPE_MPAL), .stay = true },
@@ -1703,19 +1736,19 @@ static void set_savestate_spare_option (menu_t *menu, void *arg) {
 static component_context_menu_t set_savestate_spare_menu = {
     .get_default_selection = get_rom_savestate_spare_current_selection,
     .list = {
-    { .text = "6 empty slots (default)", .action = set_savestate_spare_option, .arg = (void *) (6), .stay = true},
-    { .text = "12 empty slots", .action = set_savestate_spare_option, .arg = (void *) (12), .stay = true},
-    { .text = "24 empty slots", .action = set_savestate_spare_option, .arg = (void *) (24), .stay = true},
-    { .text = "48 empty slots", .action = set_savestate_spare_option, .arg = (void *) (48), .stay = true},
+    { .text = "保留 6 个空槽位（默认）", .action = set_savestate_spare_option, .arg = (void *) (6), .stay = true},
+    { .text = "保留 12 个空槽位", .action = set_savestate_spare_option, .arg = (void *) (12), .stay = true},
+    { .text = "保留 24 个空槽位", .action = set_savestate_spare_option, .arg = (void *) (24), .stay = true},
+    { .text = "保留 48 个空槽位", .action = set_savestate_spare_option, .arg = (void *) (48), .stay = true},
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
 static component_context_menu_t set_savestate_options_menu = {
     .get_default_selection = get_rom_savestate_current_selection,
     .list = {
-    { .text = "Enabled", .action = set_savestate_option, .arg = (void *) (true), .stay = true},
-    { .text = "Disabled", .action = set_savestate_option, .arg = (void *) (false), .stay = true},
-    { .text = "Empty slots to keep", .submenu = &set_savestate_spare_menu },
+    { .text = "启用", .action = set_savestate_option, .arg = (void *) (true), .stay = true},
+    { .text = "禁用", .action = set_savestate_option, .arg = (void *) (false), .stay = true},
+    { .text = "保留空槽位数", .submenu = &set_savestate_spare_menu },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
@@ -1730,8 +1763,16 @@ static component_context_menu_t set_vpak_options_menu = {
     { .text = vpak_port_text[1], .action = set_vpak_option, .arg = (void *) (2), .stay = true},
     { .text = vpak_port_text[2], .action = set_vpak_option, .arg = (void *) (3), .stay = true},
     { .text = vpak_port_text[3], .action = set_vpak_option, .arg = (void *) (4), .stay = true},
-    { .text = "Off", .action = set_vpak_option, .arg = (void *) (0), .stay = true},
-    { .text = "Manage saves", .action = open_vpak_copy, .arg = (void *) (0x100)},
+    { .text = "关闭", .action = set_vpak_option, .arg = (void *) (0), .stay = true},
+    { .text = "管理存档", .action = open_vpak_copy, .arg = (void *) (0x100)},
+    COMPONENT_CONTEXT_MENU_LIST_END,
+}};
+
+static component_context_menu_t set_slowmotion_options_menu = {
+    .get_default_selection = get_rom_slowmotion_current_selection,
+    .list = {
+    { .text = "启用", .action = set_slowmotion_option, .arg = (void *) (true), .stay = true},
+    { .text = "禁用", .action = set_slowmotion_option, .arg = (void *) (false), .stay = true},
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
@@ -1744,8 +1785,8 @@ static component_context_menu_t set_vpak_options_menu = {
 static component_context_menu_t set_cheat_options_menu = {
     .get_default_selection = get_rom_cheat_override_current_selection,
     .list = {
-    { .text = "Enabled", .action = set_cheat_option, .arg = (void *) (true), .stay = true},
-    { .text = "Disabled", .action = set_cheat_option, .arg = (void *) (false), .stay = true},
+    { .text = "启用", .action = set_cheat_option, .arg = (void *) (true), .stay = true},
+    { .text = "禁用", .action = set_cheat_option, .arg = (void *) (false), .stay = true},
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
@@ -1753,8 +1794,8 @@ static component_context_menu_t set_cheat_options_menu = {
 static component_context_menu_t set_patcher_options_menu = {
     .get_default_selection = get_rom_patch_override_current_selection,
     .list = {
-    { .text = "Enabled", .action = set_patcher_option, .arg = (void *) (true), .stay = true},
-    { .text = "Disabled", .action = set_patcher_option, .arg = (void *) (false), .stay = true},
+    { .text = "启用", .action = set_patcher_option, .arg = (void *) (true), .stay = true},
+    { .text = "禁用", .action = set_patcher_option, .arg = (void *) (false), .stay = true},
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 #endif
@@ -1764,28 +1805,29 @@ static int get_rom_clear_rdram_current_selection (menu_t *menu);
 static component_context_menu_t set_clear_rdram_options_menu = {
     .get_default_selection = get_rom_clear_rdram_current_selection,
     .list = {
-    { .text = "Enabled", .action = set_clear_rdram_option, .arg = (void *) (true), .stay = true},
-    { .text = "Disabled", .action = set_clear_rdram_option, .arg = (void *) (false), .stay = true},
+    { .text = "启用", .action = set_clear_rdram_option, .arg = (void *) (true), .stay = true},
+    { .text = "禁用", .action = set_clear_rdram_option, .arg = (void *) (false), .stay = true},
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
 static component_context_menu_t options_context_menu = { .list = {
-    { .text = "Set CIC Type", .submenu = &set_cic_type_context_menu },
-    { .text = "Set Save Type", .submenu = &set_save_type_context_menu },
-    { .text = "Set TV Type", .submenu = &set_tv_type_context_menu },
+    { .text = "设置 CIC 类型", .submenu = &set_cic_type_context_menu },
+    { .text = "设置存档类型", .submenu = &set_save_type_context_menu },
+    { .text = "设置电视制式", .submenu = &set_tv_type_context_menu },
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-    { .text = "Set ROM to autoload", .action = set_autoload_type },   // SC64SS：由它的框接管
+    { .text = "设为开机自动加载", .action = set_autoload_type },   // SC64SS：由它的框接管
 #endif
-    { .text = "Save States", .submenu = &set_savestate_options_menu },
-    { .text = "Virtual Controller Pak", .submenu = &set_vpak_options_menu },
-    { .text = "Hotkeys and Screenshot", .action = open_hotkeys },
-    { .text = "Use Cheats", .submenu = &set_cheat_options_menu },
-    { .text = "Datel Code Editor", .action = open_datel_code_editor },
+    { .text = "即时存档功能", .submenu = &set_savestate_options_menu },
+    { .text = "虚拟手柄记忆卡", .submenu = &set_vpak_options_menu },
+    { .text = "慢动作", .submenu = &set_slowmotion_options_menu },
+    { .text = "快捷键与截图", .action = open_hotkeys },
+    { .text = "使用金手指", .submenu = &set_cheat_options_menu },
+    { .text = "Datel 金手指编辑器", .action = open_datel_code_editor },
 #ifdef FEATURE_PATCHER_GUI_ENABLED
-    { .text = "Use Patches", .submenu = &set_patcher_options_menu },
+    { .text = "使用补丁", .submenu = &set_patcher_options_menu },
 #endif
-    { .text = "Clear RDRAM on boot", .submenu = &set_clear_rdram_options_menu },
-    { .text = "Add to favorites", .action = add_favorite },
+    { .text = "启动时清除 RDRAM", .submenu = &set_clear_rdram_options_menu },
+    { .text = "添加到收藏夹", .action = add_favorite },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
@@ -1849,6 +1891,12 @@ static int get_rom_vpak_current_selection (menu_t *menu) {
     return find_menu_item_index_by_arg(&set_vpak_options_menu, (void *) (uintptr_t) port);
 }
 
+static int get_rom_slowmotion_current_selection (menu_t *menu) {
+    return find_menu_item_index_by_arg(
+        &set_slowmotion_options_menu,
+        (void *) (menu->load.rom_info.settings.hook_borrowed ? false : true));
+}
+
 #ifdef FEATURE_PATCHER_GUI_ENABLED
 static int get_rom_patch_override_current_selection (menu_t *menu) {
     return find_menu_item_index_by_arg(
@@ -1867,6 +1915,15 @@ static bool rom_requires_missing_expansion_pak (menu_t *menu) {
     return (menu->load.rom_info.features.expansion_pak == EXPANSION_PAK_REQUIRED) && !is_memory_expanded();
 }
 
+static bool rom_has_enabled_cheats_available(menu_t *menu) {
+    if (!is_memory_expanded() || !menu->load.rom_info.settings.cheats_enabled ||
+        !cheats_loaded_for_rom_path(menu->load.rom_path)) {
+        return false;
+    }
+    uint32_t cheats[MAX_CHEAT_CODE_ARRAYLIST_SIZE];
+    return generate_enabled_cheats_array(get_cheat_codes(), cheats) > 2;
+}
+
 // SC64SS：每个端口中插入了什么，显示在虚拟 Controller Pak 列表对应条目旁。真实的
 // Controller Pak 会将端口置灰（其选择会被拒绝）；Rumble Pak 或 Transfer Pak 仅
 // 作提示，因为该端口中的虚拟 pak 是面板的“拔出”用法（Beetle Adventure
@@ -1877,19 +1934,37 @@ static void vpak_ports_refresh (void) {
         const char *note = "";
         bool gray = false;
         if (!joypad_is_connected((joypad_port_t) p)) {
-            note = "   no controller";
+            note = "   未连接手柄";
         } else {
             switch (joypad_get_accessory_type((joypad_port_t) p)) {
-                case JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK: note = "   Controller Pak plugged in"; gray = true; break;
-                case JOYPAD_ACCESSORY_TYPE_RUMBLE_PAK: note = "   Rumble Pak plugged in"; break;
-                case JOYPAD_ACCESSORY_TYPE_TRANSFER_PAK: note = "   Transfer Pak plugged in"; break;
+                case JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK: note = "   已插入手柄记忆卡"; gray = true; break;
+                case JOYPAD_ACCESSORY_TYPE_RUMBLE_PAK: note = "   已插入震动包"; break;
+                case JOYPAD_ACCESSORY_TYPE_TRANSFER_PAK: note = "   已插入传输包"; break;
                 default: break;
             }
         }
-        snprintf(vpak_port_text[p], sizeof(vpak_port_text[p]), "Port %d%s", p + 1, note);
+        snprintf(vpak_port_text[p], sizeof(vpak_port_text[p]), "端口 %d%s", p + 1, note);
         set_vpak_options_menu.list[p].gray = gray;
     }
 }
+
+static void confirm_launch_with_cheats (menu_t *menu, void *arg) {
+    (void)arg;
+    boot_without_cheats = false;
+    menu->load_pending.rom_file = true;
+}
+
+static void confirm_launch_without_cheats (menu_t *menu, void *arg) {
+    (void)arg;
+    boot_without_cheats = true;
+    menu->load_pending.rom_file = true;
+}
+
+static component_context_menu_t cheats_load_confirm_menu = { .list = {
+    { .text = "启用金手指启动", .action = confirm_launch_with_cheats },
+    { .text = "不启用金手指启动", .action = confirm_launch_without_cheats },
+    COMPONENT_CONTEXT_MENU_LIST_END,
+}};
 
 static void process (menu_t *menu) {
     vpak_ports_refresh();
@@ -1897,6 +1972,9 @@ static void process (menu_t *menu) {
         options_last_row = options_context_menu.row_selected;   // SC64SS：页面返回时重新打开它的位置
     }
     if (ui_components_context_menu_process(menu, &options_context_menu)) {
+        return;
+    }
+    if (ui_components_context_menu_process(menu, &cheats_load_confirm_menu)) {
         return;
     }
 
@@ -1918,11 +1996,25 @@ static void process (menu_t *menu) {
         }
         return;
     }
+    if (show_shadow_cpak_warning) {
+        if (menu->actions.enter) {
+            show_shadow_cpak_warning = false;
+            launch_without_shadow_cpak = true;
+            menu->load_pending.rom_file = true;
+        } else if (menu->actions.back) {
+            show_shadow_cpak_warning = false;
+            sound_play_effect(SFX_EXIT);
+        }
+        return;
+    }
 
     if (menu->actions.enter) {
         if (rom_requires_missing_expansion_pak(menu)) {
             show_expansion_pak_warning = true;
             sound_play_effect(SFX_ERROR);
+        } else if (rom_has_enabled_cheats_available(menu)) {
+            ui_components_context_menu_show(&cheats_load_confirm_menu);
+            sound_play_effect(SFX_SETTING);
         } else {
             menu->load_pending.rom_file = true;
         }
@@ -1987,19 +2079,7 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "\n\n\n\n\n\n\n\n\n\n\n"
-            "Save type:\t\t%s\n"
-            "TV region:\t\t%s\n"
-            "\n"
-            "Expansion PAK:\t%s\n"
-            "Rumble PAK:\t\t%s\n"
-            "Transfer PAK:\t\t%s\n"
-            "Save States:\t\t%s, pak %s\n"
-            "Hotkeys:\t\t\t%s save, %s load\n"
-            "Datel Cheats:\t\t%s\n"
-            "Patches:\t\t\t%s\n"
-            "Clear RDRAM:\t\t%s\n"
-            ,
+            "\n\n\n\n\n\n\n\n\n\n\n存档类型：\t\t%s\n电视制式：\t\t%s\n\n扩展卡：\t%s\n震动包：\t\t%s\n传输包：\t\t%s\n存档状态：\t\t%s，记忆卡 %s\n快捷键：\t\t\t%s 保存，%s 加载\nDatel 金手指：\t\t%s\n补丁：\t\t\t%s\n清除 RDRAM：\t\t%s\n",
             
             format_rom_save_type(rom_info_get_save_type(&menu->load.rom_info), menu->load.rom_info.features.controller_pak),
             format_rom_tv_type(rom_info_get_tv_type(&menu->load.rom_info)),
@@ -2011,29 +2091,25 @@ static void draw (menu_t *menu, surface_t *d) {
             sc64ss_keys_text(sc64ss_key_effective(sc64ss_rom_key(menu, 0), menu->settings.ss_key_save, SC64SS_KEY_DEFAULT_SAVE), key_save_text, sizeof(key_save_text)),
             sc64ss_keys_text(sc64ss_key_effective(sc64ss_rom_key(menu, 1), menu->settings.ss_key_load, SC64SS_KEY_DEFAULT_LOAD), key_load_text, sizeof(key_load_text)),
             format_boolean_type(menu->load.rom_info.settings.cheats_enabled),
-            format_boolean_type(menu->load.rom_info.settings.patches_enabled),
             format_boolean_type(menu->load.rom_info.settings.clear_rdram_enabled)
         );
 
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "A: Load and run ROM\n"
-            "B: Back\n"
+            "A：加载并运行 ROM\nB：返回\n"
         );
 
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_CENTER, VALIGN_TOP,
-            "Start: Adv. Info\n"
-            "◀ Change game image ▶\n"
+            "START：高级信息\n◀ 切换游戏图片 ▶\n"
         );
 
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_RIGHT, VALIGN_TOP,
-            "L|Z: Extra Info\n"
-            "R: Adv. Options\n"
+            "L｜Z：额外信息\nR：高级选项\n"
         );
 
         if (boxart != NULL) {
@@ -2042,21 +2118,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
         if (show_extra_info_message) {
             ui_components_messagebox_draw(
-                "EXTRA ROM INFO\n"
-                "\n"
-                "Title: %.20s\n"
-                "Age Rating: %s\n"
-                "Players: %u\n"
-                "Release Date: %s\n"
-                "Author: %s\n"
-                "Website: %s\n"
-                "License: %s\n"
-                "Game code: %c%c%c%c\n"
-                "Media type: %s\n"
-                "Variant: %s\n"
-                "Version: %hhu\n"
-                "CIC: %s\n\n\n"
-                "Press L|Z to return.\n",
+                "额外 ROM 信息\n\n标题：%.20s\n年龄分级：%s\n玩家数：%u\n发行日期：%s\n作者：%s\n网站：%s\n许可证：%s\n游戏代码：%c%c%c%c\n媒体类型：%s\n变体：%s\n版本：%hhu\nCIC：%s\n\n\n按 L｜Z 返回。\n",
                 menu->load.rom_info.title,
                 format_age_rating(menu->load.rom_info.meta.age_rating),
                 menu->load.rom_info.meta.num_players,
@@ -2074,14 +2136,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
         if (show_advanced_info_message) {
             ui_components_messagebox_draw(
-                "ADVANCED ROM INFO\n"
-                "\n"
-                "Boot address: 0x%08lX\n"
-                "SDK version: %.1f%c\n"
-                "Clock Rate: %.2fMHz\n"
-                "Check code: 0x%016llX\n"
-                "Endianness: %s\n\n\n"
-                "Press START to return.\n",
+                "高级 ROM 信息\n\n启动地址：0x%08lX\nSDK 版本：%.1f%c\n时钟频率：%.2fMHz\n校验码：0x%016llX\n字节序：%s\n\n\n按 START 返回。\n",
                 menu->load.rom_info.boot_address,
                 (menu->load.rom_info.libultra.version / 10.0f), menu->load.rom_info.libultra.revision,
                 menu->load.rom_info.clock_rate,
@@ -2092,25 +2147,26 @@ static void draw (menu_t *menu, surface_t *d) {
 
         if (show_expansion_pak_warning) {
             ui_components_messagebox_draw(
-                "This ROM requires an Expansion Pak\n"
-                "which was not detected.\n\n"
-                "It may not run correctly without one.\n\n"
-                "A: Continue anyway, B: Cancel\n"
+                "此 ROM 需要 Expansion Pak\n但未检测到它。\n\n缺少它时游戏可能无法正常运行。\n\nA：仍然继续，B：取消\n"
             );
         }
 
         if (show_autoload_message) {                 // SC64SS
             ui_components_messagebox_draw(
-                "Autoload set:\n"
-                "%s\n\n"
-                "This game now starts by itself.\n"
-                "Hold Start while switching the\n"
-                "console on to get the menu back.\n",
+                "已设置自动加载：\n%s\n\n此游戏现在会自动启动。\n开机时按住 Start，\n即可返回菜单。\n",
                 rom_filename
+            );
+        }
+        if (show_shadow_cpak_warning) {
+            ui_components_messagebox_draw(
+                "手柄 1 未检测到 Controller Pak。\n\n"
+                "本次启动将禁用影子手柄记忆卡。\n\n"
+                "A：不使用影子记忆卡启动，B：取消"
             );
         }
 
         ui_components_context_menu_draw(&options_context_menu);
+        ui_components_context_menu_draw(&cheats_load_confirm_menu);
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     }
 #endif
@@ -2126,7 +2182,7 @@ static void draw_progress (float progress) {
 
         ui_components_background_draw();
 
-        ui_components_loader_draw(progress, "Loading ROM...");
+        ui_components_loader_draw(progress, "正在加载 ROM...");
 
         rdpq_detach_show();
     }
@@ -2140,26 +2196,92 @@ static void draw_creating_save (float progress) {
 
         ui_components_background_draw();
 
-        ui_components_loader_draw(progress, "Creating initial save file...");
+        ui_components_loader_draw(progress, "正在创建初始存档文件...");
 
         rdpq_detach_show();
     }
 }
 
+static void draw_shadow_cpak_progress(float progress, const char *operation) {
+    surface_t *display = progress >= 1.0f ? display_get() : display_try_get();
+    if (display) {
+        rdpq_attach(display, NULL);
+        ui_components_background_draw();
+        ui_components_loader_draw(progress, operation);
+        rdpq_detach_show();
+    }
+}
+
+static char shadow_cpak_launch_error[320];
+
 static void load (menu_t *menu) {
     debugf("Load ROM: load function called\n");
     cart_load_err_t err;
+    bool shadow_cpak_prepared = false;
+
+    if (!launch_without_shadow_cpak &&
+        menu->settings.shadow_cpak_enabled &&
+        menu->load.rom_info.features.controller_pak) {
+        shadow_cpak_err_t shadow_err = shadow_cpak_prepare(
+            menu->storage_prefix,
+            menu->load.rom_info.game_code,
+            JOYPAD_PORT_1,
+            draw_shadow_cpak_progress
+        );
+        if (shadow_err != SHADOW_CPAK_OK) {
+            if (shadow_err == SHADOW_CPAK_ERR_NO_PAK) {
+                show_shadow_cpak_warning = true;
+                sound_play_effect(SFX_ERROR);
+                return;
+            }
+            if (shadow_cpak_recovery_pending(menu->storage_prefix)) {
+                snprintf(
+                    shadow_cpak_launch_error,
+                    sizeof(shadow_cpak_launch_error),
+                    "%s\n\n手柄记忆卡恢复尚未完成。\n"
+                    "请插入原始 Controller Pak，然后重启菜单。",
+                    shadow_cpak_error_message(shadow_err)
+                );
+                menu_show_error(menu, shadow_cpak_launch_error);
+            } else {
+                menu_show_error(menu, shadow_cpak_error_message(shadow_err));
+            }
+            return;
+        }
+        shadow_cpak_prepared = true;
+        menu->load.shadow_cpak_prepared = true;
+    }
+
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     if (!menu->settings.loading_progress_bar_enabled) {
-        err = cart_load_n64_rom_and_save(menu, NULL, NULL);
+        err = cart_load_n64_rom_and_save(menu, NULL, NULL, NULL);
     } else  {
-        err = cart_load_n64_rom_and_save(menu, draw_progress, draw_creating_save);
+        err = cart_load_n64_rom_and_save(menu, draw_progress, draw_creating_save, NULL);
     }
 #else
-    err = cart_load_n64_rom_and_save(menu, draw_progress, draw_creating_save);
+    err = cart_load_n64_rom_and_save(menu, draw_progress, draw_creating_save, NULL);
 #endif
 
     if (err != CART_LOAD_OK) {
+        if (shadow_cpak_prepared) {
+            shadow_cpak_err_t cancel_err = shadow_cpak_cancel(
+                menu->storage_prefix,
+                draw_shadow_cpak_progress
+            );
+            if (cancel_err != SHADOW_CPAK_OK) {
+                menu->load.shadow_cpak_prepared = false;
+                snprintf(
+                    shadow_cpak_launch_error,
+                    sizeof(shadow_cpak_launch_error),
+                    "%s\n\n手柄记忆卡恢复失败：\n%s",
+                    cart_load_convert_error_message(err),
+                    shadow_cpak_error_message(cancel_err)
+                );
+                menu_show_error(menu, shadow_cpak_launch_error);
+                return;
+            }
+            menu->load.shadow_cpak_prepared = false;
+        }
         menu_show_error(menu, cart_load_convert_error_message(err));
         return;
     }
@@ -2189,7 +2311,8 @@ static void load (menu_t *menu) {
     // （引擎的异常路径带有常驻 hook）；两者都需要
     // 扩展 pak。有代码时，引擎位于经典的 0x807C5C00；
     // 仅存档状态时，它可放入异常向量页（cheats.c）。
-    bool ce_cheats = is_memory_expanded() && menu->load.rom_info.settings.cheats_enabled;
+    bool ce_cheats = is_memory_expanded() &&
+        menu->load.rom_info.settings.cheats_enabled && !boot_without_cheats;
     bool ce_states = is_memory_expanded() && menu->load.rom_info.settings.savestates_enabled;
     bool ce_vpak = is_memory_expanded() && menu->load.rom_info.settings.vpak_enabled;
     // SC64SS：快捷键（ROM 自身设置，否则菜单设置，否则内置）和截图
@@ -2224,17 +2347,8 @@ static void load (menu_t *menu) {
     uint32_t tmp_cheats[MAX_CHEAT_CODE_ARRAYLIST_SIZE];
     size_t cheat_item_count = 0;
     if (ce_cheats) {
-        // SC64SS：若尚未加载任何内容，则在此加载 ROM 的 .datel 文件，这样
-        // 启用金手指启动就不依赖于先访问 Datel 代码编辑器。
-        cheat_file_code_t *loaded_codes = get_cheat_codes();
-        if ((loaded_codes[0].address == 0) && (loaded_codes[0].value == 0)) {
-            path_t *datel_path = path_clone(menu->load.rom_path);
-            path_ext_replace(datel_path, "datel");
-            if (file_exists(path_get(datel_path))) {
-                debugf("Load ROM: auto-loading cheats from %s\n", path_get(datel_path));
-                load_cheats_from_file(path_get(datel_path));
-            }
-            path_free(datel_path);
+        if (!cheats_loaded_for_rom_path(menu->load.rom_path)) {
+            load_cheats_for_rom_path(menu->load.rom_path);
         }
         cheat_item_count = generate_enabled_cheats_array(get_cheat_codes(), tmp_cheats);
     }
@@ -2321,7 +2435,7 @@ static void load (menu_t *menu) {
         long pak_size = sc64ss_pak_file_size(menu, pak_name, sizeof(pak_name));
         if ((pak_size > 0) && (pak_size != (long) SC64SS_VPAK_LEN)) {
             snprintf(vpak_file_text, sizeof(vpak_file_text),
-                     "This game's virtual pak file is not a plain 32 KiB pak image (%ld bytes):\nsd:/savestates/paks/\n%s\nThe launch leaves it alone. Replace it with a one-bank image, or delete it and the game starts with a fresh pak.",
+                     "该游戏的虚拟记忆卡文件不是普通的 32 KiB 记忆卡镜像（%ld 字节）：\nsd:/savestates/paks/\n%s\n本次启动不会改动它。请替换为单 bank 镜像，或删除它，游戏将以全新的记忆卡启动。",
                      pak_size, pak_name);
             menu_show_error(menu, vpak_file_text);
             return;
@@ -2331,7 +2445,7 @@ static void load (menu_t *menu) {
     // 游戏的写入：启动会等待它拔出，或将 pak 设置到别处
     if (ce_vpak && vpak_port_holds_pak(menu->load.rom_info.settings.vpak_port)) {
         snprintf(vpak_conflict_text, sizeof(vpak_conflict_text),
-                 "A Controller Pak is plugged into port %d, where this game's virtual pak goes. The game's writes would land in it.\nTake it out, or set the virtual pak to another port or Off in the ROM's options.",
+                 "端口 %d 中插有手柄记忆卡，而游戏的虚拟记忆卡要使用该端口。游戏的写入数据会落入其中。\n请将其拔出，或在 ROM 选项中把虚拟记忆卡设为其他端口或关闭。",
                  menu->load.rom_info.settings.vpak_port);
         menu_show_error(menu, vpak_conflict_text);
         return;
@@ -2436,6 +2550,10 @@ static void load (menu_t *menu) {
                         if (sc64ss_cd_stage) {
                             memset(sc64ss_cd_stage, 0xFF, SC64SS_CD_STAGE_LEN);
                             memcpy(sc64ss_cd_stage, ce_blob, ce_blob_size);
+                            memcpy(sc64ss_cd_stage + (SC64SS_CD_CN_FONT_PI - SC64SS_CD_STAGING_PI),
+                                   sc64ss_cn_font, SS_CN_FONT_BYTES);
+                            memcpy(sc64ss_cd_stage + (SC64SS_CD_CN_FONT_PI - SC64SS_CD_STAGING_PI) + SS_CN_FONT_BYTES,
+                                   sc64ss_ascii_font, SS_ASCII_FONT_BYTES);
                         } else {
                             debugf("SC64SS: card-direct: no memory for the staging image\n");
                             menu->boot_params->hook_blob = NULL;
@@ -2448,6 +2566,10 @@ static void load (menu_t *menu) {
                         // 清除，重装存根会再次复制它。
                         data_cache_hit_writeback((void *) ce_blob, ce_blob_size);
                         dma_write(ce_blob, SC64SS_HOOK_STAGING_PI, ((ce_blob_size + 1) & ~1));
+                        data_cache_hit_writeback((void *) sc64ss_cn_font, SS_CN_FONT_BYTES);
+                        dma_write(sc64ss_cn_font, SC64SS_CN_FONT_PI, SS_CN_FONT_BYTES);
+                        data_cache_hit_writeback((void *) sc64ss_ascii_font, SS_ASCII_FONT_BYTES);
+                        dma_write(sc64ss_ascii_font, SC64SS_CN_FONT_PI + SS_CN_FONT_BYTES, SS_ASCII_FONT_BYTES);
                     }
                     debugf("SC64SS hook armed, %lu bytes, %lu slots for a %lld byte ROM%s\n", ce_blob_size, ce_slots_n, rom_size, ce_direct ? " (card-direct)" : "");
                     // SC64SS：用槽表修补暂存副本中的 hook 配置块
@@ -2461,12 +2583,12 @@ static void load (menu_t *menu) {
                             }
                             sc64ss_cfg[1] = ce_slots_n;
                             sc64ss_cfg[15] = (uint32_t) rom_size;
-                            sc64ss_cfg[10] = ce_key_save;     // hook_cfg.combo_save
-                            sc64ss_cfg[11] = ce_key_load;     // hook_cfg.combo_load
-                            sc64ss_cfg[24] = ce_key_panel;    // hook_cfg.combo_menu
+                            sc64ss_cfg[10] = ce_states ? ce_key_save : 0;   // hook_cfg.combo_save（存档状态关闭时不拦截）
+                            sc64ss_cfg[11] = ce_states ? ce_key_load : 0;   // hook_cfg.combo_load
+                            sc64ss_cfg[24] = (ce_states || ce_vpak || ce_shots) ? ce_key_panel : 0;    // hook_cfg.combo_menu
 #if SC64SS_HOOK_CFG_WORDS > 44
-                            sc64ss_cfg[40] = ce_key_step;     // hook_cfg.combo_step
-                            sc64ss_cfg[41] = ce_key_shot;     // hook_cfg.combo_shot
+                            sc64ss_cfg[40] = ce_key_step;       // hook_cfg.combo_step
+                            sc64ss_cfg[41] = ce_shots ? ce_key_shot : 0;     // hook_cfg.combo_shot
                             sc64ss_cfg[42] = ce_shots ? sc64ss_prepare_shot_file(menu, sc64ss_cfg) : 0;   // hook_cfg.shot_sectors (+ shot_fill, shot_count)
 #endif
                             // 始终捕获完整的 8 MiB。4 MiB 的“冻结一半”
@@ -2812,6 +2934,9 @@ void view_load_rom_init (menu_t *menu) {
         show_advanced_info_message = false;
     }
     show_expansion_pak_warning = false;
+    show_shadow_cpak_warning = false;
+    launch_without_shadow_cpak = false;
+    boot_without_cheats = false;
     show_autoload_message = false;
 
     debugf("Load ROM: loading ROM info from %s\n", path_get(menu->load.rom_path));
@@ -2835,8 +2960,18 @@ void view_load_rom_init (menu_t *menu) {
         menu->load.rom_info.settings.vpak_enabled = false;
     }
 
+    // Keep the in-memory cheat list in sync with the currently displayed ROM: cheats are
+    // applied straight from here (see load()) without requiring a Datel Code Editor visit.
+    // Skipped if already in sync for this exact ROM (e.g. returning from the Datel Code
+    // Editor, or from the full description view, or after re-enabling the setting), since
+    // the editor's "Apply to ROM" is intentionally volatile and must not be clobbered by
+    // reloading from the saved file.
+    if (menu->load.rom_info.settings.cheats_enabled && !cheats_loaded_for_rom_path(menu->load.rom_path)) {
+        load_cheats_for_rom_path(menu->load.rom_path);
+    }
+
     if (menu->load.rom_info.meta.size_limit_exceeded) {
-        menu_show_error(menu, "ROM metadata was skipped\nmetadata.ini exceeds size limit");
+        menu_show_error(menu, "已跳过 ROM 元数据\nmetadata.ini 超出大小限制");
     }
 
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
@@ -2845,7 +2980,14 @@ void view_load_rom_init (menu_t *menu) {
     if (!menu->load_pending.rom_file) {
 #endif
         current_metadata_image_index = 0;
-        boxart = ui_components_boxart_init(menu->storage_prefix, menu->load.rom_info.game_code, menu->load.rom_info.title, IMAGE_BOXART_FRONT);
+        boxart = ui_components_boxart_init_for_rom_path(
+            menu->load.rom_path ? path_get(menu->load.rom_path) : NULL,
+            menu->storage_prefix,
+            menu->load.rom_info.game_code,
+            menu->load.rom_info.title,
+            IMAGE_BOXART_FRONT,
+            menu->settings.preview_enabled
+        );
         ui_components_context_menu_init(&options_context_menu);
         if (options_reopen) {   // SC64SS：从选项菜单打开的页面返回：再次显示菜单并定位到该行
             options_reopen = false;
@@ -2875,8 +3017,4 @@ void view_load_rom_display (menu_t *menu, surface_t *display) {
         }
         deinit();
     }
-}
-
-
-void view_load_rom_text_init(void) {
 }

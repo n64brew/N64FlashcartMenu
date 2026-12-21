@@ -15,9 +15,9 @@
 #include "ini_parser.h"
 
 #include "boot/cic.h"
+#include "flashcart/flashcart.h"
 #include "rom_info.h"
 #include "utils/fs.h"
-#include "lang.h"
 
 
 #define SWAP_VARS(x0, x1)       { typeof(x0) tmp = (x0); (x0) = (x1); (x1) = (tmp); }
@@ -918,10 +918,10 @@ static void extract_rom_info(match_t *match, rom_header_t *rom_header, rom_info_
     }
 
     rom_info->meta.name = strdup("");
-    rom_info->meta.author = strdup(_T(STR_ROM_INFO_UNKNOWN));
-    rom_info->meta.release_date = strdup(_T(STR_ROM_INFO_UNKNOWN));
-    rom_info->meta.osi_license = strdup(_T(STR_ROM_INFO_UNKNOWN));
-    rom_info->meta.website = strdup(_T(STR_ROM_INFO_UNKNOWN));
+    rom_info->meta.author = strdup("未指定");
+    rom_info->meta.release_date = strdup("未指定");
+    rom_info->meta.osi_license = strdup("未指定");
+    rom_info->meta.website = strdup("未指定");
     rom_info->meta.age_rating = 0;
     rom_info->meta.num_players = 1;
     rom_info->meta.short_description = strdup("");
@@ -1151,10 +1151,10 @@ static bool load_metadata_from_zip_file (const char *zip_path, rom_info_t *rom_i
         bool ok = true;
         ok &= replace_owned_string(&rom_info->meta.metadata_zip_path, zip_path);
         ok &= replace_owned_string(&rom_info->meta.name,              ini_get_string(meta_ini, "meta", "name",         ""));
-        ok &= replace_owned_string(&rom_info->meta.author,            ini_get_string(meta_ini, "meta", "author",       _T(STR_ROM_INFO_UNKNOWN)));
-        ok &= replace_owned_string(&rom_info->meta.release_date,      ini_get_string(meta_ini, "meta", "release-date", _T(STR_ROM_INFO_UNKNOWN)));
-        ok &= replace_owned_string(&rom_info->meta.osi_license,       ini_get_string(meta_ini, "meta", "osi-license",  _T(STR_ROM_INFO_UNKNOWN)));
-        ok &= replace_owned_string(&rom_info->meta.website,           ini_get_string(meta_ini, "meta", "website",      _T(STR_ROM_INFO_UNKNOWN)));
+        ok &= replace_owned_string(&rom_info->meta.author,            ini_get_string(meta_ini, "meta", "author",       "未指定"));
+        ok &= replace_owned_string(&rom_info->meta.release_date,      ini_get_string(meta_ini, "meta", "release-date", "未指定"));
+        ok &= replace_owned_string(&rom_info->meta.osi_license,       ini_get_string(meta_ini, "meta", "osi-license",  "未指定"));
+        ok &= replace_owned_string(&rom_info->meta.website,           ini_get_string(meta_ini, "meta", "website",      "未指定"));
         rom_info->meta.age_rating = ini_get_int(meta_ini, "meta", "age-rating", 0);
         rom_info->meta.num_players = ini_get_int(meta_ini, "meta", "num-players", 1);
         ok &= replace_owned_string(&rom_info->meta.short_description, ini_get_string(meta_ini, "meta", "short-desc",   ""));
@@ -1305,10 +1305,10 @@ static bool load_rom_meta_from_embedded_zip (const char *rom_path, rom_header_t 
         bool ok = true;
         ok &= replace_owned_string(&rom_info->meta.metadata_zip_path, rom_path);
         ok &= replace_owned_string(&rom_info->meta.name,              ini_get_string(meta_ini, "meta", "name",         ""));
-        ok &= replace_owned_string(&rom_info->meta.author,            ini_get_string(meta_ini, "meta", "author",       _T(STR_ROM_INFO_UNKNOWN)));
-        ok &= replace_owned_string(&rom_info->meta.release_date,      ini_get_string(meta_ini, "meta", "release-date", _T(STR_ROM_INFO_UNKNOWN)));
-        ok &= replace_owned_string(&rom_info->meta.osi_license,       ini_get_string(meta_ini, "meta", "osi-license",  _T(STR_ROM_INFO_UNKNOWN)));
-        ok &= replace_owned_string(&rom_info->meta.website,           ini_get_string(meta_ini, "meta", "website",      _T(STR_ROM_INFO_UNKNOWN)));
+        ok &= replace_owned_string(&rom_info->meta.author,            ini_get_string(meta_ini, "meta", "author",       "未指定"));
+        ok &= replace_owned_string(&rom_info->meta.release_date,      ini_get_string(meta_ini, "meta", "release-date", "未指定"));
+        ok &= replace_owned_string(&rom_info->meta.osi_license,       ini_get_string(meta_ini, "meta", "osi-license",  "未指定"));
+        ok &= replace_owned_string(&rom_info->meta.website,           ini_get_string(meta_ini, "meta", "website",      "未指定"));
         rom_info->meta.age_rating = ini_get_int(meta_ini, "meta", "age-rating", 0);
         rom_info->meta.num_players = ini_get_int(meta_ini, "meta", "num-players", 1);
         ok &= replace_owned_string(&rom_info->meta.short_description, ini_get_string(meta_ini, "meta", "short-desc",   ""));
@@ -1370,10 +1370,10 @@ static void load_rom_meta_from_file (path_t *path, rom_info_t *rom_info) {
         debugf("[META] load_rom_meta_from_file: loaded as INI file\n");
         bool ok = true;
         ok &= replace_owned_string(&rom_info->meta.name, ini_get_string(rom_meta_ini, "meta", "name", ""));
-        ok &= replace_owned_string(&rom_info->meta.author, ini_get_string(rom_meta_ini, "meta", "author", _T(STR_ROM_INFO_UNKNOWN)));
-        ok &= replace_owned_string(&rom_info->meta.release_date, ini_get_string(rom_meta_ini, "meta", "release-date", _T(STR_ROM_INFO_UNKNOWN)));
-        ok &= replace_owned_string(&rom_info->meta.osi_license, ini_get_string(rom_meta_ini, "meta", "osi-license", _T(STR_ROM_INFO_UNKNOWN)));
-        ok &= replace_owned_string(&rom_info->meta.website, ini_get_string(rom_meta_ini, "meta", "website", _T(STR_ROM_INFO_UNKNOWN)));
+        ok &= replace_owned_string(&rom_info->meta.author, ini_get_string(rom_meta_ini, "meta", "author", "未指定"));
+        ok &= replace_owned_string(&rom_info->meta.release_date, ini_get_string(rom_meta_ini, "meta", "release-date", "未指定"));
+        ok &= replace_owned_string(&rom_info->meta.osi_license, ini_get_string(rom_meta_ini, "meta", "osi-license", "未指定"));
+        ok &= replace_owned_string(&rom_info->meta.website, ini_get_string(rom_meta_ini, "meta", "website", "未指定"));
         rom_info->meta.age_rating = ini_get_int(rom_meta_ini, "meta", "age-rating", 0);
         rom_info->meta.num_players = ini_get_int(rom_meta_ini, "meta", "num-players", 1);
         ok &= replace_owned_string(&rom_info->meta.short_description, ini_get_string(rom_meta_ini, "meta", "short-desc",   ""));
@@ -1729,7 +1729,7 @@ static void load_rom_config_from_file(path_t *path, rom_info_t *rom_info) {
         rom_info->settings.vpak_enabled = ini_get_bool(rom_config_ini, "", "vpak_enabled", rom_info->features.controller_pak);   // SC64SS: 除非 ini 另有说明，否则以数据库为准
         int vpak_port = ini_get_int(rom_config_ini, "", "vpak_port", 1);   // SC64SS: 启动时虚拟记忆包所在的端口
         rom_info->settings.vpak_port = ((vpak_port >= 1) && (vpak_port <= 4)) ? vpak_port : 1;
-        rom_info->settings.hook_borrowed = true;   // 已移除慢动作：始终使用借用的引擎
+        rom_info->settings.hook_borrowed = ini_get_bool(rom_config_ini, "", "hook_borrowed", true);
         rom_info->settings.watch_reads = ini_get_bool(rom_config_ini, "", "watch_reads", true);
         // SC64SS: ROM 自身的快捷键和截图按键（留空：此处未设置）
         snprintf(rom_info->settings.hotkey_save, sizeof(rom_info->settings.hotkey_save), "%s", ini_get_string(rom_config_ini, "", "hotkey_save", ""));
@@ -2007,7 +2007,7 @@ char *sc64ss_keys_text (uint16_t mask, char *buf, size_t len) {
         }
     }
     if (!buf[0]) {
-        snprintf(buf, len, "None");
+        snprintf(buf, len, "无");
     }
     return buf;
 }
@@ -2015,6 +2015,123 @@ char *sc64ss_keys_text (uint16_t mask, char *buf, size_t len) {
 rom_err_t rom_config_setting_set_clear_rdram (path_t *path, rom_info_t *rom_info, bool enabled) {
     rom_info->settings.clear_rdram_enabled = enabled;
     return save_rom_config_setting_to_file(path, "", "clear_rdram_enabled", enabled, false);
+}
+
+rom_err_t rom_info_refresh_from_flashcart(rom_info_t *rom_info) {
+    rom_header_t rom_header;
+    if (flashcart_read_rom(0, &rom_header, sizeof(rom_header)) != FLASHCART_OK) {
+        return ROM_ERR_LOAD_IO;
+    }
+
+    rom_info_t refreshed = { 0 };
+    fix_rom_header_endianness(&rom_header, &refreshed);
+    match_t match = find_rom_in_database(&rom_header);
+    extract_rom_info(&match, &rom_header, &refreshed);
+    bool database_match = match.type != MATCH_TYPE_END;
+    rom_info->database_match = database_match;
+
+    rom_info->endianness = ENDIANNESS_BIG;
+    rom_info->clock_rate = refreshed.clock_rate;
+    rom_info->boot_address = refreshed.boot_address;
+    rom_info->libultra = refreshed.libultra;
+    rom_info->check_code = refreshed.check_code;
+    memcpy(rom_info->title, refreshed.title, sizeof(rom_info->title));
+    memcpy(rom_info->game_code, refreshed.game_code, sizeof(rom_info->game_code));
+    rom_info->version = refreshed.version;
+    rom_info->cic_type = refreshed.cic_type;
+    if (database_match) {
+        rom_info->save_type = refreshed.save_type;
+        rom_info->features = refreshed.features;
+    }
+    rom_info->tv_type = refreshed.tv_type;
+
+    rom_info_free_meta(&refreshed);
+    return ROM_OK;
+}
+
+rom_err_t rom_config_load_patch_overrides(path_t *patch_path, rom_info_t *rom_info) {
+    path_t *config_path = path_clone(patch_path);
+    if (!config_path) return ROM_ERR_SAVE_IO;
+    path_ext_replace(config_path, "ini");
+
+    ini_t *config = ini_try_load(path_get(config_path));
+    path_free(config_path);
+    if (!config) return ROM_OK;
+
+    int cic_type = ini_get_int(config, "custom_boot", "cic_type", ROM_CIC_TYPE_AUTOMATIC);
+    if (cic_type != ROM_CIC_TYPE_AUTOMATIC) {
+        rom_info->boot_override.cic = true;
+        rom_info->boot_override.cic_type = cic_type;
+    }
+    int save_type = ini_get_int(config, "custom_boot", "save_type", SAVE_TYPE_AUTOMATIC);
+    if (save_type != SAVE_TYPE_AUTOMATIC) {
+        rom_info->boot_override.save = true;
+        rom_info->boot_override.save_type = save_type;
+    }
+    int tv_type = ini_get_int(config, "custom_boot", "tv_type", ROM_TV_TYPE_AUTOMATIC);
+    if (tv_type != ROM_TV_TYPE_AUTOMATIC) {
+        rom_info->boot_override.tv = true;
+        rom_info->boot_override.tv_type = tv_type;
+    }
+    rom_info->settings.clear_rdram_enabled = ini_get_bool(
+        config, "", "clear_rdram_enabled", rom_info->settings.clear_rdram_enabled);
+    ini_free(config);
+    return ROM_OK;
+}
+
+rom_err_t rom_config_patch_setting_set_clear_rdram(path_t *path, bool enabled) {
+    path_t *config_path = path_clone(path);
+    if (!config_path) return ROM_ERR_SAVE_IO;
+    path_ext_replace(config_path, "ini");
+    ini_t *config = ini_try_load(path_get(config_path));
+    if (!config) {
+        path_free(config_path);
+        return ROM_ERR_SAVE_IO;
+    }
+    ini_set_bool(config, "", "clear_rdram_enabled", enabled);
+    bool saved = ini_save(config, path_get(config_path));
+    ini_free(config);
+    path_free(config_path);
+    return saved ? ROM_OK : ROM_ERR_SAVE_IO;
+}
+
+rom_err_t rom_config_save_effective_patch_overrides(path_t *rom_path, rom_info_t *rom_info) {
+    path_t *config_path = path_clone(rom_path);
+    if (!config_path) return ROM_ERR_SAVE_IO;
+    path_ext_replace(config_path, "ini");
+    ini_t *config = ini_create();
+    if (!config) {
+        path_free(config_path);
+        return ROM_ERR_SAVE_IO;
+    }
+
+    if (rom_info_get_cic_type(rom_info) != rom_info->cic_type) {
+        ini_set_int(config, "custom_boot", "cic_type", rom_info_get_cic_type(rom_info));
+    }
+    if ((!rom_info->database_match && rom_info_get_save_type(rom_info) != SAVE_TYPE_NONE)
+            || rom_info_get_save_type(rom_info) != rom_info->save_type) {
+        ini_set_int(config, "custom_boot", "save_type", rom_info_get_save_type(rom_info));
+    }
+    if (rom_info_get_tv_type(rom_info) != rom_info->tv_type) {
+        ini_set_int(config, "custom_boot", "tv_type", rom_info_get_tv_type(rom_info));
+    }
+    if (rom_info->settings.clear_rdram_enabled) {
+        ini_set_bool(config, "", "clear_rdram_enabled", true);
+    }
+
+    bool saved = ini_save(config, path_get(config_path));
+    ini_free(config);
+    path_free(config_path);
+    return saved ? ROM_OK : ROM_ERR_SAVE_IO;
+}
+
+bool rom_info_needs_exported_config(const rom_info_t *rom_info) {
+    return rom_info_get_cic_type((rom_info_t *)rom_info) != rom_info->cic_type
+        || ((!rom_info->database_match
+             && rom_info_get_save_type((rom_info_t *)rom_info) != SAVE_TYPE_NONE)
+            || rom_info_get_save_type((rom_info_t *)rom_info) != rom_info->save_type)
+        || rom_info_get_tv_type((rom_info_t *)rom_info) != rom_info->tv_type
+        || rom_info->settings.clear_rdram_enabled;
 }
 
 #ifdef FEATURE_PATCHER_GUI_ENABLED
@@ -2137,6 +2254,7 @@ rom_err_t rom_config_load (path_t *path, rom_info_t *rom_info) {
     fix_rom_header_endianness(&rom_header, rom_info);
 
     match_t match = find_rom_in_database(&rom_header);
+    rom_info->database_match = match.type != MATCH_TYPE_END;
 
     /* ---------- 兜底：未知 ROM ---------- */
     if (match.type == MATCH_TYPE_END) {

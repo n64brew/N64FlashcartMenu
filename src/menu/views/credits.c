@@ -1,6 +1,6 @@
 #include "views.h"
+#include "info_tabs.h"
 #include "../sound.h"
-#include "../lang.h"
 
 #ifndef MENU_VERSION
 #define MENU_VERSION "Unknown"
@@ -21,7 +21,15 @@ static bool show_oss_lib_info_message = false;
    ========================= */
 
 static void process(menu_t *menu) {
-    if (menu->actions.back) {
+    if (menu->actions.go_right) {
+        show_oss_lib_info_message = false;
+        sound_play_effect(SFX_SETTING);
+        menu->next_mode = MENU_MODE_FLASHCART;
+    } else if (menu->actions.go_left) {
+        show_oss_lib_info_message = false;
+        sound_play_effect(SFX_SETTING);
+        menu->next_mode = MENU_MODE_SYSTEM_INFO;
+    } else if (menu->actions.back) {
         show_oss_lib_info_message = false;
         sound_play_effect(SFX_EXIT);
         menu->next_mode = MENU_MODE_BROWSER;
@@ -40,14 +48,15 @@ static void draw(menu_t *menu, surface_t *d) {
     rdpq_attach(d, NULL);
 
     ui_components_background_draw();
-    ui_components_layout_draw();
+    ui_components_tabs_draw(info_tabs, 3, 0, 162.0f);
+    ui_components_layout_draw_tabbed();
 
     /* 主标题 */
     ui_components_main_text_draw(
         STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
         "%s",
-        _T(STR_ABOUT_TITLE)
+        "菜单信息"
     );
 
     /* 主文本内容 */
@@ -69,22 +78,22 @@ static void draw(menu_t *menu, surface_t *d) {
         "%s：\n"
         "\t%s\n"
         "\n\n%s\n",
-        _T(STR_ABOUT_CART_TYPE),
+        "卡类型",
         format_cart_type(),
-        _T(STR_ABOUT_MENU_VERSION),
+        "菜单版本",
         MENU_VERSION,
-        _T(STR_ABOUT_BUILD_TIME),
+        "构建时间",
         BUILD_TIMESTAMP,
-        _T(STR_ABOUT_SDK),
+        "libdragon SDK",
         sdk_version.branch,
         sdk_version.dirty ? "*" : "",
         sdk_version.commit_date,
         sdk_version.hash,
-        _T(STR_ABOUT_GET_LATEST),
-        _T(STR_ABOUT_AUTHORS),
-        _T(STR_ABOUT_TRANSLATOR_LABEL),
-        _T(STR_ABOUT_TRANSLATOR_NAME),
-        _T(STR_ABOUT_LICENSE)
+        "获取最新菜单版本",
+        "作者",
+        "汉化",
+        "几米天空[EME](QQ:3412975)",
+        "本菜单基于 AGPL-3.0 许可证发布。"
     );
 
     /* 开源库信息弹窗 */
@@ -96,7 +105,7 @@ static void draw(menu_t *menu, surface_t *d) {
             "\tminimp3 (CC0 1.0 Universal)\n"
             "\tminiz (MIT License)\n"
             "\tdr_flac (MIT License)\n",
-            _T(STR_ABOUT_OSS_LIBS_TITLE)
+            "使用的开源库软件"
         );
     }
 
@@ -105,14 +114,20 @@ static void draw(menu_t *menu, surface_t *d) {
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
         "\n%s",
-        _T(STR_ABOUT_ACT_BACK)
+        "B：退出"
     );
 
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_RIGHT, VALIGN_TOP,
         "\n%s",
-        _T(STR_ABOUT_ACT_OSS)
+        "L｜Z：查看使用的开源库"
+    );
+
+    ui_components_actions_bar_text_draw(
+        STL_DEFAULT,
+        ALIGN_CENTER, VALIGN_TOP,
+        "\n◀ 标签页 ▶"
     );
 
     rdpq_detach_show();

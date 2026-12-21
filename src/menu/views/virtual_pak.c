@@ -290,17 +290,17 @@ static bool note_copy (const side_t *src, int slot, uint8_t *dst, bool *changed,
     uint8_t out[PAK_PAGES];
     int n = chain_read(src->img, (uint16_t) ((e[6] << 8) | e[7]), chain);
     if (n <= 0) {
-        snprintf(why, len, "The note's page chain is damaged, so it was not copied.");
+        snprintf(why, len, "该笔记的页链已损坏，因此未被复制。");
         return false;
     }
     int dst_slot = slot_free(dst);
     if (dst_slot < 0) {
-        snprintf(why, len, "No room: the note table there is full (16 notes).");
+        snprintf(why, len, "空间不足：那里的笔记表已满（16 条笔记）。");
         return false;
     }
     int free = pages_free(dst);
     if (free < n) {
-        snprintf(why, len, "No room: the note needs %d page%s and %d %s free there.", n, (n == 1) ? "" : "s", free, (free == 1) ? "is" : "are");
+        snprintf(why, len, "空间不足：该笔记需要 %d 页，而那里只有 %d 页空闲。", n, free);
         return false;
     }
     int k = 0;
@@ -509,13 +509,13 @@ static bool virtual_commit (menu_t *menu, char *why, size_t len) {
     }
     FILE *f = fopen(vpath, existed ? "r+b" : "wb");
     if (!f) {
-        snprintf(why, len, "Could not open %s for writing.", vpath);
+        snprintf(why, len, "无法打开 %s 进行写入。", vpath);
         return false;
     }
     bool ok = (fwrite(sides[SIDE_VIRTUAL].img, 1, PAK_LEN, f) == PAK_LEN);
     fclose(f);
     if (!ok) {
-        snprintf(why, len, "Writing %s failed.", vpath);
+        snprintf(why, len, "写入 %s 失败。", vpath);
         return false;
     }
     if (!existed && menu->vpak_view.from_rom && menu->load.rom_path) {
@@ -539,14 +539,14 @@ static bool real_read (char *why, size_t len) {
     rs->ok = false;
     if (port < 0) {
         side_parse(rs);
-        snprintf(why, len, "No Controller Pak in any port.");
+        snprintf(why, len, "所有端口都没有手柄记忆卡。");
         return false;
     }
     int got = cpak_read((joypad_port_t) port, 0, 0, rs->img, PAK_LEN);
     rs->ok = (got == PAK_LEN);
     side_parse(rs);
     if (!rs->ok) {
-        snprintf(why, len, "The Controller Pak in port %d could not be read (%d).", port + 1, got);
+        snprintf(why, len, "无法读取端口 %d 的手柄记忆卡（%d）。", port + 1, got);
         return false;
     }
     return true;
@@ -584,7 +584,7 @@ static bool real_backup (menu_t *menu, char *why, size_t len) {
         fclose(f);
     }
     if (!saved) {
-        snprintf(why, len, "The Controller Pak's contents could not be backed up to %s, so it was left alone.", backup_name);
+        snprintf(why, len, "无法将手柄记忆卡的内容备份到 %s，因此未对其做任何更改。", backup_name);
         return false;
     }
     real_backed_up = true;
@@ -604,23 +604,23 @@ static bool real_commit (const bool *changed, bool dir_first, char *why, size_t 
             }
             int put = cpak_write((joypad_port_t) port, 0, (uint16_t) (p * PAGE_LEN), rs->img + (p * PAGE_LEN), PAGE_LEN);
             if (put != PAGE_LEN) {
-                snprintf(why, len, "Writing page %d of the Controller Pak in port %d failed (%d).%s%s", p, port + 1, put,
-                         backup_name[0] ? " A backup of its original contents is at " : "", backup_name[0] ? backup_name : "");
+                snprintf(why, len, "写入端口 %d 的手柄记忆卡第 %d 页失败（%d）。%s%s", p, port + 1, put,
+                         backup_name[0] ? " 原始内容的备份位于 " : "", backup_name[0] ? backup_name : "");
                 return false;
             }
         }
     }
     int got = cpak_read((joypad_port_t) port, 0, 0, check, PAK_LEN);
     if ((got != PAK_LEN) || (memcmp(check, rs->img, PAK_LEN) != 0)) {
-        snprintf(why, len, "The Controller Pak in port %d did not read back what was written.%s%s", port + 1,
-                 backup_name[0] ? " A backup of its original contents is at " : "", backup_name[0] ? backup_name : "");
+        snprintf(why, len, "端口 %d 的手柄记忆卡读回的内容与写入的内容不一致。%s%s", port + 1,
+                 backup_name[0] ? " 原始内容的备份位于 " : "", backup_name[0] ? backup_name : "");
         return false;
     }
     return true;
 }
 
 static const char *side_name (int side) {
-    return (side == SIDE_REAL) ? "real pak" : "virtual pak";
+    return (side == SIDE_REAL) ? "真实记忆卡" : "虚拟记忆卡";
 }
 
 // 作为操作目标或变更对象的真实记忆卡：存在、可读、单存储体、已格式化
@@ -630,11 +630,11 @@ static bool real_writable (char *why, size_t len) {
     }
     side_t *rs = &sides[SIDE_REAL];
     if (!rs->fs) {
-        snprintf(why, len, "The Controller Pak in port %d holds no pak file system. Format it in the Controller Pak manager first.", port + 1);
+        snprintf(why, len, "端口 %d 的手柄记忆卡没有记忆卡文件系统。请先在手柄记忆卡管理器中格式化它。", port + 1);
         return false;
     }
     if (rs->banks > 1) {
-        snprintf(why, len, "That Controller Pak has %d banks; notes are moved on one-bank paks only.", rs->banks);
+        snprintf(why, len, "该手柄记忆卡有 %d 个存储体；只能在单存储体记忆卡之间移动笔记。", rs->banks);
         return false;
     }
     return true;
@@ -644,7 +644,7 @@ static bool real_writable (char *why, size_t len) {
 static bool virtual_fresh (char *why, size_t len) {
     side_t *vs = &sides[SIDE_VIRTUAL];
     if (!vcode) {
-        snprintf(why, len, "This pak has no file and no game to make one for.");
+        snprintf(why, len, "此记忆卡没有文件，也没有可为其创建文件的游戏。");
         return false;
     }
     sc64ss_pak_format(vs->img, (uint32_t) (vcode >> 32), (uint32_t) (vcode & 0xFFFFFFFFULL));
@@ -670,7 +670,7 @@ static bool do_copy (menu_t *menu, char *why, size_t len) {
     } else if (!dside->ok && !virtual_fresh(why, len)) {
         return false;
     } else if (!dside->fs) {
-        snprintf(why, len, "This game's pak file is not a formatted pak, so nothing was copied to it.");
+        snprintf(why, len, "此游戏的记忆卡文件不是已格式化的记忆卡，因此未复制任何内容。");
         return false;
     }
     if (op_slot >= PAK_NOTES) {
@@ -694,13 +694,13 @@ static bool do_copy (menu_t *menu, char *why, size_t len) {
     if (dst == SIDE_REAL) {
         real_read(why + (ok ? 0 : strlen(why)), ok ? len : 0);
         if (ok) {
-            snprintf(why, len, "Copied %s onto the real pak in port %d.%s%s", op_name, port + 1,
-                     backup_name[0] ? " A backup of its original contents is at " : "", backup_name[0] ? backup_name : "");
+            snprintf(why, len, "已将 %s 复制到端口 %d 的真实记忆卡。%s%s", op_name, port + 1,
+                     backup_name[0] ? " 原始内容的备份位于 " : "", backup_name[0] ? backup_name : "");
         }
     } else {
         side_parse(dside);
         if (ok) {
-            snprintf(why, len, "Copied %s into this game's virtual pak.", op_name);
+            snprintf(why, len, "已将 %s 复制到此游戏的虚拟记忆卡。", op_name);
         }
     }
     return ok;
@@ -715,7 +715,7 @@ static bool do_delete_note (menu_t *menu, char *why, size_t len) {
             return false;
         }
     } else if (!s->fs) {
-        snprintf(why, len, "This game's pak file is not a formatted pak.");
+        snprintf(why, len, "此游戏的记忆卡文件不是已格式化的记忆卡。");
         return false;
     }
     if (op_slot >= PAK_NOTES) {
@@ -729,7 +729,7 @@ static bool do_delete_note (menu_t *menu, char *why, size_t len) {
         side_parse(s);
     }
     if (ok) {
-        snprintf(why, len, "Deleted %s from the %s.", op_name, side_name(op_side));
+        snprintf(why, len, "已删除 %s（来自%s）。", op_name, side_name(op_side));
     }
     return ok;
 }
@@ -741,11 +741,11 @@ static bool do_clone_to_virtual (menu_t *menu, char *why, size_t len) {
         return false;
     }
     if (!rs->fs) {
-        snprintf(why, len, "The Controller Pak in port %d holds no pak file system, so a game would ask to repair it. Format it in the Controller Pak manager, or save something on it, first.", port + 1);
+        snprintf(why, len, "端口 %d 的手柄记忆卡没有记忆卡文件系统，游戏会要求修复它。请先在手柄记忆卡管理器中格式化，或先在上面保存一些内容。", port + 1);
         return false;
     }
     if (rs->banks > 1) {
-        snprintf(why, len, "That Controller Pak has %d banks. A virtual pak holds one, so its contents would not fit.", rs->banks);
+        snprintf(why, len, "该手柄记忆卡有 %d 个存储体。虚拟记忆卡只有一个存储体，因此其内容无法容纳。", rs->banks);
         return false;
     }
     memcpy(vs->img, rs->img, PAK_LEN);
@@ -755,7 +755,7 @@ static bool do_clone_to_virtual (menu_t *menu, char *why, size_t len) {
         return false;
     }
     side_parse(vs);
-    snprintf(why, len, "Done. This game's virtual pak is a copy of the Controller Pak in port %d: %d note%s.", port + 1, vs->n, (vs->n == 1) ? "" : "s");
+    snprintf(why, len, "完成。此游戏的虚拟记忆卡是端口 %d 手柄记忆卡的副本：共 %d 条笔记。", port + 1, vs->n);
     return true;
 }
 
@@ -764,14 +764,14 @@ static bool do_clone_to_real (menu_t *menu, char *why, size_t len) {
     side_t *vs = &sides[SIDE_VIRTUAL];
     static bool changed[128];
     if (!vs->ok || !vs->fs) {
-        snprintf(why, len, "This game has no formatted pak file, so there is nothing to copy.");
+        snprintf(why, len, "此游戏没有已格式化的记忆卡文件，因此没有可复制的内容。");
         return false;
     }
     if (!real_read(why, len)) {
         return false;
     }
     if (rs->fs && (rs->banks > 1)) {
-        snprintf(why, len, "That Controller Pak has %d banks. This copy writes one-bank paks only, so it was left alone.", rs->banks);
+        snprintf(why, len, "该手柄记忆卡有 %d 个存储体。此复制操作仅写入单存储体记忆卡，因此未对其进行改动。", rs->banks);
         return false;
     }
     if (!real_backup(menu, why, len)) {
@@ -784,8 +784,8 @@ static bool do_clone_to_real (menu_t *menu, char *why, size_t len) {
     bool ok = real_commit(changed, false, why, len);
     real_read(why + (ok ? 0 : strlen(why)), ok ? len : 0);
     if (ok) {
-        snprintf(why, len, "Done. The Controller Pak in port %d is a copy of this game's virtual pak.%s%s", port + 1,
-                 backup_name[0] ? " A backup of its original contents is at " : "", backup_name[0] ? backup_name : "");
+        snprintf(why, len, "完成。端口 %d 的手柄记忆卡现在为此游戏虚拟记忆卡的副本。%s%s", port + 1,
+                 backup_name[0] ? " 原始内容的备份位于 " : "", backup_name[0] ? backup_name : "");
     }
     return ok;
 }
@@ -793,7 +793,7 @@ static bool do_clone_to_real (menu_t *menu, char *why, size_t len) {
 static bool do_delete_pak (char *why, size_t len) {
     char p[160];
     if (file_exists(vpath) && (remove(vpath) != 0)) {
-        snprintf(why, len, "Could not delete %s.", vpath);
+        snprintf(why, len, "无法删除 %s。", vpath);
         return false;
     }
     label_path(vpath, p, sizeof(p));
@@ -802,7 +802,7 @@ static bool do_delete_pak (char *why, size_t len) {
     }
     sides[SIDE_VIRTUAL].ok = false;
     side_parse(&sides[SIDE_VIRTUAL]);
-    snprintf(why, len, "Deleted. The game starts with an empty pak the next time it is launched with the Virtual Controller Pak on.");
+    snprintf(why, len, "已删除。下次在开启虚拟手柄记忆卡的情况下启动该游戏时，它将从一张空的记忆卡开始。");
     return true;
 }
 
@@ -845,7 +845,7 @@ static void opt_delete_note (menu_t *menu, void *arg) {
     (void) arg;
     const note_t *note = note_at_cursor();
     if (!note) {
-        show_message("No note is highlighted.");
+        show_message("没有高亮的笔记。");
         return;
     }
     op_side = col;
@@ -858,7 +858,7 @@ static void opt_clone_to_virtual (menu_t *menu, void *arg) {
     (void) menu;
     (void) arg;
     if (port < 0) {
-        show_message("No Controller Pak in any port.");
+        show_message("所有端口都没有手柄记忆卡。");
         return;
     }
     ask = ASK_CLONE_TO_VIRTUAL;
@@ -868,11 +868,11 @@ static void opt_clone_to_real (menu_t *menu, void *arg) {
     (void) menu;
     (void) arg;
     if (port < 0) {
-        show_message("No Controller Pak in any port.");
+        show_message("所有端口都没有手柄记忆卡。");
         return;
     }
     if (!sides[SIDE_VIRTUAL].ok) {
-        show_message("This game has no pak file yet, so there is nothing to copy onto the real pak.");
+        show_message("此游戏还没有记忆卡文件，因此没有可复制到真实记忆卡的内容。");
         return;
     }
     ask = ASK_CLONE_TO_REAL;
@@ -882,17 +882,17 @@ static void opt_delete_pak (menu_t *menu, void *arg) {
     (void) menu;
     (void) arg;
     if (!sides[SIDE_VIRTUAL].ok && !file_exists(vpath)) {
-        show_message("This game has no pak file yet.");
+        show_message("此游戏还没有记忆卡文件。");
         return;
     }
     ask = ASK_DELETE_PAK;
 }
 
 static component_context_menu_t options_menu = { .list = {
-    { .text = "Delete this note", .action = opt_delete_note },
-    { .text = "Clone real pak > virtual pak", .action = opt_clone_to_virtual },
-    { .text = "Clone virtual pak > real pak", .action = opt_clone_to_real },
-    { .text = "Delete the virtual pak", .action = opt_delete_pak },
+    { NULL, opt_delete_note, NULL },
+    { NULL, opt_clone_to_virtual, NULL },
+    { NULL, opt_clone_to_real, NULL },
+    { NULL, opt_delete_pak, NULL },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
@@ -959,7 +959,7 @@ static void process (menu_t *menu) {
             sound_play_effect(SFX_ENTER);
             open_pak(menu, list_sel);
             if (!sides[SIDE_VIRTUAL].ok) {
-                show_message("This pak's file could not be read.");
+                show_message("无法读取此记忆卡的文件。");
             }
         } else if (menu->actions.back) {
             sound_play_effect(SFX_EXIT);
@@ -992,11 +992,11 @@ static void process (menu_t *menu) {
         int dst = 1 - col;
         sound_play_effect(SFX_ENTER);
         if (!note) {
-            show_message((s->n == 0) ? "No note here to copy. Left or right moves to the other pak." : "No note is highlighted.");
+            show_message((s->n == 0) ? "这里没有可复制的笔记。按左或右可切换到另一张记忆卡。" : "没有高亮的笔记。");
         } else if ((dst == SIDE_REAL) && (port < 0)) {
-            show_message("No Controller Pak in any port. Plug one into a controller.");
+            show_message("所有端口都没有手柄记忆卡。请将其插入手柄。");
         } else if ((dst == SIDE_REAL) && !sides[SIDE_REAL].fs) {
-            show_message("The real pak holds no pak file system. Format it in the Controller Pak manager first.");
+            show_message("真实记忆卡没有记忆卡文件系统。请先在手柄记忆卡管理器中格式化它。");
         } else {
             op_side = col;
             op_slot = note->slot;
@@ -1067,23 +1067,21 @@ static void draw_list (menu_t *menu) {
     static char right[LIST_ROWS * 16 + 64];
     size_t l = 0, r = 0;
     (void) menu;
-    ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "VIRTUAL CONTROLLER PAKS\n");
+    ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "虚拟手柄记忆卡\n");
     l = add(left, sizeof(left), l, "\n\n");
     r = add(right, sizeof(right), r, "\n\n");
     if ((paks_n == 0) && !list_hidden) {
         ui_components_main_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP,
-            "\n\nNo virtual paks yet.\n\n"
-            "A game makes its own the first time it starts with the Virtual Controller Pak on. "
-            "To put saves from a real pak into a game's before that, open the game's options, Virtual Controller Pak, Manage saves.");
+            "\n\n还没有虚拟记忆卡。\n\n游戏首次在开启虚拟手柄记忆卡的情况下启动时，会创建自己的虚拟记忆卡。若想在此之前把真实记忆卡中的存档放入游戏的虚拟记忆卡，请依次打开游戏选项、虚拟手柄记忆卡、管理存档。");
     }
     for (int i = list_top; (i < paks_n) && (i < (list_top + LIST_ROWS)); i++) {
         l = add(left, sizeof(left), l, "%s %s\n", (i == list_sel) ? ">" : " ", paks[i].label);
         if (paks[i].notes < 0) {
-            r = add(right, sizeof(right), r, "unreadable\n");
+            r = add(right, sizeof(right), r, "无法读取\n");
         } else if (paks[i].notes == 0) {
-            r = add(right, sizeof(right), r, "empty\n");
+            r = add(right, sizeof(right), r, "空\n");
         } else {
-            r = add(right, sizeof(right), r, "%d note%s\n", paks[i].notes, (paks[i].notes == 1) ? "" : "s");
+            r = add(right, sizeof(right), r, "共 %d 条笔记\n", paks[i].notes);
         }
     }
     if (list_hidden) {
@@ -1091,7 +1089,7 @@ static void draw_list (menu_t *menu) {
         for (int i = shown; i < LIST_ROWS; i++) {
             l = add(left, sizeof(left), l, "\n");
         }
-        l = add(left, sizeof(left), l, "\n%d empty pak%s without a game's name not shown\n", list_hidden, (list_hidden == 1) ? "" : "s");
+        l = add(left, sizeof(left), l, "\n还有 %d 张没有游戏名称的空记忆卡未显示\n", list_hidden);
     }
     if (paks_n || list_hidden) {
         text_draw(0, TEXT_WIDTH - 20, STL_DEFAULT, ALIGN_LEFT, left);
@@ -1100,7 +1098,7 @@ static void draw_list (menu_t *menu) {
     if (paks_n > LIST_ROWS) {
         ui_components_list_scrollbar_draw(list_top, paks_n, LIST_ROWS);
     }
-    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "A: Open\nB: Back");
+    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "A: 打开\nB: 返回");
 }
 
 // 一列的笔记行：带光标的名称，以及带页数的代码
@@ -1115,7 +1113,7 @@ static void column_notes (int side, char *names, size_t nsize, char *sizes, size
         b = add(sizes, ssize, b, "%s  %d\n", s->notes[i].code, s->notes[i].pages);
     }
     if (s->n > (top[side] + NOTE_ROWS)) {
-        a = add(names, nsize, a, "  and %d more\n", s->n - (top[side] + NOTE_ROWS));
+        a = add(names, nsize, a, "  还有 %d 条\n", s->n - (top[side] + NOTE_ROWS));
     }
 }
 
@@ -1136,18 +1134,18 @@ static void draw_pak (menu_t *menu) {
     // 虚拟记忆卡：标题、计数行、笔记
     const side_t *vs = &sides[SIDE_VIRTUAL];
     if (vs->ok && vs->fs) {
-        snprintf(counts, sizeof(counts), "\n\n\n%d note%s, %d of %d pages\n", vs->n, (vs->n == 1) ? "" : "s", PAK_PAGES - pages_free(vs->img), PAK_PAGES);
+        snprintf(counts, sizeof(counts), "\n\n\n%d 条笔记，已用 %d / %d 页\n", vs->n, PAK_PAGES - pages_free(vs->img), PAK_PAGES);
         column_notes(SIDE_VIRTUAL, names, sizeof(names), sizes, sizeof(sizes));
     } else if (vs->ok) {
-        snprintf(counts, sizeof(counts), "\n\n\nnot a formatted pak\n");
+        snprintf(counts, sizeof(counts), "\n\n\n不是已格式化的记忆卡\n");
         names[0] = '\0';
         sizes[0] = '\0';
     } else {
-        snprintf(counts, sizeof(counts), "\n\n\nno file yet\n");
-        snprintf(names, sizeof(names), "  Made when the game first\n  runs with the virtual pak\n  on, or by a note copied\n  from the real pak now.\n");
+        snprintf(counts, sizeof(counts), "\n\n\n尚无文件\n");
+        snprintf(names, sizeof(names), "  在游戏首次开启虚拟记忆卡\n  运行时创建，或现在从\n  真实记忆卡复制一条笔记\n  时创建。\n");
         sizes[0] = '\0';
     }
-    text_draw(0, COLUMN_WIDTH - 12, (col == SIDE_VIRTUAL) ? STL_GREEN : STL_DEFAULT, ALIGN_LEFT, "\n\nVirtual pak\n");
+    text_draw(0, COLUMN_WIDTH - 12, (col == SIDE_VIRTUAL) ? STL_GREEN : STL_DEFAULT, ALIGN_LEFT, "\n\n虚拟记忆卡\n");
     text_draw(0, COLUMN_WIDTH - 12, STL_GRAY, ALIGN_LEFT, counts);
     snprintf(block, sizeof(block), "\n\n\n\n%s", names);
     text_draw(0, COLUMN_WIDTH - 12, vs->fs ? STL_DEFAULT : STL_GRAY, ALIGN_LEFT, block);
@@ -1159,26 +1157,26 @@ static void draw_pak (menu_t *menu) {
     menu_font_type_t head_style = (col == SIDE_REAL) ? STL_GREEN : STL_DEFAULT;
     sizes[0] = '\0';
     if (port < 0) {
-        snprintf(head, sizeof(head), "\n\nReal pak: none found\n");
+        snprintf(head, sizeof(head), "\n\n真实记忆卡：未找到\n");
         counts[0] = '\0';
-        snprintf(names, sizeof(names), "  Plug a Controller Pak into\n  a controller in any port.\n");
+        snprintf(names, sizeof(names), "  请将手柄记忆卡插入\n  任意端口的手柄。\n");
         head_style = STL_ORANGE;
     } else if (!rs->ok) {
-        snprintf(head, sizeof(head), "\n\nReal pak in port %d\n", port + 1);
-        snprintf(counts, sizeof(counts), "\n\n\ncould not be read\n");
+        snprintf(head, sizeof(head), "\n\n端口 %d 的真实记忆卡\n", port + 1);
+        snprintf(counts, sizeof(counts), "\n\n\n无法读取\n");
         names[0] = '\0';
         head_style = STL_ORANGE;
     } else if (!rs->fs) {
-        snprintf(head, sizeof(head), "\n\nReal pak in port %d\n", port + 1);
-        snprintf(counts, sizeof(counts), "\n\n\nno pak file system on it\n");
-        snprintf(names, sizeof(names), "  Not formatted, or damaged.\n  Format it in the Controller\n  Pak manager first.\n");
+        snprintf(head, sizeof(head), "\n\n端口 %d 的真实记忆卡\n", port + 1);
+        snprintf(counts, sizeof(counts), "\n\n\n没有记忆卡文件系统\n");
+        snprintf(names, sizeof(names), "  未格式化或已损坏。\n  请先在手柄记忆卡\n  管理器中格式化它。\n");
         head_style = STL_ORANGE;
     } else {
-        snprintf(head, sizeof(head), "\n\nReal pak in port %d\n", port + 1);
+        snprintf(head, sizeof(head), "\n\n端口 %d 的真实记忆卡\n", port + 1);
         if (rs->banks == 1) {
-            snprintf(counts, sizeof(counts), "\n\n\n%d note%s, %d of %d pages\n", rs->n, (rs->n == 1) ? "" : "s", PAK_PAGES - pages_free(rs->img), PAK_PAGES);
+            snprintf(counts, sizeof(counts), "\n\n\n%d 条笔记，已用 %d / %d 页\n", rs->n, PAK_PAGES - pages_free(rs->img), PAK_PAGES);
         } else {
-            snprintf(counts, sizeof(counts), "\n\n\n%d note%s, %d banks\n", rs->n, (rs->n == 1) ? "" : "s", rs->banks);
+            snprintf(counts, sizeof(counts), "\n\n\n%d 条笔记，%d 个存储体\n", rs->n, rs->banks);
         }
         column_notes(SIDE_REAL, names, sizeof(names), sizes, sizeof(sizes));
     }
@@ -1189,8 +1187,8 @@ static void draw_pak (menu_t *menu) {
     snprintf(block, sizeof(block), "\n\n\n\n%s", sizes);
     text_draw(COLUMN_WIDTH, COLUMN_WIDTH - 12, STL_GRAY, ALIGN_RIGHT, block);
 
-    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, (col == SIDE_VIRTUAL) ? "A: Copy note > real pak\nB: Back" : "A: Copy note > virtual pak\nB: Back");
-    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, (ports_with > 1) ? "L|Z: Next port\nR: Options" : "\nR: Options");
+    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, (col == SIDE_VIRTUAL) ? "A: 复制笔记 > 真实记忆卡\nB: 返回" : "A: 复制笔记 > 虚拟记忆卡\nB: 返回");
+    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, (ports_with > 1) ? "L|Z: 下一个端口\nR: 选项" : "\nR: 选项");
 
     ui_components_context_menu_draw(&options_menu);
 }
@@ -1211,55 +1209,44 @@ static void draw (menu_t *menu, surface_t *d) {
     switch (ask) {
         case ASK_COPY:
             ui_components_messagebox_draw(
-                "Copy %s to the %s?\n\n"
-                "A: Yes    B: No",
+                "将 %s 复制到%s？\n\nA: 是    B: 否",
                 op_name, side_name(1 - op_side)
             );
             break;
         case ASK_REPLACE:
             ui_components_messagebox_draw(
-                "The %s already has a note %s.\n\n"
-                "Replace it with this one?\n\n"
-                "A: Yes    B: No",
+                "%s上已有笔记 %s。\n\n要用这一条替换它吗？\n\nA: 是    B: 否",
                 side_name(1 - op_side), op_name
             );
             break;
         case ASK_DELETE_NOTE:
             ui_components_messagebox_draw(
-                "Delete %s from the %s?\n\n"
-                "A: Yes    B: No",
+                "要删除 %s（来自%s）吗？\n\nA: 是    B: 否",
                 op_name, side_name(op_side)
             );
             break;
         case ASK_CLONE_TO_VIRTUAL:
             ui_components_messagebox_draw(
-                "Replace this game's virtual pak with a copy of the Controller Pak in port %d?\n\n"
-                "Every note in the virtual pak is lost.\n\n"
-                "A: Yes    B: No",
+                "要用端口 %d 手柄记忆卡的副本替换此游戏的虚拟记忆卡吗？\n\n虚拟记忆卡中的所有笔记都会丢失。\n\nA: 是    B: 否",
                 port + 1
             );
             break;
         case ASK_CLONE_TO_REAL:
             ui_components_messagebox_draw(
-                "Replace the Controller Pak in port %d with a copy of this game's virtual pak?\n\n"
-                "Everything on the real pak is replaced. Its contents are backed up to sd:%s first.\n\n"
-                "A: Yes    B: No",
+                "要用此游戏虚拟记忆卡的副本替换端口 %d 的手柄记忆卡吗？\n\n真实记忆卡上的所有内容都会被替换。其内容会先备份到 sd:%s。\n\nA: 是    B: 否",
                 port + 1, BACKUP_DIR
             );
             break;
         case ASK_CLONE_TO_REAL_SURE:
             ui_components_messagebox_draw(
-                "The real pak in port %d holds %d note%s. They are all replaced.\n\n"
-                "A: Go ahead    B: No",
-                port + 1, sides[SIDE_REAL].n, (sides[SIDE_REAL].n == 1) ? "" : "s"
+                "端口 %d 的真实记忆卡中有 %d 条笔记。它们都将被替换。\n\nA: 继续    B: 否",
+                port + 1, sides[SIDE_REAL].n
             );
             break;
         case ASK_DELETE_PAK:
             ui_components_messagebox_draw(
-                "Delete this game's virtual pak?\n\n"
-                "Its %d note%s gone for good.\n\n"
-                "A: Yes    B: No",
-                sides[SIDE_VIRTUAL].n, (sides[SIDE_VIRTUAL].n == 1) ? " is" : "s are"
+                "要删除此游戏的虚拟记忆卡吗？\n\n它的 %d 条笔记将永久消失。\n\nA: 是    B: 否",
+                sides[SIDE_VIRTUAL].n
             );
             break;
         default:
@@ -1267,20 +1254,20 @@ static void draw (menu_t *menu, surface_t *d) {
     }
 
     if (message_on) {
-        ui_components_messagebox_draw("%s\n\nA: OK", message);
+        ui_components_messagebox_draw("%s\n\nA: 确定", message);
     }
 
     if (todo != DO_NONE) {
         char why[320];
         int job = todo;
         switch (job) {
-            case DO_LIST: ui_components_loader_draw(0, "Reading the virtual paks..."); break;
-            case DO_READ_REAL: ui_components_loader_draw(0, "Reading the Controller Pak..."); break;
-            case DO_COPY: ui_components_loader_draw(0, "Copying the note..."); break;
-            case DO_DELETE_NOTE: ui_components_loader_draw(0, "Deleting the note..."); break;
-            case DO_CLONE_TO_VIRTUAL: ui_components_loader_draw(0, "Copying the Controller Pak into the virtual pak..."); break;
-            case DO_CLONE_TO_REAL: ui_components_loader_draw(0, "Copying the virtual pak onto the Controller Pak..."); break;
-            default: ui_components_loader_draw(0, "Deleting..."); break;
+            case DO_LIST: ui_components_loader_draw(0, "正在读取虚拟记忆卡..."); break;
+            case DO_READ_REAL: ui_components_loader_draw(0, "正在读取手柄记忆卡..."); break;
+            case DO_COPY: ui_components_loader_draw(0, "正在复制笔记..."); break;
+            case DO_DELETE_NOTE: ui_components_loader_draw(0, "正在删除笔记..."); break;
+            case DO_CLONE_TO_VIRTUAL: ui_components_loader_draw(0, "正在将手柄记忆卡复制到虚拟记忆卡..."); break;
+            case DO_CLONE_TO_REAL: ui_components_loader_draw(0, "正在将虚拟记忆卡复制到手柄记忆卡..."); break;
+            default: ui_components_loader_draw(0, "正在删除..."); break;
         }
         rdpq_detach_show();
         todo = DO_NONE;
@@ -1346,6 +1333,10 @@ void view_virtual_pak_init (menu_t *menu) {
     }
     cur[0] = cur[1] = 0;
     top[0] = top[1] = 0;
+    options_menu.list[0].text = "删除此笔记";
+    options_menu.list[1].text = "克隆真实记忆卡 > 虚拟记忆卡";
+    options_menu.list[2].text = "克隆虚拟记忆卡 > 真实记忆卡";
+    options_menu.list[3].text = "删除虚拟记忆卡";
     ui_components_context_menu_init(&options_menu);
     if (menu->vpak_view.from_rom && menu->vpak_view.check_code) {
         char dir[160];

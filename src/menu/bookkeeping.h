@@ -17,6 +17,7 @@ typedef enum {
     BOOKKEEPING_TYPE_EMPTY, /**< 空项 */
     BOOKKEEPING_TYPE_ROM, /**< ROM 项 */
     BOOKKEEPING_TYPE_DISK, /**< 磁盘项 */
+    BOOKKEEPING_TYPE_PATCH, /**< 带基础 ROM 的补丁项 */
 } bookkeeping_item_types_t;
 
 /** @brief 记录项结构体 */
