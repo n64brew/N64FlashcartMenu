@@ -840,8 +840,8 @@ static void process (menu_t *menu) {
 
     if (menu->browser.entries > 1) {
         bool prefix_active = prefix_badge_active();
-        bool tab_direction = menu->actions.go_fast && (menu->actions.go_left || menu->actions.go_right);
-        if ((menu->actions.go_left || menu->actions.go_right) && !tab_direction) {
+        bool prefix_direction = menu->actions.go_fast && (menu->actions.go_left || menu->actions.go_right);
+        if (prefix_direction) {
             int32_t target = browser_prefix_jump(menu, menu->actions.go_right ? 1 : -1);
             if (target >= 0 && target != menu->browser.selected) {
                 menu->browser.selected = target;
@@ -1001,10 +1001,10 @@ static void process (menu_t *menu) {
     } else if (menu->actions.settings) {
         ui_components_context_menu_show(&settings_context_menu);
         sound_play_effect(SFX_SETTING);
-    } else if (menu->actions.go_right && menu->actions.go_fast) {
+    } else if (menu->actions.go_right && !menu->actions.go_fast) {
         menu->next_mode = MENU_MODE_HISTORY;
         sound_play_effect(SFX_CURSOR);
-    } else if (menu->actions.go_left && menu->actions.go_fast) {
+    } else if (menu->actions.go_left && !menu->actions.go_fast) {
         menu->next_mode = MENU_MODE_FAVORITE;
         sound_play_effect(SFX_CURSOR);
     }
@@ -1070,7 +1070,7 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_CENTER, VALIGN_TOP,
-            "◀▶ Skip | C▼▲ Fast | C◀▶ Tabs\n"
+            "◀▶ Tabs | C▼▲ Fast | C◀▶ Skip\n"
             "%s",
             ctime(&menu->current_time)
         );
@@ -1078,7 +1078,7 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_CENTER, VALIGN_TOP,
-            "◀▶ Skip | C▼▲ Fast | C◀▶ Tabs\n"
+            "◀▶ Tabs | C▼▲ Fast | C◀▶ Skip\n"
             "\n"
         );
     }
