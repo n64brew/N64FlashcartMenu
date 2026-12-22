@@ -779,6 +779,16 @@ static flashcart_err_t sc64_get_voltage_temperature (uint16_t *voltage_mv, int16
     return FLASHCART_OK;
 }
 
+static flashcart_err_t sc64_get_input_voltage (uint16_t *input_voltage_mv) {
+    int16_t temperature_deci_c;
+    return sc64_get_voltage_temperature(input_voltage_mv, &temperature_deci_c);
+}
+
+static flashcart_err_t sc64_get_temperature (int16_t *temperature_deci_c) {
+    uint16_t input_voltage_mv;
+    return sc64_get_voltage_temperature(&input_voltage_mv, temperature_deci_c);
+}
+
 static flashcart_t flashcart_sc64 = {
     .init = sc64_init,
     .deinit = sc64_deinit,
@@ -794,7 +804,11 @@ static flashcart_t flashcart_sc64 = {
     .load_64dd_disk = sc64_load_64dd_disk,
     .load_64dd_disks = sc64_load_64dd_disks,
     .get_button_state = sc64_get_button_state,
-    .get_voltage_temperature = sc64_get_voltage_temperature,
+    .get_input_voltage = sc64_get_input_voltage,
+    .get_battery_voltage = NULL,
+    .get_temperature = sc64_get_temperature,
+    // Standard readings are supplied by the typed callbacks above.
+    .get_diagnostics = NULL,
     .set_save_type = sc64_set_save_type,
     .set_save_writeback = sc64_set_save_writeback,
     .set_next_boot_mode = sc64_set_bootmode,
