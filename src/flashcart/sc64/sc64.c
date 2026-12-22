@@ -807,6 +807,7 @@ static flashcart_t flashcart_sc64 = {
     .get_input_voltage = sc64_get_input_voltage,
     .get_battery_voltage = NULL,
     .get_temperature = sc64_get_temperature,
+    // Standard readings are supplied by the typed callbacks above.
     .get_diagnostics = NULL,
     .set_save_type = sc64_set_save_type,
     .set_save_writeback = sc64_set_save_writeback,
