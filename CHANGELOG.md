@@ -107,7 +107,6 @@ Files are made available:
 
 - **New Features**
 	- Added four selectable built-in background music tracks.
-	- Flashcart diagnostics support independent input-voltage, battery-voltage, temperature, and cart-specific readings.
 
 - **Bug Fixes**
 	- Fix: Long nested folder names cause the menu path buffer to grow, pointing to freed memory.
