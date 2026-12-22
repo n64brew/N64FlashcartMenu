@@ -219,7 +219,7 @@ static void draw (menu_t *menu, surface_t *d) {
     }
 
     if (show_extra_info_message && has_extra_info) {
-        char diagnostics_text[512];
+        char diagnostics_text[640];
         size_t used = (size_t)snprintf(diagnostics_text, sizeof(diagnostics_text),
                                        "FLASHCART DIAGNOSTICS\n\n");
 
@@ -229,7 +229,7 @@ static void draw (menu_t *menu, surface_t *d) {
         append_battery_voltage(diagnostics_text, sizeof(diagnostics_text), &used);
         append_temperature(diagnostics_text, sizeof(diagnostics_text), &used);
 
-        if (has_diagnostics_support) {
+        if (flashcart_has_custom_diagnostics()) {
             flashcart_diagnostic_t diagnostics[FLASHCART_DIAGNOSTIC_MAX_COUNT] = {0};
             size_t count = 0;
             flashcart_err_t err = flashcart_get_diagnostics(

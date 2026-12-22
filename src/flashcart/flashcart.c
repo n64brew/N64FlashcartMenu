@@ -520,6 +520,10 @@ bool flashcart_has_diagnostics (void) {
            flashcart->get_diagnostics != NULL;
 }
 
+bool flashcart_has_custom_diagnostics (void) {
+    return flashcart->get_diagnostics != NULL;
+}
+
 flashcart_err_t flashcart_get_diagnostics (flashcart_diagnostic_t *diagnostics,
                                            size_t capacity, size_t *count) {
     if (count == NULL || (capacity > 0 && diagnostics == NULL)) {

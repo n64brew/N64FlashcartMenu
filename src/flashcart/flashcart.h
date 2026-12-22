@@ -292,9 +292,12 @@ bool flashcart_has_temperature (void);
 flashcart_err_t flashcart_get_temperature (int16_t *temperature_deci_c);
 
 /**
- * @brief Check whether the active flashcart provides labeled diagnostic values.
+ * @brief Check whether the active flashcart provides any diagnostic values.
  */
 bool flashcart_has_diagnostics (void);
+
+/** @brief Check whether the active flashcart provides custom labeled diagnostic values. */
+bool flashcart_has_custom_diagnostics (void);
 
 /**
  * @brief Read the active flashcart's labeled diagnostic values.
