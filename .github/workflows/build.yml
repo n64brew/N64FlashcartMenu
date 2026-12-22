@@ -50,6 +50,7 @@ jobs:
           name: N64FlashcartMenu
           path: |
             ./output/N64FlashcartMenu.n64
+            ./output/menu.n64
             ./build/N64FlashcartMenu.elf
 
       - name: Upload artifact (64drive version)

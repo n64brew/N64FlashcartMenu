@@ -1,14 +1,20 @@
 ## EverDrive-64 Pro developer notes
 
+> [!WARNING]
+> Support is experimental. Hardware and firmware gaps are tracked in the
+> [ED64 Pro follow-up issue](https://github.com/n64brew/N64FlashcartMenu/issues/506).
+
 ### Official documentation
 
 - [Manual](https://github.com/krikzz/ed64-pro-pub/blob/main/MANUAL.md)
 - [Protocol source](https://github.com/krikzz/ed64-pro-pub), revision `43014e290f85140d4c5ca84fbf5ae48ac755a23d`, `edio/everdrive.c` and `edio/everdrive.h`
 
-Firmware **26.1014 or newer** is required. The backend supports N64 and emulator
-ROMs, save persistence, cheats, Controller Pak operations, automatic CIC/region
-detection, native 64DD, RTC reads/writes, and diagnostics. Fast reboot and USB
-debugging are not implemented.
+Firmware **26.1014 or newer** is required. The backend implements N64 and
+emulator ROM loading, save handoff, automatic CIC/region configuration, native
+64DD, RTC access, and diagnostics. ROM loading and SD transport have received
+real-hardware checks; save persistence, native DD saving, and other paths
+remain subject to the limitations below and further qualification. Fast reboot
+and USB debugging are not implemented.
 
 N64FlashcartMenu retains its AGPL license; the adapted driver retains the
 upstream copyright and MIT notice [below](#upstream-license).
@@ -48,25 +54,25 @@ are rejected before handoff, including on exFAT. Both the input path without
 retain the shared INI parser's 255-byte value limit. Manual CIC/TV overrides
 take priority over automatic detection.
 
-EEPROM (4/16 Kbit) and SRAM (32/96 KiB) saves are supported. Firmware `26.1014`
-corrupts the last four bytes of 128 KiB SRAM and FlashRAM saves, including
-PKST2. This does not affect known retail games; homebrew using those bytes needs
-a firmware fix.
+EEPROM (4/16 Kbit) and SRAM (32/96 KiB) save handoff are implemented. Firmware
+`26.1014` corrupts the last four bytes of 128 KiB SRAM and FlashRAM saves,
+including PKST2. This does not affect known retail games; homebrew using those
+bytes needs a firmware fix.
 
 ### Diagnostics
 
-Settings > Flashcart > Z shows the live cartridge button and 3.3 V supply in
-millivolts. Temperature is unsupported. Voltage uses a validated GET_INF request
-and a one-second cache; a failed refresh returns an error. Startup uses the same
-reading for its low-voltage warning below 3000 mV.
-
-See [diagnostics](../../../docs/ed64_pro_diagnostics.md) for controls and manual
-checks, and the [shared voltage rationale and regression checks](../../../tests/flashcart_diagnostics.md).
+Open **Device information**, move right to **Flashcart Info**, then press L or Z
+to show the physical cartridge button and battery voltage. The initial page
+reports feature support; the overlay contains the live readings. The battery
+value uses a validated GET_INF request and a one-second cache; temperature and
+input voltage are unsupported.
 
 ### Native 64DD
 
-Hardware tests demonstrate disk boot and swapping. Disk-save persistence has
-not yet been qualified with a disk edit, restart, and reload/readback test.
+Native 64DD boot and disk-group staging are implemented and covered by host
+tests, but boot, physical-button swapping, and save persistence remain
+experimental until qualified on hardware. Disk-save persistence specifically
+has not yet been tested with a disk edit, restart, and reload/readback.
 
 An Expansion Pak is required; disconnect a physical 64DD. Use writable,
 native-endian 64,931,840-byte `.ndd` images and the matching native-endian 4 MiB
@@ -103,14 +109,16 @@ legacy-cart probes during SDK RTC detection. This sentinel is outside libcart's
 valid driver indices: Pro operations stay on the Pro backend and must never
 pass it to `cart_init()`, `cart_exit()`, or `cart_card_*()`.
 
-**Settings > Time** reads and saves the clock; leaving and reentering refreshes it. Game
-launch closes the RTC and stops menu services before storage handoff.
+**Settings > Time** reads and saves the clock through the implemented Joybus/MCU
+path. Real-hardware qualification is still required. Game launch closes the RTC
+and stops menu services before storage handoff.
 
 The hardware calendar supports 2000–2099; the shared Time editor offers years
 through 2095. An invalid hardware calendar reports a clock error rather than a
 software fallback date. MCU RTC GET can trail a Joybus write by about one
-second. Native DD RTC SET is affected by the firmware limitation above; writing
-through Settings > Time works.
+second. Native DD RTC SET is affected by the firmware limitation above. Writing
+through Settings > Time is implemented but still requires hardware
+qualification.
 
 Run the [host tests](../../../tests/README.md) for transport, lifecycle,
 adapter, diagnostics, RTC, and DD loading coverage.

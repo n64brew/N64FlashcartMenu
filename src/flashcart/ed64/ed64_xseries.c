@@ -36,6 +36,10 @@ static flashcart_firmware_version_t ed64_xseries_get_firmware_version (void) {
     return version_info;
 }
 
+static const char *ed64_xseries_get_name (void) {
+    return "Series X EverDrive-64";
+}
+
 static flashcart_err_t ed64_xseries_init (void) {
 
     return FLASHCART_OK;
@@ -167,6 +171,7 @@ static flashcart_t flashcart_ed64_xseries = {
     .init = ed64_xseries_init,
     .deinit = ed64_xseries_deinit,
     .has_feature = ed64_xseries_has_feature,
+    .get_name = ed64_xseries_get_name,
     .get_firmware_version = ed64_xseries_get_firmware_version,
     .rom_write_capacity = MiB(64),
     .load_rom = ed64_xseries_load_rom,
@@ -178,7 +183,10 @@ static flashcart_t flashcart_ed64_xseries = {
     .load_64dd_disk = NULL,
     .load_64dd_disks = NULL,
     .get_button_state = NULL,
-    .get_voltage_temperature = NULL,
+    .get_input_voltage = NULL,
+    .get_battery_voltage = NULL,
+    .get_temperature = NULL,
+    .get_diagnostics = NULL,
     .set_save_type = ed64_xseries_set_save_type,
     .set_save_writeback = NULL,
     .set_next_boot_mode = NULL,

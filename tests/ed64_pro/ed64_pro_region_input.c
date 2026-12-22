@@ -45,7 +45,7 @@ void __real_actions_update (menu_t *menu);
 static bool operator_action (menu_t *menu) {
     return menu->actions.go_up || menu->actions.go_down || menu->actions.go_left || menu->actions.go_right ||
            menu->actions.go_fast || menu->actions.enter || menu->actions.back || menu->actions.options ||
-           menu->actions.settings || menu->actions.context || menu->actions.tab_left || menu->actions.tab_right;
+           menu->actions.settings || menu->actions.lz_context;
 }
 
 /** @brief Capture TV and CIC screens, then launch through the ordinary ROM view. */
@@ -102,11 +102,11 @@ void __wrap_actions_update (menu_t *menu) {
         phase = REGION_INPUT_SHOW_TV;
         phase_started_ms = now;
     } else if (phase == REGION_INPUT_SHOW_TV && now - phase_started_ms >= ED64_PRO_REGION_TEST_HOLD_MS) {
-        menu->actions.context = true;
+        menu->actions.settings = true;
         phase = REGION_INPUT_SHOW_CIC;
         phase_started_ms = now;
     } else if (phase == REGION_INPUT_SHOW_CIC && now - phase_started_ms >= ED64_PRO_REGION_TEST_HOLD_MS) {
-        menu->actions.back = true;
+        menu->actions.settings = true;
         phase = REGION_INPUT_LAUNCH;
         phase_started_ms = now;
     } else if (phase == REGION_INPUT_LAUNCH && now - phase_started_ms >= 2000) {

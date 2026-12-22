@@ -199,6 +199,16 @@ static flashcart_firmware_version_t backend_version (void) {
     return (flashcart_firmware_version_t){.major = 1, .minor = 2, .revision = 3};
 }
 
+static const char *backend_name (void) {
+    switch (spy.selected_cart) {
+        case CART_CI: return "64drive";
+        case CART_EDX: return "Series X EverDrive-64";
+        case CART_ED: return "Series V EverDrive-64";
+        case CART_SC: return "SummerCart64";
+        default: return NULL;
+    }
+}
+
 /**
  * @brief Check the ROM path and capture byte-swap state during dispatch.
  */
@@ -232,6 +242,7 @@ static flashcart_t backend = {
     .init = backend_init,
     .deinit = backend_deinit,
     .has_feature = backend_has_feature,
+    .get_name = backend_name,
     .get_firmware_version = backend_version,
     .load_rom = backend_load_rom,
     .load_file = backend_load_file,
@@ -456,7 +467,13 @@ static void test_non_pro_dispatch (void) {
         const char *prefix = NULL;
         TEST_CHECK(flashcart_init(&prefix) == FLASHCART_OK);
         TEST_CHECK(strcmp(prefix, "sd:/") == 0 && flashcart == &backend);
-        TEST_CHECK(flashcart_get_name() == NULL);
+        static const char *names[] = {
+            [CART_CI] = "64drive",
+            [CART_EDX] = "Series X EverDrive-64",
+            [CART_ED] = "Series V EverDrive-64",
+            [CART_SC] = "SummerCart64",
+        };
+        TEST_CHECK(strcmp(flashcart_get_name(), names[types[i]]) == 0);
         TEST_CHECK(spy.probes == 1 && spy.pro_inits == 0 && spy.sdfs == 1);
         TEST_CHECK(spy.daisy_detects == 0 && spy.daisy_mounts == 0 && spy.getters == 1);
         TEST_CHECK(spy.selected_cart == types[i] && spy.init_callbacks == 1 && spy.callbacks == 1);
@@ -526,12 +543,15 @@ static void test_non_pro_callbacks (void) {
     TEST_CHECK(spy.saw_byteswap && !cart_card_byteswap);
     TEST_CHECK(flashcart_load_file("sd:/test.bin", 4096, 512) == FLASHCART_OK);
     TEST_CHECK(flashcart_load_save(NULL, FLASHCART_SAVE_TYPE_NONE) == FLASHCART_OK);
-    TEST_CHECK(!flashcart_has_button_state() && !flashcart_has_voltage_temperature());
+    TEST_CHECK(!flashcart_has_button_state() && !flashcart_has_input_voltage() &&
+               !flashcart_has_battery_voltage() && !flashcart_has_temperature());
     bool pressed;
     TEST_CHECK(flashcart_get_button_state(&pressed) == FLASHCART_ERR_FUNCTION_NOT_SUPPORTED);
     uint16_t voltage;
+    TEST_CHECK(flashcart_get_input_voltage(&voltage) == FLASHCART_ERR_FUNCTION_NOT_SUPPORTED);
+    TEST_CHECK(flashcart_get_battery_voltage(&voltage) == FLASHCART_ERR_FUNCTION_NOT_SUPPORTED);
     int16_t temperature;
-    TEST_CHECK(flashcart_get_voltage_temperature(&voltage, &temperature) == FLASHCART_ERR_FUNCTION_NOT_SUPPORTED);
+    TEST_CHECK(flashcart_get_temperature(&temperature) == FLASHCART_ERR_FUNCTION_NOT_SUPPORTED);
     TEST_CHECK(flashcart_load_64dd_ipl("sd:/ipl.bin", NULL) == FLASHCART_ERR_FUNCTION_NOT_SUPPORTED);
     TEST_CHECK(flashcart_load_64dd_disk("sd:/disk.ndd", NULL) == FLASHCART_ERR_FUNCTION_NOT_SUPPORTED);
     TEST_CHECK(flashcart_load_64dd_disks("sd:/disk.ndd", NULL, NULL, 0) == FLASHCART_ERR_FUNCTION_NOT_SUPPORTED);

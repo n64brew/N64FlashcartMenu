@@ -15,7 +15,7 @@
 #include "flashcart/ed64_pro/ed64_pro.h"
 
 #ifndef ED64_PRO_TEST_BUILD_ID
-#error Build this ROM with tests/ed64_pro/Makefile.n64
+#error Build this ROM with tests/ed64_pro/Makefile.hardware
 #endif
 
 #if (defined(ED64_PRO_TEST_INFO) + defined(ED64_PRO_TEST_STORAGE) + defined(ED64_PRO_TEST_LOAD)) > 1
@@ -338,9 +338,10 @@ static bool sample_diagnostics (void) {
     flashcart_t *adapter = ed64_pro_get_flashcart();
     uint16_t voltage_mv = 0;
     bool pressed = false;
-    if (!adapter->get_voltage || !adapter->get_button_state ||
-        adapter->get_voltage(&voltage_mv) != FLASHCART_OK || adapter->get_button_state(&pressed) != FLASHCART_OK) {
-        printf("Diagnostics FAILED: voltage/button callback.\n");
+    if (!adapter->get_battery_voltage || !adapter->get_button_state ||
+        adapter->get_battery_voltage(&voltage_mv) != FLASHCART_OK ||
+        adapter->get_button_state(&pressed) != FLASHCART_OK) {
+        printf("Diagnostics FAILED: battery/button callback.\n");
         return false;
     }
     /* Check encoding invariants, not an invented voltage calibration band. */

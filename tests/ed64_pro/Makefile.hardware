@@ -15,7 +15,7 @@ ifneq ($(ED64_PRO_HARDWARE_INNER),1)
 .PHONY: all
 all:
 	@mkdir -p "$(OUTPUT_DIR)"
-	$(MAKE) --no-print-directory -C "$(OUTPUT_DIR)" -f "$(PROJECT_ROOT)/tests/ed64_pro/Makefile.n64" \
+	$(MAKE) --no-print-directory -C "$(OUTPUT_DIR)" -f "$(PROJECT_ROOT)/tests/ed64_pro/Makefile.hardware" \
 		ED64_PRO_HARDWARE_INNER=1 BUILD_DIR="$(abspath $(BUILD_DIR))"
 
 else

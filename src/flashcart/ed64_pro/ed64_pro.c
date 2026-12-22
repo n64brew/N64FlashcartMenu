@@ -407,7 +407,7 @@ static struct {
     uint32_t ticks;
     uint16_t millivolts;
     flashcart_err_t result;
-} pro_voltage;
+} pro_battery_voltage;
 
 /** @brief Decode packed BCD hundredths of a volt without calibration rules. */
 static bool pro_decode_voltage (uint32_t bcd, uint16_t *millivolts) {
@@ -444,8 +444,8 @@ static flashcart_err_t pro_get_button_state (bool *pressed) {
     return FLASHCART_OK;
 }
 
-/** @brief Refresh 3.3 V at most once per second without retrying transport failures. */
-static flashcart_err_t pro_get_voltage (uint16_t *voltage_mv) {
+/** @brief Refresh battery voltage at most once per second without retrying transport failures. */
+static flashcart_err_t pro_get_battery_voltage (uint16_t *voltage_mv) {
     if (!voltage_mv) {
         return FLASHCART_ERR_ARGS;
     }
@@ -455,26 +455,27 @@ static flashcart_err_t pro_get_voltage (uint16_t *voltage_mv) {
     if (error != ED64_PRO_LL_OK) {
         return FLASHCART_ERR_INT;
     }
-    if (!pro_voltage.sampled || now - pro_voltage.ticks >= TICKS_FROM_MS(PRO_VOLTAGE_REFRESH_MS)) {
-        const uint32_t id = ED64_PRO_INFD_VCC_3V3;
+    if (!pro_battery_voltage.sampled ||
+        now - pro_battery_voltage.ticks >= TICKS_FROM_MS(PRO_VOLTAGE_REFRESH_MS)) {
+        const uint32_t id = ED64_PRO_INFD_VCC_BAT;
         uint32_t value;
         uint16_t millivolts;
-        pro_voltage.sampled = true;
-        pro_voltage.ticks = now;
-        pro_voltage.result = FLASHCART_ERR_INT;
+        pro_battery_voltage.sampled = true;
+        pro_battery_voltage.ticks = now;
+        pro_battery_voltage.result = FLASHCART_ERR_INT;
         error = ed64_pro_ll_get_sys_info(&id, &value, 1, deadline);
         if (error == ED64_PRO_LL_OK && pro_decode_voltage(value, &millivolts)) {
-            pro_voltage.millivolts = millivolts;
-            pro_voltage.result = FLASHCART_OK;
+            pro_battery_voltage.millivolts = millivolts;
+            pro_battery_voltage.result = FLASHCART_OK;
         }
     }
     if (error != ED64_PRO_LL_OK) {
-        pro_voltage.result = FLASHCART_ERR_INT;
+        pro_battery_voltage.result = FLASHCART_ERR_INT;
     }
-    if (pro_voltage.result != FLASHCART_OK) {
+    if (pro_battery_voltage.result != FLASHCART_OK) {
         return FLASHCART_ERR_INT;
     }
-    *voltage_mv = pro_voltage.millivolts;
+    *voltage_mv = pro_battery_voltage.millivolts;
     return FLASHCART_OK;
 }
 
@@ -1329,8 +1330,10 @@ static flashcart_t flashcart_ed64_pro = {
     .load_64dd_disk = pro_load_64dd_disk,
     .load_64dd_disks = pro_load_64dd_disks,
     .get_button_state = pro_get_button_state,
-    .get_voltage = pro_get_voltage,
-    .get_voltage_temperature = NULL,
+    .get_input_voltage = NULL,
+    .get_battery_voltage = pro_get_battery_voltage,
+    .get_temperature = NULL,
+    .get_diagnostics = NULL,
     .set_save_type = pro_set_save_type,
     .set_save_writeback = NULL, // pro_deinit() starts MCU save writeback after returning SD ownership.
     .set_next_boot_mode = NULL,

@@ -13,8 +13,8 @@ Tests halt after reporting their result; power-cycle the console after a failure
 ## Transport and device information
 
 ```sh
-make -f tests/ed64_pro/Makefile.n64
-make -f tests/ed64_pro/Makefile.n64 TEST_FLAGS=-DED64_PRO_TEST_INFO \
+make -f tests/ed64_pro/Makefile.hardware
+make -f tests/ed64_pro/Makefile.hardware TEST_FLAGS=-DED64_PRO_TEST_INFO \
     BUILD_DIR=build/ed64-pro-info OUTPUT_DIR=output/ed64-pro-info
 ```
 
@@ -37,9 +37,9 @@ pattern. The generated ROM files are test data; launch only the hardware test
 ROM, which loads and compares them without executing them.
 
 ```sh
-make -f tests/ed64_pro/Makefile.n64 TEST_FLAGS=-DED64_PRO_TEST_STORAGE \
+make -f tests/ed64_pro/Makefile.hardware TEST_FLAGS=-DED64_PRO_TEST_STORAGE \
     BUILD_DIR=build/ed64-pro-storage OUTPUT_DIR=output/ed64-pro-storage
-make -f tests/ed64_pro/Makefile.n64 TEST_FLAGS=-DED64_PRO_TEST_LOAD \
+make -f tests/ed64_pro/Makefile.hardware TEST_FLAGS=-DED64_PRO_TEST_LOAD \
     BUILD_DIR=build/ed64-pro-load OUTPUT_DIR=output/ed64-pro-load
 ```
 
@@ -51,7 +51,7 @@ Additional modes use the same Makefile and separate build/output directories:
 
 | Check | `TEST_FLAGS` |
 | --- | --- |
-| Read-only voltage/button polling during CRC-checked SD reads | `-DED64_PRO_TEST_STORAGE -DED64_PRO_TEST_DIAGNOSTICS` |
+| Read-only battery-voltage/button polling during CRC-checked SD reads | `-DED64_PRO_TEST_STORAGE -DED64_PRO_TEST_DIAGNOSTICS` |
 | Read-only 4 MiB IPL staging | `-DED64_PRO_TEST_STORAGE -DED64_PRO_TEST_IPL` |
 | Raw-sector writes to `scratch.bin` | `-DED64_PRO_TEST_STORAGE -DED64_PRO_TEST_RAW_WRITE` |
 | Injected write failure and refused handoff | `-DED64_PRO_TEST_STORAGE -DED64_PRO_TEST_STORAGE_FAIL_WRITE -DED64_PRO_TEST_FAIL_WRITE_N=1` |
@@ -114,5 +114,6 @@ With a normal menu build, browse files, launch a game, save, restart, and check
 that the save is restored. Check cheats, Controller Pak backup/restore, and
 emulator loading with your own content. In **Settings > Time**, save a changed
 date/time, reopen the page, and check it after a power cycle; restore the
-correct time when finished. See the [diagnostics guide](../../docs/ed64_pro_diagnostics.md)
-and [64DD guide](../../docs/17_64dd.md) for their manual checks.
+correct time when finished. Open **Device information**, move right to **Flashcart
+Info**, then press L or Z to check the cartridge button state and battery voltage.
+See the [64DD guide](../../docs/17_64dd.md) for 64DD manual checks.

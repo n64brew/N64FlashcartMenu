@@ -19,15 +19,23 @@ Insert the (Micro) SD card to your PC and ensure it is properly formatted to be 
 
 #### Preparations for EverDrive-64 Pro
 
+> [!WARNING]
+> EverDrive-64 Pro support is experimental. Review the known limitations and
+> [follow-up issue](https://github.com/n64brew/N64FlashcartMenu/issues/506)
+> before relying on it for normal use.
+
 - Use firmware `26.1014` or newer.
-- Download `menu.n64` from a [release](https://github.com/n64brew/N64FlashcartMenu/releases/) that includes EverDrive-64 Pro support, then copy it to `/ed64/menu.n64` on your Micro SD card. Until such a release is available, use the `ED64-Pro` artifact from a successful [Actions build](https://github.com/n64brew/N64FlashcartMenu/actions/workflows/build.yml) of a branch containing Pro support. Older releases do not contain this backend.
+- Download `menu.n64` from a [release](https://github.com/n64brew/N64FlashcartMenu/releases/) that includes EverDrive-64 Pro support, then copy it to `/ed64/menu.n64` on your Micro SD card. Until such a release is available, use the `N64FlashcartMenu` artifact from a successful [Actions build](https://github.com/n64brew/N64FlashcartMenu/actions/workflows/build.yml) of a branch containing Pro support. Older releases do not contain this backend.
 - Place your ROM files on the Micro SD card, **in any folder except the root directory `ed64` folder**.
 - Remove the Micro SD Card from your computer and insert it into the ED64 Pro.
 
 > [!IMPORTANT]
 > Use active USB tools only with the console powered off or in the stock Pro menu.
 
-Automatic CIC/region detection, save writeback, RTC reads/writes, and native [64DD disk loading](17_64dd.md) are supported. Set the clock in Settings > Time. Fast reboot and USB debugging are not implemented.
+Automatic CIC/region configuration and save handoff are implemented. RTC and
+native [64DD disk loading](17_64dd.md) are experimental and still require
+further hardware qualification. Fast reboot and USB debugging are not
+implemented.
 
 The tested configuration is an original NTSC-U console with an 8 MiB Expansion Pak; intermittent menu preview/startup faults with a 4 MiB Jumper Pak remain unresolved.
 

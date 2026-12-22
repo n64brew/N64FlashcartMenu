@@ -359,8 +359,8 @@ static void execute_bus (void) {
                     uint32_t id = mock.ram[6 + i * 4] << 24 | mock.ram[7 + i * 4] << 16 | mock.ram[8 + i * 4] << 8 |
                                   mock.ram[9 + i * 4];
                     TEST_ASSERT(id == ED64_PRO_INFS_TS_FW || id == ED64_PRO_INFS_MAX_ROM_SIZE ||
-                                id == ED64_PRO_INFD_VCC_3V3);
-                    uint32_t value = id == ED64_PRO_INFD_VCC_3V3 ? mock.voltage_bcd
+                                id == ED64_PRO_INFD_VCC_BAT);
+                    uint32_t value = id == ED64_PRO_INFD_VCC_BAT ? mock.voltage_bcd
                                                                               : mock.info_values[id == ED64_PRO_INFS_TS_FW ? 0 : 1];
                     for (size_t j = 0; j < 4 && i * 4 + j < mock.info_reply_limit; j++) {
                         rx_push(value >> (24 - j * 8));
@@ -653,7 +653,7 @@ static void power_on (void) {
     memset(&pro_ll, 0, sizeof(pro_ll));
     memset(&pro_diagnostics, 0, sizeof(pro_diagnostics));
     memset(&pro_runtime, 0, sizeof(pro_runtime));
-    memset(&pro_voltage, 0, sizeof(pro_voltage));
+    memset(&pro_battery_voltage, 0, sizeof(pro_battery_voltage));
     mock.voltage_bcd = 0x0330;
     memset(pro_error_message, 0, sizeof(pro_error_message));
     pro_attempt_start = 0;
@@ -1509,8 +1509,10 @@ static void test_adapter_unavailable_operations (void) {
         TEST_CHECK(adapter->load_save("sd:/test.sra") == FLASHCART_ERR_ARGS);
         TEST_CHECK(adapter->set_save_type(FLASHCART_SAVE_TYPE_SRAM_256KBIT) == FLASHCART_ERR_LOAD);
         TEST_CHECK(adapter->deinit != NULL && adapter->load_64dd_ipl != NULL && adapter->load_64dd_disk != NULL);
-        TEST_CHECK(adapter->load_64dd_disks != NULL && adapter->get_button_state != NULL && adapter->get_voltage != NULL);
-        TEST_CHECK(adapter->get_voltage_temperature == NULL && adapter->set_save_writeback == NULL);
+        TEST_CHECK(adapter->load_64dd_disks != NULL && adapter->get_button_state != NULL);
+        TEST_CHECK(adapter->get_input_voltage == NULL && adapter->get_battery_voltage != NULL);
+        TEST_CHECK(adapter->get_temperature == NULL && adapter->get_diagnostics == NULL);
+        TEST_CHECK(adapter->set_save_writeback == NULL);
         TEST_CHECK(adapter->set_next_boot_mode == NULL && mock.accesses == accesses);
     }
 }
@@ -1703,21 +1705,21 @@ static void test_sys_info (void) {
     }
 }
 
-/** @brief Send the exact one-ID 3.3 V GET_INF and retain its fixed two-ID limit. */
+/** @brief Send the exact one-ID battery-voltage GET_INF and retain its fixed two-ID limit. */
 static void test_voltage_get_info (void) {
     power_on();
     identify();
     uint16_t output = 0xBEEF;
-    TEST_CHECK(pro_get_voltage(&output) == FLASHCART_OK && output == 3300);
-    const uint8_t frame[] = {0x2B, 0xD4, 0x84, 0x7B, 0x10, 1, 0, 0, 0, 139};
+    TEST_CHECK(pro_get_battery_voltage(&output) == FLASHCART_OK && output == 3300);
+    const uint8_t frame[] = {0x2B, 0xD4, 0x84, 0x7B, 0x10, 1, 0, 0, 0, 135};
     TEST_CHECK(mock.tx_count == sizeof(frame) && memcmp(mock.tx_bytes, frame, sizeof(frame)) == 0);
     TEST_CHECK(mock.info_requests == 1 && mock.status_requests == 0 && mock.nresp_requests == 0);
     TEST_CHECK(mock.rx_count == 0);
     unsigned accesses = mock.accesses;
-    TEST_CHECK(pro_get_voltage(&output) == FLASHCART_OK && output == 3300 && mock.accesses == accesses);
-    mock.now = pro_voltage.ticks + TICKS_FROM_MS(PRO_VOLTAGE_REFRESH_MS);
+    TEST_CHECK(pro_get_battery_voltage(&output) == FLASHCART_OK && output == 3300 && mock.accesses == accesses);
+    mock.now = pro_battery_voltage.ticks + TICKS_FROM_MS(PRO_VOLTAGE_REFRESH_MS);
     mock.voltage_bcd = 0x0328;
-    TEST_CHECK(pro_get_voltage(&output) == FLASHCART_OK && output == 3280 && mock.info_requests == 2);
+    TEST_CHECK(pro_get_battery_voltage(&output) == FLASHCART_OK && output == 3280 && mock.info_requests == 2);
     TEST_CHECK(mock.tx_count == 2 * sizeof(frame) && memcmp(mock.tx_bytes + sizeof(frame), frame, sizeof(frame)) == 0);
 }
 
@@ -1729,22 +1731,22 @@ static void test_voltage_get_info_faults (void) {
             identify();
             uint16_t output = 0xBEEF;
             if (after_sample) {
-                TEST_ASSERT(pro_get_voltage(&output) == FLASHCART_OK);
-                mock.now = pro_voltage.ticks + TICKS_FROM_MS(PRO_VOLTAGE_REFRESH_MS);
+                TEST_ASSERT(pro_get_battery_voltage(&output) == FLASHCART_OK);
+                mock.now = pro_battery_voltage.ticks + TICKS_FROM_MS(PRO_VOLTAGE_REFRESH_MS);
             }
             mock.info_reply_limit = length;
             mock.info_trailing = length == 4;
             mock.tick_step = TICKS_FROM_MS(1) / 8;
             output = 0xBEEF;
-            TEST_CHECK(pro_get_voltage(&output) == FLASHCART_ERR_INT && output == 0xBEEF);
+            TEST_CHECK(pro_get_battery_voltage(&output) == FLASHCART_ERR_INT && output == 0xBEEF);
             ed64_pro_ll_failure_t failure = *ed64_pro_ll_get_failure();
             TEST_CHECK(length == 4 ? failure.code == ED64_PRO_LL_TRAILING_DATA : is_deadline_error(failure.code));
             TEST_CHECK(failure.transferred == length);
             TEST_CHECK(mock.info_requests == after_sample + 1);
             unsigned accesses = mock.accesses;
             /* Even an unexpired successful cache cannot mask the terminal fault. */
-            pro_voltage.result = FLASHCART_OK;
-            TEST_CHECK(pro_get_voltage(&output) == FLASHCART_ERR_INT && output == 0xBEEF);
+            pro_battery_voltage.result = FLASHCART_OK;
+            TEST_CHECK(pro_get_battery_voltage(&output) == FLASHCART_ERR_INT && output == 0xBEEF);
             bool pressed = true;
             TEST_CHECK(pro_get_button_state(&pressed) == FLASHCART_ERR_INT && pressed);
             TEST_CHECK(mock.accesses == accesses);
@@ -2457,7 +2459,7 @@ static void test_dd_config_profiles (void) {
 }
 
 TEST_LIST = {
-    {"voltage-only exact GET_INF and cached refresh", test_voltage_get_info},
+    {"battery voltage exact GET_INF and cached refresh", test_voltage_get_info},
     {"voltage missing partial trailing replies and retained failure", test_voltage_get_info_faults},
     {"button full-width SYSSTAT, arguments and latched failure", test_button_register},
     {"native DD IPL FCI frames and independent bounds", test_dd_ipl_fci_frames_and_bounds},

@@ -26,12 +26,12 @@ static void draw_shadow_cpak_progress(float progress, const char *operation) {
 }
 
 void view_startup_init (menu_t *menu) {
-    if (flashcart_has_voltage()) {
-        uint16_t voltage_mv;
+    if (flashcart_has_input_voltage()) {
+        uint16_t input_voltage_mv;
 
-        if (flashcart_get_voltage(&voltage_mv) == FLASHCART_OK && voltage_mv < 3000) {
+        if (flashcart_get_input_voltage(&input_voltage_mv) == FLASHCART_OK && input_voltage_mv < 3000) {
             menu_show_error(menu, "ERROR: Low voltage detected\n\n"
-                                  "The flashcart reports a voltage less than 3.0V.\n"
+                                  "The flashcart reports an input voltage less than 3.0V.\n"
                                   "\n"
                                   "COMMON CAUSES:\n"
                                   "- Faulty power supply\n"

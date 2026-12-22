@@ -365,7 +365,7 @@ ed64_pro_ll_error_t ed64_pro_ll_get_sys_info (
 ) {
     mock.transport_calls++;
     (void)deadline;
-    if (count == 1 && ids[0] == ED64_PRO_INFD_VCC_3V3) {
+    if (count == 1 && ids[0] == ED64_PRO_INFD_VCC_BAT) {
         mock.voltage_calls++;
         *values = mock.voltage_bcd;
     } else {
@@ -707,7 +707,7 @@ static void fixture (void) {
     mock.memory_size = 8 * 1024 * 1024;
     memset(&pro_diagnostics, 0, sizeof(pro_diagnostics));
     memset(&pro_runtime, 0, sizeof(pro_runtime));
-    memset(&pro_voltage, 0, sizeof(pro_voltage));
+    memset(&pro_battery_voltage, 0, sizeof(pro_battery_voltage));
     mock.voltage_bcd = 0x0330;
     pro_diagnostics.state = ED64_PRO_READY;
     mock.info[0] = 0x90555D4Eu;
@@ -751,7 +751,7 @@ static void test_voltage_bcd (void) {
         fixture();
         mock.voltage_bcd = cases[i].bcd;
         uint16_t output = 0xBEEF;
-        TEST_CHECK(pro_get_voltage(&output) == (cases[i].valid ? FLASHCART_OK : FLASHCART_ERR_INT));
+        TEST_CHECK(pro_get_battery_voltage(&output) == (cases[i].valid ? FLASHCART_OK : FLASHCART_ERR_INT));
         TEST_CHECK(output == (cases[i].valid ? cases[i].mv : 0xBEEF));
         TEST_CHECK(mock.voltage_calls == 1 && mock.transport_calls == 1);
     }
@@ -761,41 +761,41 @@ static void test_voltage_bcd (void) {
 static void test_voltage_cache (void) {
     fixture();
     uint16_t output = 0xBEEF;
-    TEST_CHECK(pro_get_voltage(&output) == FLASHCART_OK && output == 3300);
+    TEST_CHECK(pro_get_battery_voltage(&output) == FLASHCART_OK && output == 3300);
     TEST_CHECK(mock.voltage_calls == 1);
     mock.voltage_bcd = 0x0329;
-    mock.now = pro_voltage.ticks + TICKS_FROM_MS(PRO_VOLTAGE_REFRESH_MS) - 1;
-    TEST_CHECK(pro_get_voltage(&output) == FLASHCART_OK && output == 3300 && mock.voltage_calls == 1);
-    mock.now = pro_voltage.ticks + TICKS_FROM_MS(PRO_VOLTAGE_REFRESH_MS);
-    TEST_CHECK(pro_get_voltage(&output) == FLASHCART_OK && output == 3290 && mock.voltage_calls == 2);
-    mock.now = pro_voltage.ticks + TICKS_FROM_MS(PRO_VOLTAGE_REFRESH_MS);
+    mock.now = pro_battery_voltage.ticks + TICKS_FROM_MS(PRO_VOLTAGE_REFRESH_MS) - 1;
+    TEST_CHECK(pro_get_battery_voltage(&output) == FLASHCART_OK && output == 3300 && mock.voltage_calls == 1);
+    mock.now = pro_battery_voltage.ticks + TICKS_FROM_MS(PRO_VOLTAGE_REFRESH_MS);
+    TEST_CHECK(pro_get_battery_voltage(&output) == FLASHCART_OK && output == 3290 && mock.voltage_calls == 2);
+    mock.now = pro_battery_voltage.ticks + TICKS_FROM_MS(PRO_VOLTAGE_REFRESH_MS);
     mock.info_error = ED64_PRO_LL_TIMEOUT;
     output = 0xBEEF;
-    TEST_CHECK(pro_get_voltage(&output) == FLASHCART_ERR_INT && output == 0xBEEF && mock.voltage_calls == 3);
-    TEST_CHECK(pro_get_voltage(&output) == FLASHCART_ERR_INT && output == 0xBEEF && mock.voltage_calls == 3);
+    TEST_CHECK(pro_get_battery_voltage(&output) == FLASHCART_ERR_INT && output == 0xBEEF && mock.voltage_calls == 3);
+    TEST_CHECK(pro_get_battery_voltage(&output) == FLASHCART_ERR_INT && output == 0xBEEF && mock.voltage_calls == 3);
 
     fixture();
     mock.now = UINT32_MAX - TICKS_FROM_MS(PRO_VOLTAGE_REFRESH_MS) / 2;
-    TEST_CHECK(pro_get_voltage(&output) == FLASHCART_OK);
-    mock.now = pro_voltage.ticks + TICKS_FROM_MS(PRO_VOLTAGE_REFRESH_MS);
+    TEST_CHECK(pro_get_battery_voltage(&output) == FLASHCART_OK);
+    mock.now = pro_battery_voltage.ticks + TICKS_FROM_MS(PRO_VOLTAGE_REFRESH_MS);
     mock.voltage_bcd = 0x0331;
-    TEST_CHECK(pro_get_voltage(&output) == FLASHCART_OK && output == 3310 && mock.voltage_calls == 2);
+    TEST_CHECK(pro_get_battery_voltage(&output) == FLASHCART_OK && output == 3310 && mock.voltage_calls == 2);
 }
 
 /** @brief Keep invalid arguments and failed MCU queries from publishing output. */
 static void test_voltage_failures (void) {
     fixture();
-    TEST_CHECK(pro_get_voltage(NULL) == FLASHCART_ERR_ARGS && mock.transport_calls == 0);
+    TEST_CHECK(pro_get_battery_voltage(NULL) == FLASHCART_ERR_ARGS && mock.transport_calls == 0);
     const ed64_pro_ll_error_t errors[] = {ED64_PRO_LL_TIMEOUT, ED64_PRO_LL_MCU_ERROR, ED64_PRO_LL_FRAME};
     for (size_t i = 0; i < sizeof(errors) / sizeof(errors[0]); i++) {
         fixture();
         uint16_t output = 0xBEEF;
         mock.info_error = errors[i];
-        TEST_CHECK(pro_get_voltage(&output) == FLASHCART_ERR_INT && output == 0xBEEF);
+        TEST_CHECK(pro_get_battery_voltage(&output) == FLASHCART_ERR_INT && output == 0xBEEF);
         TEST_CHECK(mock.voltage_calls == 1 && mock.transport_calls == 1);
         /* A cached failure must not retry or publish a stale sample. */
         mock.info_error = ED64_PRO_LL_OK;
-        TEST_CHECK(pro_get_voltage(&output) == FLASHCART_ERR_INT && output == 0xBEEF);
+        TEST_CHECK(pro_get_battery_voltage(&output) == FLASHCART_ERR_INT && output == 0xBEEF);
         TEST_CHECK(mock.voltage_calls == 1 && mock.transport_calls == 1);
     }
 }
@@ -828,6 +828,8 @@ static void test_firmware_info (void) {
     TEST_CHECK(pro_get_firmware_version().minor == 1014);
     TEST_CHECK(pro_get_firmware_version().revision == 0);
     TEST_CHECK(pro_diagnostics.rom_capacity == 0x0F000000u);
+    TEST_CHECK(ed64_pro_get_flashcart()->get_battery_voltage == pro_get_battery_voltage);
+    TEST_CHECK(ed64_pro_get_flashcart()->get_input_voltage == NULL);
     TEST_CHECK(strcmp(pro_get_name(), "EverDrive-64 Pro") == 0);
     TEST_CHECK(pro_init() == FLASHCART_OK && mock.info_calls == 1);
 }
@@ -1847,7 +1849,7 @@ static void test_shared_loader_failure_then_standalone (void) {
 }
 
 TEST_LIST = {
-    {"3.3V packed BCD and invalid digits", test_voltage_bcd},
+    {"Battery-voltage packed BCD and invalid digits", test_voltage_bcd},
     {"first cached refreshed and failed voltage samples", test_voltage_cache},
     {"voltage argument and transport failures", test_voltage_failures},
     {"live full-width SYSSTAT button reads", test_live_button},

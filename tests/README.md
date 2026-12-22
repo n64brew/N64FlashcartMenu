@@ -13,10 +13,10 @@ AddressSanitizer and UndefinedBehaviorSanitizer. These are available in the
 project's build container; no console, USB utilities, or additional packages
 are needed. Test binaries go in `build/tests/`.
 
-The suites cover ROM information, flashcart diagnostics, ED64 Pro transport,
-startup and shutdown, storage and loading, RTC, and 64DD loading. Individual
-targets are available for `test-rom-info`, `test-flashcart-diagnostics`,
-`test-rtc`, and `test-cart-load-dd`; append `-sanitize` to run with sanitizers.
+The suites cover ROM information, ED64 Pro transport, startup and shutdown,
+storage and loading, RTC, and 64DD loading. Individual targets are available for
+`test-rom-info`, `test-rtc`, and `test-cart-load-dd`; append `-sanitize` to run
+with sanitizers.
 `test-ed64-pro` runs all current suites, including debug and release startup
 tests and an injected write failure.
 
