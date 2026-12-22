@@ -3,12 +3,11 @@
     "build": {
         "dockerfile": "Dockerfile.sc64deployer"
     },
-    // "features": {
-	// 	"ghcr.io/devcontainers/features/git:1": {
-    //         "version": "latest",
-    //         "ppa": "false"
-    //     }
-    // },
+    "features": {
+        "ghcr.io/devcontainers/features/powershell:1": {
+            "version": "latest"
+        }
+    },
 	//"capAdd": ["SYS_PTRACE"],
 	//"securityOpt": ["seccomp=unconfined"],
     "mounts": [

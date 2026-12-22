@@ -1,6 +1,9 @@
 # Ignore editor specific config folders/files
 /.vscode
 
+# Ignore devcontainer lock files
+*devcontainer-lock.json
+
 # Ignore compilation result directories
 /build
 /output
@@ -19,9 +22,16 @@
 **/*.n64
 **/*.v64
 **/*.z64
+**/*.rom
 
 # Ignore exe files
 *.exe
 
 # Ignore macOS filesystem cruft
 .DS_Store
+
+# Optional bundled emulator and 64DD IPL downloads are not committed.
+/assets/emulators/
+/assets/64ddipl/
+/filesystem/menu/emulators/
+/filesystem/menu/64ddipl/

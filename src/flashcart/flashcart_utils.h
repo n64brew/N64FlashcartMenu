@@ -13,6 +13,8 @@
 
 #include <fatfs/ff.h>
 
+#include "flashcart.h"
+
 #define SAVE_WRITEBACK_MAX_SECTORS  (256)
 
 /**
@@ -62,5 +64,6 @@ bool fatfs_get_file_sectors (char *path, uint32_t *address, address_type_t addre
 bool flashcart_read_rom_bytes (uint32_t rom_base, uint32_t rom_capacity, uint32_t offset, void *data, uint32_t data_size);
 /** @brief Safely overwrite bytes in a ROM window using aligned PI word accesses. */
 bool flashcart_overwrite_rom_bytes (uint32_t rom_base, uint32_t rom_capacity, uint32_t offset, const void *data, uint32_t data_size);
+bool flashcart_load_dfs_file (char *path, uint32_t destination, uint32_t capacity, flashcart_progress_callback_t *progress);
 
 #endif /* FLASHCART_UTILS_H__ */

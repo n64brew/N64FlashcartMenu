@@ -80,14 +80,39 @@ If `list` reports "No SC64 devices found", it's a physical connection issue (cab
 
 ## 4. Deploy from inside the container
 
+For menu development, persist the build to the SD card before final boot/reboot
+testing. A RAM-only `-dr` deployment is useful for a quick check, but it is not
+evidence that the SD menu was updated and is lost when the cart boots normally.
+
+First upload the vendor copy directly to the SD:
+
+```powershell
+docker exec <container> bash -c "sc64deployer --remote host.docker.internal:9064 sd upload /workspaces/N64FlashcartMenu/output/sc64menu.n64 /sc64menu.n64"
+```
+
+The console must be powered off before this upload, because the N64 locks the SD
+card while it is mounted. After the SD upload succeeds, use `-dur` to perform the
+normal upload/debug/persistent reboot flow:
+
 ```powershell
 docker exec -e N64_INST=/opt/libdragon -e REMOTE=host.docker.internal:9064 <container> bash -c 'cd /workspaces/N64FlashcartMenu && ./remotedeploy.sh -dur'
 ```
 
 `remotedeploy.sh` flags:
 - `-d` — upload + enter debug mode (no reboot)
-- `-dr` — upload + debug + reboot (RAM boot only, doesn't persist)
-- `-dur` — upload + write to SD as `/sc64menu.n64` + reboot (**use this one** — persists across normal power cycles)
+- `-dr` — upload + debug + reboot (RAM boot only, doesn't persist; do not use as the only deployment)
+- `-dur` — upload + write to SD as `/sc64menu.n64` + reboot (**currently unreliable; use only after confirming the menu can be persisted**)
+
+If the `-dur` `send-file` step reports `size too big`, the ROM was only uploaded
+to RAM; do not report it as deployed to SD. Build the standard menu for persistent
+development deployment, or investigate/reduce the bundled ROM size before retrying.
+Also verify the upload result explicitly because some deployer/script combinations
+return success after printing an SD-copy error.
+After `-dur`, power the console off and run `sd stat /sc64menu.n64`; the failure
+mode can truncate the SD file to `0B` despite a successful-looking command. If it
+is not the expected nonzero size, immediately repeat the direct SD upload and
+verification while the console remains off. Do not leave a RAM-only or truncated
+menu as the final hardware state.
 
 ## 5. Capture a live crash / assertion backtrace
 
