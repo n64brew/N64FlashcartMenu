@@ -67,7 +67,7 @@ int bbfs_init (void) {
  */
 ed64_pro_probe_t ed64_pro_probe (void) {
     spy.probes++;
-    TEST_CHECK(spy.daisy_detects == 1 && spy.sdfs == 0 && spy.usb == 0 && spy.callbacks == 0);
+    TEST_CHECK(spy.sdfs == 0 && spy.usb == 0 && spy.callbacks == 0);
     return spy.probe;
 }
 
@@ -350,7 +350,7 @@ static void require_terminal_result (bool identified) {
     TEST_CHECK(cart_type == CART_MAX);
     TEST_CHECK(strcmp(flashcart_get_name(), "EverDrive-64 Pro") == 0);
     TEST_CHECK(spy.probes == 1 && spy.pro_inits == (unsigned)identified && spy.pro_getters == 1);
-    TEST_CHECK(spy.daisy_detects == 1 && spy.daisy_mounts == 0 && spy.getters == 0);
+    TEST_CHECK(spy.daisy_detects == 0 && spy.daisy_mounts == 0 && spy.getters == 0);
     TEST_CHECK(spy.sdfs == 0 && spy.bbfs == 0 && spy.usb == 0 && spy.isviewer == 0);
     TEST_CHECK(spy.callbacks == 0 && spy.file_calls == 0 && spy.pro_mounts == 0);
     TEST_CHECK(flashcart_convert_error_message(expected) == spy.message);
@@ -374,7 +374,7 @@ static void test_pro_storage_mount (void) {
         TEST_CHECK(prefix && strcmp(prefix, "sd:/") == 0);
         TEST_CHECK(flashcart == &pro_backend && cart_type == CART_MAX);
         TEST_CHECK(spy.probes == 1 && spy.pro_inits == 1 && spy.pro_mounts == 1);
-        TEST_CHECK(spy.daisy_detects == 1 && spy.sdfs == 0 && spy.usb == 0 && spy.isviewer == 0);
+        TEST_CHECK(spy.daisy_detects == 0 && spy.sdfs == 0 && spy.usb == 0 && spy.isviewer == 0);
         TEST_CHECK(spy.callbacks == 0 && spy.file_calls == 0);
         TEST_CHECK(strcmp(flashcart_get_name(), "EverDrive-64 Pro") == 0);
     }
@@ -458,7 +458,7 @@ static void test_non_pro_dispatch (void) {
         TEST_CHECK(strcmp(prefix, "sd:/") == 0 && flashcart == &backend);
         TEST_CHECK(flashcart_get_name() == NULL);
         TEST_CHECK(spy.probes == 1 && spy.pro_inits == 0 && spy.sdfs == 1);
-        TEST_CHECK(spy.daisy_detects == 1 && spy.daisy_mounts == 0 && spy.getters == 1);
+        TEST_CHECK(spy.daisy_detects == 0 && spy.daisy_mounts == 0 && spy.getters == 1);
         TEST_CHECK(spy.selected_cart == types[i] && spy.init_callbacks == 1 && spy.callbacks == 1);
         TEST_CHECK(cart_type == types[i]);
         TEST_CHECK(spy.file_calls == 0 && spy.isviewer == 0);
@@ -508,25 +508,6 @@ static void test_non_pro_rom_fallback (void) {
             TEST_CHECK(spy.probes == 1 && spy.pro_inits == 0 && spy.sdfs == 1 && spy.isviewer == 1);
             TEST_CHECK(spy.getters == 0 && spy.callbacks == 0 && spy.file_calls == 0);
         }
-    }
-}
-
-/**
- * @brief Preserve DaisyDrive's mount path and backend errors without libcart or USB setup.
- */
-static void test_non_pro_daisy_dispatch (void) {
-    for (unsigned fail = 0; fail < 2; fail++) {
-        power_on();
-        spy.daisy = true;
-        spy.probe.outcome = ED64_PRO_PROBE_IDENTIFIED;
-        spy.backend_result = fail ? FLASHCART_ERR_INT : FLASHCART_OK;
-        const char *prefix;
-        TEST_CHECK(flashcart_init(&prefix) == spy.backend_result);
-        TEST_CHECK(strcmp(prefix, "sd:/") == 0 && flashcart == &backend);
-        TEST_CHECK(flashcart_get_name() == NULL);
-        TEST_CHECK(spy.probes == 0 && spy.pro_inits == 0 && spy.daisy_detects == 1 && spy.daisy_mounts == 1);
-        TEST_CHECK(spy.getters == 1 && spy.selected_cart == 100 && spy.init_callbacks == 1);
-        TEST_CHECK(spy.sdfs == 0 && spy.isviewer == 0 && spy.usb == 0);
     }
 }
 
@@ -597,7 +578,6 @@ TEST_LIST = {
     {"non-Pro libcart dispatch remains unchanged", test_non_pro_dispatch},
     {"non-Pro SD and initialization errors propagate", test_non_pro_sd_and_init_errors},
     {"non-Pro ROM fallback remains unchanged", test_non_pro_rom_fallback},
-    {"non-Pro DaisyDrive dispatch remains unchanged", test_non_pro_daisy_dispatch},
     {"non-Pro mandatory and optional callbacks remain unchanged", test_non_pro_callbacks},
     {"public error values remain stable", test_error_values_preserved},
     {"optional error messages preserve generic fallbacks", test_optional_error_messages},

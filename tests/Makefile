@@ -64,6 +64,3 @@ $(DIAGNOSTICS_TEST): $(DIAGNOSTICS_DEPS)
 $(DIAGNOSTICS_SANITIZE): $(DIAGNOSTICS_DEPS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) $(ROM_INFO_FLAGS) -O1 $(SANITIZE_FLAGS) $(DIAGNOSTICS_SOURCE) $(LDFLAGS) $(ROM_INFO_LINK_FLAGS) -o $@
-
-test-ed64-pro: test-flashcart-diagnostics
-test-ed64-pro-sanitize: test-flashcart-diagnostics-sanitize
