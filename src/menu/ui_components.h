@@ -372,6 +372,9 @@ struct component_boxart_t {
  * @return 指向已初始化封面图组件的指针。
  */
 component_boxart_t *ui_components_boxart_init(const char *storage_prefix, const char *game_code, const char *rom_title, file_image_type_t current_image_view);
+/** 仅尝试加载 ROM 同目录的 boxart/<文件名>.png；不存在或启动解码失败时返回 NULL。 */
+component_boxart_t *ui_components_boxart_init_local_for_rom_path(const char *rom_path);
+
 /**
  * 优先从 ROM 同目录的 boxart/<文件名>.png 加载自定义封面；未启用自定义预览、
  * 文件不存在或解码失败时，回退到菜单封面资源目录中的默认封面。
@@ -413,7 +416,7 @@ void ui_components_boxart_draw(component_boxart_t *b, int opt_x, int opt_y);
  * @param opt_y     目标绘制区域在垂直方向上的底边 Y 坐标（传 -1 使用默认值 BOXART_Y）。
  */
 void ui_components_boxart_draw_bottom_center(
-    component_boxart_t *b,
+    surface_t *img,
     int center_x,
     int opt_y);
 

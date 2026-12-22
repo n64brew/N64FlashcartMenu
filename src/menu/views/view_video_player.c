@@ -4,6 +4,9 @@
 #include "../mpegps.h"
 #include "../fmv.h"
 #include "../actions.h"
+#include "../gameinfo.h"
+#include "../labels_db.h"
+#include "../path.h"
 #include <libdragon.h>
 #include <mpeg1.h>
 #include <h264.h>
@@ -106,9 +109,6 @@ static void osd_callback(void *ctx, int frame_idx, float time_sec, fmv_control_t
 
     if (frame_idx == 0) {
         video_info = video_get_info(ctrl->video);
-        if (embedded_audio) {
-            mp2_audio_start(embedded_audio, SOUND_MP3_PLAYER_CHANNEL);
-        }
     }
 
     // ✅ 处理输入
@@ -430,8 +430,8 @@ static int choose_decode_ahead_pics(int w, int h, bool is_h264) {
         ? (size_t)(heap.total - heap.used) : 0;
     size_t frame_bytes = (size_t)w * (size_t)h * 3 / 2;
 
-    const size_t reserve = is_h264 ? (768 * 1024) : (512 * 1024);
-    const int max_pics = is_memory_expanded() ? 8 : 4;
+    const size_t reserve = is_h264 ? (1024 * 1024) : (768 * 1024);
+    const int max_pics = is_memory_expanded() ? 8 : 2;
 
     if (frame_bytes == 0 || free_bytes <= reserve) {
         return 1;
@@ -510,7 +510,9 @@ void view_video_player_init(menu_t *menu) {
         return;
     }
 
-    int decode_ahead_pics = choose_decode_ahead_pics(w, h, is_h264);
+    /* 视频解码需要较大的连续堆空间：播放期间释放菜单常驻数据库缓存，播放后恢复。 */
+    gameinfo_free();
+    labels_db_free();
 
     /* MPEG-PS 容器优先播放内嵌 MP2 音轨；没有内嵌音轨时仍使用同名 .wav64 */
     embedded_audio = NULL;
@@ -518,6 +520,8 @@ void view_video_player_init(menu_t *menu) {
     if (try_embedded_audio) {
         embedded_audio = mp2_audio_open(path_get(path));
     }
+
+    int decode_ahead_pics = choose_decode_ahead_pics(w, h, is_h264);
 
     // 播放视频（阻塞）
     video_ctrl = NULL;
@@ -527,6 +531,9 @@ void view_video_player_init(menu_t *menu) {
     mixer_ch_stop(SOUND_MP3_PLAYER_CHANNEL);
     mixer_ch_stop(SOUND_BGM_CHANNEL);
     mixer_ch_set_vol(SOUND_MP3_PLAYER_CHANNEL, 1.0f, 1.0f);
+    if (embedded_audio) {
+        mp2_audio_start(embedded_audio, SOUND_MP3_PLAYER_CHANNEL);
+    }
 
     fmv_play(path_get(path), &(fmv_parms_t){
         .loop = false,
@@ -546,6 +553,13 @@ void view_video_player_init(menu_t *menu) {
     path_free(path);
 
     video_ctrl = NULL;
+
+    gameinfo_init();
+    path_t *labels_path = path_init(menu->storage_prefix, "/menu/labels.db");
+    if (labels_path) {
+        labels_db_init(path_get(labels_path));
+        path_free(labels_path);
+    }
 
     // 播放结束后自动返回
     menu->next_mode = MENU_MODE_BROWSER;

@@ -347,8 +347,39 @@ static void set_joybus_rtc_enabled_type(menu_t *menu, void *arg) {
     settings_save(&menu->settings);
 }
 
-static void set_shadow_cpak_enabled_type(menu_t *menu, void *arg) {
-    menu->settings.shadow_cpak_enabled = (bool)(uintptr_t)arg;
+static void toggle_shadow_cpak_enabled(menu_t *menu, void *arg) {
+    (void)arg;
+    menu->settings.shadow_cpak_enabled = !menu->settings.shadow_cpak_enabled;
+    settings_save(&menu->settings);
+}
+
+static void toggle_hook_enabled(menu_t *menu, void *arg) {
+    (void)arg;
+    menu->settings.hook_enabled = !menu->settings.hook_enabled;
+    settings_save(&menu->settings);
+}
+
+static void toggle_hook_savestates_enabled(menu_t *menu, void *arg) {
+    (void)arg;
+    menu->settings.hook_savestates_enabled = !menu->settings.hook_savestates_enabled;
+    settings_save(&menu->settings);
+}
+
+static void toggle_hook_vpak_enabled(menu_t *menu, void *arg) {
+    (void)arg;
+    menu->settings.hook_vpak_enabled = !menu->settings.hook_vpak_enabled;
+    settings_save(&menu->settings);
+}
+
+static void toggle_hook_screenshots_enabled(menu_t *menu, void *arg) {
+    (void)arg;
+    menu->settings.hook_screenshots_enabled = !menu->settings.hook_screenshots_enabled;
+    settings_save(&menu->settings);
+}
+
+static void toggle_hook_speed_enabled(menu_t *menu, void *arg) {
+    (void)arg;
+    menu->settings.hook_speed_enabled = !menu->settings.hook_speed_enabled;
     settings_save(&menu->settings);
 }
 
@@ -613,15 +644,39 @@ static component_context_menu_t set_wrap_file_list_scrolling_context_menu = {
     }
 };
 
-static int get_shadow_cpak_enabled_current_selection(menu_t *menu) {
-    return menu->settings.shadow_cpak_enabled ? 0 : 1;
+static char shadow_cpak_enabled_text[64] = "映射记忆卡自动切换（关闭）";
+static char hook_master_text[48] = "Hook 总开关";
+static char hook_savestates_text[48] = "即时存档";
+static char hook_vpak_text[48] = "虚拟手柄记忆卡";
+static char hook_screenshots_text[48] = "截图";
+static char hook_speed_text[48] = "慢动作";
+
+static void refresh_hook_texts(menu_t *menu) {
+    const char *on = "开启";
+    const char *off = "关闭";
+    snprintf(shadow_cpak_enabled_text, sizeof(shadow_cpak_enabled_text),
+             "映射记忆卡自动切换（%s）",
+             menu->settings.shadow_cpak_enabled ? on : off);
+    snprintf(hook_master_text, sizeof(hook_master_text), "Hook 总开关（%s）",
+             menu->settings.hook_enabled ? on : off);
+    snprintf(hook_savestates_text, sizeof(hook_savestates_text), "即时存档（%s）",
+             menu->settings.hook_savestates_enabled ? on : off);
+    snprintf(hook_vpak_text, sizeof(hook_vpak_text), "虚拟手柄记忆卡（%s）",
+             menu->settings.hook_vpak_enabled ? on : off);
+    snprintf(hook_screenshots_text, sizeof(hook_screenshots_text), "截图（%s）",
+             menu->settings.hook_screenshots_enabled ? on : off);
+    snprintf(hook_speed_text, sizeof(hook_speed_text), "慢动作（%s）",
+             menu->settings.hook_speed_enabled ? on : off);
 }
 
-static component_context_menu_t set_shadow_cpak_enabled_context_menu = {
-    .get_default_selection = get_shadow_cpak_enabled_current_selection,
+static component_context_menu_t set_hook_options_menu = {
     .list = {
-        { "开启", set_shadow_cpak_enabled_type, (void *)(uintptr_t)true },
-        { "关闭", set_shadow_cpak_enabled_type, (void *)(uintptr_t)false },
+        { .text = hook_master_text, .action = toggle_hook_enabled, .stay = true },
+        { .text = hook_savestates_text, .action = toggle_hook_savestates_enabled, .stay = true },
+        { .text = hook_vpak_text, .action = toggle_hook_vpak_enabled, .stay = true },
+        { .text = hook_screenshots_text, .action = toggle_hook_screenshots_enabled, .stay = true },
+        { .text = hook_speed_text, .action = toggle_hook_speed_enabled, .stay = true },
+        { .text = "快捷键", .action = open_hotkeys },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
@@ -733,17 +788,17 @@ static component_context_menu_t options_context_menu = {
         { .text = "音效", .submenu = &set_soundfx_enabled_type_context_menu },
         { .text = "背景音乐", .submenu = &set_bgm_mode_context_menu },
         { .text = "背景音乐文件", .submenu = NULL },
-        { .text = "字体", .submenu = NULL },
+        { .text = "自定义字体", .submenu = NULL },
         { .text = "自定义预览图", .submenu = &set_preview_enabled_type_context_menu },
         { .text = "使用存档文件夹", .submenu = &set_use_saves_folder_type_context_menu },
         { .text = "显示存档文件夹", .submenu = &set_show_saves_folder_type_context_menu },
         { .text = "显示存档文件", .submenu = &set_show_save_files_type_context_menu },
         { .text = "显示金手指文件", .submenu = &set_show_cheat_files_type_context_menu },
-        { .text = "映射记忆卡自动切换", .submenu = &set_shadow_cpak_enabled_context_menu },
-        { .text = "PAL60 模式", .submenu = &set_pal60_type_context_menu },
         { .text = "列表循环滚动", .submenu = &set_wrap_file_list_scrolling_context_menu },
+        { .text = "Hook 高级设置", .submenu = &set_hook_options_menu },
+        { .text = shadow_cpak_enabled_text, .action = toggle_shadow_cpak_enabled, .stay = true },
         { .text = "禁用RTC（动物森林需关闭）", .submenu = &set_joybus_rtc_enabled_type_context_menu },
-        { .text = "即时存档热键", .action = open_hotkeys },
+        { .text = "PAL60 模式", .submenu = &set_pal60_type_context_menu },
         { .text = "重置按钮", .submenu = &set_reset_button_context_menu },
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
         { .text = "ROM 加载进度条", .submenu = &set_loading_progress_bar_enabled_context_menu },
@@ -765,6 +820,7 @@ static component_context_menu_t options_context_menu = {
    ========================= */
 
 static void process(menu_t *menu) {
+    refresh_hook_texts(menu);
     if (ui_components_context_menu_process(
             menu, &options_context_menu)) {
         return;
@@ -912,6 +968,7 @@ static void draw(menu_t *menu, surface_t *d) {
         "是否重置所有设置？"
     );
 
+    refresh_hook_texts(menu);
     ui_components_context_menu_draw(&options_context_menu);
 
     if (show_message_reset_settings) {
@@ -933,6 +990,7 @@ static void draw(menu_t *menu, surface_t *d) {
 void view_settings_init(menu_t *menu) {
     bgm_files_scan(menu);
     font_files_scan(menu);
+    refresh_hook_texts(menu);
     ui_components_context_menu_init(&options_context_menu);
     for (int i = 0; options_context_menu.list[i].text != NULL; i++) {
         if (strcmp(options_context_menu.list[i].text, "背景音乐文件") == 0) {

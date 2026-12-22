@@ -1104,90 +1104,11 @@ static bool show_shadow_cpak_warning = false;
 static bool launch_without_shadow_cpak = false;
 static bool boot_without_cheats = false;
 static bool show_autoload_message = false;          // SC64SS：“Set ROM to autoload”之后的框
-static component_boxart_t *boxart;
+static surface_t *preview_image = NULL;
+static component_boxart_t *preview_decoder = NULL;
+static bool preview_decoder_local = false;
 static char *rom_filename = NULL;
 static char gameinfo_signature[9];
-
-static int16_t current_art_image_index = 0;
-static const file_image_type_t art_image_filename_cache[] = {
-    IMAGE_BOXART_FRONT,
-    IMAGE_BOXART_BACK,
-    IMAGE_BOXART_LEFT,
-    IMAGE_BOXART_RIGHT,
-    IMAGE_BOXART_TOP,
-    IMAGE_BOXART_BOTTOM,
-    IMAGE_GAMEPAK_FRONT,
-    IMAGE_GAMEPAK_BACK
-};
-static const uint16_t art_image_filename_cache_length = sizeof(art_image_filename_cache) / sizeof(art_image_filename_cache[0]);
-static bool art_image_available[sizeof(art_image_filename_cache) / sizeof(art_image_filename_cache[0])] = {false};
-static bool art_images_scanned = false;
-
-static void scan_rom_art_images(menu_t *menu) {
-    if (art_images_scanned) {
-        return;
-    }
-
-    path_t *path = path_init(menu->storage_prefix, ROM_ART_BASE_DIRECTORY);
-    char game_code_path[50];
-
-    if (menu->load.rom_info.game_code[1] == 'E' && menu->load.rom_info.game_code[2] == 'D') {
-        // 这里使用的是自制 ROM ID，因此改用标题作为文件名。
-        // 创建标题的以空字符结尾的副本，以便安全地进行字符串操作
-        char safe_title[21];  // 20 个字符 + 空终止符
-        memcpy(safe_title, menu->load.rom_info.title, 20);
-        safe_title[20] = '\0';
-        
-        snprintf(game_code_path, sizeof(game_code_path), ROM_ART_HOMEBREW_SUBDIRECTORY "/%s", safe_title);
-        path_push(path, game_code_path);
-    }
-    else {
-        snprintf(game_code_path, sizeof(game_code_path), "%c/%c/%c/%c",
-            menu->load.rom_info.game_code[0],
-            menu->load.rom_info.game_code[1],
-            menu->load.rom_info.game_code[2],
-            menu->load.rom_info.game_code[3]);
-        path_push(path, game_code_path);
-
-        if (!directory_exists(path_get(path))) { // 允许封面图不指定区域代码。
-            path_pop(path);
-        }
-    }
-
-    bool dir_exists = directory_exists(path_get(path));
-
-    if (dir_exists) {
-        // 文件名数组与 art_image_filename_cache 的顺序一致，以便按索引访问
-        // 注意：此映射也存在于 boxart.c 中，但在这里重复一份
-        // 以便高效扫描，而无需调用组件层
-        char *filenames[] = {
-            "boxart_front.png",
-            "boxart_back.png",
-            "boxart_left.png",
-            "boxart_right.png",
-            "boxart_top.png",
-            "boxart_bottom.png",
-            "gamepak_front.png",
-            "gamepak_back.png"
-        };
-
-        for (uint16_t i = 0; i < art_image_filename_cache_length; i++) {
-            path_push(path, filenames[i]);
-            art_image_available[i] = file_exists(path_get(path));
-            path_pop(path);
-        }
-    } else {
-        // 目录不存在，将所有图像标记为不可用
-        for (uint16_t i = 0; i < art_image_filename_cache_length; i++) {
-            art_image_available[i] = false;
-        }
-    }
-
-    debugf("ROM art: scanned image directory %s.\n", game_code_path);
-
-    path_free(path);
-    art_images_scanned = true;
-}
 
 static char *convert_error_message (rom_err_t err) {
     switch (err) {
@@ -1314,9 +1235,6 @@ static int get_rom_cic_override_current_selection (menu_t *menu);
 static int get_rom_save_override_current_selection (menu_t *menu);
 static int get_rom_tv_override_current_selection (menu_t *menu);
 static int get_rom_cheat_override_current_selection (menu_t *menu);
-static int get_rom_savestate_current_selection (menu_t *menu);
-static int get_rom_vpak_current_selection (menu_t *menu);
-static int get_rom_slowmotion_current_selection (menu_t *menu);
 #ifdef FEATURE_PATCHER_GUI_ENABLED
 static int get_rom_patch_override_current_selection (menu_t *menu);
 #endif
@@ -1454,9 +1372,11 @@ static void set_vpak_option (menu_t *menu, void *arg) {
 }
 
 // SC64SS：ROM 信息文本中的虚拟 pak："Off" 或它起始所在的端口
-static const char *format_vpak_info (rom_info_t *rom_info) {
+static const char *format_vpak_info (menu_t *menu) {
     static char text[12];
-    if (!rom_info->settings.vpak_enabled) {
+    rom_info_t *rom_info = &menu->load.rom_info;
+    if (!menu->settings.hook_enabled || !menu->settings.hook_vpak_enabled ||
+        !rom_info->settings.hook_enabled || !rom_info->settings.vpak_enabled) {
         return "关闭";
     }
     snprintf(text, sizeof(text), "端口 %d", rom_info->settings.vpak_port);
@@ -1533,15 +1453,6 @@ static void open_hotkeys (menu_t *menu, void *arg) {
     menu->next_mode = MENU_MODE_HOTKEYS;
 }
 
-// SC64SS：此游戏的虚拟 pak 与真实 Controller Pak 并列，支持双向复制
-static void open_vpak_copy (menu_t *menu, void *arg) {
-    options_reopen = true;
-    (void)arg;
-    menu->vpak_view.check_code = menu->load.rom_info.check_code;
-    menu->vpak_view.from_rom = true;
-    menu->next_mode = MENU_MODE_VIRTUAL_PAK;
-}
-
 // SC64SS：启动时交给例程的按键：若 ROM 自身的设置可解析为
 // 按键则使用它，否则使用菜单设置，再否则使用内置按键
 static uint16_t sc64ss_key_effective (const char *rom_text, const char *menu_text, const char *builtin) {
@@ -1596,58 +1507,109 @@ static void add_favorite (menu_t *menu, void *arg) {
     }
 }
 
-static void iterate_art_image(menu_t *menu, int direction) {
-    scan_rom_art_images(menu);
-    bool low_memory_mode = !is_memory_expanded();
-    int16_t previous_art_image_index = current_art_image_index;
+static void free_preview_image(void) {
+    if (preview_image) {
+        rspq_wait();
+        surface_free(preview_image);
+        free(preview_image);
+        preview_image = NULL;
+    }
+}
 
-    // 根据方向切换到下一个/上一个可用图像（1 = 下一个，-1 = 上一个）
-    int16_t start_art_image_index = current_art_image_index;
-    int16_t new_art_image_index = (current_art_image_index + direction + art_image_filename_cache_length) % art_image_filename_cache_length;
+static void free_preview_decoder(void) {
+    if (preview_decoder) {
+        ui_components_boxart_free(preview_decoder);
+        preview_decoder = NULL;
+    }
+    preview_decoder_local = false;
+}
 
-    // 从缓存的列表中查找下一个可用图像
-    while (new_art_image_index != start_art_image_index) {
-        if (art_image_available[new_art_image_index]) {
-            if (low_memory_mode && boxart != NULL) {
-                // 在使用 Jumper Pak 时，避免同时持有新旧封面纹理。
-                ui_components_boxart_free(boxart);
-                boxart = NULL;
-            }
+static void clear_preview(void) {
+    free_preview_decoder();
+    free_preview_image();
+}
 
-            // 如果 PNG 解码器正忙，ui_components_boxart_init 返回 NULL
-            component_boxart_t *new_boxart = ui_components_boxart_init(
-                menu->storage_prefix,
-                menu->load.rom_info.game_code,
-                menu->load.rom_info.title,
-                art_image_filename_cache[new_art_image_index]
-            );
+static bool load_label_preview(menu_t *menu) {
+    free_preview_image();
+    if (!menu->settings.preview_enabled || !menu->load.rom_path || !labels_db_available()) {
+        return false;
+    }
+    uint32_t id;
+    if (!labels_db_rom_id(path_get(menu->load.rom_path), &id)) {
+        return false;
+    }
+    surface_t *image = calloc(1, sizeof(*image));
+    if (!image) return false;
+    if (!labels_db_load(id, image)) {
+        free(image);
+        return false;
+    }
+    preview_image = image;
+    return true;
+}
 
-            if (new_boxart != NULL) {
-                // 仅在新分配成功后才释放旧封面
-                if (!low_memory_mode) {
-                    ui_components_boxart_free(boxart);
-                }
-                boxart = new_boxart;
-                current_art_image_index = new_art_image_index;
-                sound_play_effect(SFX_SETTING);
-                break;
-            } else if (low_memory_mode) {
-                // 低内存交换失败后尽力恢复先前的图像。
-                if (art_image_available[previous_art_image_index]) {
-                    boxart = ui_components_boxart_init(
-                        menu->storage_prefix,
-                        menu->load.rom_info.game_code,
-                        menu->load.rom_info.title,
-                        art_image_filename_cache[previous_art_image_index]
-                    );
-                }
-                if (boxart == NULL) {
-                    menu_show_error(menu, "切换封面图片失败");
-                }
-                break;
+static void start_default_preview(menu_t *menu) {
+    if (!menu->load.rom_path) return;
+    preview_decoder = ui_components_boxart_init(
+        menu->storage_prefix,
+        menu->load.rom_info.game_code,
+        menu->load.rom_info.title,
+        IMAGE_BOXART_FRONT
+    );
+    preview_decoder_local = false;
+}
+
+static void load_initial_preview(menu_t *menu) {
+    clear_preview();
+
+    if (menu->settings.preview_enabled && menu->load.rom_path) {
+        preview_decoder = ui_components_boxart_init_local_for_rom_path(path_get(menu->load.rom_path));
+        if (preview_decoder) {
+            preview_decoder_local = true;
+            return;
+        }
+        if (load_label_preview(menu)) {
+            return;
+        }
+    }
+
+    start_default_preview(menu);
+}
+
+static void refresh_preview(menu_t *menu) {
+    if (!preview_decoder) return;
+
+    if (preview_decoder->state == BOXART_STATE_COMPLETED) {
+        if (preview_decoder->image) {
+            free_preview_image();
+            preview_image = preview_decoder->image;
+            preview_decoder->image = NULL;
+        }
+        bool was_local = preview_decoder_local;
+        ui_components_boxart_free(preview_decoder);
+        preview_decoder = NULL;
+        preview_decoder_local = false;
+        if (!preview_image && was_local) {
+            if (!load_label_preview(menu)) {
+                start_default_preview(menu);
             }
         }
-        new_art_image_index = (new_art_image_index + direction + art_image_filename_cache_length) % art_image_filename_cache_length;
+        return;
+    }
+
+    if (preview_decoder->state != BOXART_STATE_FAILED &&
+        preview_decoder->state != BOXART_STATE_ABORTED) {
+        return;
+    }
+
+    bool was_local = preview_decoder_local;
+    ui_components_boxart_free(preview_decoder);
+    preview_decoder = NULL;
+    preview_decoder_local = false;
+    if (was_local) {
+        if (!load_label_preview(menu)) {
+            start_default_preview(menu);
+        }
     }
 }
 
@@ -1695,53 +1657,72 @@ static component_context_menu_t set_tv_type_context_menu = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
-// SC64SS：在最后一个已用槽之前保留的空槽（槽文件列表会随着填充而增长；
-// ROM ini 中的 savestates_spare，未设置时为 6）
-static int get_rom_savestate_spare_current_selection (menu_t *menu);
-static void set_savestate_spare_option (menu_t *menu, void *arg) {
-    rom_config_setting_set_savestates_spare(menu->load.rom_path, &menu->load.rom_info, (int) (uintptr_t) arg);
+// SC64SS：Hook 总开关及其子功能。按 A 直接切换开关状态，
+// 关闭总开关只是启动时不启用它们，各子开关的设置仍保留。
+static char hook_master_text[48] = "Hook 总开关";
+static char hook_savestates_text[48] = "即时存档";
+static char hook_vpak_text[48] = "虚拟手柄记忆卡";
+static char hook_screenshots_text[48] = "截图";
+static char hook_speed_text[48] = "慢动作";
+
+static void toggle_hook_option (menu_t *menu, void *arg) {
+    (void) arg;
+    rom_config_setting_set_hook_enabled(
+        menu->load.rom_path, &menu->load.rom_info,
+        !menu->load.rom_info.settings.hook_enabled);
     menu->browser.reload = true;
 }
-static component_context_menu_t set_savestate_spare_menu = {
-    .get_default_selection = get_rom_savestate_spare_current_selection,
-    .list = {
-    { .text = "保留 6 个空槽位（默认）", .action = set_savestate_spare_option, .arg = (void *) (6), .stay = true},
-    { .text = "保留 12 个空槽位", .action = set_savestate_spare_option, .arg = (void *) (12), .stay = true},
-    { .text = "保留 24 个空槽位", .action = set_savestate_spare_option, .arg = (void *) (24), .stay = true},
-    { .text = "保留 48 个空槽位", .action = set_savestate_spare_option, .arg = (void *) (48), .stay = true},
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
 
-static component_context_menu_t set_savestate_options_menu = {
-    .get_default_selection = get_rom_savestate_current_selection,
-    .list = {
-    { .text = "启用", .action = set_savestate_option, .arg = (void *) (true), .stay = true},
-    { .text = "禁用", .action = set_savestate_option, .arg = (void *) (false), .stay = true},
-    { .text = "保留空槽位数", .submenu = &set_savestate_spare_menu },
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
+static void toggle_savestate_option (menu_t *menu, void *arg) {
+    (void) arg;
+    bool enabled = !menu->load.rom_info.settings.savestates_enabled;
+    set_savestate_option(menu, (void *) (uintptr_t) enabled);
+}
 
-// SC64SS：端口条目的文本显示每个端口中插入了什么（vpak_ports_refresh，
-// 视图运行的每一帧都会调用，因此拔出或插入 pak 会立即显示）
-static char vpak_port_text[4][40] = { "Port 1", "Port 2", "Port 3", "Port 4" };
+static void toggle_vpak_option (menu_t *menu, void *arg) {
+    (void) arg;
+    bool enabled = !menu->load.rom_info.settings.vpak_enabled;
+    int port = enabled ? menu->load.rom_info.settings.vpak_port : 0;
+    set_vpak_option(menu, (void *) (uintptr_t) port);
+}
 
-static component_context_menu_t set_vpak_options_menu = {
-    .get_default_selection = get_rom_vpak_current_selection,
-    .list = {
-    { .text = vpak_port_text[0], .action = set_vpak_option, .arg = (void *) (1), .stay = true},
-    { .text = vpak_port_text[1], .action = set_vpak_option, .arg = (void *) (2), .stay = true},
-    { .text = vpak_port_text[2], .action = set_vpak_option, .arg = (void *) (3), .stay = true},
-    { .text = vpak_port_text[3], .action = set_vpak_option, .arg = (void *) (4), .stay = true},
-    { .text = "关闭", .action = set_vpak_option, .arg = (void *) (0), .stay = true},
-    { .text = "管理存档", .action = open_vpak_copy, .arg = (void *) (0x100)},
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
+static void toggle_screenshot_option (menu_t *menu, void *arg) {
+    (void) arg;
+    rom_config_setting_set_screenshots(
+        menu->load.rom_path, &menu->load.rom_info,
+        !menu->load.rom_info.settings.screenshots_enabled);
+    menu->browser.reload = true;
+}
 
-static component_context_menu_t set_slowmotion_options_menu = {
-    .get_default_selection = get_rom_slowmotion_current_selection,
+static void toggle_speed_option (menu_t *menu, void *arg) {
+    (void) arg;
+    bool enabled = menu->load.rom_info.settings.hook_borrowed;
+    set_slowmotion_option(menu, (void *) (uintptr_t) enabled);
+}
+
+static void hook_menu_refresh(menu_t *menu) {
+    const char *on = "开启";
+    const char *off = "关闭";
+    snprintf(hook_master_text, sizeof(hook_master_text), "Hook 总开关（%s）",
+             menu->load.rom_info.settings.hook_enabled ? on : off);
+    snprintf(hook_savestates_text, sizeof(hook_savestates_text), "即时存档（%s）",
+             menu->load.rom_info.settings.savestates_enabled ? on : off);
+    snprintf(hook_vpak_text, sizeof(hook_vpak_text), "虚拟手柄记忆卡（%s）",
+             menu->load.rom_info.settings.vpak_enabled ? on : off);
+    snprintf(hook_screenshots_text, sizeof(hook_screenshots_text), "截图（%s）",
+             menu->load.rom_info.settings.screenshots_enabled ? on : off);
+    snprintf(hook_speed_text, sizeof(hook_speed_text), "慢动作（%s）",
+             !menu->load.rom_info.settings.hook_borrowed ? on : off);
+}
+
+static component_context_menu_t set_hook_options_menu = {
     .list = {
-    { .text = "启用", .action = set_slowmotion_option, .arg = (void *) (true), .stay = true},
-    { .text = "禁用", .action = set_slowmotion_option, .arg = (void *) (false), .stay = true},
+    { .text = hook_master_text, .action = toggle_hook_option, .stay = true },
+    { .text = hook_savestates_text, .action = toggle_savestate_option, .stay = true },
+    { .text = hook_vpak_text, .action = toggle_vpak_option, .stay = true },
+    { .text = hook_screenshots_text, .action = toggle_screenshot_option, .stay = true },
+    { .text = hook_speed_text, .action = toggle_speed_option, .stay = true },
+    { .text = "快捷键", .action = open_hotkeys },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
@@ -1786,10 +1767,7 @@ static component_context_menu_t options_context_menu = { .list = {
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     { .text = "设为开机自动加载", .action = set_autoload_type },   // SC64SS：由它的框接管
 #endif
-    { .text = "即时存档功能", .submenu = &set_savestate_options_menu },
-    { .text = "虚拟手柄记忆卡", .submenu = &set_vpak_options_menu },
-    { .text = "慢动作", .submenu = &set_slowmotion_options_menu },
-    { .text = "快捷键与截图", .action = open_hotkeys },
+    { .text = "Hook 高级设置", .submenu = &set_hook_options_menu },
     { .text = "使用金手指", .submenu = &set_cheat_options_menu },
     { .text = "Datel 金手指编辑器", .action = open_datel_code_editor },
 #ifdef FEATURE_PATCHER_GUI_ENABLED
@@ -1845,27 +1823,6 @@ static int get_rom_cheat_override_current_selection (menu_t *menu) {
         (void *) (menu->load.rom_info.settings.cheats_enabled ? true : false));
 }
 
-static int get_rom_savestate_current_selection (menu_t *menu) {
-    return find_menu_item_index_by_arg(
-        &set_savestate_options_menu,
-        (void *) (menu->load.rom_info.settings.savestates_enabled ? true : false));
-}
-
-static int get_rom_savestate_spare_current_selection (menu_t *menu) {
-    return find_menu_item_index_by_arg(&set_savestate_spare_menu, (void *) (uintptr_t) menu->load.rom_info.settings.savestates_spare);
-}
-
-static int get_rom_vpak_current_selection (menu_t *menu) {
-    int port = menu->load.rom_info.settings.vpak_enabled ? menu->load.rom_info.settings.vpak_port : 0;
-    return find_menu_item_index_by_arg(&set_vpak_options_menu, (void *) (uintptr_t) port);
-}
-
-static int get_rom_slowmotion_current_selection (menu_t *menu) {
-    return find_menu_item_index_by_arg(
-        &set_slowmotion_options_menu,
-        (void *) (menu->load.rom_info.settings.hook_borrowed ? false : true));
-}
-
 #ifdef FEATURE_PATCHER_GUI_ENABLED
 static int get_rom_patch_override_current_selection (menu_t *menu) {
     return find_menu_item_index_by_arg(
@@ -1893,30 +1850,6 @@ static bool rom_has_enabled_cheats_available(menu_t *menu) {
     return generate_enabled_cheats_array(get_cheat_codes(), cheats) > 2;
 }
 
-// SC64SS：每个端口中插入了什么，显示在虚拟 Controller Pak 列表对应条目旁。真实的
-// Controller Pak 会将端口置灰（其选择会被拒绝）；Rumble Pak 或 Transfer Pak 仅
-// 作提示，因为该端口中的虚拟 pak 是面板的“拔出”用法（Beetle Adventure
-// Racing 在其他时候需要 Rumble Pak）；空端口也会提示，因为非 1 号端口
-// 需要在游戏启动时有控制器插入。
-static void vpak_ports_refresh (void) {
-    for (int p = 0; p < 4; p++) {
-        const char *note = "";
-        bool gray = false;
-        if (!joypad_is_connected((joypad_port_t) p)) {
-            note = "   未连接手柄";
-        } else {
-            switch (joypad_get_accessory_type((joypad_port_t) p)) {
-                case JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK: note = "   已插入手柄记忆卡"; gray = true; break;
-                case JOYPAD_ACCESSORY_TYPE_RUMBLE_PAK: note = "   已插入震动包"; break;
-                case JOYPAD_ACCESSORY_TYPE_TRANSFER_PAK: note = "   已插入传输包"; break;
-                default: break;
-            }
-        }
-        snprintf(vpak_port_text[p], sizeof(vpak_port_text[p]), "端口 %d%s", p + 1, note);
-        set_vpak_options_menu.list[p].gray = gray;
-    }
-}
-
 static void confirm_launch_with_cheats (menu_t *menu, void *arg) {
     (void)arg;
     boot_without_cheats = false;
@@ -1936,7 +1869,8 @@ static component_context_menu_t cheats_load_confirm_menu = { .list = {
 }};
 
 static void process (menu_t *menu) {
-    vpak_ports_refresh();
+    refresh_preview(menu);
+    hook_menu_refresh(menu);
     if (options_context_menu.row_selected >= 0) {
         options_last_row = options_context_menu.row_selected;   // SC64SS：页面返回时重新打开它的位置
     }
@@ -2000,19 +1934,13 @@ static void process (menu_t *menu) {
             show_extra_info_message = true;
         }
         sound_play_effect(SFX_SETTING);
-    } else if (menu->actions.settings) { // TODO: 实现 go_right/go_left 后改为使用它们
+    } else if (menu->actions.settings) {
         if (show_advanced_info_message) {
             show_advanced_info_message = false;
         } else {
             show_advanced_info_message = true;
         }
         sound_play_effect(SFX_SETTING);
-    } else if (menu->actions.go_right) {
-        iterate_art_image(menu, 1);
-        sound_play_effect(SFX_CURSOR);
-    } else if (menu->actions.go_left) {
-        iterate_art_image(menu, -1);
-        sound_play_effect(SFX_CURSOR);
     }
 }
 
@@ -2059,7 +1987,7 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "\n\n\n\t开发商：%.32s\n\t发行商：%.32s\n\t发行日期：%.10s\n\t玩家数：%s\n\t类型：%.24s\n",
+            "\n\n\n开发商：%.32s\n发行商：%.32s\n发行日期：%.10s\n玩家数：%s\n类型：%.24s\n",
             developers, publishers, release, players, genre
         );
 
@@ -2073,11 +2001,13 @@ static void draw (menu_t *menu, surface_t *d) {
             format_rom_expansion_pak_info(menu->load.rom_info.features.expansion_pak),
             format_rom_pak_feature_info(menu->load.rom_info.features.rumble_pak),
             format_rom_pak_feature_info(menu->load.rom_info.features.transfer_pak),
-            format_boolean_type(menu->load.rom_info.settings.savestates_enabled),
-            format_vpak_info(&menu->load.rom_info),
+            format_boolean_type(menu->settings.hook_enabled && menu->settings.hook_savestates_enabled &&
+                                menu->load.rom_info.settings.hook_enabled && menu->load.rom_info.settings.savestates_enabled),
+            format_vpak_info(menu),
             sc64ss_keys_text(sc64ss_key_effective(sc64ss_rom_key(menu, 0), menu->settings.ss_key_save, SC64SS_KEY_DEFAULT_SAVE), key_save_text, sizeof(key_save_text)),
             sc64ss_keys_text(sc64ss_key_effective(sc64ss_rom_key(menu, 1), menu->settings.ss_key_load, SC64SS_KEY_DEFAULT_LOAD), key_load_text, sizeof(key_load_text)),
             format_boolean_type(menu->load.rom_info.settings.cheats_enabled),
+            format_boolean_type(menu->load.rom_info.settings.patches_enabled),
             format_boolean_type(menu->load.rom_info.settings.clear_rdram_enabled)
         );
 
@@ -2090,7 +2020,7 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_CENTER, VALIGN_TOP,
-            "START：高级信息\n◀ 切换封面图片 ▶\n"
+            "START：高级信息\n"
         );
 
         ui_components_actions_bar_text_draw(
@@ -2099,8 +2029,12 @@ static void draw (menu_t *menu, surface_t *d) {
             "L｜Z：额外信息\nR：高级选项\n"
         );
 
-        if (boxart != NULL) {
-            ui_components_boxart_draw(boxart, -1, -1);
+        if (preview_image != NULL) {
+            ui_components_boxart_draw_bottom_center(
+                preview_image,
+                BOXART_X + BOXART_WIDTH / 2,
+                BOXART_Y + BOXART_HEIGHT
+            );
         }
 
         if (show_extra_info_message) {
@@ -2151,6 +2085,7 @@ static void draw (menu_t *menu, surface_t *d) {
             );
         }
 
+        hook_menu_refresh(menu);
         ui_components_context_menu_draw(&options_context_menu);
         ui_components_context_menu_draw(&cheats_load_confirm_menu);
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
@@ -2297,10 +2232,13 @@ static void load (menu_t *menu) {
     // （引擎的异常路径带有常驻 hook）；两者都需要
     // 扩展 pak。有代码时，引擎位于经典的 0x807C5C00；
     // 仅存档状态时，它可放入异常向量页（cheats.c）。
+    bool ce_hook = menu->settings.hook_enabled && menu->load.rom_info.settings.hook_enabled;
     bool ce_cheats = is_memory_expanded() &&
         menu->load.rom_info.settings.cheats_enabled && !boot_without_cheats;
-    bool ce_states = is_memory_expanded() && menu->load.rom_info.settings.savestates_enabled;
-    bool ce_vpak = is_memory_expanded() && menu->load.rom_info.settings.vpak_enabled;
+    bool ce_states = ce_hook && menu->settings.hook_savestates_enabled &&
+        is_memory_expanded() && menu->load.rom_info.settings.savestates_enabled;
+    bool ce_vpak = ce_hook && menu->settings.hook_vpak_enabled &&
+        is_memory_expanded() && menu->load.rom_info.settings.vpak_enabled;
     // SC64SS：快捷键（ROM 自身设置，否则菜单设置，否则内置）和截图
     // 键；仅设置截图键也会像存档状态那样启用该例程
     uint16_t ce_key_save = sc64ss_key_effective(sc64ss_rom_key(menu, 0), menu->settings.ss_key_save, SC64SS_KEY_DEFAULT_SAVE);
@@ -2308,7 +2246,8 @@ static void load (menu_t *menu) {
     uint16_t ce_key_panel = sc64ss_key_effective(sc64ss_rom_key(menu, 2), menu->settings.ss_key_panel, SC64SS_KEY_DEFAULT_PANEL);
     uint16_t ce_key_step = sc64ss_key_effective(sc64ss_rom_key(menu, 3), menu->settings.ss_key_step, SC64SS_KEY_DEFAULT_STEP);
     uint16_t ce_key_shot = sc64ss_key_effective(sc64ss_rom_key(menu, 4), menu->settings.ss_key_shot, "");
-    bool ce_shots = is_memory_expanded() && (ce_key_shot != 0);
+    bool ce_shots = ce_hook && menu->settings.hook_screenshots_enabled &&
+        is_memory_expanded() && menu->load.rom_info.settings.screenshots_enabled && (ce_key_shot != 0);
     if (menu->load.rom_info.libdragon_old && (ce_states || ce_vpak || ce_shots)) {
         // SC64SS：早于其自带启动代码的 libdragon 入口代码会将游戏的
         // 异常向量复制到例程的通道上；安装该例程后游戏无法启动
@@ -2441,7 +2380,10 @@ static void load (menu_t *menu) {
     // 监视器按每次操作借用 hook 的位置，存档状态和虚拟 pak 均如此
     // （监视器从卡带提供 pak）。代码需要经典布局。
     // Slow motion 选项（ROM ini 中的 hook_borrowed=0）会保留常驻 hook。
-    bool ce_borrowed = (ce_states || ce_vpak || ce_shots) && menu->load.rom_info.settings.hook_borrowed && !ce_codes && !ce_resident_title;
+    bool ce_speed_enabled = menu->settings.hook_speed_enabled &&
+        !menu->load.rom_info.settings.hook_borrowed;
+    bool ce_borrowed = (ce_states || ce_vpak || ce_shots) &&
+        (!ce_speed_enabled) && !ce_codes && !ce_resident_title;
     if (!ce_borrowed && (ce_states || ce_vpak || ce_shots) && !ce_codes && !ce_resident_title && sc64ss_full_ram_title(&menu->load.rom_info)) {
         ce_borrowed = true;                   // 常驻 hook 的位置属于此游戏的 RAM：因此使用借用引擎，无论旧 ini 怎么写
         debugf("SC64SS: %.4s uses all of the Expansion Pak: the borrowed engine, whatever the ini says\n", menu->load.rom_info.game_code);
@@ -2478,7 +2420,7 @@ static void load (menu_t *menu) {
                 // 布局与任何游戏相同：除非 Slow motion 选项让 hook 常驻
                 // （或代码需要经典引擎），否则为借用；此时借用监视器
                 // 从卡带闪存运行，其暂存文件位于卡上
-                ce_borrowed = (menu->load.rom_info.settings.hook_borrowed || sc64ss_full_ram_title(&menu->load.rom_info)) &&
+                ce_borrowed = ((!ce_speed_enabled) || sc64ss_full_ram_title(&menu->load.rom_info)) &&
                               !ce_codes && !ce_resident_title && SC64SS_HOOK64_CB_PRESENT;   // （被拒绝的标题：无论旧 ini 怎么写都使用借用模式）
                 if (ce_lp_alt && SC64SS_HOOK64_ALT_PRESENT && !ce_codes && !ce_borrowed) {
                     ce_borrowed = true;               // 备用布局需要卡带监视器：因此使用借用引擎，无论 ini 怎么写
@@ -2851,15 +2793,7 @@ static void load (menu_t *menu) {
 }
 
 static void deinit (void) {
-    ui_components_boxart_free(boxart);
-    boxart = NULL;
-    current_art_image_index = 0;
-    art_images_scanned = false;
-
-    // 清除可用性缓存
-    for (uint16_t i = 0; i < art_image_filename_cache_length; i++) {
-        art_image_available[i] = false;
-    }
+    clear_preview();
 }
 
 
@@ -2965,15 +2899,7 @@ void view_load_rom_init (menu_t *menu) {
     // 详情界面都会设置封面图和选项菜单。
     if (!menu->load_pending.rom_file) {
 #endif
-        current_art_image_index = 0;
-        boxart = ui_components_boxart_init_for_rom_path(
-            menu->load.rom_path ? path_get(menu->load.rom_path) : NULL,
-            menu->storage_prefix,
-            menu->load.rom_info.game_code,
-            menu->load.rom_info.title,
-            IMAGE_BOXART_FRONT,
-            menu->settings.preview_enabled
-        );
+        load_initial_preview(menu);
         ui_components_context_menu_init(&options_context_menu);
         if (options_reopen) {   // SC64SS：从选项菜单打开的页面返回：再次显示菜单并定位到该行
             options_reopen = false;

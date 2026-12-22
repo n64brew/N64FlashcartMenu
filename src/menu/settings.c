@@ -43,6 +43,11 @@ static settings_t init = {
     .wrap_file_list_scrolling = true,
     .show_full_rom_descriptions = false,
     .shadow_cpak_enabled = false,
+    .hook_enabled = true,
+    .hook_savestates_enabled = true,
+    .hook_vpak_enabled = true,
+    .hook_screenshots_enabled = true,
+    .hook_speed_enabled = true,
     /* SC64SS: 存档状态快捷键 */
     .ss_key_save = "L+R+Up",
     .ss_key_load = "L+R+Down",
@@ -155,6 +160,16 @@ void settings_load (settings_t *settings) {
         ini_get_bool(ini, "menu", "show_full_rom_descriptions", init.show_full_rom_descriptions);
     settings->shadow_cpak_enabled =
         ini_get_bool(ini, "menu", "shadow_cpak_enabled", init.shadow_cpak_enabled);
+    settings->hook_enabled =
+        ini_get_bool(ini, "menu", "hook_enabled", init.hook_enabled);
+    settings->hook_savestates_enabled =
+        ini_get_bool(ini, "menu", "hook_savestates_enabled", init.hook_savestates_enabled);
+    settings->hook_vpak_enabled =
+        ini_get_bool(ini, "menu", "hook_vpak_enabled", init.hook_vpak_enabled);
+    settings->hook_screenshots_enabled =
+        ini_get_bool(ini, "menu", "hook_screenshots_enabled", init.hook_screenshots_enabled);
+    settings->hook_speed_enabled =
+        ini_get_bool(ini, "menu", "hook_speed_enabled", init.hook_speed_enabled);
 
     /* SC64SS: 存档状态快捷键 */
     free(settings->ss_key_save);
@@ -221,6 +236,11 @@ void settings_save (settings_t *settings) {
     ini_set_bool(ini, "menu", "wrap_file_list_scrolling", settings->wrap_file_list_scrolling);
     ini_set_bool(ini, "menu", "show_full_rom_descriptions", settings->show_full_rom_descriptions);
     ini_set_bool(ini, "menu", "shadow_cpak_enabled", settings->shadow_cpak_enabled);
+    ini_set_bool(ini, "menu", "hook_enabled", settings->hook_enabled);
+    ini_set_bool(ini, "menu", "hook_savestates_enabled", settings->hook_savestates_enabled);
+    ini_set_bool(ini, "menu", "hook_vpak_enabled", settings->hook_vpak_enabled);
+    ini_set_bool(ini, "menu", "hook_screenshots_enabled", settings->hook_screenshots_enabled);
+    ini_set_bool(ini, "menu", "hook_speed_enabled", settings->hook_speed_enabled);
     // ini_set_bool(ini, "menu_beta_flag", "rumble_enabled", settings->rumble_enabled);
 
     /* SC64SS: 存档状态快捷键 */

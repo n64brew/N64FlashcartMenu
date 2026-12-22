@@ -32,6 +32,31 @@ static uint16_t item_max = 0;
 static int item_count = 0;
 static char row_text[LIST_ENTRIES][192];
 
+static void set_menu_next_mode(menu_t *menu, void *arg) {
+    menu_mode_t next_mode = (menu_mode_t) (arg);
+    menu->next_mode = next_mode;
+}
+
+static void open_virtual_paks(menu_t *menu, void *arg) {
+    (void) arg;
+    menu->vpak_view.check_code = 0;
+    menu->vpak_view.from_rom = false;
+    menu->next_mode = MENU_MODE_VIRTUAL_PAK;
+}
+
+static component_context_menu_t settings_context_menu = {
+    .list = {
+        { .text = "记忆卡管理", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CONTROLLER_PAKFS) },
+        { .text = "虚拟手柄记忆卡", .action = open_virtual_paks },
+        { .text = "菜单设置", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_SETTINGS_EDITOR) },
+        { .text = "时间(RTC)设置", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_RTC) },
+        { .text = "关于菜单", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CREDITS) },
+        { .text = "烧录卡信息", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_FLASHCART) },
+        { .text = "N64 系统信息", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_SYSTEM_INFO) },
+        COMPONENT_CONTEXT_MENU_LIST_END,
+    }
+};
+
 
 static void item_reset_selected(menu_t *menu) {
     item_count = bookkeeping_count(item_list, item_max);
@@ -76,6 +101,10 @@ static void item_carry(menu_t *menu, int target) {
 }
 
 static void process(menu_t *menu) {
+    if (ui_components_context_menu_process(menu, &settings_context_menu)) {
+        return;
+    }
+
     int step = menu->actions.go_fast ? LIST_FAST_STEP : 1;
 
     if (mode == LIST_MODE_REMOVE) {
@@ -114,7 +143,10 @@ static void process(menu_t *menu) {
         return;
     }
 
-    if(menu->actions.go_down) {
+    if (menu->actions.settings) {
+        ui_components_context_menu_show(&settings_context_menu);
+        sound_play_effect(SFX_SETTING);
+    } else if(menu->actions.go_down) {
         item_select(selected_item + step);
     } else if(menu->actions.go_up) {
         item_select(selected_item - step);
@@ -325,6 +357,8 @@ static void draw(menu_t *menu, surface_t *display) {
         );
     }
 
+    ui_components_context_menu_draw(&settings_context_menu);
+
     rdpq_detach_show();
 }
 
@@ -334,6 +368,7 @@ void view_favorite_init (menu_t *menu) {
     item_max = FAVORITES_COUNT;
     mode = LIST_MODE_BROWSE;
     selected_item = 0;
+    ui_components_context_menu_init(&settings_context_menu);
 
     item_reset_selected(menu);
 }
@@ -349,6 +384,7 @@ void view_history_init (menu_t *menu) {
     item_max = HISTORY_COUNT;
     mode = LIST_MODE_BROWSE;
     selected_item = 0;
+    ui_components_context_menu_init(&settings_context_menu);
 
     item_reset_selected(menu);
 }

@@ -192,12 +192,12 @@
  * @def BOXART_WIDTH_MAX
  * @brief Maximum width of the boxart image (pixels).
  */
-#define BOXART_WIDTH_MAX                (158)
+#define BOXART_WIDTH_MAX                (128)
 /**
  * @def BOXART_HEIGHT_MAX
  * @brief Maximum height of the boxart image (pixels).
  */
-#define BOXART_HEIGHT_MAX               (158)
+#define BOXART_HEIGHT_MAX               (128)
 
 /**
  * @def BOXART_X

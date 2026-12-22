@@ -153,13 +153,13 @@ static void draw (menu_t *menu, surface_t *d) {
     ui_components_main_text_draw(
         STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
-        "%s\n\n",
+        "\n%s",
         "烧录卡信息"
     );
 
     char info_text[512];
     snprintf(info_text, sizeof(info_text),
-             "\n类型：\t\t%s\nSD 卡（可用/总量）：\t%s\n固件版本：\t%s\n\n功能：\n  虚拟 64DD：\t%s\n  实时时钟（RTC）：\t%s\n  USB 调试：\t%s\n  自动 CIC：\t%s\n  区域检测：\t%s\n  存档回写：\t%s\n  自动固件更新：\t%s\n  快速 ROM 重启：\t%s\n  按钮：\t%s\n  诊断：\t%s",
+             "类型：\t\t%s\nSD 卡（可用/总量）：\t%s\n固件版本：\t%s\n\n功能：\n  虚拟 64DD：\t%s\n  实时时钟（RTC）：\t%s\n  USB 调试：\t%s\n  自动 CIC：\t%s\n  区域检测：\t%s\n  存档回写：\t%s\n  自动固件更新：\t%s\n  快速 ROM 重启：\t%s\n  按钮：\t%s\n  诊断：\t%s",
              format_cart_type(),
              format_sd_capacity(),
              format_cart_version(),

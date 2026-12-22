@@ -289,6 +289,10 @@ void sound_bgm_shutdown (void) {
     sound_bgm_unload();
 }
 
+bool sound_bgm_is_active (void) {
+    return bgm_loaded && bgm_mode != BGM_MODE_OFF && !bgm_suspended;
+}
+
 /**
  * @brief 启用或禁用音效。
  * 

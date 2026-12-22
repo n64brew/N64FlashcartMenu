@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""生成 SC64SS 游戏内面板使用的紧凑型中日韩字形表。"""
+"""生成 SC64SS 游戏内面板使用的 12x12 点阵字形表（WenQuanYi.ttf）。"""
 
 import ast
 import re
 from pathlib import Path
 
-from PIL import Image, ImageFont
+from PIL import Image, ImageDraw, ImageFont
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -14,8 +14,36 @@ VIEWER = Path(__file__).with_name("ff_view.c")
 HOOK = Path(__file__).with_name("hook.c")
 HEADER = Path(__file__).with_name("ss_font_cn.h")
 OUTPUT = ROOT / "src/menu/ss_cn_font.c"
-TTF = ROOT / "assets/fonts/default.ttf"
-ASCII_HEADER = Path(__file__).with_name("ss_font.h")
+TTF = ROOT / "assets/fonts/WenQuanYi.ttf"
+
+CELL_W = 12
+CELL_H = 12
+# WenQuanYi 的 unitsPerEm 为 1500，15px 时可见汉字约 12x11，能完整放入 12x12 网格。
+FONT_SIZE = 15
+THRESHOLD = 96
+
+
+def render_glyph(font, char):
+    image = Image.new("L", (CELL_W, CELL_H), 0)
+    draw = ImageDraw.Draw(image)
+    bbox = draw.textbbox((0, 0), char, font=font)
+    width = bbox[2] - bbox[0]
+    height = bbox[3] - bbox[1]
+    x = (CELL_W - width) // 2 - bbox[0]
+    y = (CELL_H - height) // 2 - bbox[1]
+    draw.text((x, y), char, font=font, fill=255)
+    rows = []
+    for y in range(CELL_H):
+        bits = 0
+        for x in range(CELL_W):
+            if image.getpixel((x, y)) >= THRESHOLD:
+                bits |= 1 << (CELL_W - 1 - x)
+        rows.append(bits << 4)
+    return rows
+
+
+def pack_rows(rows):
+    return [(rows[i] << 16) | rows[i + 1] for i in range(0, CELL_H, 2)]
 
 
 def main():
@@ -28,24 +56,10 @@ def main():
         key=ord,
     )
 
-    font = ImageFont.truetype(str(TTF), 12)
+    font = ImageFont.truetype(str(TTF), FONT_SIZE)
     records = []
     for char in characters:
-        mask = font.getmask(char)
-        width, height = mask.size
-        image = Image.new("L", (width, height))
-        image.putdata(list(mask))
-        image = image.resize((8, 8), Image.Resampling.LANCZOS)
-        rows = []
-        for y in range(8):
-            bits = 0
-            for x in range(8):
-                if image.getpixel((x, y)) >= 96:
-                    bits |= 0x80 >> x
-            rows.append(bits)
-        pairs = [(rows[i] << 24) | (rows[i + 1] << 16) | (rows[i + 2] << 8) | rows[i + 3]
-                 for i in range(0, 8, 4)]
-        records.append((ord(char), pairs))
+        records.append((ord(char), pack_rows(render_glyph(font, char))))
 
     header = HEADER.read_text(encoding="utf-8")
     header = re.sub(
@@ -56,26 +70,22 @@ def main():
     HEADER.write_text(header, encoding="utf-8", newline="\n")
 
     with OUTPUT.open("w", encoding="utf-8", newline="\n") as output:
-        output.write("/* 由 assets/fonts/default.ttf 按 12 像素栅格化，再缩为 8x8，并按 Unicode 码点排序。 */\n")
+        output.write("/* 由 assets/fonts/WenQuanYi.ttf 以 12x12 点阵生成，并按 Unicode 码点排序。 */\n")
         output.write('#include "../boot/hook/ss_font_cn.h"\n\n')
         output.write("const uint32_t sc64ss_cn_font[SS_CN_FONT_GLYPH_COUNT * SS_CN_FONT_WORDS_PER_GLYPH] __attribute__((aligned(16))) = {\n")
         for codepoint, pairs in records:
             values = ", ".join(f"0x{word:08X}u" for word in pairs)
             output.write(f"    0x{codepoint:08X}u, {values}, /* U+{codepoint:04X} */\n")
         output.write("};\n\n")
-        output.write("/* ss_font.h 中的 ASCII 8x8 字形，每个字按四行打包为一个字。 */\n")
-        output.write("const uint32_t sc64ss_ascii_font[64u * 2u] __attribute__((aligned(16))) = {\n")
-        ascii_source = ASCII_HEADER.read_text(encoding="utf-8")
-        glyph_rows = re.findall(r"\{\s*((?:0x[0-9A-Fa-f]{2}\s*,?\s*){8})\}", ascii_source)
-        if len(glyph_rows) != 64:
-            raise RuntimeError(f"expected 64 ASCII glyphs in {ASCII_HEADER}, found {len(glyph_rows)}")
-        for glyph in glyph_rows:
-            rows = [int(value, 16) for value in re.findall(r"0x([0-9A-Fa-f]{2})", glyph)]
-            words = [(rows[i] << 24) | (rows[i + 1] << 16) | (rows[i + 2] << 8) | rows[i + 3] for i in (0, 4)]
-            output.write("    " + ", ".join(f"0x{word:08X}u" for word in words) + ",\n")
+        output.write("/* ASCII 32..95 的 12x12 字形，每个字 6 个字。 */\n")
+        output.write("const uint32_t sc64ss_ascii_font[64u * SS_ASCII_FONT_WORDS_PER_GLYPH] __attribute__((aligned(16))) = {\n")
+        for codepoint in range(32, 96):
+            pairs = pack_rows(render_glyph(font, chr(codepoint)))
+            values = ", ".join(f"0x{word:08X}u" for word in pairs)
+            output.write(f"    {values}, /* 0x{codepoint:02X} */\n")
         output.write("};\n")
 
-    print(f"Generated {len(records)} glyphs ({len(records) * 12} bytes) from {TTF}")
+    print(f"Generated {len(records)} CJK glyphs ({len(records) * 28} bytes) and 64 ASCII glyphs from {TTF}")
 
 
 if __name__ == "__main__":

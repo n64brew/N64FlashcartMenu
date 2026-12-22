@@ -196,6 +196,8 @@ typedef struct {
 
     struct {
         bool cheats_enabled;        /**< 已启用金手指 */
+        bool hook_enabled;          /**< SC64SS：Hook 总开关（默认开启；关闭时停用存档状态、虚拟记忆卡和截图） */
+        bool screenshots_enabled;   /**< SC64SS：已完成截图的子开关（默认开启；还需设置截图快捷键） */
         bool savestates_enabled;    /**< SC64SS：已启用存档状态（默认关闭：使用槽位文件） */
         uint8_t savestates_spare;   /**< SC64SS：卡上在最后一个已用槽位之前保留的空槽位数量（除非 ini 另有说明，否则为 6；列表会随填充而增长） */
         bool vpak_enabled;          /**< SC64SS：虚拟手柄记忆卡（对数据库中的记忆卡用户默认开启） */
@@ -206,8 +208,8 @@ typedef struct {
         bool clear_rdram_enabled;   /**< 启动前将 RDRAM 清零（针对 BSS 初始化不完整 ROM 的变通方案） */
         char hotkey_save[32];       /**< SC64SS：此 ROM 自己的快速保存按键（"L+R+Up"；为空：使用菜单设置） */
         char hotkey_load[32];       /**< SC64SS：……快速读取 */
-        char hotkey_panel[32];      /**< SC64SS：……即时存档面板 */
-        char hotkey_step[32];       /**< SC64SS：……逐帧步进按键 */
+        char hotkey_panel[32];      /**< SC64SS：……Hook 总面板 */
+        char hotkey_step[32];       /**< SC64SS：……慢动作（逐帧步进）按键 */
         int hotkey_set[5];          /**< SC64SS：每个自有快捷键的全局设置计数（保存、读取、面板、逐帧、截图） */
         char screenshot_button[32]; /**< SC64SS：截图按键（为空：无） */
     } settings;                     /**< ROM 设置 */
@@ -337,6 +339,8 @@ rom_err_t rom_config_setting_set_cheats (path_t *path, rom_info_t *rom_info, boo
  * @param enabled true 以存档状态钩子启动 ROM，false 禁用
  * @return rom_err_t 错误码
  */
+rom_err_t rom_config_setting_set_hook_enabled (path_t *path, rom_info_t *rom_info, bool enabled);
+rom_err_t rom_config_setting_set_screenshots (path_t *path, rom_info_t *rom_info, bool enabled);
 rom_err_t rom_config_setting_set_savestates (path_t *path, rom_info_t *rom_info, bool enabled);
 rom_err_t rom_config_setting_set_savestates_spare (path_t *path, rom_info_t *rom_info, int spare);
 

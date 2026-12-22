@@ -917,6 +917,8 @@ static void extract_rom_info(match_t *match, rom_header_t *rom_header, rom_info_
     }
 
     rom_info->settings.cheats_enabled = false;
+    rom_info->settings.hook_enabled = true;
+    rom_info->settings.screenshots_enabled = true;
     rom_info->settings.savestates_enabled = false;
     rom_info->settings.savestates_spare = 6;
     // SC64SS: 对于数据库标记为使用控制器记忆卡的游戏，虚拟控制器记忆卡默认开启，
@@ -1171,6 +1173,8 @@ static void load_rom_config_from_file(path_t *path, rom_info_t *rom_info) {
     if (rom_config_ini) {
         // 通用
         rom_info->settings.cheats_enabled = ini_get_bool(rom_config_ini, "", "cheats_enabled", false);
+        rom_info->settings.hook_enabled = ini_get_bool(rom_config_ini, "", "hook_enabled", true);
+        rom_info->settings.screenshots_enabled = ini_get_bool(rom_config_ini, "", "screenshots_enabled", true);
         rom_info->settings.savestates_enabled = ini_get_bool(rom_config_ini, "", "savestates_enabled", false);
         int spare = ini_get_int(rom_config_ini, "", "savestates_spare", 6);   // SC64SS: 在卡上预留的空槽位
         rom_info->settings.savestates_spare = ((spare >= 1) && (spare <= 64)) ? spare : 6;
@@ -1334,6 +1338,16 @@ rom_err_t rom_config_override_tv_type (path_t *path, rom_info_t *rom_info, rom_t
 rom_err_t rom_config_setting_set_cheats (path_t *path, rom_info_t *rom_info, bool enabled) {
     rom_info->settings.cheats_enabled = enabled;
     return save_rom_config_setting_to_file(path, "", "cheats_enabled", enabled, false);
+}
+
+rom_err_t rom_config_setting_set_hook_enabled (path_t *path, rom_info_t *rom_info, bool enabled) {
+    rom_info->settings.hook_enabled = enabled;
+    return save_rom_config_setting_to_file(path, "", "hook_enabled", enabled, true);
+}
+
+rom_err_t rom_config_setting_set_screenshots (path_t *path, rom_info_t *rom_info, bool enabled) {
+    rom_info->settings.screenshots_enabled = enabled;
+    return save_rom_config_setting_to_file(path, "", "screenshots_enabled", enabled, true);
 }
 
 rom_err_t rom_config_setting_set_savestates (path_t *path, rom_info_t *rom_info, bool enabled) {

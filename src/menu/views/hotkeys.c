@@ -1,6 +1,6 @@
 /**
  * @file hotkeys.c
- * @brief 存档状态快捷键视图：快速存档、快速读档、即时存档面板、逐帧步进
+ * @brief 存档状态快捷键视图：快速存档、快速读档、Hook 总面板、慢动作
  *        和截图按键，可用于整个菜单或单个 ROM。
  * @ingroup view
  *
@@ -8,7 +8,7 @@
  * 松开所有按键则取消。ROM 自身的设置存于其 ini
  * （hotkey_save 等、screenshot_button）；菜单的设置存于 config.ini。
  * 快捷键可由一个或多个按键组成，且不能包含在另一个快捷键中
- * （逐帧步进按键除外：它只在面板的逐帧速度下生效）；快捷键被按住时
+ * （慢动作按键除外：它只在面板的逐帧速度下生效）；快捷键被按住时
  * 游戏永远收不到这些按键。拒绝 L + R + Start：原装手柄会将其识别为摇杆重置，
  * Start 会被报告为松开，因此此组合无法匹配。
  */
@@ -23,7 +23,7 @@
 
 enum { ROW_SAVE, ROW_LOAD, ROW_PANEL, ROW_STEP, ROW_SHOT, ROWS };
 
-static const char *row_names[ROWS] = { "快速存档", "快速读档", "即时存档面板", "逐帧步进", "截图" };
+static const char *row_names[ROWS] = { "快速存档", "快速读档", "Hook 总面板", "慢动作", "截图" };
 static const char *row_defaults[ROWS] = { SC64SS_KEY_DEFAULT_SAVE, SC64SS_KEY_DEFAULT_LOAD, SC64SS_KEY_DEFAULT_PANEL, SC64SS_KEY_DEFAULT_STEP, "" };
 static const char *row_ids[ROWS] = { "hotkey_save", "hotkey_load", "hotkey_panel", "hotkey_step", "screenshot_button" };
 static const char *row_set_ids[ROWS] = { "hotkey_save_set", "hotkey_load_set", "hotkey_panel_set", "hotkey_step_set", "screenshot_button_set" };
@@ -136,16 +136,11 @@ static const char *check_mask (menu_t *menu, int r, uint16_t m) {
         return "L + R + Start 是原装手柄的\n摇杆重置组合，游戏无法收到此按键。";
     }
     if (r == ROW_STEP) {
-        // 逐帧步进仅在面板的逐帧速度下生效，可以与其他快捷键重叠；
-        // 但不能与截图按键重叠，因为逐帧时轻按截图键也会触发截图。
-        uint16_t sm = row_mask(menu, ROW_SHOT);
-        if (sm && (((sm & m) == m) || ((sm & m) == sm))) {
-            return "逐帧步进按键与截图按键重叠。\n请为它们设置不同的按键。";
-        }
+        // 慢动作按键（逐帧步进）仅在面板的逐帧速度下生效，可以与其他快捷键（含截图）重叠。
         return NULL;
     }
     for (int o = ROW_SAVE; o <= ROW_SHOT; o++) {
-        uint16_t om = ((o == ROW_STEP) && (r != ROW_SHOT)) ? 0 : row_mask(menu, o);
+        uint16_t om = (o == ROW_STEP) ? 0 : row_mask(menu, o);
         if ((o != r) && om && (((om & m) == m) || ((om & m) == om))) {
             return "该组合与其他快捷键重叠，\n请设置互不包含的按键组合。";
         }

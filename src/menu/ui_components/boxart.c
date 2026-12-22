@@ -118,42 +118,50 @@ component_boxart_t *ui_components_boxart_init(const char *storage_prefix, const 
     return boxart;
 }
 
+component_boxart_t *ui_components_boxart_init_local_for_rom_path(const char *rom_path) {
+    if (!rom_path || !*rom_path) return NULL;
+    path_t *source = path_create(rom_path);
+    if (!source) return NULL;
+    char *filename = strdup(path_last_get(source));
+    path_t *candidate = path_clone(source);
+    if (!filename || !candidate) {
+        free(filename);
+        path_free(candidate);
+        path_free(source);
+        return NULL;
+    }
+    path_pop(candidate);
+    path_push(candidate, (char *)"boxart");
+    path_push(candidate, filename);
+    path_ext_replace(candidate, (char *)"png");
+    component_boxart_t *b = ui_components_boxart_init_png_path(path_get(candidate));
+    free(filename);
+    path_free(candidate);
+    path_free(source);
+    if (b && b->state == BOXART_STATE_FAILED) {
+        ui_components_boxart_free(b);
+        return NULL;
+    }
+    return b;
+}
+
 component_boxart_t *ui_components_boxart_init_for_rom_path(
     const char *rom_path, const char *storage_prefix, const char *game_code,
     const char *rom_title, file_image_type_t current_image_view, bool preview_enabled) {
     if (preview_enabled && rom_path && *rom_path &&
         current_image_view == IMAGE_BOXART_FRONT) {
-        path_t *source = path_create(rom_path);
-        if (source) {
-            char *filename = strdup(path_last_get(source));
-            path_t *candidate = path_clone(source);
-            if (filename && candidate) {
-                path_pop(candidate);
-                path_push(candidate, (char *)"boxart");
-                path_push(candidate, filename);
-                path_ext_replace(candidate, (char *)"png");
-                component_boxart_t *b = ui_components_boxart_init_png_path(path_get(candidate));
-                free(filename);
-                path_free(candidate);
-                path_free(source);
-                if (b) {
-                    path_t *fallback = ui_components_boxart_art_image_path(
-                        storage_prefix, game_code, rom_title, current_image_view);
-                    if (fallback) {
-                        b->fallback_image_path = strdup(path_get(fallback));
-                        path_free(fallback);
-                    }
-                    return b;
-                }
-                goto art_fallback;
+        component_boxart_t *b = ui_components_boxart_init_local_for_rom_path(rom_path);
+        if (b) {
+            path_t *fallback = ui_components_boxart_art_image_path(
+                storage_prefix, game_code, rom_title, current_image_view);
+            if (fallback) {
+                b->fallback_image_path = strdup(path_get(fallback));
+                path_free(fallback);
             }
-            free(filename);
-            path_free(candidate);
-            path_free(source);
+            return b;
         }
     }
 
-art_fallback:
     return ui_components_boxart_init(storage_prefix, game_code, rom_title, current_image_view);
 }
 
@@ -222,22 +230,22 @@ void ui_components_boxart_draw(component_boxart_t *b, int opt_x, int opt_y) {
     }
 }
 
-void ui_components_boxart_draw_bottom_center(component_boxart_t *b, int center_x, int opt_y) {
-    if (!b || !b->image || b->image->width == 0 || b->image->height == 0) {
+void ui_components_boxart_draw_bottom_center(surface_t *img, int center_x, int opt_y) {
+    if (!img || img->width == 0 || img->height == 0) {
         return;
     }
 
-    float scale = (float)BOXART_WIDTH_MAX / b->image->width;
-    int scaled_height = (int)(b->image->height * scale + 0.5f);
+    float scale = (float)BOXART_WIDTH_MAX / img->width;
+    int scaled_height = (int)(img->height * scale + 0.5f);
     int bottom_y = opt_y < 0 ? BOXART_Y + BOXART_HEIGHT : opt_y;
     int x = center_x - BOXART_WIDTH_MAX / 2;
     int y = bottom_y - scaled_height;
 
     rdpq_mode_push();
-        rdpq_set_mode_copy(true);
-        rdpq_tex_blit(b->image, x, y, &(rdpq_blitparms_t) {
-            .scale_x = scale,
-            .scale_y = scale,
-        });
+    rdpq_set_mode_copy(false);
+    rdpq_tex_blit(img, x, y, &(rdpq_blitparms_t) {
+        .scale_x = scale,
+        .scale_y = scale,
+    });
     rdpq_mode_pop();
 }

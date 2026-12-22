@@ -264,7 +264,7 @@ static void draw(menu_t *menu, surface_t *d) {
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "\n\n\n\t开发商：%.32s\n\t发行商：%.32s\n\t发行日期：%.10s\n\t玩家数：%s\n\t类型：%.24s\n",
+            "\n\n\n开发商：%.32s\n发行商：%.32s\n发行日期：%.10s\n玩家数：%s\n类型：%.24s\n",
             developers,
             publishers,
             release,

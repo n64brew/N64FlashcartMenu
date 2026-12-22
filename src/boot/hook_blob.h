@@ -6,7 +6,7 @@
 
 #define SC64SS_HOOK_ADDRESS (0x807D0000UL)
 #define SC64SS_HOOK_DEV (0)
-#define SC64SS_HOOK_CFG_OFFSET (0x1BAE0UL)   /* blob 中 hook_cfg 的偏移 */
+#define SC64SS_HOOK_CFG_OFFSET (0x1B7E0UL)   /* blob 中 hook_cfg 的偏移 */
 #define SC64SS_HOOK_CFG_MAGIC (0x43464731UL)
 #define SC64SS_HOOK_CFG_WORDS (48)
 
@@ -60,7 +60,7 @@
 #define SC64SS_CD_CTX_PI (0x1FFE0500UL)   /* 卡带借用模式：数据缓冲区中的读档收尾上下文 */
 #define SC64SS_CD_CFG_MIRROR_PI (0x1FFE0E00UL)   /* 卡带直连模式：数据缓冲区中的配置镜像（192 字节，其后为标志字） */
 #define SC64SS_HOOK_STAGING_LEN (0x20000UL)
-#define SC64SS_HOOK64_CFG_OFFSET (0x136F0UL)   /* 卡带直连 blob 中 hook_cfg 的偏移 */
+#define SC64SS_HOOK64_CFG_OFFSET (0x133B0UL)   /* 卡带直连 blob 中 hook_cfg 的偏移 */
 #define SC64SS_HOOK64_PRESENT (1)   /* 1 表示已将卡带直连 blob 编入菜单 */
 
 extern const uint32_t sc64ss_hook64_blob[];

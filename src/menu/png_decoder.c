@@ -8,6 +8,7 @@
 #include <libdragon.h>
 #include <libspng/spng/spng.h>
 #include "png_decoder.h"
+#include "sound.h"
 #include "utils/fs.h"
 
 /** @brief PNG 文件信息结构体。 */
@@ -271,8 +272,10 @@ void png_decoder_poll (void) {
         return;
     }
     uint32_t t0 = get_ticks();
+    // 背景音乐解码同样在 CPU 上运行；播放时给图片解码更小的每帧预算，避免列表操作掉帧。
+    uint32_t budget_ms = sound_bgm_is_active() ? 3u : 9u;
     while (png_decoder_row()) {
-        if (TICKS_DISTANCE(t0, get_ticks()) > TICKS_FROM_MS(9)) {
+        if (TICKS_DISTANCE(t0, get_ticks()) > TICKS_FROM_MS(budget_ms)) {
             break;
         }
     }

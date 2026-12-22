@@ -86,6 +86,13 @@ typedef struct {
     /** @brief 为实体手柄记忆卡启用按游戏自动映射的 SD 卡镜像 */
     bool shadow_cpak_enabled;
 
+    /** @brief SC64SS：所有游戏的 Hook 全局总控与三个子功能的全局开关 */
+    bool hook_enabled;
+    bool hook_savestates_enabled;
+    bool hook_vpak_enabled;
+    bool hook_screenshots_enabled;
+    bool hook_speed_enabled;
+
     /** @brief 启动 ROM 时保持 Joybus RTC 运行（保存到配置文件） */
     bool joybus_rtc_enabled;
 

@@ -93,7 +93,7 @@ static void draw(menu_t *menu, surface_t *d) {
     ui_components_main_text_draw(
         STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
-        "%s",
+        "\n%s",
         "N64 系统信息"
     );
 

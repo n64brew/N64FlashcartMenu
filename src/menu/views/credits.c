@@ -55,7 +55,7 @@ static void draw(menu_t *menu, surface_t *d) {
     ui_components_main_text_draw(
         STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
-        "%s",
+        "\n%s",
         "菜单信息"
     );
 
@@ -73,7 +73,7 @@ static void draw(menu_t *menu, surface_t *d) {
         "\thttps://github.com/Polprzewodnikowy/N64FlashcartMenu\n"
         "\n"
         "%s：\n"
-        "\tRobin Jones / NetworkFusion\n"
+        "\tRobin Jones / NetworkFusion / John Steinmeyer\n"
         "\tMateusz Faderewski / Polprzewodnikowy\n"
         "%s：\n"
         "\t%s\n"

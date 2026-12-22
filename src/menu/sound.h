@@ -89,6 +89,9 @@ void sound_bgm_resume(void);
  */
 void sound_bgm_shutdown(void);
 
+/** @brief 背景音乐当前是否处于加载/播放状态（用于菜单控制后台解码预算）。 */
+bool sound_bgm_is_active(void);
+
 
 /**
  * @brief 设置背景音乐播放模式。

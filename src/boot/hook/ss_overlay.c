@@ -6,7 +6,6 @@
  * 绘制到该缓冲区，并通过自己的 SI 传输读取手柄。玩家离开面板后，游戏恢复运行，下一帧
  * 会自然覆盖我们绘制的内容。 */
 
-#include "ss_font.h"
 #include "ss_font_cn.h"
 
 #define STATE_OP_MENU   9u
@@ -249,28 +248,28 @@ static uint32_t ov_utf8_next(const uint8_t **text) {
 static void ov_text(const struct ov_screen *s, uint32_t x, uint32_t y, const char *str, uint32_t color) {
     uint32_t sc = s->scale;
     const uint8_t *text = (const uint8_t *)str;
+    const volatile uint32_t *ascii_font =
+        (const volatile uint32_t *)(OV_CN_FONT_ADDR + SS_CN_FONT_BYTES);
     while (*text) {
         uint32_t c = ov_utf8_next(&text);
-        uint32_t cn = c >= 0x80u;
-        const uint8_t *ascii = 0;
-        const volatile uint32_t *glyph = 0;
+        const volatile uint32_t *glyph;
         if (c < 0x80u) {
-            if ((c >= 97u) && (c <= 122u)) c -= 32u; /* 英文小写转大写；ROM 标题也可能含小写字母 */
+            if ((c >= 97u) && (c <= 122u)) c -= 32u;
             if ((c < 32u) || (c > 95u)) c = 63u;
-            ascii = font8x8[c - 32u];
+            glyph = ascii_font + (c - 32u) * SS_ASCII_FONT_WORDS_PER_GLYPH;
         } else {
             glyph = ov_cn_glyph(c);
         }
-        for (uint32_t gy = 0; gy < 8u; gy++) {
-            uint32_t bits = cn ? ((glyph[gy / 4u] >> (24u - 8u * (gy & 3u))) & 0xFFu) : ascii[gy];
-            for (uint32_t gx = 0; gx < 8u; gx++) {
-                if (!(bits & (0x80u >> gx))) continue;
+        for (uint32_t gy = 0; gy < SS_FONT_H; gy++) {
+            uint32_t row = (glyph[gy >> 1] >> ((gy & 1u) ? 0u : 16u)) & 0xFFFFu;
+            for (uint32_t gx = 0; gx < SS_FONT_W; gx++) {
+                if (!(row & (0x8000u >> gx))) continue;
                 for (uint32_t dy = 0; dy < sc; dy++) {
                     for (uint32_t dx = 0; dx < sc; dx++) ov_px(s, x + gx * sc + dx, y + gy * sc + dy, color);
                 }
             }
         }
-        x += 7u * sc;
+        x += SS_FONT_W * sc;
     }
 }
 
@@ -299,13 +298,13 @@ static char *ov_dec(char *d, uint32_t v) {
 
 /* 根据 SC64 RTC 的两个字生成“20YY-MM-DD HH:MM”；时钟不可用时显示“无时钟”。 */
 static void ov_stamp_text(char *d, uint32_t date, uint32_t time) {
-    uint32_t year = (date >> 16) & 0xFFu, month = (date >> 8) & 0xFFu, day = date & 0xFFu;
+    uint32_t month = (date >> 8) & 0xFFu, day = date & 0xFFu;
     uint32_t hour = (time >> 16) & 0xFFu, minute = (time >> 8) & 0xFFu;
     if ((date == 0) || (month == 0) || (month > 0x12u) || (day == 0) || (day > 0x31u)) {
         ov_cat(d, "无时钟");
         return;
     }
-    d = ov_cat(d, "20"); d = ov_num2(d, year); *d++ = '-'; d = ov_num2(d, month); *d++ = '-'; d = ov_num2(d, day);
+    d = ov_num2(d, month); *d++ = '-'; d = ov_num2(d, day);
     *d++ = ' '; d = ov_num2(d, hour); *d++ = ':'; d = ov_num2(d, minute); *d = 0;
 }
 
@@ -355,9 +354,10 @@ static void thumb_store(uint32_t slot_base) {
     pi_dma((uint32_t)(uintptr_t)thumb_buf, slot_base + STATE_THUMB_OFF, THUMB_BYTES, 1u);
 }
 
+#define THUMB_DRAW_W (THUMB_W / 2u)
+#define THUMB_DRAW_H (THUMB_H / 2u)
 #if SC64SS_CARD_DIRECT
-/* 卡带直连模式：从高亮存档文件中读取缩略图（sd_read_head 已定位文件）；
- * 通过 8 KiB 中转缓冲区分段读取缩略图扇区。 */
+/* 卡带直连模式：从高亮存档文件中读取缩略图并缩小一半绘制。 */
 static void thumb_draw(const struct ov_screen *s, uint32_t slot_base, uint32_t x0, uint32_t y0) {
     (void) slot_base;
     const vu32 *src = (const vu32 *)(0xA0000000u | ((uint32_t)(uintptr_t)bounce_buf & 0x1FFFFFFFu));
@@ -368,40 +368,35 @@ static void thumb_draw(const struct ov_screen *s, uint32_t slot_base, uint32_t x
         uint32_t cnt = part ? (THUMB_BYTES - sizeof(bounce_buf)) : sizeof(bounce_buf);
         dcache_writeback_all();
         if (!cd_xfer(STATE_THUMB_OFF / 512u + b0 / 512u, (uint32_t)(uintptr_t)bounce_buf, (cnt + 511u) / 512u, 0)) return;
-        for (uint32_t y = 0; y < THUMB_H; y++) {
+        for (uint32_t y = 0; y < THUMB_H; y += 2u) {
             for (uint32_t x = 0; x < THUMB_W; x += 2u) {
                 uint32_t b = (y * THUMB_W + x) * 2u;
                 if ((b < b0) || (b >= b0 + cnt)) continue;
-                uint32_t w = src[(b - b0) / 4u];
-                uint32_t p0 = w >> 16, p1 = w & 0xFFFFu;
-                uint32_t c0 = p0, c1 = p1;
+                uint32_t p0 = src[(b - b0) / 4u] >> 16;
+                uint32_t c0 = p0;
                 if (s->bpp == 4u) {
                     c0 = ((((p0 >> 11) & 31u) * 255u / 31u) << 24) | ((((p0 >> 6) & 31u) * 255u / 31u) << 16) | ((((p0 >> 1) & 31u) * 255u / 31u) << 8) | 0xFFu;
-                    c1 = ((((p1 >> 11) & 31u) * 255u / 31u) << 24) | ((((p1 >> 6) & 31u) * 255u / 31u) << 16) | ((((p1 >> 1) & 31u) * 255u / 31u) << 8) | 0xFFu;
                 }
-                ov_rect(s, x0 + x * sc, y0 + y * sc, sc, sc, c0);
-                ov_rect(s, x0 + (x + 1u) * sc, y0 + y * sc, sc, sc, c1);
+                ov_rect(s, x0 + (x / 2u) * sc, y0 + (y / 2u) * sc, sc, sc, c0);
             }
         }
     }
 }
 #else
-/* 将卡带 SDRAM 中的存档缩略图直接绘制到屏幕。 */
+/* 将卡带 SDRAM 中的存档缩略图缩小一半绘制到屏幕。 */
 static void thumb_draw(const struct ov_screen *s, uint32_t slot_base, uint32_t x0, uint32_t y0) {
     uint32_t src = 0xA0000000u | (slot_base + STATE_THUMB_OFF);
     uint32_t sc = s->scale;
-    for (uint32_t y = 0; y < THUMB_H; y++) {
+    for (uint32_t y = 0; y < THUMB_H; y += 2u) {
         for (uint32_t x = 0; x < THUMB_W; x += 2u) {
             uint32_t w;
             if (!pio_read(src + (y * THUMB_W + x) * 2u, &w)) return;
-            uint32_t p0 = w >> 16, p1 = w & 0xFFFFu;
-            uint32_t c0 = p0, c1 = p1;
+            uint32_t p0 = w >> 16;
+            uint32_t c0 = p0;
             if (s->bpp == 4u) {
                 c0 = ((((p0 >> 11) & 31u) * 255u / 31u) << 24) | ((((p0 >> 6) & 31u) * 255u / 31u) << 16) | ((((p0 >> 1) & 31u) * 255u / 31u) << 8) | 0xFFu;
-                c1 = ((((p1 >> 11) & 31u) * 255u / 31u) << 24) | ((((p1 >> 6) & 31u) * 255u / 31u) << 16) | ((((p1 >> 1) & 31u) * 255u / 31u) << 8) | 0xFFu;
             }
-            ov_rect(s, x0 + x * sc, y0 + y * sc, sc, sc, c0);
-            ov_rect(s, x0 + (x + 1u) * sc, y0 + y * sc, sc, sc, c1);
+            ov_rect(s, x0 + (x / 2u) * sc, y0 + (y / 2u) * sc, sc, sc, c0);
         }
     }
 }
@@ -424,7 +419,7 @@ static void menu_footer(const struct ov_screen *s, uint32_t x0, uint32_t y0, uin
 static void menu_rom_title(char *d) {
     uint32_t w;
     char *p = d;
-    for (uint32_t i = 0; i < 5u; i++) {
+    for (uint32_t i = 0; i < 3u; i++) {
         if (!pio_read(0xB0000020u + 4u * i, &w)) break;
         for (uint32_t k = 0; k < 4u; k++) {
             char c = (char)((w >> (24u - 8u * k)) & 0xFFu);
@@ -484,11 +479,11 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
     uint32_t x0 = 24u * sc, y0 = 20u * sc, w = s.vis - 48u * sc, h = s.height - 40u * sc;
     /* 计算标题和页脚之间可容纳的存档行数。若缓冲区延伸到 RAM 顶部并被 hook 区域截短
      *（如《Pokemon Stadium 2》的 640x480 缓冲区），只能显示五行，而非完整画面的八行；否则列表会溢出面板。 */
-    uint32_t vrows = (h > 62u * sc) ? ((h - 48u * sc) / (14u * sc)) : 1u;
+    uint32_t vrows = (h > 68u * sc) ? ((h - 54u * sc) / (14u * sc)) : 1u;
     if (vrows > MENU_MAX_ROWS) vrows = MENU_MAX_ROWS;
     uint32_t white = ov_rgb(&s, 240, 240, 240), grey = ov_rgb(&s, 150, 150, 160), hi = ov_rgb(&s, 255, 220, 60);
     uint32_t dark = ov_rgb(&s, 16, 24, 64), red = ov_rgb(&s, 240, 80, 60);
-    uint32_t tx = x0 + w - (THUMB_W + 8u) * sc, ty = y0 + 30u * sc;
+    uint32_t tx = x0 + w - (THUMB_DRAW_W + 8u) * sc, ty = y0 + 36u * sc;
 
     /* 只有能够在之后恢复画面时才会调暗背景：高分辨率画面可能大于暂存区，游戏不会重绘最外侧的行和列
      *（如《恶魔城：暗影之王》），若将其调暗，屏幕边缘会一直闪烁，直到显示模式改变。 */
@@ -496,7 +491,7 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
     menu_draw_frame(&s, x0, y0, w, h);
     menu_rom_title(title);
     ov_text(&s, x0 + 8u * sc, y0 + 8u * sc, "即时存档", white);
-    ov_text(&s, x0 + 8u * sc, y0 + 8u * sc + 10u * sc, title, grey);
+    ov_text(&s, x0 + 8u * sc, y0 + 20u * sc, title, grey);
 
     /* 列表对应存储卡中的该游戏存档文件，每次显示 MENU_MAX_ROWS 行。日期和时间来自索引；
      * 缩略图从缓存该存档的卡带槽读取；若存档仅在存储卡上，则从文件头读入临时缓冲区。 */
@@ -515,21 +510,21 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
     for (;;) {
         if (sd_state == 1u) sd_service();        /* 存档镜像仍在传输时继续处理 */
         if (redraw) {
-            ov_rect(&s, x0 + 2u * sc, y0 + 28u * sc, w - 4u * sc, h - 30u * sc, dark);
+            ov_rect(&s, x0 + 2u * sc, y0 + 34u * sc, w - 4u * sc, h - 36u * sc, dark);
             {   /* 页签位于标题的第二行 */
-                uint32_t tabx = x0 + w - 8u * sc - 7u * sc * 11u;
-                ov_rect(&s, tabx, y0 + 18u * sc, 7u * sc * 11u, 8u * sc, dark);
-                ov_text(&s, tabx, y0 + 18u * sc, "存档", page ? grey : hi);
-                ov_text(&s, tabx + 7u * sc * 4u, y0 + 18u * sc, "游戏", page ? hi : grey);
+                uint32_t tabx = x0 + w - 8u * sc - SS_FONT_W * sc * 6u;
+                ov_rect(&s, tabx, y0 + 20u * sc, SS_FONT_W * sc * 6u, SS_FONT_H * sc, dark);
+                ov_text(&s, tabx, y0 + 20u * sc, "存档", page ? grey : hi);
+                ov_text(&s, tabx + SS_FONT_W * sc * 3u, y0 + 20u * sc, "游戏", page ? hi : grey);
             }
             card_info(cur, &cst, 0, 0);
             if (page == 0) {
                 if (cur < top) top = cur;
                 if (cur >= top + vrows) top = cur + 1u - vrows;
                 uint32_t empties = card_empties(n, SLX_NONE);
-                if (n == 0) ov_text(&s, x0 + 8u * sc, y0 + 30u * sc, "本游戏未启用存档", grey);
+                if (n == 0) ov_text(&s, x0 + 8u * sc, y0 + 36u * sc, "本游戏未启用存档", grey);
                 for (uint32_t i = 0; i < vrows; i++) {
-                    uint32_t idx = top + i, st = 0, d = 0, t = 0, y = y0 + 30u * sc + i * 14u * sc;
+                    uint32_t idx = top + i, st = 0, d = 0, t = 0, y = y0 + 36u * sc + i * 14u * sc;
                     char *p = line;
                     if (idx >= n) {
                         if (n && (idx == n) && !empties) {   /* 列表末尾且没有剩余空位 */
@@ -538,20 +533,22 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
                         break;
                     }
                     card_info(idx, &st, &d, &t);
-                    p = ov_cat(p, (idx == cur) ? "> " : "  ");
-                    if (idx + 1u < 100u) *p++ = ' ';
-                    if (idx + 1u < 10u) *p++ = ' ';
+                    *p++ = (idx == cur) ? '>' : ' ';
                     p = ov_dec(p, idx + 1u);
-                    p = ov_cat(p, "  ");
+                    *p++ = ' ';
                     if (st & 0xFFu) {
                         ov_stamp_text(p, d, t);
-                        if (st & SLX_RESIDENT) ov_cat(p + 16u, " 慢动作");   /* 存档时启用了慢动作 */
+                        if (st & SLX_RESIDENT) {   /* 存档时启用了慢动作 */
+                            while (*p) p++;
+                            *p++ = '*';
+                            *p = 0;
+                        }
                     } else {
                         ov_cat(p, "空位");
                     }
                     ov_text(&s, x0 + 8u * sc, y, line, (idx == cur) ? hi : ((st & 0xFFu) ? white : grey));
                 }
-                ov_rect(&s, tx - 2u * sc, ty - 2u * sc, (THUMB_W + 4u) * sc, (THUMB_H + 4u) * sc, grey);
+                ov_rect(&s, tx - 2u * sc, ty - 2u * sc, (THUMB_DRAW_W + 4u) * sc, (THUMB_DRAW_H + 4u) * sc, grey);
                 uint32_t tsrc = 0;
                 if ((cst & 0xFFu) && (cst & 2u)) {
                     if (cst & 0xFF00u) {
@@ -566,18 +563,18 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
                 if (tsrc) {
                     thumb_draw(&s, tsrc, tx, ty);
                 } else {
-                    ov_rect(&s, tx, ty, THUMB_W * sc, THUMB_H * sc, dark);
-                    ov_text(&s, tx + 12u * sc, ty + 26u * sc, (cst & 0xFFu) ? "无截图" : "空位", grey);
+                    ov_rect(&s, tx, ty, THUMB_DRAW_W * sc, THUMB_DRAW_H * sc, dark);
+                    ov_text(&s, tx + ((cst & 0xFFu) ? 2u : 8u) * sc, ty + 9u * sc, (cst & 0xFFu) ? "无截图" : "空位", grey);
                 }
-                if ((30u + vrows * 14u + 30u + 8u) * sc <= h) {   /* 最后一行下方仍有空间 */
+                if ((36u + vrows * 14u + 36u) * sc <= h) {   /* 最后一行下方仍有空间 */
                     if (confirm == 4u) {
-                        ov_text(&s, x0 + 8u * sc, y0 + h - 30u * sc, "重启解锁更多存档", grey);
+                        ov_text(&s, x0 + 8u * sc, y0 + h - 32u * sc, "重启解锁更多存档", grey);
                     } else if (confirm == 6u) {
-                        ov_text(&s, x0 + 8u * sc, y0 + h - 30u * sc, "请启用本游戏存档", grey);
+                        ov_text(&s, x0 + 8u * sc, y0 + h - 32u * sc, "请启用本游戏存档", grey);
                     } else if (!confirm) {
                         char hk[80], kb[40];
                         ov_cat(ov_cat(ov_cat(ov_cat(hk, "存档 "), combo_text(hook_cfg.combo_save, kb)), "  读档 "), combo_text(hook_cfg.combo_load, kb));
-                        ov_text(&s, x0 + 8u * sc, y0 + h - 30u * sc, hk, grey);   /* 避开页脚区域（h - 18） */
+                        ov_text(&s, x0 + 8u * sc, y0 + h - 32u * sc, hk, grey);   /* 避开页脚区域（h - 18） */
                     }
                 }
                 const char *foot = (confirm == 1u) ? "覆盖？A是 B否" :
@@ -588,22 +585,22 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
                 char *p;
                 if (borrowed_mode()) {
                     /* 没有 hook 代码常驻：不冻结 VI，也不调整 DAC。 */
-                    ov_text(&s, x0 + 8u * sc, y0 + 30u * sc, "慢动作不可用", grey);
-                    ov_text(&s, x0 + 8u * sc, y0 + 44u * sc, "慢动作不可用", grey);
+                    ov_text(&s, x0 + 8u * sc, y0 + 36u * sc, "慢动作不可用", grey);
+                    ov_text(&s, x0 + 8u * sc, y0 + 50u * sc, "慢动作不可用", grey);
                 } else {
                     p = ov_cat(line, (grow == 0) ? "> 速度 < " : "  速度 < ");
                     p = ov_cat(p, speed_names[speed_sel]);
                     ov_cat(p, " >");
-                    ov_text(&s, x0 + 8u * sc, y0 + 30u * sc, line, (grow == 0) ? hi : white);
+                    ov_text(&s, x0 + 8u * sc, y0 + 36u * sc, line, (grow == 0) ? hi : white);
                     p = ov_cat(line, (grow == 1u) ? "> 音效 < " : "  音效 < ");
                     p = ov_cat(p, sound_names[slow_sound & 1u]);
                     ov_cat(p, " >");
-                    ov_text(&s, x0 + 8u * sc, y0 + 44u * sc, line, (grow == 1u) ? hi : white);
+                    ov_text(&s, x0 + 8u * sc, y0 + 50u * sc, line, (grow == 1u) ? hi : white);
                 }
-                    ov_text(&s, x0 + 8u * sc, y0 + 58u * sc, (grow == 2u) ? "> 菜单" : "  菜单", (grow == 2u) ? hi : white);
+                    ov_text(&s, x0 + 8u * sc, y0 + 64u * sc, (grow == 2u) ? "> 菜单" : "  菜单", (grow == 2u) ? hi : white);
                 p = ov_cat(line, (grow == 3u) ? "> 存档退出 " : "  存档退出 ");
                 ov_dec(p, cur + 1u);
-                ov_text(&s, x0 + 8u * sc, y0 + 72u * sc, line, (grow == 3u) ? hi : white);
+                ov_text(&s, x0 + 8u * sc, y0 + 78u * sc, line, (grow == 3u) ? hi : white);
                 if (pak_on) {
                     p = ov_cat(line, (grow == 4u) ? "> 记忆卡 < " : "  记忆卡 < ");
                     if (vpak_in) {
@@ -613,12 +610,12 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
                         p = ov_cat(p, "拔出");
                     }
                     ov_cat(p, " >");
-                    ov_text(&s, x0 + 8u * sc, y0 + 86u * sc, line, (grow == 4u) ? hi : white);
+                    ov_text(&s, x0 + 8u * sc, y0 + 92u * sc, line, (grow == 4u) ? hi : white);
                 }
                 p = ov_cat(line, (grow == gdel) ? "> 删除 " : "  删除 ");
                 ov_dec(p, cur + 1u);
-                ov_text(&s, x0 + 8u * sc, y0 + (pak_on ? 100u : 86u) * sc, line, (grow == gdel) ? hi : ((cst & 0xFFu) ? white : grey));
-                ov_text(&s, x0 + 8u * sc, y0 + (pak_on ? 114u : 100u) * sc, (grow == gcam) ? "> 镜头" : "  镜头", (grow == gcam) ? hi : white);
+                ov_text(&s, x0 + 8u * sc, y0 + (pak_on ? 106u : 92u) * sc, line, (grow == gdel) ? hi : ((cst & 0xFFu) ? white : grey));
+                ov_text(&s, x0 + 8u * sc, y0 + (pak_on ? 120u : 106u) * sc, (grow == gcam) ? "> 镜头" : "  镜头", (grow == gcam) ? hi : white);
                 if (confirm == 2u) {
                     menu_footer(&s, x0, y0, w, h, "退出？A是 B否", red);
                 } else if (confirm == 3u) {
@@ -629,14 +626,13 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
                     ov_cat(p, "？A是 B否");
                     menu_footer(&s, x0, y0, w, h, line, red);
                 } else {
-                    uint32_t hy = (pak_on ? 120u : 106u) + 14u * MENU_CAM_ROW;   /* 提示位于最后一行下方（查看器构建中最后一行为自由镜头；
-                                                                                   * 原提示只低 6 像素，与选项文字重叠了一半） */
+                    uint32_t hy = (pak_on ? 126u : 112u) + 14u * MENU_CAM_ROW;   /* 提示位于最后一行下方 */
                     if (speed_div == SPEED_STEP) {
                         char hk[80], kb[40];
                         ov_cat(ov_cat(ov_cat(hk, "按 "), combo_text(step_button(), kb)), " 前进一帧");
                         ov_text(&s, x0 + 8u * sc, y0 + hy * sc, hk, grey);
                         ov_cat(ov_cat(hk, combo_text(hook_cfg.combo_menu, kb)), " 打开此面板");
-                        ov_text(&s, x0 + 8u * sc, y0 + (hy + 10u) * sc, hk, grey);
+                        ov_text(&s, x0 + 8u * sc, y0 + (hy + 14u) * sc, hk, grey);
                     } else if (speed_div > 1u) {
                         ov_text(&s, x0 + 8u * sc, y0 + hy * sc, slow_sound ? "音频间断" : "音频减速", grey);
                     } else if (grow == 2u) {
@@ -651,7 +647,7 @@ static uint32_t menu_run(uint32_t cause, uint32_t mi) {
                     menu_footer(&s, x0, y0, w, h, ((grow == 2u) || (grow == 3u) || (grow >= gdel)) ? "A选 B关 <存档" : "左右改 B关 L存档", white);
                 }
             }
-            if (note) ov_text(&s, x0 + w - 8u * sc - 7u * sc * 12u, y0 + 8u * sc, note, hi);
+            if (note) ov_text(&s, x0 + w - 8u * sc - SS_FONT_W * sc * 6u, y0 + 8u * sc, note, hi);
             redraw = 0;
         }
         uint32_t b = 0;

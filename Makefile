@@ -131,10 +131,9 @@ FONTS = \
 # Non-default fonts are SD-card assets, not part of the ROM filesystem.
 # Output names use the font's own name (UTF-8 Chinese file names).
 EXTERNAL_FONT_MAP := \
-	Firple-Bold.ttf:Firple粗体.font64 \
 	FZG_CN.ttf:破晓像素.font64 \
 	hanyixiaosong.ttf:汉仪小松备忘录简.font64 \
-	SourceHanSansHWHC-VF.ttf:思源黑体香港HW-VF.font64 \
+	HowsenLiuFangrun-Bold.ttf:柳煦芳润黑体粗体.font64 \
 	WenQuanYi.ttf:文泉驿点阵宋体12px.font64
 
 EXTERNAL_FONTS := $(foreach m,$(EXTERNAL_FONT_MAP),$(firstword $(subst :, ,$(m))))
@@ -189,17 +188,14 @@ EXTERNAL_FONT_BUILD = @echo "    [FONT SD] $(SD_ROOT_DIR)/menu/fonts/$(2)"; \
 	$(N64_MKFONT) $(EXTERNAL_FONT_FLAGS) --size "$$font_size" -o "$$tmpdir" "$(ASSETS_DIR)/fonts/$(1)"; \
 	mv "$$tmpdir/$(1:.ttf=.font64)" "$(SD_ROOT_DIR)/menu/fonts/$(2)"
 
-$(SD_ROOT_DIR)/menu/fonts/Firple粗体.font64: $(ASSETS_DIR)/fonts/Firple-Bold.ttf $(EXTERNAL_FONT_DEPS)
-	$(call EXTERNAL_FONT_BUILD,Firple-Bold.ttf,Firple粗体.font64)
-
 $(SD_ROOT_DIR)/menu/fonts/破晓像素.font64: $(ASSETS_DIR)/fonts/FZG_CN.ttf $(EXTERNAL_FONT_DEPS)
 	$(call EXTERNAL_FONT_BUILD,FZG_CN.ttf,破晓像素.font64)
 
 $(SD_ROOT_DIR)/menu/fonts/汉仪小松备忘录简.font64: $(ASSETS_DIR)/fonts/hanyixiaosong.ttf $(EXTERNAL_FONT_DEPS)
 	$(call EXTERNAL_FONT_BUILD,hanyixiaosong.ttf,汉仪小松备忘录简.font64)
 
-$(SD_ROOT_DIR)/menu/fonts/思源黑体香港HW-VF.font64: $(ASSETS_DIR)/fonts/SourceHanSansHWHC-VF.ttf $(EXTERNAL_FONT_DEPS)
-	$(call EXTERNAL_FONT_BUILD,SourceHanSansHWHC-VF.ttf,思源黑体香港HW-VF.font64)
+$(SD_ROOT_DIR)/menu/fonts/柳煦芳润黑体粗体.font64: $(ASSETS_DIR)/fonts/HowsenLiuFangrun-Bold.ttf $(EXTERNAL_FONT_DEPS)
+	$(call EXTERNAL_FONT_BUILD,HowsenLiuFangrun-Bold.ttf,柳煦芳润黑体粗体.font64)
 
 $(SD_ROOT_DIR)/menu/fonts/文泉驿点阵宋体12px.font64: $(ASSETS_DIR)/fonts/WenQuanYi.ttf $(EXTERNAL_FONT_DEPS)
 	$(call EXTERNAL_FONT_BUILD,WenQuanYi.ttf,文泉驿点阵宋体12px.font64)
