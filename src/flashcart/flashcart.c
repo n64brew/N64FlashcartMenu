@@ -129,6 +129,8 @@ static flashcart_t *flashcart = &((flashcart_t) {
     .load_64dd_disks = NULL,
     .get_button_state = NULL,
     .get_input_voltage = NULL,
+    .get_battery_voltage = NULL,
+    .get_temperature = NULL,
     .get_diagnostics = NULL,
     .set_save_type = dummy_set_save_type,
     .set_save_writeback = NULL,
@@ -483,8 +485,39 @@ flashcart_err_t flashcart_get_input_voltage (uint16_t *input_voltage_mv) {
     return flashcart->get_input_voltage(input_voltage_mv);
 }
 
+bool flashcart_has_battery_voltage (void) {
+    return flashcart->get_battery_voltage != NULL;
+}
+
+flashcart_err_t flashcart_get_battery_voltage (uint16_t *battery_voltage_mv) {
+    if (!battery_voltage_mv) {
+        return FLASHCART_ERR_ARGS;
+    }
+    if (!flashcart->get_battery_voltage) {
+        return FLASHCART_ERR_FUNCTION_NOT_SUPPORTED;
+    }
+    return flashcart->get_battery_voltage(battery_voltage_mv);
+}
+
+bool flashcart_has_temperature (void) {
+    return flashcart->get_temperature != NULL;
+}
+
+flashcart_err_t flashcart_get_temperature (int16_t *temperature_deci_c) {
+    if (!temperature_deci_c) {
+        return FLASHCART_ERR_ARGS;
+    }
+    if (!flashcart->get_temperature) {
+        return FLASHCART_ERR_FUNCTION_NOT_SUPPORTED;
+    }
+    return flashcart->get_temperature(temperature_deci_c);
+}
+
 bool flashcart_has_diagnostics (void) {
-    return flashcart->get_diagnostics != NULL;
+    return flashcart->get_input_voltage != NULL ||
+           flashcart->get_battery_voltage != NULL ||
+           flashcart->get_temperature != NULL ||
+           flashcart->get_diagnostics != NULL;
 }
 
 flashcart_err_t flashcart_get_diagnostics (flashcart_diagnostic_t *diagnostics,

@@ -117,6 +117,10 @@ typedef struct {
     flashcart_err_t (*get_button_state) (bool *pressed);
     /** @brief Query realtime input voltage in millivolts if supported. */
     flashcart_err_t (*get_input_voltage) (uint16_t *input_voltage_mv);
+    /** @brief Query realtime battery voltage in millivolts if supported. */
+    flashcart_err_t (*get_battery_voltage) (uint16_t *battery_voltage_mv);
+    /** @brief Query realtime temperature in tenths of a degree Celsius if supported. */
+    flashcart_err_t (*get_temperature) (int16_t *temperature_deci_c);
     /** @brief Query labeled diagnostic values supported by this flashcart. */
     flashcart_err_t (*get_diagnostics) (flashcart_diagnostic_t *diagnostics, size_t capacity, size_t *count);
     /** @brief The flashcart set save type function */
@@ -274,6 +278,18 @@ bool flashcart_has_input_voltage (void);
  * @return flashcart_err_t Result code.
  */
 flashcart_err_t flashcart_get_input_voltage (uint16_t *input_voltage_mv);
+
+/** @brief Check whether realtime battery voltage readings are supported. */
+bool flashcart_has_battery_voltage (void);
+
+/** @brief Get the realtime battery voltage in millivolts. */
+flashcart_err_t flashcart_get_battery_voltage (uint16_t *battery_voltage_mv);
+
+/** @brief Check whether realtime temperature readings are supported. */
+bool flashcart_has_temperature (void);
+
+/** @brief Get realtime temperature in tenths of a degree Celsius. */
+flashcart_err_t flashcart_get_temperature (int16_t *temperature_deci_c);
 
 /**
  * @brief Check whether the active flashcart provides labeled diagnostic values.

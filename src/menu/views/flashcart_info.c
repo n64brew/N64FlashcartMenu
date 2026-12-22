@@ -70,6 +70,50 @@ static void append_diagnostic_line (char *text, size_t text_size, size_t *used,
     }
 }
 
+static void append_input_voltage (char *text, size_t text_size, size_t *used) {
+    if (!flashcart_has_input_voltage()) return;
+    uint16_t voltage_mv;
+    char value[FLASHCART_DIAGNOSTIC_VALUE_SIZE];
+    if (flashcart_get_input_voltage(&voltage_mv) == FLASHCART_OK) {
+        snprintf(value, sizeof(value), "%u mV", voltage_mv);
+    } else {
+        snprintf(value, sizeof(value), "Unavailable");
+    }
+    append_diagnostic_line(text, text_size, used, "Input Voltage", value);
+}
+
+static void append_battery_voltage (char *text, size_t text_size, size_t *used) {
+    if (!flashcart_has_battery_voltage()) return;
+    uint16_t voltage_mv;
+    char value[FLASHCART_DIAGNOSTIC_VALUE_SIZE];
+    if (flashcart_get_battery_voltage(&voltage_mv) == FLASHCART_OK) {
+        snprintf(value, sizeof(value), "%u mV", voltage_mv);
+    } else {
+        snprintf(value, sizeof(value), "Unavailable");
+    }
+    append_diagnostic_line(text, text_size, used, "Battery", value);
+}
+
+static void append_temperature (char *text, size_t text_size, size_t *used) {
+    if (!flashcart_has_temperature()) return;
+    int16_t temperature_deci_c;
+    char value[FLASHCART_DIAGNOSTIC_VALUE_SIZE];
+    if (flashcart_get_temperature(&temperature_deci_c) == FLASHCART_OK) {
+        int absolute = temperature_deci_c < 0 ? -temperature_deci_c : temperature_deci_c;
+        snprintf(
+            value,
+            sizeof(value),
+            "%s%d.%d C",
+            temperature_deci_c < 0 ? "-" : "",
+            absolute / 10,
+            absolute % 10
+        );
+    } else {
+        snprintf(value, sizeof(value), "Unavailable");
+    }
+    append_diagnostic_line(text, text_size, used, "Temperature", value);
+}
+
 static const char *format_sd_capacity(void) {
     static char buffer[64];
     uint64_t total_bytes;
@@ -181,6 +225,9 @@ static void draw (menu_t *menu, surface_t *d) {
 
         append_diagnostic_line(diagnostics_text, sizeof(diagnostics_text), &used,
                               "Button", format_button_state());
+        append_input_voltage(diagnostics_text, sizeof(diagnostics_text), &used);
+        append_battery_voltage(diagnostics_text, sizeof(diagnostics_text), &used);
+        append_temperature(diagnostics_text, sizeof(diagnostics_text), &used);
 
         if (has_diagnostics_support) {
             flashcart_diagnostic_t diagnostics[FLASHCART_DIAGNOSTIC_MAX_COUNT] = {0};
@@ -197,7 +244,7 @@ static void draw (menu_t *menu, surface_t *d) {
                                               diagnostics[i].label, diagnostics[i].value);
                     }
                 }
-            } else {
+            } else if (err != FLASHCART_ERR_FUNCTION_NOT_SUPPORTED) {
                 append_diagnostic_line(diagnostics_text, sizeof(diagnostics_text), &used,
                                       "Diagnostics", "Unavailable");
             }
