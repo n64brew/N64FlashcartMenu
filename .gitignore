@@ -19,7 +19,6 @@
 **/*.n64
 **/*.v64
 **/*.z64
-!Makefile.n64
 
 # Ignore exe files
 *.exe
