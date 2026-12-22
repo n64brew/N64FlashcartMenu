@@ -12,10 +12,6 @@ static inline const char *format_boolean_type (bool bool_value) {
 }
 
 static const char *format_cart_type () {
-    const char *name = flashcart_get_name();
-    if (name) {
-        return name;
-    }
     switch (cart_type) {
         case CART_CI:
             return "64drive";
@@ -68,16 +64,8 @@ static const char *format_voltage_temperature (void) {
     int temperature_whole;
     int temperature_frac;
 
-    if (!flashcart_has_voltage()) {
-        return "Unsupported";
-    }
-
     if (!flashcart_has_voltage_temperature()) {
-        if (flashcart_get_voltage(&voltage_mv) != FLASHCART_OK) {
-            return "Unavailable / Unsupported";
-        }
-        snprintf(buffer, sizeof(buffer), "%u mV / Unsupported", voltage_mv);
-        return buffer;
+        return "Unsupported";
     }
 
     if (flashcart_get_voltage_temperature(&voltage_mv, &temperature_deci_c) != FLASHCART_OK) {
@@ -117,7 +105,7 @@ static const char *format_sd_capacity(void) {
 
 static void process (menu_t *menu) {
     bool has_button_support = flashcart_has_button_state();
-    bool has_diagnostics_support = flashcart_has_voltage();
+    bool has_diagnostics_support = flashcart_has_voltage_temperature();
     bool has_extra_info = has_button_support || has_diagnostics_support;
 
     if (menu->actions.go_left) {
@@ -137,7 +125,7 @@ static void process (menu_t *menu) {
 
 static void draw (menu_t *menu, surface_t *d) {
     bool has_button_support = flashcart_has_button_state();
-    bool has_diagnostics_support = flashcart_has_voltage();
+    bool has_diagnostics_support = flashcart_has_voltage_temperature();
     bool has_extra_info = has_button_support || has_diagnostics_support;
 
     rdpq_attach(d, NULL);
