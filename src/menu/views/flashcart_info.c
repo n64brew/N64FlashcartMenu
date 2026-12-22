@@ -12,22 +12,8 @@ static inline const char *format_boolean_type (bool bool_value) {
 }
 
 static const char *format_cart_type () {
-    switch (cart_type) {
-        case CART_CI:
-            return "64drive";
-
-        case CART_EDX:
-            return "Series X EverDrive-64";
-
-        case CART_ED:
-            return "Series V EverDrive-64";
-
-        case CART_SC:
-            return "SummerCart64";
-
-        default:        // Probably emulator
-            return "Emulator?";
-    }
+    const char *name = flashcart_get_name();
+    return name ? name : "Emulator?";
 }
 
 static const char *format_cart_version () {
@@ -192,7 +178,7 @@ static void draw (menu_t *menu, surface_t *d) {
         format_boolean_type(flashcart_has_feature(FLASHCART_FEATURE_BIOS_UPDATE_FROM_MENU)),
         format_boolean_type(flashcart_has_feature(FLASHCART_FEATURE_ROM_REBOOT_FAST)),
         format_boolean_type(has_button_support),
-        format_boolean_type(has_diagnostics_support)
+        has_diagnostics_support ? "Available" : "Unavailable"
     );
 
     ui_components_actions_bar_text_draw(

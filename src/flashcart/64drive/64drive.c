@@ -132,6 +132,10 @@ static flashcart_firmware_version_t d64_get_firmware_version (void) {
     return version_info;
 }
 
+static const char *d64_get_name (void) {
+    return "64drive";
+}
+
 /**
  * @brief Load a ROM into the 64drive.
  * 
@@ -380,6 +384,7 @@ static flashcart_t flashcart_d64 = {
     .init = d64_init,
     .deinit = d64_deinit,
     .has_feature = d64_has_feature,
+    .get_name = d64_get_name,
     .get_firmware_version = d64_get_firmware_version,
     .rom_write_capacity = MiB(64),
     .load_rom = d64_load_rom,

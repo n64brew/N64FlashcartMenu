@@ -15,6 +15,7 @@
 #include "flashcart_utils.h"
 #include "ed64/ed64_vseries.h"
 #include "ed64/ed64_xseries.h"
+#include "ed64_pro/ed64_pro.h"
 #include "64drive/64drive.h"
 #include "sc64/sc64.h"
 
@@ -151,6 +152,12 @@ static flashcart_t *flashcart = &((flashcart_t) {
  * @return char* The error message.
  */
 char *flashcart_convert_error_message (flashcart_err_t err) {
+    if (err != FLASHCART_OK && flashcart->get_error_message) {
+        char *message = flashcart->get_error_message(err);
+        if (message) {
+            return message;
+        }
+    }
     switch (err) {
         case FLASHCART_OK: return "No error";
         case FLASHCART_ERR_OUTDATED: return "Outdated flashcart firmware";
@@ -178,6 +185,23 @@ flashcart_err_t flashcart_init (const char **storage_prefix) {
         *storage_prefix = "bbfs:/";
         if (bbfs_init()) {
             return FLASHCART_ERR_BBFS;
+        }
+        return FLASHCART_OK;
+    }
+
+    ed64_pro_probe_t pro = ed64_pro_probe();
+    if (pro.outcome != ED64_PRO_PROBE_ABSENT) {
+        cart_type = CART_MAX;
+        *storage_prefix = "sd:/";
+        flashcart = ed64_pro_get_flashcart();
+        if (pro.outcome != ED64_PRO_PROBE_IDENTIFIED) {
+            return FLASHCART_ERR_INT;
+        }
+        if ((err = flashcart->init()) != FLASHCART_OK) {
+            return err;
+        }
+        if (!ed64_pro_init_sdfs(*storage_prefix, -1)) {
+            return FLASHCART_ERR_SD_CARD;
         }
         return FLASHCART_OK;
     }
@@ -267,6 +291,11 @@ flashcart_firmware_version_t flashcart_get_firmware_version (void) {
     }
 
     return flashcart->get_firmware_version();
+}
+
+/** @brief Return the active backend display name. */
+const char *flashcart_get_name (void) {
+    return flashcart->get_name ? flashcart->get_name() : NULL;
 }
 
 /**

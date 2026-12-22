@@ -255,6 +255,10 @@ static flashcart_firmware_version_t sc64_get_firmware_version (void) {
     return version_info;
 }
 
+static const char *sc64_get_name (void) {
+    return "SummerCart64";
+}
+
 /**
  * @brief Initialize the SummerCart64.
  * 
@@ -793,6 +797,7 @@ static flashcart_t flashcart_sc64 = {
     .init = sc64_init,
     .deinit = sc64_deinit,
     .has_feature = sc64_has_feature,
+    .get_name = sc64_get_name,
     .get_firmware_version = sc64_get_firmware_version,
     .rom_write_capacity = MiB(64) - KiB(128),
     .load_rom = sc64_load_rom,
