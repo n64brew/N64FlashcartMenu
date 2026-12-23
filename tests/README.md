@@ -13,15 +13,18 @@ AddressSanitizer and UndefinedBehaviorSanitizer. These are available in the
 project's build container; no console, USB utilities, or additional packages
 are needed. Test binaries go in `build/tests/`.
 
-The suites cover ROM information, ED64 Pro transport, startup and shutdown,
-storage and loading, RTC, and 64DD loading. Individual targets are available for
-`test-rom-info`, `test-rtc`, and `test-cart-load-dd`; append `-sanitize` to run
-with sanitizers.
+The suites cover ROM information, ED64 Pro transport and lifecycle, SummerCart64
+command/adaptor behavior, startup and shutdown, storage and loading, RTC, and
+64DD loading. Individual targets are available for `test-rom-info`, `test-rtc`,
+`test-cart-load-dd`, and `test-sc64`; append `-sanitize` to run with sanitizers.
 `test-ed64-pro` runs all current suites, including debug and release startup
 tests and an injected write failure.
 
 [ED64 Pro hardware tests](ed64_pro/README.md) use the normal libdragon toolchain,
 an SD card, and the console. Their results appear on screen.
+
+[SummerCart64 hardware tests](sc64/README.md) use the same toolchain and produce
+separate initialization/diagnostics and load-test ROMs.
 
 Keep shared tests and build settings here, reusable SDK stubs in `stubs/`, and
 cartridge-specific sources and build rules in a cartridge subdirectory such

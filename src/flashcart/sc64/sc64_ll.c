@@ -20,8 +20,8 @@ typedef struct {
 #define SC64_REGS_BASE          (0x1FFF0000UL)
 #define SC64_REGS               ((sc64_regs_t *) SC64_REGS_BASE)
 
-#define SC64_SR_CMD_ERROR       (1 << 30)
-#define SC64_SR_CPU_BUSY        (1 << 31)
+#define SC64_SR_CMD_ERROR       (1u << 30)
+#define SC64_SR_CPU_BUSY        (1u << 31)
 
 #define SC64_KEY_LOCK           (0xFFFFFFFFUL)
 

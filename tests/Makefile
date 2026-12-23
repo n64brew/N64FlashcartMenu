@@ -13,6 +13,7 @@ test: test-ed64-pro
 test-sanitize: test-ed64-pro-sanitize
 
 include tests/ed64_pro/host.mk
+include tests/sc64/host.mk
 
 ROM_INFO_TEST := $(HOST_BUILD_DIR)/rom_info_test
 ROM_INFO_SANITIZE := $(HOST_BUILD_DIR)/rom_info_test_sanitize

@@ -1,0 +1,158 @@
+#include <inttypes.h>
+#include <libcart/cart.h>
+#include <libdragon.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <fatfs/ff.h>
+
+#include "flashcart/sc64/sc64.h"
+
+#ifndef SC64_TEST_BUILD_ID
+#error Build this ROM with tests/sc64/Makefile.hardware
+#endif
+
+#define SC64_TEST_LOAD_PATH "/sc64-test/load.z64"
+#define SC64_TEST_V64_PATH "/sc64-test/load.v64"
+#define SC64_TEST_AUX_PATH "/sc64-test/load-offset.bin"
+#define SC64_TEST_SAVE_PATH "/sc64-test/save.srm"
+
+static void terminal (void) __attribute__((noreturn));
+
+static void terminal (void) {
+    printf("\nTest halted. Power cycle before host SD access.\n");
+    for (;;) {
+        console_render();
+    }
+}
+
+static void fail (const char *message) {
+    printf("FAILED: %s\n", message);
+    terminal();
+}
+
+static void print_identity (flashcart_t *adapter) {
+    flashcart_firmware_version_t version = adapter->get_firmware_version();
+    printf("SummerCart64 hardware test\nBuild: %s\n", SC64_TEST_BUILD_ID);
+    printf("Firmware: %u.%u.%lu\n", version.major, version.minor, (unsigned long)version.revision);
+    printf("Name: %s\n", adapter->get_name());
+}
+
+static void check_diagnostics (flashcart_t *adapter) {
+    uint16_t voltage = 0;
+    int16_t temperature = 0;
+    bool pressed = false;
+    if (adapter->get_button_state(&pressed) != FLASHCART_OK ||
+        adapter->get_input_voltage(&voltage) != FLASHCART_OK ||
+        adapter->get_temperature(&temperature) != FLASHCART_OK) {
+        fail("diagnostic callbacks");
+    }
+    printf("Button: %s; %u mV; %s%d.%d C\n",
+           pressed ? "Pressed" : "Released",
+           voltage,
+           temperature < 0 ? "-" : "",
+           (temperature < 0 ? -temperature : temperature) / 10,
+           (temperature < 0 ? -temperature : temperature) % 10);
+}
+
+#ifdef SC64_TEST_LOAD
+static bool fixture_size (const char *path, uint32_t *size) {
+    FIL file;
+    if (f_open(&file, path, FA_READ) != FR_OK) return false;
+    *size = (uint32_t)f_size(&file);
+    return f_close(&file) == FR_OK;
+}
+
+static void compare_fixture (const char *path, uint32_t rom_offset, uint32_t file_offset, bool byteswap) {
+    FIL file;
+    if (f_open(&file, path, FA_READ) != FR_OK || f_lseek(&file, file_offset) != FR_OK) {
+        fail("comparison open");
+    }
+    uint8_t source[4096] __attribute__((aligned(8)));
+    uint8_t cart[4096] __attribute__((aligned(8)));
+    uint32_t offset = 0;
+    uint32_t remaining = (uint32_t)f_size(&file) - file_offset;
+    while (remaining) {
+        UINT length = remaining > sizeof(source) ? sizeof(source) : remaining;
+        UINT read = 0;
+        if (f_read(&file, source, length, &read) != FR_OK || read != length) {
+            fail("comparison read");
+        }
+        if (byteswap) {
+            for (UINT i = 0; i + 1 < length; i += 2) {
+                uint8_t byte = source[i];
+                source[i] = source[i + 1];
+                source[i + 1] = byte;
+            }
+        }
+        flashcart_t *adapter = sc64_get_flashcart();
+        if (adapter->read_rom(rom_offset + offset, cart, length) != FLASHCART_OK ||
+            memcmp(source, cart, length) != 0) {
+            printf("Mismatch at ROM +%08" PRIX32 "\n", rom_offset + offset);
+            fail("ROM comparison");
+        }
+        offset += length;
+        remaining -= length;
+    }
+    if (f_close(&file) != FR_OK) fail("comparison close");
+}
+
+static void load_tests (flashcart_t *adapter) {
+    if (!debug_init_sdfs("sd:/", 4)) fail("SD mount");
+    float progress = 0;
+    if (adapter->load_rom("sd:/sc64-test/load.z64", NULL) != FLASHCART_OK) {
+        fail("z64 load");
+    }
+    compare_fixture("/sc64-test/load.z64", 0, 0, false);
+    uint8_t original[16] __attribute__((aligned(8)));
+    uint8_t replacement[sizeof(original)] __attribute__((aligned(8)));
+    uint8_t verification[sizeof(original)] __attribute__((aligned(8)));
+    if (adapter->read_rom(0, original, sizeof(original)) != FLASHCART_OK) fail("ROM read");
+    for (size_t i = 0; i < sizeof(original); i++) replacement[i] = original[i] ^ 0xFFu;
+    if (adapter->overwrite_rom(0, replacement, sizeof(replacement)) != FLASHCART_OK ||
+        adapter->read_rom(0, verification, sizeof(verification)) != FLASHCART_OK ||
+        memcmp(replacement, verification, sizeof(replacement)) != 0 ||
+        adapter->overwrite_rom(0, original, sizeof(original)) != FLASHCART_OK) {
+        fail("ROM patch read/write");
+    }
+    uint32_t rom_size;
+    uint32_t auxiliary_size;
+    if (!fixture_size(SC64_TEST_LOAD_PATH, &rom_size) ||
+        !fixture_size(SC64_TEST_AUX_PATH, &auxiliary_size) ||
+        adapter->load_file("sd:/sc64-test/load-offset.bin", rom_size, 512) != FLASHCART_OK) {
+        fail("auxiliary load");
+    }
+    compare_fixture("/sc64-test/load-offset.bin", rom_size, 512, false);
+    cart_card_byteswap = true;
+    flashcart_err_t error = adapter->load_rom("sd:/sc64-test/load.v64", NULL);
+    cart_card_byteswap = false;
+    if (error != FLASHCART_OK) fail("v64 load");
+    compare_fixture("/sc64-test/load.v64", 0, 0, true);
+    if (adapter->set_save_type(FLASHCART_SAVE_TYPE_SRAM_256KBIT) != FLASHCART_OK ||
+        adapter->load_save("sd:/sc64-test/save.srm") != FLASHCART_OK) {
+        fail("save staging");
+    }
+    printf("ROM, patch, auxiliary, v64, and save PASS.\n");
+    (void)progress;
+    (void)auxiliary_size;
+}
+#endif
+
+int main (void) {
+    display_init(RESOLUTION_320x240, DEPTH_16_BPP, 2, GAMMA_NONE, FILTERS_RESAMPLE);
+    console_init();
+    console_set_debug(false);
+    console_set_render_mode(RENDER_MANUAL);
+    joypad_init();
+
+    flashcart_t *adapter = sc64_get_flashcart();
+    if (adapter->init() != FLASHCART_OK) fail("SC64 initialization");
+    print_identity(adapter);
+    check_diagnostics(adapter);
+#ifdef SC64_TEST_LOAD
+    load_tests(adapter);
+#else
+    printf("Initialization and diagnostics PASS.\n");
+#endif
+    terminal();
+}
