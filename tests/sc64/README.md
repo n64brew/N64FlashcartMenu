@@ -32,6 +32,16 @@ The load mode verifies z64 and v64 loading, position-tagged comparisons,
 auxiliary-file offsets, writable ROM patch memory with readback, and save staging.
 It deliberately does not hand off or launch a game.
 
+Upload these standalone test ROMs with:
+
+```sh
+sc64deployer --remote <host:port> upload --direct output/sc64-info/sc64_hardware.z64
+```
+
+Direct boot is required because the standalone ROM starts without the normal
+SummerCart64 menu bootloader unlock. The test ROM now unlocks the command
+interface itself, but a physical power cycle is still recommended after upload.
+
 ## Menu input automation
 
 `tests/menu_region_input.c` is test-only and is linked only by
@@ -57,6 +67,10 @@ make -f tests/sc64/Makefile.region -j2
 
 `REGION_TEST_CONFIG` can provide a header overriding `MENU_REGION_TEST_ROM` and
 `MENU_REGION_TEST_HOLD_MS`. Normal production builds never include this wrapper.
+
+Hardware qualification: firmware `2.20.2` passed initialization, version query,
+button state, input voltage, temperature, z64/v64 loading, auxiliary offsets,
+ROM patch read/write/readback, and save staging on an original NTSC-U console.
 
 The generated ROM is not cart-specific. With an SC64 connected, deploy
 `output/sc64-region/input/N64FlashcartMenu.n64` through the normal SC64

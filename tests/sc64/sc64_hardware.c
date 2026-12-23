@@ -141,7 +141,7 @@ static void load_tests (flashcart_t *adapter) {
 
 int main (void) {
     console_init();
-    console_set_debug(false);
+    console_set_debug(true);
     console_set_render_mode(RENDER_MANUAL);
     joypad_init();
 
