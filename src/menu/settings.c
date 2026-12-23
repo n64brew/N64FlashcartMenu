@@ -1,4 +1,4 @@
-#include <libdragon.h>
+#include <rdk.h>
 #include "ini_parser.h"
 
 #include "settings.h"

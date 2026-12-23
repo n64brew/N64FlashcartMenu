@@ -5,7 +5,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "path.h"
 #include "utils/cpakfs_utils.h"

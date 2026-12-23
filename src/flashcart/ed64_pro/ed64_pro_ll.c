@@ -6,7 +6,7 @@
  * See README.md for the pinned revision, adaptations, and upstream MIT notice.
  */
 
-#include <libdragon.h>
+#include <rdk.h>
 #include <string.h>
 
 #include "ed64_pro_ll.h"

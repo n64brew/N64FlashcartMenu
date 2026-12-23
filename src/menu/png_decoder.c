@@ -5,7 +5,7 @@
  */
 
 #include <stdio.h>
-#include <libdragon.h>
+#include <rdk.h>
 #include <libspng/spng/spng.h>
 #include "png_decoder.h"
 #include "utils/fs.h"

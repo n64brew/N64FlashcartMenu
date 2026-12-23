@@ -6,7 +6,7 @@
 
 #include <stddef.h>
 #include <libcart/cart.h>
-#include <libdragon.h>
+#include <rdk.h>
 #include <usb.h>
 
 #include "utils/fs.h"

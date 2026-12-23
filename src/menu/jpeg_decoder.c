@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <libdragon.h>
+#include <rdk.h>
 #include <coroutine.h>
 #include "libs/tjpgd/tjpgd.h"
 #include "jpeg_decoder.h"

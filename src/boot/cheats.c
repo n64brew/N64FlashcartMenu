@@ -4,7 +4,7 @@
  * @ingroup boot
  */
 
-#include <libdragon.h>
+#include <rdk.h>
 #include "boot_io.h"
 #include "cheats.h"
 #include "vr4300_asm.h"

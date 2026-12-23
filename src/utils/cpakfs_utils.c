@@ -6,7 +6,7 @@
 
 #include <stdbool.h>
 #include <stdio.h>
-#include <libdragon.h>
+#include <rdk.h>
 #include <errno.h>
 #include <dir.h>
 #include "cpakfs_utils.h"

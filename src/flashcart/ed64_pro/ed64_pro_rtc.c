@@ -1,5 +1,5 @@
 #include <stdbool.h>
-#include <libdragon.h>
+#include <rdk.h>
 #include <libcart/cart.h>
 
 #include "ed64_pro_rtc.h"

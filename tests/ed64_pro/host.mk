@@ -6,7 +6,7 @@ PRO_WRITE_FAILURE_SANITIZE := $(HOST_BUILD_DIR)/ed64_pro_write_failure_test_sani
 PRO_WRITE_FAILURE_CASE := injected nth write fails after first ACK block
 PRO_SOURCE := tests/ed64_pro/ed64_pro_transport_test.c
 PRO_RTC_SOURCE := src/flashcart/ed64_pro/ed64_pro_rtc.c
-PRO_DEPS := tests/ed64_pro/host_compat.h $(PRO_SOURCE) $(PRO_RTC_SOURCE) src/flashcart/ed64_pro/ed64_pro_rtc.h $(RTC_STUB_SOURCE) tests/stubs/system.h $(FATFS_UNICODE_DEPS) tests/stubs/libdragon.h tests/stubs/fatfs/ff.h tests/stubs/fatfs/diskio.h \
+PRO_DEPS := tests/ed64_pro/host_compat.h $(PRO_SOURCE) $(PRO_RTC_SOURCE) src/flashcart/ed64_pro/ed64_pro_rtc.h $(RTC_STUB_SOURCE) tests/stubs/system.h $(FATFS_UNICODE_DEPS) tests/stubs/libdragon.h tests/stubs/rdk.h tests/stubs/fatfs/ff.h tests/stubs/fatfs/diskio.h \
 	tests/stubs/libcart/cart.h src/utils/fs.h src/flashcart/flashcart_utils.h \
 	src/flashcart/ed64_pro/ed64_pro_ll.c src/flashcart/ed64_pro/ed64_pro_ll.h \
 	src/flashcart/ed64_pro/ed64_pro.c src/flashcart/ed64_pro/ed64_pro.h src/flashcart/flashcart.h \
@@ -16,7 +16,7 @@ LIFECYCLE_RELEASE := $(HOST_BUILD_DIR)/ed64_pro_lifecycle_test_release
 LIFECYCLE_SANITIZE := $(HOST_BUILD_DIR)/ed64_pro_lifecycle_test_sanitize
 LIFECYCLE_RELEASE_SANITIZE := $(HOST_BUILD_DIR)/ed64_pro_lifecycle_test_release_sanitize
 LIFECYCLE_SOURCE := tests/ed64_pro/ed64_pro_lifecycle_test.c
-LIFECYCLE_DEPS := $(LIFECYCLE_SOURCE) tests/stubs/system.h tests/stubs/libdragon.h tests/stubs/libcart/cart.h \
+LIFECYCLE_DEPS := $(LIFECYCLE_SOURCE) tests/stubs/system.h tests/stubs/libdragon.h tests/stubs/rdk.h tests/stubs/libcart/cart.h \
 	tests/stubs/usb.h tests/stubs/fatfs/ff.h src/flashcart/flashcart.c src/flashcart/flashcart.h \
 	src/flashcart/flashcart_utils.h src/flashcart/ed64_pro/ed64_pro.h src/flashcart/ed64_pro/ed64_pro_ll.h \
 	src/flashcart/64drive/64drive.h src/flashcart/ed64/ed64_vseries.h src/flashcart/ed64/ed64_xseries.h \
@@ -82,7 +82,7 @@ RTC_SANITIZE := $(HOST_BUILD_DIR)/rtc_test_sanitize
 RTC_DEPS := tests/ed64_pro/rtc_test.c src/flashcart/ed64_pro/ed64_pro_rtc.c \
 	src/flashcart/ed64_pro/ed64_pro_rtc.h src/flashcart/ed64_pro/ed64_pro.h \
 	src/flashcart/ed64_pro/ed64_pro_ll.h src/flashcart/flashcart.h \
-	tests/stubs/libdragon.h tests/stubs/system.h src/libs/acutest/acutest.h tests/Makefile tests/ed64_pro/host.mk
+	tests/stubs/libdragon.h tests/stubs/rdk.h tests/stubs/system.h src/libs/acutest/acutest.h tests/Makefile tests/ed64_pro/host.mk
 
 .PHONY: test-rtc test-rtc-sanitize
 test-rtc: $(RTC_TEST)
@@ -110,7 +110,7 @@ CART_LOAD_DD_SANITIZE := $(HOST_BUILD_DIR)/ed64_pro_cart_load_dd_test_sanitize
 CART_LOAD_DD_SOURCE := tests/ed64_pro/cart_load_dd_test.c
 CART_LOAD_DD_DEPS := $(CART_LOAD_DD_SOURCE) src/menu/cart_load.c src/menu/cart_load.h \
 	src/menu/menu_state.h src/menu/disk_info.h src/menu/path.c src/menu/path.h \
-	src/menu/rom_info.h src/menu/settings.h src/menu/bookkeeping.h \
+	src/menu/rom_info.h src/menu/settings.h src/menu/bookkeeping.h tests/stubs/rdk.h \
 	src/flashcart/flashcart.h src/utils/fs.c src/utils/fs.h tests/Makefile tests/ed64_pro/host.mk
 
 .PHONY: test-cart-load-dd test-cart-load-dd-sanitize
