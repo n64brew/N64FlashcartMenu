@@ -16,6 +16,7 @@
 #include <usb.h>
 
 #include "sound.h"
+#include "shadow_cpak.h"
 #include "usb_comm.h"
 #include "utils/utils.h"
 #include "views/views.h"
@@ -110,6 +111,13 @@ static void usb_comm_send_error (const char *message) {
  * @param menu Pointer to the menu structure.
  */
 static void command_reboot (menu_t *menu) {
+    if (shadow_cpak_recovery_pending(menu->storage_prefix)) {
+        usb_comm_send_error(
+            "Controller Pak recovery is pending; insert the original Controller Pak and restart the menu\n"
+        );
+        return;
+    }
+
     // The uploader overwrites SDRAM (including DFS) before sending this command;
     // stop audio immediately so the mixer stops reading from overwritten ROM data.
     sound_deinit();

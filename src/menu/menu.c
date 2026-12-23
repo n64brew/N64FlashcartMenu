@@ -298,6 +298,11 @@ void menu_run (boot_params_t *boot_params) {
         jpeg_decoder_poll();
 
         usb_comm_poll(menu);
+
+        if (menu->next_mode == MENU_MODE_BOOT) {
+            menu->mode = MENU_MODE_BOOT;
+            break;
+        }
     }
 
     menu_deinit(menu);
