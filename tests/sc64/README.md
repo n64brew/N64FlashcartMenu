@@ -31,3 +31,35 @@ directory to the SD root and launch `output/sc64-load/sc64_hardware.z64`.
 The load mode verifies z64 and v64 loading, position-tagged comparisons,
 auxiliary-file offsets, writable ROM patch memory with readback, and save staging.
 It deliberately does not hand off or launch a game.
+
+## Menu input automation
+
+`tests/menu_region_input.c` is test-only and is linked only by
+`tests/sc64/Makefile.region`. It wraps `actions_update` and injects the normal
+menu actions needed to find a configured `region.z64`, hold the TV/CIC views,
+and launch it. Pressing any real controller action permanently cancels
+automation for that run.
+
+Prepare this shared fixture layout:
+
+```text
+/menu-tests/region/
+    region.z64
+```
+
+Copy the normal region probe ROM to that path. In the normal menu, set
+`/menu-tests/region` as the default directory, use list view, disable ROM
+autoload, and finish first-run setup. Then build:
+
+```sh
+make -f tests/sc64/Makefile.region -j2
+```
+
+`REGION_TEST_CONFIG` can provide a header overriding `MENU_REGION_TEST_ROM` and
+`MENU_REGION_TEST_HOLD_MS`. Normal production builds never include this wrapper.
+
+The generated ROM is not cart-specific. With an SC64 connected, deploy
+`output/sc64-region/input/N64FlashcartMenu.n64` through the normal SC64
+`sc64deployer` USB bridge. The ED64 Pro path is built and uploaded separately
+through its stock-menu `edlink` workflow; only one cart should be connected for
+a run.
