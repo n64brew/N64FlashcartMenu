@@ -269,18 +269,21 @@ static flashcart_err_t sc64_init (void) {
     uint16_t minor;
     uint32_t revision;
 
+    sc64_ll_unlock();
     if (sc64_ll_get_version(&major, &minor, &revision) != SC64_OK) {
         return FLASHCART_ERR_OUTDATED;
     }
-    if (major != SUPPORTED_MAJOR_VERSION) {
+    if (major < SUPPORTED_MAJOR_VERSION) {
         return FLASHCART_ERR_OUTDATED;
     }
-    if (minor < SUPPORTED_MINOR_VERSION) {
-        return FLASHCART_ERR_OUTDATED;
-    } else if (minor == SUPPORTED_MINOR_VERSION) {
-        const uint32_t supported_revision = SUPPORTED_REVISION;
-        if (revision < supported_revision) {
+    if (major == SUPPORTED_MAJOR_VERSION) {
+        if (minor < SUPPORTED_MINOR_VERSION) {
             return FLASHCART_ERR_OUTDATED;
+        } else if (minor == SUPPORTED_MINOR_VERSION) {
+            const uint32_t supported_revision = SUPPORTED_REVISION;
+            if (revision < supported_revision) {
+                return FLASHCART_ERR_OUTDATED;
+            }
         }
     }
 

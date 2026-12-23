@@ -7,6 +7,7 @@
 #include <fatfs/ff.h>
 
 #include "flashcart/sc64/sc64.h"
+#include "flashcart/sc64/sc64_ll.h"
 
 #ifndef SC64_TEST_BUILD_ID
 #error Build this ROM with tests/sc64/Makefile.hardware
@@ -139,14 +140,23 @@ static void load_tests (flashcart_t *adapter) {
 #endif
 
 int main (void) {
-    display_init(RESOLUTION_320x240, DEPTH_16_BPP, 2, GAMMA_NONE, FILTERS_RESAMPLE);
     console_init();
     console_set_debug(false);
     console_set_render_mode(RENDER_MANUAL);
     joypad_init();
 
     flashcart_t *adapter = sc64_get_flashcart();
-    if (adapter->init() != FLASHCART_OK) fail("SC64 initialization");
+    uint16_t major = 0, minor = 0;
+    uint32_t revision = 0;
+    sc64_error_t version_error = sc64_ll_get_version(&major, &minor, &revision);
+    printf("SC64 version query: %d, %u.%u.%lu\n",
+           (int)version_error, major, minor, (unsigned long)revision);
+    console_render();
+    flashcart_err_t init_error = adapter->init();
+    if (init_error != FLASHCART_OK) {
+        printf("FAILED: SC64 initialization (%u)\n", (unsigned)init_error);
+        terminal();
+    }
     print_identity(adapter);
     check_diagnostics(adapter);
 #ifdef SC64_TEST_LOAD

@@ -90,6 +90,12 @@ static void test_error_status_and_lock (void) {
     TEST_CHECK(sc64_ll_get_config(CFG_ID_TV_TYPE, &value) == SC64_ERROR_TIMEOUT);
 
     reset();
+    sc64_ll_unlock();
+    TEST_CHECK(mock.write_count == 3);
+    TEST_CHECK(mock.writes[0][0] == REG_KEY && mock.writes[0][1] == 0);
+    TEST_CHECK(mock.writes[1][1] == 0x5F554E4C && mock.writes[2][1] == 0x4F434B5F);
+
+    reset();
     sc64_ll_lock();
     TEST_CHECK(last_value(REG_KEY) == SC64_KEY_LOCK);
 }

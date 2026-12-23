@@ -21,7 +21,7 @@ static struct {
     sc64_error_t mapping_result;
     bool pending[4];
     unsigned pending_index;
-    unsigned pending_reads, locks, config_sets, mapping_calls;
+    unsigned pending_reads, unlocks, locks, config_sets, mapping_calls;
     sc64_cfg_id_t set_ids[64];
     uint32_t set_values[64];
     uint32_t config_value;
@@ -136,6 +136,10 @@ void sc64_ll_lock (void) {
     mock.locks++;
 }
 
+void sc64_ll_unlock (void) {
+    mock.unlocks++;
+}
+
 sc64_error_t sc64_ll_get_config (sc64_cfg_id_t id, uint32_t *value) {
     (void)id;
     *value = mock.config_value;
@@ -221,7 +225,7 @@ static void test_initialization_and_cleanup (void) {
     mock.pending[0] = true;
     mock.pending[1] = false;
     TEST_CHECK(adapter()->init() == FLASHCART_OK);
-    TEST_CHECK(mock.pending_reads == 2 && mock.config_sets == 14);
+    TEST_CHECK(mock.unlocks == 1 && mock.pending_reads == 2 && mock.config_sets == 14);
     TEST_CHECK(mock.set_ids[0] == CFG_ID_BOOTLOADER_SWITCH && mock.set_values[0] == false);
     TEST_CHECK(mock.set_ids[6] == CFG_ID_SAVE_TYPE && mock.set_values[6] == SAVE_TYPE_NONE);
     TEST_CHECK(adapter()->deinit() == FLASHCART_OK && mock.locks == 1);
@@ -230,8 +234,17 @@ static void test_initialization_and_cleanup (void) {
     mock.minor = SUPPORTED_MINOR_VERSION - 1;
     TEST_CHECK(adapter()->init() == FLASHCART_ERR_OUTDATED && mock.config_sets == 0);
     reset();
+    mock.major = SUPPORTED_MAJOR_VERSION - 1;
+    mock.minor = UINT16_MAX;
+    TEST_CHECK(adapter()->init() == FLASHCART_ERR_OUTDATED && mock.config_sets == 0);
+    reset();
     mock.minor = SUPPORTED_MINOR_VERSION;
     mock.revision = SUPPORTED_REVISION;
+    TEST_CHECK(adapter()->init() == FLASHCART_OK);
+    reset();
+    mock.major = SUPPORTED_MAJOR_VERSION + 2;
+    mock.minor = 0;
+    mock.revision = 0;
     TEST_CHECK(adapter()->init() == FLASHCART_OK);
     reset();
     mock.version_result = SC64_ERROR_TIMEOUT;
