@@ -110,7 +110,7 @@ CART_LOAD_DD_SANITIZE := $(HOST_BUILD_DIR)/ed64_pro_cart_load_dd_test_sanitize
 CART_LOAD_DD_SOURCE := tests/ed64_pro/cart_load_dd_test.c
 CART_LOAD_DD_DEPS := $(CART_LOAD_DD_SOURCE) src/menu/cart_load.c src/menu/cart_load.h \
 	src/menu/menu_state.h src/menu/disk_info.h src/menu/path.c src/menu/path.h \
-	src/menu/rom_info.h src/menu/settings.h src/menu/bookkeeping.h \
+	src/menu/rom_info.h src/menu/settings.h src/menu/bookkeeping.h tests/stubs/rdk.h \
 	src/flashcart/flashcart.h src/utils/fs.c src/utils/fs.h tests/Makefile tests/ed64_pro/host.mk
 
 .PHONY: test-cart-load-dd test-cart-load-dd-sanitize
