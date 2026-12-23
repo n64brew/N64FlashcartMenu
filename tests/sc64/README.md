@@ -41,6 +41,19 @@ sc64deployer --remote <host:port> upload --direct output/sc64-info/sc64_hardware
 Direct boot is required because the standalone ROM starts without the normal
 SummerCart64 menu bootloader unlock. The test ROM now unlocks the command
 interface itself, but a physical power cycle is still recommended after upload.
+The ROM attempts both SummerCart64 USB logging and IS-Viewer at ROM offset
+`0x03FF0000`; `sc64deployer debug --isv 0x03FF0000 --no-writeback` provides the
+fallback capture command.
+
+If the streaming debug command disconnects after attaching, the N64 can remain
+running and the circular buffer can be read directly:
+
+```sh
+sc64deployer dump 0x03FF0000 512 sc64-isv.bin
+```
+
+The dump contains the latest text from the IS-Viewer buffer and provides an
+independent host-side check of terminal PASS/FAIL output.
 
 ## Menu input automation
 

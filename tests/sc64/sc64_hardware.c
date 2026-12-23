@@ -22,8 +22,13 @@ static void terminal (void) __attribute__((noreturn));
 
 static void terminal (void) {
     printf("\nTest halted. Power cycle before host SD access.\n");
+    uint32_t last_report = TICKS_READ();
     for (;;) {
         console_render();
+        if (TICKS_READ() - last_report >= TICKS_FROM_MS(1000)) {
+            debugf("[SC64 TEST] terminal; attach debug capture and inspect on-screen summary\n");
+            last_report = TICKS_READ();
+        }
     }
 }
 
@@ -157,6 +162,12 @@ int main (void) {
         printf("FAILED: SC64 initialization (%u)\n", (unsigned)init_error);
         terminal();
     }
+    bool usb_debug = debug_init_usblog();
+    bool isv_debug = false;
+    if (sc64_ll_set_config(CFG_ID_ISV_ADDRESS, 0x03FF0000u) == SC64_OK) {
+        isv_debug = debug_init_isviewer();
+    }
+    printf("Debug channels: USB=%s, ISV=%s\n", usb_debug ? "yes" : "no", isv_debug ? "yes" : "no");
     print_identity(adapter);
     check_diagnostics(adapter);
 #ifdef SC64_TEST_LOAD
