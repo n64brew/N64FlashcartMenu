@@ -253,6 +253,9 @@ static void test_initialization_and_cleanup (void) {
     mock.pending[0] = true;
     mock.writeback_pending_result = SC64_ERROR_TIMEOUT;
     TEST_CHECK(adapter()->init() == FLASHCART_ERR_INT);
+    reset();
+    mock.set_result = SC64_ERROR_TIMEOUT;
+    TEST_CHECK(adapter()->init() == FLASHCART_ERR_INT && mock.config_sets == 1);
 }
 
 static void test_rom_load_paths (void) {
@@ -272,6 +275,23 @@ static void test_rom_load_paths (void) {
     TEST_CHECK(mock.config_sets >= 2);
     TEST_CHECK(mock.set_ids[0] == CFG_ID_ROM_SHADOW_ENABLE && mock.set_values[0]);
     TEST_CHECK(mock.set_ids[1] == CFG_ID_ROM_EXTENDED_ENABLE && mock.set_values[1]);
+
+    reset();
+    mock.file_size = 64 * 1024;
+    mock.open_result = FR_NO_FILE;
+    TEST_CHECK(adapter()->load_rom("sd:/missing.z64", NULL) == FLASHCART_ERR_LOAD);
+    reset();
+    mock.file_size = 64 * 1024;
+    mock.read_result = FR_DISK_ERR;
+    TEST_CHECK(adapter()->load_rom("sd:/bad.z64", NULL) == FLASHCART_ERR_LOAD);
+    reset();
+    mock.file_size = 64 * 1024;
+    mock.close_result = FR_DISK_ERR;
+    TEST_CHECK(adapter()->load_rom("sd:/close-fails.z64", NULL) == FLASHCART_ERR_LOAD);
+    reset();
+    mock.file_size = MiB(64) + 1;
+    mock.flash_result = SC64_ERROR_TIMEOUT;
+    TEST_CHECK(adapter()->load_rom("sd:/flash-fails.z64", NULL) == FLASHCART_ERR_INT);
 }
 
 static void test_rom_memory_and_file_loading (void) {
@@ -316,6 +336,27 @@ static void test_save_types_and_writeback (void) {
     reset();
     TEST_CHECK(adapter()->set_save_writeback("sd:/saves/game.sav") == FLASHCART_OK);
     TEST_CHECK(mock.sector_calls == 1 && mock.last_data_size == 1024);
+    reset();
+    mock.sector_failure = true;
+    TEST_CHECK(adapter()->set_save_writeback("sd:/saves/missing.sav") == FLASHCART_ERR_LOAD);
+    reset();
+    mock.writeback_enable_result = SC64_ERROR_TIMEOUT;
+    TEST_CHECK(adapter()->set_save_writeback("sd:/saves/game.sav") == FLASHCART_ERR_INT);
+
+    const sc64_save_type_t load_types[] = {
+        SAVE_TYPE_EEPROM_4KBIT, SAVE_TYPE_EEPROM_16KBIT,
+        SAVE_TYPE_SRAM_256KBIT, SAVE_TYPE_SRAM_BANKED,
+        SAVE_TYPE_SRAM_1MBIT, SAVE_TYPE_FLASHRAM_1MBIT,
+    };
+    for (size_t i = 0; i < sizeof(load_types) / sizeof(load_types[0]); i++) {
+        reset();
+        mock.config_value = load_types[i];
+        mock.file_size = 512;
+        TEST_CHECK(adapter()->load_save("sd:/saves/game.sav") == FLASHCART_OK);
+    }
+    reset();
+    mock.config_value = SAVE_TYPE_NONE;
+    TEST_CHECK(adapter()->load_save("sd:/saves/game.sav") == FLASHCART_ERR_ARGS);
 }
 
 static void test_64dd_ipl_and_disk_mapping (void) {
@@ -339,6 +380,17 @@ static void test_64dd_ipl_and_disk_mapping (void) {
     char *swaps[] = {"sd:/disk-2.ndd", "sd:/disk-3.ndd", "sd:/disk-4.ndd", NULL};
     TEST_CHECK(adapter()->load_64dd_disks("sd:/disk.ndd", &parameters, swaps, 4) == FLASHCART_OK);
     TEST_CHECK(mock.mapping.count == 4 && mock.set_values[5] == BUTTON_MODE_DD_DISK_SWAP);
+
+    reset();
+    mock.sector_failure = true;
+    TEST_CHECK(adapter()->load_64dd_disk("sd:/missing.ndd", &parameters) == FLASHCART_ERR_LOAD);
+    TEST_CHECK(mock.mapping_calls == 0);
+    reset();
+    mock.mapping_result = SC64_ERROR_TIMEOUT;
+    TEST_CHECK(adapter()->load_64dd_disk("sd:/disk.ndd", &parameters) == FLASHCART_ERR_INT);
+    reset();
+    mock.set_result = SC64_ERROR_TIMEOUT;
+    TEST_CHECK(adapter()->load_64dd_disk("sd:/disk.ndd", &parameters) == FLASHCART_ERR_INT);
 }
 
 static void test_diagnostics_and_boot_mode (void) {
@@ -352,10 +404,17 @@ static void test_diagnostics_and_boot_mode (void) {
     TEST_CHECK(adapter()->get_input_voltage(&voltage) == FLASHCART_OK && voltage == 3300);
     TEST_CHECK(adapter()->get_temperature(&temperature) == FLASHCART_OK && temperature == 235);
     TEST_CHECK(adapter()->get_battery_voltage == NULL && adapter()->get_diagnostics == NULL);
+    mock.config_result = SC64_ERROR_TIMEOUT;
+    TEST_CHECK(adapter()->get_button_state(&pressed) == FLASHCART_ERR_INT);
+    mock.diagnostic_result = SC64_ERROR_TIMEOUT;
+    TEST_CHECK(adapter()->get_input_voltage(&voltage) == FLASHCART_ERR_INT);
+    TEST_CHECK(adapter()->get_temperature(&temperature) == FLASHCART_ERR_INT);
 
     reset();
     TEST_CHECK(adapter()->set_next_boot_mode(FLASHCART_REBOOT_MODE_ROM) == FLASHCART_OK);
     TEST_CHECK(mock.set_ids[0] == CFG_ID_BOOT_MODE && mock.set_values[0] == BOOT_MODE_ROM);
+    mock.set_result = SC64_ERROR_TIMEOUT;
+    TEST_CHECK(adapter()->set_next_boot_mode(FLASHCART_REBOOT_MODE_MENU) == FLASHCART_ERR_INT);
 }
 
 TEST_LIST = {
