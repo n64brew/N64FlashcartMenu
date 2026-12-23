@@ -231,6 +231,10 @@ static void test_initialization_and_cleanup (void) {
     TEST_CHECK(adapter()->deinit() == FLASHCART_OK && mock.locks == 1);
 
     reset();
+    mock.minor = SUPPORTED_MINOR_VERSION;
+    mock.revision = SUPPORTED_REVISION > 0 ? SUPPORTED_REVISION - 1 : 0;
+    TEST_CHECK(adapter()->init() == (SUPPORTED_REVISION > 0 ? FLASHCART_ERR_OUTDATED : FLASHCART_OK));
+    reset();
     mock.minor = SUPPORTED_MINOR_VERSION - 1;
     TEST_CHECK(adapter()->init() == FLASHCART_ERR_OUTDATED && mock.config_sets == 0);
     reset();
@@ -256,6 +260,23 @@ static void test_initialization_and_cleanup (void) {
     reset();
     mock.set_result = SC64_ERROR_TIMEOUT;
     TEST_CHECK(adapter()->init() == FLASHCART_ERR_INT && mock.config_sets == 1);
+}
+
+static void test_64dd_bad_sectors_and_mapping (void) {
+    reset();
+    flashcart_disk_parameters_t parameters = {.disk_type = 0};
+    parameters.bad_system_area_lbas[0] = true;
+    parameters.defect_tracks[0][0] = 0;
+    TEST_CHECK(adapter()->load_64dd_disk("sd:/disk.ndd", &parameters) == FLASHCART_OK);
+    TEST_CHECK(mock.mapping.count == 1 && mock.mapping_calls == 1);
+
+    for (uint8_t disk_type = 0; disk_type < DISK_TYPES; disk_type++) {
+        reset();
+        parameters.disk_type = disk_type;
+        memset(parameters.bad_system_area_lbas, 0, sizeof(parameters.bad_system_area_lbas));
+        memset(parameters.defect_tracks, 0, sizeof(parameters.defect_tracks));
+        TEST_CHECK(adapter()->load_64dd_disk("sd:/disk.ndd", &parameters) == FLASHCART_OK);
+    }
 }
 
 static void test_rom_load_paths (void) {
@@ -424,6 +445,7 @@ TEST_LIST = {
     {"ROM memory and auxiliary loading", test_rom_memory_and_file_loading},
     {"save types and writeback", test_save_types_and_writeback},
     {"64DD IPL and disk mapping", test_64dd_ipl_and_disk_mapping},
+    {"64DD bad-sector and all disk mappings", test_64dd_bad_sectors_and_mapping},
     {"diagnostics and boot mode", test_diagnostics_and_boot_mode},
     {NULL, NULL},
 };

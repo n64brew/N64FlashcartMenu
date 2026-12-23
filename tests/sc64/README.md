@@ -1,5 +1,26 @@
 # SummerCart64 tests
 
+## Prerequisites
+
+Use the repository devcontainer (or its Docker image), which provides the
+libdragon toolchain and `sc64deployer`. Hardware testing additionally requires:
+
+- SummerCart64 firmware **v2.20.2 or newer**
+- an SD card formatted for the cart
+- an SC64 USB connection
+- one connected flashcart for each run
+- `sc64deployer` on the host, or a reachable host/LAN server on port 9064
+
+From a devcontainer, start the host bridge in a native-OS terminal:
+
+```powershell
+.\tools\sc64\sc64deployer.exe server 0.0.0.0:9064
+```
+
+Then run deployer commands in the container with
+`--remote host.docker.internal:9064` (or the remote LAN address). The N64 must
+be powered off for SD upload operations.
+
 ## Host tests
 
 From the repository root:
@@ -26,9 +47,23 @@ make -f tests/sc64/Makefile.hardware TEST_FLAGS=-DSC64_TEST_DD \
     BUILD_DIR=build/sc64-dd OUTPUT_DIR=output/sc64-dd
 ```
 
-Copy `output/sc64-test/sc64_hardware.z64` to the cart for initialization and
-diagnostics checks. For the load test, copy the generated `sc64-test` fixture
-directory to the SD root and launch `output/sc64-load/sc64_hardware.z64`.
+The generated hardware fixtures live under `output/sc64-test`:
+
+```text
+sc64-test/
+    load.z64
+    load.v64
+    load-offset.bin
+    save.srm
+```
+
+Copy that directory to the SD root. Upload the initialization ROM, load-test
+ROM, or 64DD ROM with direct boot:
+
+```sh
+sc64deployer --remote <host:9064> upload --direct \
+    output/sc64-info/sc64_hardware.z64
+```
 
 The load mode verifies z64 and v64 loading, position-tagged comparisons,
 auxiliary-file offsets, writable ROM patch memory with readback, and save staging.
@@ -86,6 +121,10 @@ make -f tests/sc64/Makefile.region -j2
 
 `REGION_TEST_CONFIG` can provide a header overriding `MENU_REGION_TEST_ROM` and
 `MENU_REGION_TEST_HOLD_MS`. Normal production builds never include this wrapper.
+
+Use the normal `/sc64-test` fixtures for load/storage coverage and the separate
+`/menu-tests/region` directory for menu automation. Do not reuse the region
+fixture as one of the 8 MiB load fixtures.
 
 Hardware qualification: firmware `2.20.2` passed initialization, version query,
 button state, input voltage, temperature, z64/v64 loading, auxiliary offsets,
