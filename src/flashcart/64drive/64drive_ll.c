@@ -4,7 +4,7 @@
  * @ingroup flashcart
  */
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "../flashcart_utils.h"
 #include "64drive_ll.h"

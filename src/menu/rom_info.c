@@ -9,7 +9,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-#include <libdragon.h>
+#include <rdk.h>
 #include <miniz.h>
 
 #include "ini_parser.h"

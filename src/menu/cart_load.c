@@ -5,7 +5,7 @@
  */
 
 #include <string.h>
-#include <libdragon.h>
+#include <rdk.h>
 #include <miniz.h>
 #include "cart_load.h"
 #include "ini_parser.h"

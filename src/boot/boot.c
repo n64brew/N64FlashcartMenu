@@ -1,4 +1,4 @@
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "boot_io.h"
 #include "boot.h"

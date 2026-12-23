@@ -10,7 +10,7 @@
 #include <strings.h>
 #include <stdio.h>
 #include <limits.h>
-#include <libdragon.h>
+#include <rdk.h>
 #include <errno.h>
 
 #include "ini_parser.h"

@@ -9,7 +9,7 @@
  */
 
 #include <stdbool.h>
-#include <libdragon.h>
+#include <rdk.h>
 #include <stddef.h>
 
 /**

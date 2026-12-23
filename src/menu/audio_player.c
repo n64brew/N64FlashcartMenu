@@ -11,7 +11,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "audio_player.h"
 #include "id3_parser.h"

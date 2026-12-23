@@ -1,6 +1,6 @@
 #include <stdlib.h>
 #include <math.h>
-#include <libdragon.h>
+#include <rdk.h>
 #include "../sound.h"
 
 #include "../jpeg_decoder.h"

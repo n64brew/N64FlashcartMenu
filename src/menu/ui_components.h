@@ -7,7 +7,7 @@
 #ifndef UI_COMPONENTS_H__
 #define UI_COMPONENTS_H__
 
-#include <libdragon.h>
+#include <rdk.h>
 #include "menu_state.h"
 #include "fonts.h"
 
