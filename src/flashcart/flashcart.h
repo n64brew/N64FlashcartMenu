@@ -8,6 +8,7 @@
 #define FLASHCART_H__
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /** @brief Flashcart error enumeration */
@@ -71,6 +72,16 @@ typedef struct {
     uint32_t revision; /**< Revision */
 } flashcart_firmware_version_t;
 
+#define FLASHCART_DIAGNOSTIC_MAX_COUNT 8
+#define FLASHCART_DIAGNOSTIC_LABEL_SIZE 20
+#define FLASHCART_DIAGNOSTIC_VALUE_SIZE 24
+
+/** @brief One labeled diagnostic value reported by a flashcart. */
+typedef struct {
+    char label[FLASHCART_DIAGNOSTIC_LABEL_SIZE];
+    char value[FLASHCART_DIAGNOSTIC_VALUE_SIZE];
+} flashcart_diagnostic_t;
+
 /** @brief Flashcart progress callback type */
 typedef void flashcart_progress_callback_t (float progress);
 
@@ -82,6 +93,8 @@ typedef struct {
     flashcart_err_t (*deinit) (void);
     /** @brief The flashcart feature function */
     bool (*has_feature) (flashcart_features_t feature);
+    /** @brief Optional display name for a flashcart detected outside libcart. */
+    const char *(*get_name) (void);
     /** @brief The flashcart firmware version function */
     flashcart_firmware_version_t (*get_firmware_version) (void);
     /** @brief Maximum ROM bytes writable by the patcher */
@@ -104,14 +117,22 @@ typedef struct {
     flashcart_err_t (*load_64dd_disks) (char *disk_path, flashcart_disk_parameters_t *disk_parameters, char **swap_disk_paths, int swap_disk_count);
     /** @brief Query hardware button state if supported by flashcart. */
     flashcart_err_t (*get_button_state) (bool *pressed);
-    /** @brief Query realtime voltage/temperature diagnostic data if supported. */
-    flashcart_err_t (*get_voltage_temperature) (uint16_t *voltage_mv, int16_t *temperature_deci_c);
+    /** @brief Query realtime input voltage in millivolts if supported. */
+    flashcart_err_t (*get_input_voltage) (uint16_t *input_voltage_mv);
+    /** @brief Query realtime battery voltage in millivolts if supported. */
+    flashcart_err_t (*get_battery_voltage) (uint16_t *battery_voltage_mv);
+    /** @brief Query realtime temperature in tenths of a degree Celsius if supported. */
+    flashcart_err_t (*get_temperature) (int16_t *temperature_deci_c);
+    /** @brief Query labeled diagnostic values supported by this flashcart. */
+    flashcart_err_t (*get_diagnostics) (flashcart_diagnostic_t *diagnostics, size_t capacity, size_t *count);
     /** @brief The flashcart set save type function */
     flashcart_err_t (*set_save_type) (flashcart_save_type_t save_type);
     /** @brief The flashcart set save writeback function */
     flashcart_err_t (*set_save_writeback) (char *save_path);
     /** @brief The flashcart set boot mode function */
     flashcart_err_t (*set_next_boot_mode) (flashcart_reboot_mode_t boot_mode);
+    /** @brief Optional error detail from retained state; NULL uses the generic message. Must not perform I/O. */
+    char *(*get_error_message)(flashcart_err_t err);
 } flashcart_t;
 
 /**
@@ -158,6 +179,9 @@ bool flashcart_has_firmware_version (void);
  * @return flashcart_firmware_version_t The firmware version.
  */
 flashcart_firmware_version_t flashcart_get_firmware_version (void);
+
+/** @brief Return the active cartridge display name, or NULL if unknown. */
+const char *flashcart_get_name (void);
 
 /**
  * @brief Load a ROM onto the flashcart.
@@ -248,20 +272,50 @@ bool flashcart_has_button_state (void);
 flashcart_err_t flashcart_get_button_state (bool *pressed);
 
 /**
- * @brief Check whether realtime voltage/temperature diagnostics are supported.
+ * @brief Check whether realtime input voltage readings are supported.
  *
- * @return bool True when voltage/temperature query is supported.
+ * @return bool True when input voltage readings are supported.
  */
-bool flashcart_has_voltage_temperature (void);
+bool flashcart_has_input_voltage (void);
 
 /**
- * @brief Get realtime voltage and temperature diagnostics.
+ * @brief Get the realtime input voltage supplied to the flashcart.
  *
- * @param voltage_mv Output voltage in millivolts.
- * @param temperature_deci_c Output temperature in deci-degrees Celsius.
+ * @param input_voltage_mv Voltage supplied to the flashcart, in millivolts.
  * @return flashcart_err_t Result code.
  */
-flashcart_err_t flashcart_get_voltage_temperature (uint16_t *voltage_mv, int16_t *temperature_deci_c);
+flashcart_err_t flashcart_get_input_voltage (uint16_t *input_voltage_mv);
+
+/** @brief Check whether realtime battery voltage readings are supported. */
+bool flashcart_has_battery_voltage (void);
+
+/** @brief Get the realtime battery voltage in millivolts. */
+flashcart_err_t flashcart_get_battery_voltage (uint16_t *battery_voltage_mv);
+
+/** @brief Check whether realtime temperature readings are supported. */
+bool flashcart_has_temperature (void);
+
+/** @brief Get realtime temperature in tenths of a degree Celsius. */
+flashcart_err_t flashcart_get_temperature (int16_t *temperature_deci_c);
+
+/**
+ * @brief Check whether the active flashcart provides any diagnostic values.
+ */
+bool flashcart_has_diagnostics (void);
+
+/** @brief Check whether the active flashcart provides custom labeled diagnostic values. */
+bool flashcart_has_custom_diagnostics (void);
+
+/**
+ * @brief Read the active flashcart's labeled diagnostic values.
+ *
+ * @param diagnostics Output array for diagnostic values.
+ * @param capacity Number of entries available in @p diagnostics.
+ * @param count Output number of entries written.
+ * @return flashcart_err_t Result code.
+ */
+flashcart_err_t flashcart_get_diagnostics (flashcart_diagnostic_t *diagnostics,
+                                           size_t capacity, size_t *count);
 
 /**
 * @brief Set the next boot mode for the flashcart.
