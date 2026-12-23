@@ -1,4 +1,4 @@
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "fonts.h"
 #include "utils/fs.h"

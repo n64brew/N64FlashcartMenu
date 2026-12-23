@@ -5,7 +5,7 @@
  */
 
 #include <stdbool.h>
-#include <libdragon.h>
+#include <rdk.h>
 #include "audio_player.h"
 #include "sound.h"
 

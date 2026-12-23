@@ -1,6 +1,6 @@
 #include <stdbool.h>
 #include <stdio.h>
-#include <libdragon.h>
+#include <rdk.h>
 #include <sys/time.h>
 #include "../sound.h"
 #include "views.h"

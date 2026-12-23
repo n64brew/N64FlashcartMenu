@@ -15,7 +15,7 @@
 
 #include <fatfs/diskio.h>
 #include <libcart/cart.h>
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "../flashcart_utils.h"
 #include "ed64_pro.h"

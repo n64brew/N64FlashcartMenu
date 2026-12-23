@@ -1063,7 +1063,7 @@ static void draw (menu_t *menu, surface_t *d) {
                     "ADVANCED ROM INFO\n"
                     "\n"
                     "Boot address: 0x%08lX\n"
-                    "SDK version: libdragon %s%s (%s, %.7s)\n",
+                    "SDK version: Reality Development Kit %s%s (%s, %.7s)\n",
                     menu->load.rom_info.boot_address,
                     advanced_homebrew_libdragon_version.branch,
                     advanced_homebrew_libdragon_version.dirty ? "*" : "",

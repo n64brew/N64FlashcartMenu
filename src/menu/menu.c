@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <time.h>
 
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "actions.h"
 #include "boot/boot.h"

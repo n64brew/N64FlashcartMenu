@@ -11,7 +11,7 @@ Expected pre-requsites:
 ### A quick start video tutorial on how to set up your environment
 [![Docker Devcontainer quick start guide](http://img.youtube.com/vi/h05ufOsRgZU/0.jpg)](http://www.youtube.com/watch?v=h05ufOsRgZU "Docker Devcontainer quick start guide").
 
-#### libdragon and VSCode Intellisense
+#### Reality Development Kit and VSCode Intellisense
 Add this file to improve development
 `.vscode/c_cpp_properties.json` template:
 
@@ -199,8 +199,8 @@ An example that updates the menu version would be:
 ### Update submodules
 To update to the latest version, use `git submodule update --remote` from the terminal.
 
-#### libdragon
-This repo currently uses the `preview` branch as a submodule at a specific commit.
+#### Reality Development Kit
+This repo currently uses the `main` branch as a submodule at a specific commit.
 * To ensure your local instance is building against it, use `cd ./libdragon && make clobber -j && make libdragon tools -j && make install tools-install -j && cd ..`  
 
 Or rebuild the dev container.

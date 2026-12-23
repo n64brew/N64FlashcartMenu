@@ -19,8 +19,8 @@ ENV PATH=$PATH:$DOTNET_ROOT:$DOTNET_ROOT/tools
 # Automatically install all missing system dependencies for browsers
 RUN npx playwright install-deps
 
-# Install libdragon toolchain (packaged .deb)
-RUN wget https://github.com/n64brew/libdragon/releases/download/toolchain-continuous-prerelease/gcc-toolchain-mips64-x86_64.deb && \
+# Install Reality Development Kit toolchain (packaged .deb)
+RUN wget https://github.com/n64brew/realitydevkit/releases/download/toolchain-continuous-prerelease/gcc-toolchain-mips64-x86_64.deb && \
     dpkg -i gcc-toolchain-mips64-x86_64.deb && \
     rm gcc-toolchain-mips64-x86_64.deb
 

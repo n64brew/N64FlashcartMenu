@@ -3,7 +3,7 @@
 #include <stdint.h>
 
 #include <fatfs/ff.h>
-#include <libdragon.h>
+#include <rdk.h>
 
 #include "utils/fs.h"
 #include "utils/utils.h"

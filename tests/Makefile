@@ -19,7 +19,7 @@ ROM_INFO_TEST := $(HOST_BUILD_DIR)/rom_info_test
 ROM_INFO_SANITIZE := $(HOST_BUILD_DIR)/rom_info_test_sanitize
 ROM_INFO_DEPS := tests/rom_info_test.c src/menu/rom_info.c src/menu/rom_info.h \
 	src/menu/ini_parser.c src/menu/ini_parser.h src/menu/path.c src/menu/path.h \
-	src/boot/cic.c src/boot/cic.h tests/stubs/libdragon.h src/libs/acutest/acutest.h \
+	src/boot/cic.c src/boot/cic.h tests/stubs/libdragon.h tests/stubs/rdk.h src/libs/acutest/acutest.h \
 	$(wildcard src/libs/miniz/*.h) src/libs/miniz_export.h tests/Makefile
 ROM_INFO_FLAGS := -ffunction-sections -fdata-sections -Isrc/libs -Isrc/libs/miniz
 ifeq ($(shell uname -s),Darwin)
