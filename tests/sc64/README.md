@@ -22,6 +22,8 @@ python3 tests/sc64/prepare_fixtures.py output/sc64-test
 make -f tests/sc64/Makefile.hardware
 make -f tests/sc64/Makefile.hardware TEST_FLAGS=-DSC64_TEST_LOAD \
     BUILD_DIR=build/sc64-load OUTPUT_DIR=output/sc64-load
+make -f tests/sc64/Makefile.hardware TEST_FLAGS=-DSC64_TEST_DD \
+    BUILD_DIR=build/sc64-dd OUTPUT_DIR=output/sc64-dd
 ```
 
 Copy `output/sc64-test/sc64_hardware.z64` to the cart for initialization and
@@ -31,6 +33,10 @@ directory to the SD root and launch `output/sc64-load/sc64_hardware.z64`.
 The load mode verifies z64 and v64 loading, position-tagged comparisons,
 auxiliary-file offsets, writable ROM patch memory with readback, and save staging.
 It deliberately does not hand off or launch a game.
+
+For the 64DD mode, copy a 4 MiB `NDDJ2.n64` and a writable native
+`test.ndd` file into `/sc64-test`. The ROM stages the IPL and configures the
+disk mapping, then halts without starting the 64DD IPL or launching a game.
 
 Upload these standalone test ROMs with:
 

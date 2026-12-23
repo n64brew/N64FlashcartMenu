@@ -17,6 +17,8 @@
 #define SC64_TEST_V64_PATH "/sc64-test/load.v64"
 #define SC64_TEST_AUX_PATH "/sc64-test/load-offset.bin"
 #define SC64_TEST_SAVE_PATH "/sc64-test/save.srm"
+#define SC64_TEST_DD_IPL_PATH "/sc64-test/NDDJ2.n64"
+#define SC64_TEST_DD_DISK_PATH "/sc64-test/test.ndd"
 
 static void terminal (void) __attribute__((noreturn));
 
@@ -144,6 +146,23 @@ static void load_tests (flashcart_t *adapter) {
 }
 #endif
 
+#ifdef SC64_TEST_DD
+static void dd_tests (flashcart_t *adapter) {
+    if (!debug_init_sdfs("sd:/", 4)) fail("SD mount");
+    if (adapter->load_64dd_ipl(SC64_TEST_DD_IPL_PATH, NULL) != FLASHCART_OK) {
+        fail("64DD IPL staging");
+    }
+    flashcart_disk_parameters_t parameters = {
+        .development_drive = false,
+        .disk_type = 0,
+    };
+    if (adapter->load_64dd_disk(SC64_TEST_DD_DISK_PATH, &parameters) != FLASHCART_OK) {
+        fail("64DD mapping");
+    }
+    printf("64DD IPL and disk mapping PASS.\n");
+}
+#endif
+
 int main (void) {
     console_init();
     console_set_debug(true);
@@ -172,6 +191,8 @@ int main (void) {
     check_diagnostics(adapter);
 #ifdef SC64_TEST_LOAD
     load_tests(adapter);
+#elif defined(SC64_TEST_DD)
+    dd_tests(adapter);
 #else
     printf("Initialization and diagnostics PASS.\n");
 #endif
