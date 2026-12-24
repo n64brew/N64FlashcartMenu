@@ -415,43 +415,60 @@ static const char *get_rom_autoload_value(menu_t *menu) {
 #endif
 
 static const settings_row_t general_settings[] = {
-    { "Default Directory", NULL, get_default_directory_value, NULL, NULL },
-    { "Use Saves Folder", &set_use_saves_folder_type_context_menu, NULL, NULL, NULL },
-    { "Wrap File List", &set_wrap_file_list_scrolling_context_menu, NULL, NULL, NULL },
-    { "Show Full ROM Descriptions", &set_show_full_rom_descriptions_context_menu, NULL, NULL, NULL },
+    { "Default Directory", NULL, get_default_directory_value, NULL,
+      "Folder opened when the menu starts. Select a folder in the browser and set it with R." },
+    { "Use Saves Folder", &set_use_saves_folder_type_context_menu, NULL, NULL,
+      "Store game saves in a Saves subfolder beside each ROM." },
+    { "Wrap File List", &set_wrap_file_list_scrolling_context_menu, NULL, NULL,
+      "Continue from the last file to the first, and vice versa." },
+    { "Show Full ROM Descriptions", &set_show_full_rom_descriptions_context_menu, NULL, NULL,
+      "Allow opening a ROM's full metadata description when available." },
     { "Shadow Controller Pak", &set_shadow_cpak_enabled_context_menu, NULL, NULL,
       "Backs up and restores the physical Controller Pak through an SD image." },
 };
 
 static const settings_row_t browser_settings[] = {
-    { "Show Hidden Files", &set_protected_entries_type_context_menu, NULL, NULL, NULL },
-    { "Show Saves Folder", &set_show_saves_folder_type_context_menu, NULL, NULL, NULL },
-    { "Show Save Files", &set_show_save_files_type_context_menu, NULL, NULL, NULL },
-    { "Show Cheat Files", &set_show_cheat_files_type_context_menu, NULL, NULL, NULL },
+    { "Show Hidden Files", &set_protected_entries_type_context_menu, NULL, NULL,
+      "Show files and folders normally filtered as hidden or protected." },
+    { "Show Saves Folder", &set_show_saves_folder_type_context_menu, NULL, NULL,
+      "Show the automatic Saves folders in the file browser." },
+    { "Show Save Files", &set_show_save_files_type_context_menu, NULL, NULL,
+      "Show flashcart save files in the file browser." },
+    { "Show Cheat Files", &set_show_cheat_files_type_context_menu, NULL, NULL,
+      "Show supported cheat files in the file browser." },
 };
 
 static const settings_row_t audio_settings[] = {
-    { "Sound Effects", &set_soundfx_enabled_type_context_menu, NULL, NULL, NULL },
-    { "Background Music", &set_bgm_enabled_type_context_menu, NULL, NULL, NULL },
-    { "Background Music Track", &set_bgm_track_type_context_menu, NULL, NULL, NULL },
+    { "Sound Effects", &set_soundfx_enabled_type_context_menu, NULL, NULL,
+      "Play sounds for menu navigation and actions." },
+    { "Background Music", &set_bgm_enabled_type_context_menu, NULL, NULL,
+      "Play the selected background music while browsing the menu." },
+    { "Background Music Track", &set_bgm_track_type_context_menu, NULL, NULL,
+      "Choose which built-in track plays as background music." },
 };
 
 #ifdef BETA_SETTINGS
 static const settings_row_t beta_settings[] = {
-    { "Show ROM Extensions", &set_show_browser_file_extensions_context_menu, NULL, NULL, NULL },
-    { "Show ROM Tags", &set_show_browser_rom_tags_context_menu, NULL, NULL, NULL },
-    { "Rumble Feedback", &set_rumble_enabled_type_context_menu, NULL, NULL, NULL },
+    { "Show ROM Extensions", &set_show_browser_file_extensions_context_menu, NULL, NULL,
+      "Show each ROM filename extension in the browser." },
+    { "Show ROM Tags", &set_show_browser_rom_tags_context_menu, NULL, NULL,
+      "Show ROM region and other detected tags in the browser." },
+    { "Rumble Feedback", &set_rumble_enabled_type_context_menu, NULL, NULL,
+      "Use a connected Rumble Pak for menu feedback." },
 };
 #endif
 
 static const settings_row_t system_settings[] = {
     { "PAL60 Mode", &set_pal60_type_context_menu, NULL, NULL,
-      "Warning: PAL60 may darken the display; edit menu/config.ini to recover." },
+      "Changes PAL menu output from 50 Hz to 60 Hz. Unsupported TVs or video mods may show no picture." },
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-    { "Autoload ROM", NULL, get_rom_autoload_value, NULL, NULL },
-    { "ROM Loading Bar", &set_loading_progress_bar_enabled_context_menu, NULL, NULL, NULL },
+    { "Autoload ROM", NULL, get_rom_autoload_value, NULL,
+      "Starts the configured ROM automatically at power-on unless Start is held." },
+    { "ROM Loading Bar", &set_loading_progress_bar_enabled_context_menu, NULL, NULL,
+      "Show progress while copying a ROM into flashcart memory." },
 #else
-    { "Fast Reboot ROM", &set_use_rom_fast_reboot_context_menu, NULL, NULL, NULL },
+    { "Fast Reboot ROM", &set_use_rom_fast_reboot_context_menu, NULL, NULL,
+      "On supported flashcarts, return to the last ROM when the N64 reset button is pressed." },
 #endif
 };
 
