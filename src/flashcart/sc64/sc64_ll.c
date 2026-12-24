@@ -20,10 +20,13 @@ typedef struct {
 #define SC64_REGS_BASE          (0x1FFF0000UL)
 #define SC64_REGS               ((sc64_regs_t *) SC64_REGS_BASE)
 
-#define SC64_SR_CMD_ERROR       (1 << 30)
-#define SC64_SR_CPU_BUSY        (1 << 31)
+#define SC64_SR_CMD_ERROR       (1u << 30)
+#define SC64_SR_CPU_BUSY        (1u << 31)
 
 #define SC64_KEY_LOCK           (0xFFFFFFFFUL)
+#define SC64_KEY_RESET          (0x00000000UL)
+#define SC64_KEY_UNLOCK_1       (0x5F554E4CUL)
+#define SC64_KEY_UNLOCK_2       (0x4F434B5FUL)
 
 /** @brief SummerCart64 Command IDs. */
 typedef enum {
@@ -73,6 +76,15 @@ static sc64_error_t sc64_ll_execute_cmd (sc64_cmd_t *cmd) {
 }
 
 /**
+ * @brief Unlock SC64 command access.
+ */
+void sc64_ll_unlock (void) {
+    io_write((uint32_t) (&SC64_REGS->KEY), SC64_KEY_RESET);
+    io_write((uint32_t) (&SC64_REGS->KEY), SC64_KEY_UNLOCK_1);
+    io_write((uint32_t) (&SC64_REGS->KEY), SC64_KEY_UNLOCK_2);
+}
+
+/**
  * @brief Lock the SummerCart64.
  */
 void sc64_ll_lock (void) {
@@ -92,8 +104,14 @@ sc64_error_t sc64_ll_get_version (uint16_t *major, uint16_t *minor, uint32_t *re
         .id = CMD_ID_VERSION_GET
     };
     sc64_error_t error = sc64_ll_execute_cmd(&cmd);
-    *major = ((cmd.rsp[0] >> 16) & 0xFFFF);
-    *minor = (cmd.rsp[0] & 0xFFFF);
+    uint32_t version = cmd.rsp[0];
+    if ((version & 0xFFFF0000u) == 0) {
+        *major = (uint16_t)(version >> 8);
+        *minor = (uint16_t)(version & 0xFF);
+    } else {
+        *major = (uint16_t)((version >> 16) & 0xFFFF);
+        *minor = (uint16_t)(version & 0xFFFF);
+    }
     *revision = cmd.rsp[1];
     return error;
 }

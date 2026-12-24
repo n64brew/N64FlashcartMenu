@@ -98,15 +98,28 @@ The normal build opens the browser and stops with an error if a legacy
 cartridge or USB probe is called after Pro detection. The mount-failure build
 should show the normal startup error screen.
 
-The region probe displays the TV type received at boot. Copy
-`output/ed64-pro-region/probe/ed64_pro_region_probe.z64` to an SD directory as
-`region.z64`. In the normal menu, set that directory as the default, use list
-view, disable ROM autoload, and finish first-run setup. Launch
+The region probe displays the TV type received at boot. Prepare the shared
+automation fixture layout:
+
+```text
+/menu-tests/region/
+    region.z64
+```
+
+Copy `output/ed64-pro-region/probe/ed64_pro_region_probe.z64` to
+`/menu-tests/region/region.z64`. In the normal menu, set
+`/menu-tests/region` as the default directory, use list view, disable ROM
+autoload, and finish first-run setup. Launch
 `output/ed64-pro-region/input/N64FlashcartMenu.n64`: it selects `region.z64`,
 holds the ROM details and CIC screens for 15 seconds each, then launches it.
 Controller input cancels the sequence. Automatic region selection should
 preserve the console's TV type for this unknown-destination ROM; a manual TV
 override should be reflected by the probe.
+
+The generated ROM is not ED64-specific; it uses the same test-only input
+wrapper as the SC64 region test. Power-cycle to the stock Pro menu, then upload
+the ROM with `edlink`. Do not attempt to use `sc64deployer` for this cart, and
+connect only the ED64 Pro for the run.
 
 ## Menu checks
 

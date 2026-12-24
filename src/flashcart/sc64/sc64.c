@@ -42,7 +42,7 @@
 #define DISK_SYSTEM_LBA_COUNT       (24)
 
 #define THB_UNMAPPED                (0xFFFFFFFF)
-#define THB_WRITABLE_FLAG           (1 << 31)
+#define THB_WRITABLE_FLAG           (1u << 31)
 
 static const struct {
     uint8_t head;
@@ -269,16 +269,22 @@ static flashcart_err_t sc64_init (void) {
     uint16_t minor;
     uint32_t revision;
 
+    sc64_ll_unlock();
     if (sc64_ll_get_version(&major, &minor, &revision) != SC64_OK) {
         return FLASHCART_ERR_OUTDATED;
     }
-    if (major != SUPPORTED_MAJOR_VERSION) {
+    if (major < SUPPORTED_MAJOR_VERSION) {
         return FLASHCART_ERR_OUTDATED;
     }
-    if (minor < SUPPORTED_MINOR_VERSION) {
-        return FLASHCART_ERR_OUTDATED;
-    } else if (minor == SUPPORTED_MINOR_VERSION && revision < SUPPORTED_REVISION) {
-        return FLASHCART_ERR_OUTDATED;
+    if (major == SUPPORTED_MAJOR_VERSION) {
+        if (minor < SUPPORTED_MINOR_VERSION) {
+            return FLASHCART_ERR_OUTDATED;
+        } else if (minor == SUPPORTED_MINOR_VERSION) {
+            const uint32_t supported_revision = SUPPORTED_REVISION;
+            if (revision < supported_revision) {
+                return FLASHCART_ERR_OUTDATED;
+            }
+        }
     }
 
     bool writeback_pending;
@@ -378,7 +384,7 @@ static flashcart_err_t sc64_load_rom (char *rom_path, flashcart_progress_callbac
     bool extended_enabled = (rom_size > MiB(64));
 
     size_t sdram_size = shadow_enabled ? (MiB(64) - KiB(128)) : rom_size;
-    size_t shadow_size = shadow_enabled ? MIN(rom_size - sdram_size, KiB(128)) : 0;
+    size_t shadow_size = shadow_enabled ? MIN(rom_size - sdram_size, (size_t)KiB(128)) : 0;
     size_t extended_size = extended_enabled ? rom_size - MiB(64) : 0;
 
     size_t chunk_size = KiB(128);

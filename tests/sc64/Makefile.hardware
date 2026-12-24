@@ -1,0 +1,47 @@
+.DEFAULT_GOAL := all
+
+PROJECT_ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
+BUILD_DIR ?= $(PROJECT_ROOT)/build/sc64-test
+OUTPUT_DIR ?= $(PROJECT_ROOT)/output/sc64-test
+# Modes: -DSC64_TEST_INFO or -DSC64_TEST_LOAD.
+TEST_FLAGS ?=
+
+ifneq ($(SC64_HARDWARE_INNER),1)
+
+.PHONY: all
+all:
+	@mkdir -p "$(OUTPUT_DIR)"
+	$(MAKE) --no-print-directory -C "$(OUTPUT_DIR)" -f "$(PROJECT_ROOT)/tests/sc64/Makefile.hardware" \
+		SC64_HARDWARE_INNER=1 BUILD_DIR="$(abspath $(BUILD_DIR))"
+
+else
+
+SOURCE_DIR := $(PROJECT_ROOT)
+ifeq ($(N64_INST),)
+  $(error N64_INST is not set)
+endif
+include $(N64_INST)/include/n64.mk
+
+ROMNAME := sc64_hardware
+N64_ROM_TITLE := "SC64 test"
+N64_ROM_SAVETYPE := none
+N64_ROM_REGIONFREE := 1
+N64_ROM_EXPANSIONPAK := unused
+N64_CFLAGS += -I$(PROJECT_ROOT)/src -Wall -Wextra -Werror $(TEST_FLAGS)
+
+SOURCES := tests/sc64/sc64_hardware.c src/flashcart/sc64/sc64.c \
+	src/flashcart/sc64/sc64_ll.c src/utils/fs.c src/flashcart/flashcart_utils.c
+OBJS := $(addprefix $(BUILD_DIR)/,$(SOURCES:.c=.o))
+BUILD_ID := $(shell git -C "$(PROJECT_ROOT)" describe --always --dirty)
+
+.PHONY: all FORCE
+all: $(ROMNAME).z64
+
+$(BUILD_DIR)/$(ROMNAME).elf: $(OBJS)
+$(BUILD_DIR)/src/utils/fs.o: N64_CFLAGS+=-Wno-error=sign-compare
+$(BUILD_DIR)/tests/sc64/sc64_hardware.o: FORCE
+$(BUILD_DIR)/tests/sc64/sc64_hardware.o: N64_CFLAGS+=-DSC64_TEST_BUILD_ID=\"$(BUILD_ID)\"
+
+-include $(OBJS:.o=.d)
+
+endif

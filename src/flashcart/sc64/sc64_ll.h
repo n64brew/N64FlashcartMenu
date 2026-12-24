@@ -135,6 +135,11 @@ typedef struct {
 } sc64_disk_mapping_t;
 
 /**
+ * @brief Unlock SC64 command access.
+ */
+void sc64_ll_unlock(void);
+
+/**
  * @brief Lock the SC64.
  */
 void sc64_ll_lock(void);
