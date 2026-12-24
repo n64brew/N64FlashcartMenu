@@ -16,6 +16,7 @@ static bool show_message_reset_settings = false;
 static bool show_setting_change_confirmation;
 static bool show_setting_help;
 static bool pending_pal60_enable;
+static bool pending_default_directory_reset;
 static int selected_settings_tab;
 static int selected_settings_rows[SETTINGS_TAB_COUNT];
 static component_context_menu_t *settings_choices_menu;
@@ -168,6 +169,13 @@ static void request_remove_background(menu_t *menu, void *arg) {
     (void)menu;
     (void)arg;
     pending_pal60_enable = false;
+    show_setting_change_confirmation = true;
+}
+
+static void request_default_directory_reset(menu_t *menu, void *arg) {
+    (void)menu;
+    (void)arg;
+    pending_default_directory_reset = true;
     show_setting_change_confirmation = true;
 }
 
@@ -415,8 +423,9 @@ static const char *get_rom_autoload_value(menu_t *menu) {
 #endif
 
 static const settings_row_t general_settings[] = {
-    { "Default Directory", NULL, get_default_directory_value, NULL,
-      "Folder opened when the menu starts. Select a folder in the browser and set it with R." },
+    { "Default Directory", NULL, get_default_directory_value, request_default_directory_reset,
+      "Set this from a folder in the browser using R and \"Set current directory as default\".\n"
+      "Press A here to reset it to / immediately." },
     { "Use Saves Folder", &set_use_saves_folder_type_context_menu, NULL, NULL,
       "Store game saves in a Saves subfolder beside each ROM." },
     { "Wrap File List", &set_wrap_file_list_scrolling_context_menu, NULL, NULL,
@@ -553,14 +562,24 @@ static void process (menu_t *menu) {
         if (menu->actions.enter) {
             if (pending_pal60_enable) {
                 set_pal60_type(menu, (void *)(uintptr_t)(true));
+            } else if (pending_default_directory_reset) {
+                free(menu->settings.default_directory);
+                menu->settings.default_directory = strdup("/");
+                settings_save(&menu->settings);
+                path_free(menu->browser.directory);
+                menu->browser.directory = path_init(menu->storage_prefix, "/");
+                menu->browser.reload = false;
+                menu->browser.valid = false;
             } else {
                 remove_background_image(menu, NULL);
             }
             pending_pal60_enable = false;
+            pending_default_directory_reset = false;
             show_setting_change_confirmation = false;
             sound_play_effect(SFX_ENTER);
         } else if (menu->actions.back) {
             pending_pal60_enable = false;
+            pending_default_directory_reset = false;
             show_setting_change_confirmation = false;
             sound_play_effect(SFX_EXIT);
         }
@@ -624,7 +643,7 @@ static void process (menu_t *menu) {
             settings_choices_menu->row_selected = settings_choices_menu->get_default_selection(menu);
             sound_play_effect(SFX_SETTING);
         } else if (row->action) {
-            show_setting_change_confirmation = true;
+            row->action(menu, NULL);
             sound_play_effect(SFX_SETTING);
         }
     } else if (menu->actions.back) {
@@ -708,6 +727,11 @@ static void draw (menu_t *menu, surface_t *d) {
                 "Edit menu/config.ini to recover.\n\n"
                 "A: Yes        B: No"
             );
+        } else if (pending_default_directory_reset) {
+            ui_components_messagebox_draw(
+                "Reset the default directory to /?\n\n"
+                "A: Yes        B: No"
+            );
         } else {
             ui_components_messagebox_draw(
                 "Remove the background image?\n\n"
@@ -735,6 +759,7 @@ void view_settings_init (menu_t *menu) {
     show_setting_change_confirmation = false;
     show_setting_help = false;
     pending_pal60_enable = false;
+    pending_default_directory_reset = false;
     settings_choices_menu = NULL;
     selected_settings_tab = 0;
     for (int i = 0; i < SETTINGS_TAB_COUNT; i++) {
