@@ -134,11 +134,12 @@ void ui_components_file_list_draw(
     const char *empty_message
 ) {
     int starting_position = 0;
+    bool show_scrollbar = entries > visible_items;
     int header_height = column_header ? TAB_HEIGHT : 0;
     int name_x = VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL;
     int header_y = VISIBLE_AREA_Y0 + TEXT_MARGIN_VERTICAL + TAB_HEIGHT + TEXT_OFFSET_VERTICAL;
     int name_y = header_y + header_height;
-    int name_width = (show_size ? FILE_LIST_MAX_WIDTH : VISIBLE_AREA_WIDTH - LIST_SCROLLBAR_WIDTH)
+    int name_width = (show_size ? FILE_LIST_MAX_WIDTH : VISIBLE_AREA_WIDTH - (show_scrollbar ? LIST_SCROLLBAR_WIDTH : 0))
         - (TEXT_MARGIN_HORIZONTAL * 2);
 
     if (selected < 0 || selected >= entries) {
@@ -178,16 +179,18 @@ void ui_components_file_list_draw(
             header_y,
             column_header
         );
-        ui_components_scrollbar_draw(
-            LIST_SCROLLBAR_X,
-            LIST_SCROLLBAR_Y + header_height,
-            LIST_SCROLLBAR_WIDTH,
-            LIST_SCROLLBAR_HEIGHT - header_height,
-            selected,
-            entries,
-            visible_items
-        );
-    } else {
+        if (show_scrollbar) {
+            ui_components_scrollbar_draw(
+                LIST_SCROLLBAR_X,
+                LIST_SCROLLBAR_Y + header_height,
+                LIST_SCROLLBAR_WIDTH,
+                LIST_SCROLLBAR_HEIGHT - header_height,
+                selected,
+                entries,
+                visible_items
+            );
+        }
+    } else if (show_scrollbar) {
         ui_components_list_scrollbar_draw(selected, entries, visible_items);
     }
 
@@ -304,7 +307,7 @@ void ui_components_file_list_draw(
         ui_components_box_draw(
             FILE_LIST_HIGHLIGHT_X,
             highlight_y,
-            FILE_LIST_HIGHLIGHT_X + FILE_LIST_HIGHLIGHT_WIDTH,
+            FILE_LIST_HIGHLIGHT_X + VISIBLE_AREA_WIDTH - (show_scrollbar ? LIST_SCROLLBAR_WIDTH : 0),
             highlight_y + highlight_height,
             FILE_LIST_HIGHLIGHT_COLOR
         );
@@ -396,7 +399,8 @@ void ui_components_file_list_draw(
         if (show_size) {
             rdpq_paragraph_builder_begin(
                 &(rdpq_textparms_t) {
-                    .width = VISIBLE_AREA_WIDTH - LIST_SCROLLBAR_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2),
+                    .width = VISIBLE_AREA_WIDTH - (show_scrollbar ? LIST_SCROLLBAR_WIDTH : 0)
+                        - (TEXT_MARGIN_HORIZONTAL * 2),
                     .height = LAYOUT_ACTIONS_SEPARATOR_Y - VISIBLE_AREA_Y0  - (TEXT_MARGIN_VERTICAL * 2) - header_height,
                     .align = ALIGN_RIGHT,
                     .wrap = WRAP_ELLIPSES,
