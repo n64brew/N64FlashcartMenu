@@ -14,6 +14,7 @@
 
 static bool show_message_reset_settings = false;
 static bool show_setting_change_confirmation;
+static bool show_setting_help;
 static bool pending_pal60_enable;
 static int selected_settings_tab;
 static int selected_settings_rows[SETTINGS_TAB_COUNT];
@@ -549,6 +550,14 @@ static void process (menu_t *menu) {
         return;
     }
 
+    if (show_setting_help) {
+        if (menu->actions.lz_context) {
+            show_setting_help = false;
+            sound_play_effect(SFX_EXIT);
+        }
+        return;
+    }
+
     if (settings_choices_menu) {
         ui_components_context_menu_process(menu, settings_choices_menu);
         if (menu->actions.enter || menu->actions.back) {
@@ -607,6 +616,12 @@ static void process (menu_t *menu) {
     } else if (menu->actions.options) {
         sound_play_effect(SFX_SETTING);
         ui_components_context_menu_show(&options_context_menu);
+    } else if (menu->actions.lz_context) {
+        const settings_row_t *row = &tab->rows[selected_settings_rows[selected_settings_tab]];
+        if (row->description) {
+            show_setting_help = true;
+            sound_play_effect(SFX_SETTING);
+        }
     }
 }
 
@@ -644,7 +659,11 @@ static void draw (menu_t *menu, surface_t *d) {
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_RIGHT, VALIGN_TOP,
-        "R: Options"
+        "R: Options\n"
+        "^%02XL|Z: Help^00",
+        tab->rows[selected_settings_rows[selected_settings_tab]].description
+            ? STL_DEFAULT
+            : STL_GRAY
     );
 
     ui_components_actions_bar_text_draw(
@@ -678,6 +697,15 @@ static void draw (menu_t *menu, surface_t *d) {
                 "A: Yes        B: No"
             );
         }
+    } else if (show_setting_help) {
+        const settings_row_t *row = &tab->rows[selected_settings_rows[selected_settings_tab]];
+        ui_components_messagebox_draw(
+            "%s\n\n"
+            "%s\n\n"
+            "L|Z: Close",
+            row->label,
+            row->description
+        );
     }
 
     rdpq_detach_show();
@@ -688,6 +716,7 @@ void view_settings_init (menu_t *menu) {
     (void)menu;
     show_message_reset_settings = false;
     show_setting_change_confirmation = false;
+    show_setting_help = false;
     pending_pal60_enable = false;
     settings_choices_menu = NULL;
     selected_settings_tab = 0;
