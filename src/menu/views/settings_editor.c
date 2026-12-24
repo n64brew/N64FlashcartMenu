@@ -14,13 +14,12 @@
 
 static bool show_message_reset_settings = false;
 static bool show_setting_change_confirmation;
-static bool show_bgm_track_selection_menu;
-static bool pending_remove_background;
+static bool show_setting_help;
+static bool pending_pal60_enable;
+static bool pending_default_directory_reset;
 static int selected_settings_tab;
 static int selected_settings_rows[SETTINGS_TAB_COUNT];
-static int pending_settings_tab;
-static int pending_settings_row;
-static int pending_setting_choice;
+static component_context_menu_t *settings_choices_menu;
 
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
 static void set_loading_progress_bar_enabled_type (menu_t *menu, void *arg) {
@@ -80,27 +79,19 @@ static void set_bgm_track_type (menu_t *menu, void *arg) {
     settings_save(&menu->settings);
 }
 
-static void request_bgm_track_change (menu_t *menu, void *arg) {
-    pending_settings_tab = selected_settings_tab;
-    pending_settings_row = selected_settings_rows[selected_settings_tab];
-    pending_setting_choice = (int)(uintptr_t)(arg);
-    show_bgm_track_selection_menu = false;
-    show_setting_change_confirmation = menu->settings.bgm_track != pending_setting_choice;
+static void request_pal60_enable (menu_t *menu, void *arg) {
+    (void)arg;
+    if (!menu->settings.pal60_enabled) {
+        pending_pal60_enable = true;
+        show_setting_change_confirmation = true;
+    }
 }
 
 static void set_pal60_type (menu_t *menu, void *arg) {
     bool pal60_try_enable = (bool)(uintptr_t)(arg);
     tv_type_t tv_type = get_tv_type();
-    // FIXME: we can check it is supported by adding a warning and setting it, with a confirmation.
     if (pal60_try_enable && (tv_type == TV_PAL)) {
-        //enable it without needing to reboot the console.
-        // FIXME: Add message box to press a button as confirmation. 
-        // Set VI timing so it will use 60Hz signal.
         vi_set_timing_preset(&VI_TIMING_PAL60);
-
-        // FIXME: timeout and restore to PAL 50Hz if message not shown, 
-        //vi_set_timing_preset(&VI_TIMING_PAL);
-        
     }
     else if (!pal60_try_enable && (tv_type == TV_PAL)){
         //disable it without needing to reboot the console.
@@ -177,7 +168,14 @@ static void request_reset_settings(menu_t *menu, void *arg) {
 static void request_remove_background(menu_t *menu, void *arg) {
     (void)menu;
     (void)arg;
-    pending_remove_background = true;
+    pending_pal60_enable = false;
+    show_setting_change_confirmation = true;
+}
+
+static void request_default_directory_reset(menu_t *menu, void *arg) {
+    (void)menu;
+    (void)arg;
+    pending_default_directory_reset = true;
     show_setting_change_confirmation = true;
 }
 
@@ -251,14 +249,6 @@ static component_context_menu_t set_bgm_track_type_context_menu = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
-static component_context_menu_t bgm_track_selection_context_menu = { .list = {
-    {.text = "Flying Dreams", .action = request_bgm_track_change, .arg = (void *)(uintptr_t)(BGM_TRACK_FLYING_DREAMS) },
-    {.text = "Warm Waves", .action = request_bgm_track_change, .arg = (void *)(uintptr_t)(BGM_TRACK_WARM_WAVES) },
-    {.text = "Blue Horizon", .action = request_bgm_track_change, .arg = (void *)(uintptr_t)(BGM_TRACK_BLUE_HORIZON) },
-    {.text = "White Stones", .action = request_bgm_track_change, .arg = (void *)(uintptr_t)(BGM_TRACK_WHITE_STONES) },
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
-
 static int get_use_saves_folder_current_selection (menu_t *menu) {
     return menu->settings.use_saves_folder ? 0 : 1;
 }
@@ -314,7 +304,7 @@ static int get_pal60_current_selection (menu_t *menu) {
 static component_context_menu_t set_pal60_type_context_menu = {
     .get_default_selection = get_pal60_current_selection,
     .list = {
-        {.text = "On", .action = set_pal60_type, .arg = (void *)(uintptr_t)(true) },
+        {.text = "On", .action = request_pal60_enable },
         {.text = "Off", .action = set_pal60_type, .arg = (void *)(uintptr_t)(false) },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
@@ -433,43 +423,61 @@ static const char *get_rom_autoload_value(menu_t *menu) {
 #endif
 
 static const settings_row_t general_settings[] = {
-    { "Default Directory", NULL, get_default_directory_value, NULL, NULL },
-    { "Use Saves Folder", &set_use_saves_folder_type_context_menu, NULL, NULL, NULL },
-    { "Wrap File List", &set_wrap_file_list_scrolling_context_menu, NULL, NULL, NULL },
-    { "Show Full ROM Descriptions", &set_show_full_rom_descriptions_context_menu, NULL, NULL, NULL },
+    { "Default Directory", NULL, get_default_directory_value, request_default_directory_reset,
+      "Set this from a folder in the browser using R and \"Set current directory as default\".\n"
+      "Press A here to reset it to / immediately." },
+    { "Use Saves Folder", &set_use_saves_folder_type_context_menu, NULL, NULL,
+      "Store game saves in a Saves subfolder beside each ROM." },
+    { "Wrap File List", &set_wrap_file_list_scrolling_context_menu, NULL, NULL,
+      "Continue from the last file to the first, and vice versa." },
+    { "Show Full ROM Descriptions", &set_show_full_rom_descriptions_context_menu, NULL, NULL,
+      "Allow opening a ROM's full metadata description when available." },
     { "Shadow Controller Pak", &set_shadow_cpak_enabled_context_menu, NULL, NULL,
       "Backs up and restores the physical Controller Pak through an SD image." },
 };
 
 static const settings_row_t browser_settings[] = {
-    { "Show Hidden Files", &set_protected_entries_type_context_menu, NULL, NULL, NULL },
-    { "Show Saves Folder", &set_show_saves_folder_type_context_menu, NULL, NULL, NULL },
-    { "Show Save Files", &set_show_save_files_type_context_menu, NULL, NULL, NULL },
-    { "Show Cheat Files", &set_show_cheat_files_type_context_menu, NULL, NULL, NULL },
+    { "Show Hidden Files", &set_protected_entries_type_context_menu, NULL, NULL,
+      "Show files and folders normally filtered as hidden or protected." },
+    { "Show Saves Folder", &set_show_saves_folder_type_context_menu, NULL, NULL,
+      "Show the automatic Saves folders in the file browser." },
+    { "Show Save Files", &set_show_save_files_type_context_menu, NULL, NULL,
+      "Show flashcart save files in the file browser." },
+    { "Show Cheat Files", &set_show_cheat_files_type_context_menu, NULL, NULL,
+      "Show supported cheat files in the file browser." },
 };
 
 static const settings_row_t audio_settings[] = {
-    { "Sound Effects", &set_soundfx_enabled_type_context_menu, NULL, NULL, NULL },
-    { "Background Music", &set_bgm_enabled_type_context_menu, NULL, NULL, NULL },
-    { "Background Music Track", &set_bgm_track_type_context_menu, NULL, NULL, NULL },
+    { "Sound Effects", &set_soundfx_enabled_type_context_menu, NULL, NULL,
+      "Play sounds for menu navigation and actions." },
+    { "Background Music", &set_bgm_enabled_type_context_menu, NULL, NULL,
+      "Play the selected background music while browsing the menu." },
+    { "Background Music Track", &set_bgm_track_type_context_menu, NULL, NULL,
+      "Choose which built-in track plays as background music." },
 };
 
 #ifdef BETA_SETTINGS
 static const settings_row_t beta_settings[] = {
-    { "Show ROM Extensions", &set_show_browser_file_extensions_context_menu, NULL, NULL, NULL },
-    { "Show ROM Tags", &set_show_browser_rom_tags_context_menu, NULL, NULL, NULL },
-    { "Rumble Feedback", &set_rumble_enabled_type_context_menu, NULL, NULL, NULL },
+    { "Show ROM Extensions", &set_show_browser_file_extensions_context_menu, NULL, NULL,
+      "Show each ROM filename extension in the browser." },
+    { "Show ROM Tags", &set_show_browser_rom_tags_context_menu, NULL, NULL,
+      "Show ROM region and other detected tags in the browser." },
+    { "Rumble Feedback", &set_rumble_enabled_type_context_menu, NULL, NULL,
+      "Use a connected Rumble Pak for menu feedback." },
 };
 #endif
 
 static const settings_row_t system_settings[] = {
     { "PAL60 Mode", &set_pal60_type_context_menu, NULL, NULL,
-      "Warning: PAL60 may darken the display; edit menu/config.ini to recover." },
+      "Changes PAL menu output from 50 Hz to 60 Hz. Unsupported TVs or video mods may show no picture." },
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-    { "Autoload ROM", NULL, get_rom_autoload_value, NULL, NULL },
-    { "ROM Loading Bar", &set_loading_progress_bar_enabled_context_menu, NULL, NULL, NULL },
+    { "Autoload ROM", NULL, get_rom_autoload_value, NULL,
+      "Starts the configured ROM automatically at power-on unless Start is held." },
+    { "ROM Loading Bar", &set_loading_progress_bar_enabled_context_menu, NULL, NULL,
+      "Show progress while copying a ROM into flashcart memory." },
 #else
-    { "Fast Reboot ROM", &set_use_rom_fast_reboot_context_menu, NULL, NULL, NULL },
+    { "Fast Reboot ROM", &set_use_rom_fast_reboot_context_menu, NULL, NULL,
+      "On supported flashcarts, return to the last ROM when the N64 reset button is pressed." },
 #endif
 };
 
@@ -497,6 +505,10 @@ static entry_t settings_entries[SETTINGS_MAX_ROWS];
 static char settings_entry_names[SETTINGS_MAX_ROWS][SETTINGS_ENTRY_NAME_LENGTH];
 
 static const char *setting_row_value(menu_t *menu, const settings_row_t *row) {
+    if (row->choices == &set_pal60_type_context_menu && get_tv_type() != TV_PAL) {
+        return "Unavailable";
+    }
+
     if (row->choices) {
         int selected = row->choices->get_default_selection(menu);
         return row->choices->list[selected].text;
@@ -521,7 +533,10 @@ static void populate_settings_list(menu_t *menu, const settings_tab_t *tab) {
         );
         settings_entries[i] = (entry_t) {
             .name = settings_entry_names[i],
-            .type = (row->choices || row->action) ? ENTRY_TYPE_ROM : ENTRY_TYPE_OTHER,
+            .type = (
+                (row->choices || row->action) &&
+                !(row->choices == &set_pal60_type_context_menu && get_tv_type() != TV_PAL)
+            ) ? ENTRY_TYPE_ROM : ENTRY_TYPE_OTHER,
             .size = 0,
             .index = i,
         };
@@ -545,36 +560,49 @@ static void process (menu_t *menu) {
 
     if (show_setting_change_confirmation) {
         if (menu->actions.enter) {
-            if (pending_remove_background) {
-                remove_background_image(menu, NULL);
+            if (pending_pal60_enable) {
+                set_pal60_type(menu, (void *)(uintptr_t)(true));
+            } else if (pending_default_directory_reset) {
+                free(menu->settings.default_directory);
+                menu->settings.default_directory = strdup("/");
+                settings_save(&menu->settings);
+                path_free(menu->browser.directory);
+                menu->browser.directory = path_init(menu->storage_prefix, "/");
+                menu->browser.reload = false;
+                menu->browser.valid = false;
             } else {
-                const settings_row_t *row =
-                    &settings_tabs[pending_settings_tab].rows[pending_settings_row];
-                row->choices->list[pending_setting_choice].action(
-                    menu,
-                    row->choices->list[pending_setting_choice].arg
-                );
+                remove_background_image(menu, NULL);
             }
-            pending_remove_background = false;
+            pending_pal60_enable = false;
+            pending_default_directory_reset = false;
             show_setting_change_confirmation = false;
             sound_play_effect(SFX_ENTER);
         } else if (menu->actions.back) {
-            pending_remove_background = false;
+            pending_pal60_enable = false;
+            pending_default_directory_reset = false;
             show_setting_change_confirmation = false;
             sound_play_effect(SFX_EXIT);
         }
         return;
     }
 
-    if (ui_components_context_menu_process(menu, &options_context_menu)) {
+    if (show_setting_help) {
+        if (menu->actions.lz_context) {
+            show_setting_help = false;
+            sound_play_effect(SFX_EXIT);
+        }
         return;
     }
 
-    if (show_bgm_track_selection_menu) {
-        ui_components_context_menu_process(menu, &bgm_track_selection_context_menu);
-        if (menu->actions.back) {
-            show_bgm_track_selection_menu = false;
+    if (settings_choices_menu) {
+        ui_components_context_menu_process(menu, settings_choices_menu);
+        if (menu->actions.enter || menu->actions.back) {
+            settings_choices_menu = NULL;
         }
+        return;
+    }
+
+    if (ui_components_context_menu_process(menu, &options_context_menu)) {
         return;
     }
 
@@ -606,27 +634,16 @@ static void process (menu_t *menu) {
         int selected_row = selected_settings_rows[selected_settings_tab];
         const settings_row_t *row = &tab->rows[selected_row];
         if (row->choices) {
-            if (row->choices == &set_bgm_track_type_context_menu) {
-                ui_components_context_menu_init(&bgm_track_selection_context_menu);
-                ui_components_context_menu_show(&bgm_track_selection_context_menu);
-                bgm_track_selection_context_menu.row_selected = row->choices->get_default_selection(menu);
-                show_bgm_track_selection_menu = true;
-            } else {
-                int current_value = row->choices->get_default_selection(menu);
-                pending_settings_tab = selected_settings_tab;
-                pending_settings_row = selected_row;
-                pending_setting_choice = current_value + 1;
-                if (row->choices->list[pending_setting_choice].text == NULL) {
-                    pending_setting_choice = 0;
-                }
-                show_setting_change_confirmation = true;
+            if (row->choices == &set_pal60_type_context_menu && get_tv_type() != TV_PAL) {
+                return;
             }
+            settings_choices_menu = row->choices;
+            ui_components_context_menu_init(settings_choices_menu);
+            ui_components_context_menu_show(settings_choices_menu);
+            settings_choices_menu->row_selected = settings_choices_menu->get_default_selection(menu);
             sound_play_effect(SFX_SETTING);
         } else if (row->action) {
-            pending_settings_tab = selected_settings_tab;
-            pending_settings_row = selected_row;
-            pending_setting_choice = -1;
-            show_setting_change_confirmation = true;
+            row->action(menu, NULL);
             sound_play_effect(SFX_SETTING);
         }
     } else if (menu->actions.back) {
@@ -635,6 +652,12 @@ static void process (menu_t *menu) {
     } else if (menu->actions.options) {
         sound_play_effect(SFX_SETTING);
         ui_components_context_menu_show(&options_context_menu);
+    } else if (menu->actions.lz_context) {
+        const settings_row_t *row = &tab->rows[selected_settings_rows[selected_settings_tab]];
+        if (row->description) {
+            show_setting_help = true;
+            sound_play_effect(SFX_SETTING);
+        }
     }
 }
 
@@ -672,7 +695,11 @@ static void draw (menu_t *menu, surface_t *d) {
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_RIGHT, VALIGN_TOP,
-        "R: Options"
+        "R: Options\n"
+        "^%02XL|Z: Help^00",
+        tab->rows[selected_settings_rows[selected_settings_tab]].description
+            ? STL_DEFAULT
+            : STL_GRAY
     );
 
     ui_components_actions_bar_text_draw(
@@ -681,8 +708,8 @@ static void draw (menu_t *menu, surface_t *d) {
         "◀ Tabs ▶ | ▼/▲: Settings"
     );
 
-    if (show_bgm_track_selection_menu) {
-        ui_components_context_menu_draw(&bgm_track_selection_context_menu);
+    if (settings_choices_menu) {
+        ui_components_context_menu_draw(settings_choices_menu);
     } else {
         ui_components_context_menu_draw(&options_context_menu);
     }
@@ -693,35 +720,33 @@ static void draw (menu_t *menu, surface_t *d) {
             "A: Yes, B: Back"
         );
     } else if (show_setting_change_confirmation) {
-        if (pending_remove_background) {
+        if (pending_pal60_enable) {
+            ui_components_messagebox_draw(
+                "Enable PAL60?\n\n"
+                "Video may be lost if the TV does not support 60 Hz PAL.\n"
+                "Edit menu/config.ini to recover.\n\n"
+                "A: Yes        B: No"
+            );
+        } else if (pending_default_directory_reset) {
+            ui_components_messagebox_draw(
+                "Reset the default directory to /?\n\n"
+                "A: Yes        B: No"
+            );
+        } else {
             ui_components_messagebox_draw(
                 "Remove the background image?\n\n"
                 "A: Yes        B: No"
             );
-        } else {
-            const settings_row_t *row = &settings_tabs[pending_settings_tab].rows[pending_settings_row];
-            if (row->description) {
-                int current_value = row->choices->get_default_selection(menu);
-                ui_components_messagebox_draw(
-                    "Change %s from %s to %s?\n\n"
-                    "%s\n\n"
-                    "A: Yes        B: No",
-                    row->label,
-                    row->choices->list[current_value].text,
-                    row->choices->list[pending_setting_choice].text,
-                    row->description
-                );
-            } else {
-                int current_value = row->choices->get_default_selection(menu);
-                ui_components_messagebox_draw(
-                    "Change %s from %s to %s?\n\n"
-                    "A: Yes        B: No",
-                    row->label,
-                    row->choices->list[current_value].text,
-                    row->choices->list[pending_setting_choice].text
-                );
-            }
         }
+    } else if (show_setting_help) {
+        const settings_row_t *row = &tab->rows[selected_settings_rows[selected_settings_tab]];
+        ui_components_messagebox_draw(
+            "%s\n\n"
+            "%s\n\n"
+            "L|Z: Close",
+            row->label,
+            row->description
+        );
     }
 
     rdpq_detach_show();
@@ -732,11 +757,11 @@ void view_settings_init (menu_t *menu) {
     (void)menu;
     show_message_reset_settings = false;
     show_setting_change_confirmation = false;
-    pending_remove_background = false;
+    show_setting_help = false;
+    pending_pal60_enable = false;
+    pending_default_directory_reset = false;
+    settings_choices_menu = NULL;
     selected_settings_tab = 0;
-    pending_settings_tab = 0;
-    pending_settings_row = 0;
-    pending_setting_choice = -1;
     for (int i = 0; i < SETTINGS_TAB_COUNT; i++) {
         selected_settings_rows[i] = 0;
     }
