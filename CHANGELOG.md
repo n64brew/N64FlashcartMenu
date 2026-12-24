@@ -27,7 +27,7 @@ Files are made available:
 - None.
 
 ### Notes
-- dragonminded/libdragon was archived. As a stepping stone, the links were changed to n64brew/libdragon.
+- None.
 
 ### Current known Issues
 - SC64: Fast Rebooting a 64DD disk once will result in a blank screen. Twice will return to menu.
@@ -38,6 +38,37 @@ Files are made available:
 
 
 ## Release Notes 202x-vNext
+
+- **New Features**
+	- None.
+
+- **Bug Fixes**
+	- None.
+
+- **Documentation**
+	- None.
+
+- **Refactor**
+	- None.
+
+- **Other**
+	- None.
+
+### Breaking changes
+- None.
+
+### Notes
+- None.
+
+### Current known Issues
+- SC64: Fast Rebooting a 64DD disk once will result in a blank screen. Twice will return to menu.
+- PixelFX HDMI mods may need to be updated to latest FW to support display.
+
+### Deprecation notices
+- None.
+
+
+## Release Notes 2026-12-24 - Tagged 0.4.0
 
 - **New Features**
 	- USB commands to manage the files on the SD card while the menu is in operation (see the developer guide).
