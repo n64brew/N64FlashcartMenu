@@ -14,13 +14,10 @@
 
 static bool show_message_reset_settings = false;
 static bool show_setting_change_confirmation;
-static bool show_bgm_track_selection_menu;
-static bool pending_remove_background;
+static bool pending_pal60_enable;
 static int selected_settings_tab;
 static int selected_settings_rows[SETTINGS_TAB_COUNT];
-static int pending_settings_tab;
-static int pending_settings_row;
-static int pending_setting_choice;
+static component_context_menu_t *settings_choices_menu;
 
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
 static void set_loading_progress_bar_enabled_type (menu_t *menu, void *arg) {
@@ -80,27 +77,19 @@ static void set_bgm_track_type (menu_t *menu, void *arg) {
     settings_save(&menu->settings);
 }
 
-static void request_bgm_track_change (menu_t *menu, void *arg) {
-    pending_settings_tab = selected_settings_tab;
-    pending_settings_row = selected_settings_rows[selected_settings_tab];
-    pending_setting_choice = (int)(uintptr_t)(arg);
-    show_bgm_track_selection_menu = false;
-    show_setting_change_confirmation = menu->settings.bgm_track != pending_setting_choice;
+static void request_pal60_enable (menu_t *menu, void *arg) {
+    (void)arg;
+    if (!menu->settings.pal60_enabled) {
+        pending_pal60_enable = true;
+        show_setting_change_confirmation = true;
+    }
 }
 
 static void set_pal60_type (menu_t *menu, void *arg) {
     bool pal60_try_enable = (bool)(uintptr_t)(arg);
     tv_type_t tv_type = get_tv_type();
-    // FIXME: we can check it is supported by adding a warning and setting it, with a confirmation.
     if (pal60_try_enable && (tv_type == TV_PAL)) {
-        //enable it without needing to reboot the console.
-        // FIXME: Add message box to press a button as confirmation. 
-        // Set VI timing so it will use 60Hz signal.
         vi_set_timing_preset(&VI_TIMING_PAL60);
-
-        // FIXME: timeout and restore to PAL 50Hz if message not shown, 
-        //vi_set_timing_preset(&VI_TIMING_PAL);
-        
     }
     else if (!pal60_try_enable && (tv_type == TV_PAL)){
         //disable it without needing to reboot the console.
@@ -177,7 +166,7 @@ static void request_reset_settings(menu_t *menu, void *arg) {
 static void request_remove_background(menu_t *menu, void *arg) {
     (void)menu;
     (void)arg;
-    pending_remove_background = true;
+    pending_pal60_enable = false;
     show_setting_change_confirmation = true;
 }
 
@@ -251,14 +240,6 @@ static component_context_menu_t set_bgm_track_type_context_menu = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
-static component_context_menu_t bgm_track_selection_context_menu = { .list = {
-    {.text = "Flying Dreams", .action = request_bgm_track_change, .arg = (void *)(uintptr_t)(BGM_TRACK_FLYING_DREAMS) },
-    {.text = "Warm Waves", .action = request_bgm_track_change, .arg = (void *)(uintptr_t)(BGM_TRACK_WARM_WAVES) },
-    {.text = "Blue Horizon", .action = request_bgm_track_change, .arg = (void *)(uintptr_t)(BGM_TRACK_BLUE_HORIZON) },
-    {.text = "White Stones", .action = request_bgm_track_change, .arg = (void *)(uintptr_t)(BGM_TRACK_WHITE_STONES) },
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
-
 static int get_use_saves_folder_current_selection (menu_t *menu) {
     return menu->settings.use_saves_folder ? 0 : 1;
 }
@@ -314,7 +295,7 @@ static int get_pal60_current_selection (menu_t *menu) {
 static component_context_menu_t set_pal60_type_context_menu = {
     .get_default_selection = get_pal60_current_selection,
     .list = {
-        {.text = "On", .action = set_pal60_type, .arg = (void *)(uintptr_t)(true) },
+        {.text = "On", .action = request_pal60_enable },
         {.text = "Off", .action = set_pal60_type, .arg = (void *)(uintptr_t)(false) },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
@@ -497,6 +478,10 @@ static entry_t settings_entries[SETTINGS_MAX_ROWS];
 static char settings_entry_names[SETTINGS_MAX_ROWS][SETTINGS_ENTRY_NAME_LENGTH];
 
 static const char *setting_row_value(menu_t *menu, const settings_row_t *row) {
+    if (row->choices == &set_pal60_type_context_menu && get_tv_type() != TV_PAL) {
+        return "Unavailable";
+    }
+
     if (row->choices) {
         int selected = row->choices->get_default_selection(menu);
         return row->choices->list[selected].text;
@@ -521,7 +506,10 @@ static void populate_settings_list(menu_t *menu, const settings_tab_t *tab) {
         );
         settings_entries[i] = (entry_t) {
             .name = settings_entry_names[i],
-            .type = (row->choices || row->action) ? ENTRY_TYPE_ROM : ENTRY_TYPE_OTHER,
+            .type = (
+                (row->choices || row->action) &&
+                !(row->choices == &set_pal60_type_context_menu && get_tv_type() != TV_PAL)
+            ) ? ENTRY_TYPE_ROM : ENTRY_TYPE_OTHER,
             .size = 0,
             .index = i,
         };
@@ -545,36 +533,31 @@ static void process (menu_t *menu) {
 
     if (show_setting_change_confirmation) {
         if (menu->actions.enter) {
-            if (pending_remove_background) {
-                remove_background_image(menu, NULL);
+            if (pending_pal60_enable) {
+                set_pal60_type(menu, (void *)(uintptr_t)(true));
             } else {
-                const settings_row_t *row =
-                    &settings_tabs[pending_settings_tab].rows[pending_settings_row];
-                row->choices->list[pending_setting_choice].action(
-                    menu,
-                    row->choices->list[pending_setting_choice].arg
-                );
+                remove_background_image(menu, NULL);
             }
-            pending_remove_background = false;
+            pending_pal60_enable = false;
             show_setting_change_confirmation = false;
             sound_play_effect(SFX_ENTER);
         } else if (menu->actions.back) {
-            pending_remove_background = false;
+            pending_pal60_enable = false;
             show_setting_change_confirmation = false;
             sound_play_effect(SFX_EXIT);
         }
         return;
     }
 
-    if (ui_components_context_menu_process(menu, &options_context_menu)) {
+    if (settings_choices_menu) {
+        ui_components_context_menu_process(menu, settings_choices_menu);
+        if (menu->actions.enter || menu->actions.back) {
+            settings_choices_menu = NULL;
+        }
         return;
     }
 
-    if (show_bgm_track_selection_menu) {
-        ui_components_context_menu_process(menu, &bgm_track_selection_context_menu);
-        if (menu->actions.back) {
-            show_bgm_track_selection_menu = false;
-        }
+    if (ui_components_context_menu_process(menu, &options_context_menu)) {
         return;
     }
 
@@ -606,26 +589,15 @@ static void process (menu_t *menu) {
         int selected_row = selected_settings_rows[selected_settings_tab];
         const settings_row_t *row = &tab->rows[selected_row];
         if (row->choices) {
-            if (row->choices == &set_bgm_track_type_context_menu) {
-                ui_components_context_menu_init(&bgm_track_selection_context_menu);
-                ui_components_context_menu_show(&bgm_track_selection_context_menu);
-                bgm_track_selection_context_menu.row_selected = row->choices->get_default_selection(menu);
-                show_bgm_track_selection_menu = true;
-            } else {
-                int current_value = row->choices->get_default_selection(menu);
-                pending_settings_tab = selected_settings_tab;
-                pending_settings_row = selected_row;
-                pending_setting_choice = current_value + 1;
-                if (row->choices->list[pending_setting_choice].text == NULL) {
-                    pending_setting_choice = 0;
-                }
-                show_setting_change_confirmation = true;
+            if (row->choices == &set_pal60_type_context_menu && get_tv_type() != TV_PAL) {
+                return;
             }
+            settings_choices_menu = row->choices;
+            ui_components_context_menu_init(settings_choices_menu);
+            ui_components_context_menu_show(settings_choices_menu);
+            settings_choices_menu->row_selected = settings_choices_menu->get_default_selection(menu);
             sound_play_effect(SFX_SETTING);
         } else if (row->action) {
-            pending_settings_tab = selected_settings_tab;
-            pending_settings_row = selected_row;
-            pending_setting_choice = -1;
             show_setting_change_confirmation = true;
             sound_play_effect(SFX_SETTING);
         }
@@ -681,8 +653,8 @@ static void draw (menu_t *menu, surface_t *d) {
         "◀ Tabs ▶ | ▼/▲: Settings"
     );
 
-    if (show_bgm_track_selection_menu) {
-        ui_components_context_menu_draw(&bgm_track_selection_context_menu);
+    if (settings_choices_menu) {
+        ui_components_context_menu_draw(settings_choices_menu);
     } else {
         ui_components_context_menu_draw(&options_context_menu);
     }
@@ -693,34 +665,18 @@ static void draw (menu_t *menu, surface_t *d) {
             "A: Yes, B: Back"
         );
     } else if (show_setting_change_confirmation) {
-        if (pending_remove_background) {
+        if (pending_pal60_enable) {
+            ui_components_messagebox_draw(
+                "Enable PAL60?\n\n"
+                "Video may be lost if the TV does not support 60 Hz PAL.\n"
+                "Edit menu/config.ini to recover.\n\n"
+                "A: Yes        B: No"
+            );
+        } else {
             ui_components_messagebox_draw(
                 "Remove the background image?\n\n"
                 "A: Yes        B: No"
             );
-        } else {
-            const settings_row_t *row = &settings_tabs[pending_settings_tab].rows[pending_settings_row];
-            if (row->description) {
-                int current_value = row->choices->get_default_selection(menu);
-                ui_components_messagebox_draw(
-                    "Change %s from %s to %s?\n\n"
-                    "%s\n\n"
-                    "A: Yes        B: No",
-                    row->label,
-                    row->choices->list[current_value].text,
-                    row->choices->list[pending_setting_choice].text,
-                    row->description
-                );
-            } else {
-                int current_value = row->choices->get_default_selection(menu);
-                ui_components_messagebox_draw(
-                    "Change %s from %s to %s?\n\n"
-                    "A: Yes        B: No",
-                    row->label,
-                    row->choices->list[current_value].text,
-                    row->choices->list[pending_setting_choice].text
-                );
-            }
         }
     }
 
@@ -732,11 +688,9 @@ void view_settings_init (menu_t *menu) {
     (void)menu;
     show_message_reset_settings = false;
     show_setting_change_confirmation = false;
-    pending_remove_background = false;
+    pending_pal60_enable = false;
+    settings_choices_menu = NULL;
     selected_settings_tab = 0;
-    pending_settings_tab = 0;
-    pending_settings_row = 0;
-    pending_setting_choice = -1;
     for (int i = 0; i < SETTINGS_TAB_COUNT; i++) {
         selected_settings_rows[i] = 0;
     }
