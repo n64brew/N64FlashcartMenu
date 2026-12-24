@@ -62,7 +62,7 @@ Files are made available:
 - None.
 
 ### Notes
-- dragonminded/libdragon was archived. As a stepping stone, the links were changed to n64brew/libdragon.
+- dragonminded/libdragon was archived. The links and includes were changed to n64brew/realitydevkit rdk.h.
 
 ### Current known Issues
 - SC64: Fast Rebooting a 64DD disk once will result in a blank screen. Twice will return to menu.
