@@ -9,6 +9,8 @@
 #ifndef COMPONENTS_CONSTANTS_H__
 #define COMPONENTS_CONSTANTS_H__
 
+#include "ui_margins.h"
+
 /**
  * @def TAB_HEIGHT
  * @brief Height of the tabs in the main menu (pixels).
@@ -45,35 +47,35 @@
 
 /**
  * @def OVERSCAN_WIDTH
- * @brief Overscan margin on the X axis (pixels).
+ * @brief Legacy alias: left overscan margin (pixels).
  */
-#define OVERSCAN_WIDTH                  (32)
+#define OVERSCAN_WIDTH                  (ui_margin_left)
 /**
  * @def OVERSCAN_HEIGHT
- * @brief Overscan margin on the Y axis (pixels).
+ * @brief Legacy alias: top overscan margin (pixels).
  */
-#define OVERSCAN_HEIGHT                 (24)
+#define OVERSCAN_HEIGHT                 (ui_margin_top)
 
 /**
  * @def VISIBLE_AREA_X0
  * @brief Start X coordinate of the visible display area.
  */
-#define VISIBLE_AREA_X0                 (OVERSCAN_WIDTH)
+#define VISIBLE_AREA_X0                 (ui_margin_left)
 /**
  * @def VISIBLE_AREA_Y0
  * @brief Start Y coordinate of the visible display area.
  */
-#define VISIBLE_AREA_Y0                 (OVERSCAN_HEIGHT)
+#define VISIBLE_AREA_Y0                 (ui_margin_top)
 /**
  * @def VISIBLE_AREA_X1
  * @brief End X coordinate of the visible display area.
  */
-#define VISIBLE_AREA_X1                 (DISPLAY_WIDTH - OVERSCAN_WIDTH)
+#define VISIBLE_AREA_X1                 (DISPLAY_WIDTH - ui_margin_right)
 /**
  * @def VISIBLE_AREA_Y1
  * @brief End Y coordinate of the visible display area.
  */
-#define VISIBLE_AREA_Y1                 (DISPLAY_HEIGHT - OVERSCAN_HEIGHT)
+#define VISIBLE_AREA_Y1                 (DISPLAY_HEIGHT - ui_margin_bottom)
 
 /**
  * @def VISIBLE_AREA_WIDTH
@@ -87,10 +89,27 @@
 #define VISIBLE_AREA_HEIGHT             (VISIBLE_AREA_Y1 - VISIBLE_AREA_Y0)
 
 /**
- * @def LAYOUT_ACTIONS_SEPARATOR_Y
- * @brief Y coordinate for the layout actions separator.
+ * @def VISIBLE_AREA_CENTER_X
+ * @brief Horizontal center of the visible safe area.
  */
-#define LAYOUT_ACTIONS_SEPARATOR_Y      (400)
+#define VISIBLE_AREA_CENTER_X           (VISIBLE_AREA_X0 + (VISIBLE_AREA_WIDTH / 2))
+/**
+ * @def VISIBLE_AREA_CENTER_Y
+ * @brief Vertical center of the visible safe area.
+ */
+#define VISIBLE_AREA_CENTER_Y           (VISIBLE_AREA_Y0 + (VISIBLE_AREA_HEIGHT / 2))
+
+/**
+ * @def LAYOUT_ACTIONS_SEPARATOR_Y
+ * @brief Y coordinate for the layout actions separator (above the action bar).
+ */
+#define LAYOUT_ACTIONS_SEPARATOR_Y      (ui_layout_actions_separator_y())
+
+/**
+ * @def LIST_CONTENT_HEIGHT
+ * @brief Height of the main list/text content area (pixels).
+ */
+#define LIST_CONTENT_HEIGHT             (ui_list_content_height())
 
 /**
  * @def SEEKBAR_HEIGHT
@@ -98,15 +117,22 @@
  */
 #define SEEKBAR_HEIGHT                  (24)
 /**
+ * @def SEEKBAR_INSET
+ * @brief Horizontal inset of the seek bar inside the visible safe area.
+ *
+ * Default 32 px margins keep the original 524 px bar at x = 58.
+ */
+#define SEEKBAR_INSET                   (26)
+/**
  * @def SEEKBAR_WIDTH
  * @brief Width of the seek bar (pixels).
  */
-#define SEEKBAR_WIDTH                   (524)
+#define SEEKBAR_WIDTH                   (VISIBLE_AREA_WIDTH - (SEEKBAR_INSET * 2))
 /**
  * @def SEEKBAR_X
  * @brief X coordinate of the seek bar.
  */
-#define SEEKBAR_X                       (DISPLAY_CENTER_X - (SEEKBAR_WIDTH / 2))
+#define SEEKBAR_X                       (VISIBLE_AREA_X0 + SEEKBAR_INSET)
 /**
  * @def SEEKBAR_Y
  * @brief Y coordinate of the seek bar.
@@ -127,12 +153,12 @@
  * @def LOADER_X
  * @brief X coordinate of the loader bar.
  */
-#define LOADER_X                        (DISPLAY_CENTER_X - (LOADER_WIDTH / 2))
+#define LOADER_X                        (VISIBLE_AREA_CENTER_X - (LOADER_WIDTH / 2))
 /**
  * @def LOADER_Y
  * @brief Y coordinate of the loader bar (accounts for message height).
  */
-#define LOADER_Y                        (DISPLAY_CENTER_Y - (LOADER_HEIGHT / 2) - 8)
+#define LOADER_Y                        (VISIBLE_AREA_CENTER_Y - (LOADER_HEIGHT / 2) - 8)
 
 /**
  * @def MESSAGEBOX_MAX_WIDTH
@@ -240,7 +266,7 @@
  * @def LIST_SCROLLBAR_HEIGHT
  * @brief Height of the list scrollbar (pixels).
  */
-#define LIST_SCROLLBAR_HEIGHT           (LAYOUT_ACTIONS_SEPARATOR_Y - OVERSCAN_HEIGHT - TAB_HEIGHT - BORDER_THICKNESS)
+#define LIST_SCROLLBAR_HEIGHT           (ui_layout_actions_separator_y() - LIST_SCROLLBAR_Y)
 /**
  * @def LIST_SCROLLBAR_X
  * @brief X coordinate of the list scrollbar.
@@ -256,7 +282,7 @@
  * @def CONTENT_SCROLLBAR_HEIGHT
  * @brief Height of the scrollbar for views with no tab bar (pixels), e.g. the text viewer.
  */
-#define CONTENT_SCROLLBAR_HEIGHT        (LAYOUT_ACTIONS_SEPARATOR_Y - OVERSCAN_HEIGHT - BORDER_THICKNESS)
+#define CONTENT_SCROLLBAR_HEIGHT        (LAYOUT_ACTIONS_SEPARATOR_Y - VISIBLE_AREA_Y0 - BORDER_THICKNESS)
 /**
  * @def CONTENT_SCROLLBAR_Y
  * @brief Y coordinate of the scrollbar for views with no tab bar, e.g. the text viewer.
@@ -264,15 +290,28 @@
 #define CONTENT_SCROLLBAR_Y             (VISIBLE_AREA_Y0 + BORDER_THICKNESS)
 
 /**
- * @def LIST_ENTRIES
- * @brief Maximum number of file list entries.
+ * @def LIST_ENTRIES_MAX
+ * @brief Maximum file-list rows when margins are minimal (stack allocation cap).
  */
-#define LIST_ENTRIES                    (19)
+#define LIST_ENTRIES_MAX                (UI_LIST_ENTRIES_MAX)
+/**
+ * @def LIST_ENTRIES
+ * @brief Visible file-list rows for the current safe-area margins.
+ */
+#define LIST_ENTRIES                    (ui_list_visible_entries())
+/**
+ * @def FILE_LIST_NAME_WIDTH
+ * @brief Width for file name column in the browser list (pixels).
+ */
+#define FILE_LIST_NAME_WIDTH            (VISIBLE_AREA_WIDTH - LIST_SCROLLBAR_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2))
 /**
  * @def FILE_LIST_MAX_WIDTH
- * @brief Maximum width for a file list entry (pixels).
+ * @brief Name column width reserved when a size column is shown (pixels).
+ *
+ * Default margins keep this at 480 so the current layout is unchanged until
+ * the user edits the safe area.
  */
-#define FILE_LIST_MAX_WIDTH             (480)
+#define FILE_LIST_MAX_WIDTH             (VISIBLE_AREA_WIDTH - 96)
 /**
  * @def FILE_LIST_HIGHLIGHT_WIDTH
  * @brief Width of the file list highlight (pixels).
@@ -283,6 +322,17 @@
  * @brief X coordinate of the file list highlight.
  */
 #define FILE_LIST_HIGHLIGHT_X           (VISIBLE_AREA_X0)
+
+/**
+ * @def INFO_TAB_WIDTH
+ * @brief Width of Credits / Flashcart / System info tabs, scaled from the default 162 px.
+ */
+#define INFO_TAB_WIDTH                  ((VISIBLE_AREA_WIDTH * 162) / 576)
+/**
+ * @def CONTROLLER_TAB_WIDTH
+ * @brief Width of Controller Pak tabs, scaled from the default 132 px.
+ */
+#define CONTROLLER_TAB_WIDTH            ((VISIBLE_AREA_WIDTH * 132) / 576)
 
 /**
  * @def BACKGROUND_EMPTY_COLOR

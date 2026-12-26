@@ -969,6 +969,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
     /* Calculate the queue text width */
     int queue_w = QUEUE_MAX_TEXT_WIDTH;
+    int max_block_w = VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2);
 
     /* Layout: art on left, queue on right, centered as a unit */
     int block_w;
@@ -976,14 +977,27 @@ static void draw (menu_t *menu, surface_t *d) {
     int queue_x, queue_y;
 
     if (art_size > 0) {
+        if (art_size + ART_QUEUE_PAD + queue_w > max_block_w) {
+            queue_w = max_block_w - art_size - ART_QUEUE_PAD;
+            if (queue_w < 80) {
+                queue_w = 80;
+                art_size = max_block_w - ART_QUEUE_PAD - queue_w;
+                if (art_size < 0) {
+                    art_size = 0;
+                }
+            }
+        }
         block_w = art_size + ART_QUEUE_PAD + queue_w;
-        int block_x = DISPLAY_CENTER_X - block_w / 2;
+        int block_x = VISIBLE_AREA_CENTER_X - block_w / 2;
         art_x = block_x;
         art_y = content_top + (content_h - art_size) / 2;
         queue_x = block_x + art_size + ART_QUEUE_PAD;
     } else {
+        if (queue_w > max_block_w) {
+            queue_w = max_block_w;
+        }
         block_w = queue_w;
-        queue_x = DISPLAY_CENTER_X - queue_w / 2;
+        queue_x = VISIBLE_AREA_CENTER_X - queue_w / 2;
     }
 
     int visible_queue_h = (window_end - window_start) * QUEUE_LINE_HEIGHT;
@@ -1011,8 +1025,8 @@ static void draw (menu_t *menu, surface_t *d) {
         rdpq_tex_blit(cover_image, art_x, art_y, &(rdpq_blitparms_t){
             .s0 = cover_s0, .t0 = cover_t0,
             .width = crop, .height = crop,
-            .scale_x = (float)cover_disp_size / crop,
-            .scale_y = (float)cover_disp_size / crop,
+            .scale_x = (float)art_size / crop,
+            .scale_y = (float)art_size / crop,
             .filtering = true,
         });
         rdpq_mode_pop();

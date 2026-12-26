@@ -1,15 +1,19 @@
 #include <stdbool.h>
+#include <stdlib.h>
 #include "../sound.h"
 #include "../settings.h"
+#include "../menu_display.h"
 #include "views.h"
 #include "../ui_components/constants.h"
+#include "../ui_components/ui_margins.h"
 
 #ifdef BETA_SETTINGS
 #define SETTINGS_TAB_COUNT 5
 #else
 #define SETTINGS_TAB_COUNT 4
 #endif
-#define SETTINGS_MAX_ROWS 8
+#define SETTINGS_MAX_ROWS 10
+#define MARGIN_PRESET_COUNT 7
 #define SETTINGS_ENTRY_NAME_LENGTH 256
 
 static bool show_message_reset_settings = false;
@@ -20,6 +24,7 @@ static bool pending_default_directory_reset;
 static int selected_settings_tab;
 static int selected_settings_rows[SETTINGS_TAB_COUNT];
 static component_context_menu_t *settings_choices_menu;
+static const int margin_presets[MARGIN_PRESET_COUNT] = { 16, 24, 32, 40, 48, 56, 64 };
 
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
 static void set_loading_progress_bar_enabled_type (menu_t *menu, void *arg) {
@@ -85,6 +90,63 @@ static void request_pal60_enable (menu_t *menu, void *arg) {
         pending_pal60_enable = true;
         show_setting_change_confirmation = true;
     }
+}
+
+static void set_force_progressive_scan_type (menu_t *menu, void *arg) {
+    bool enabled = (bool)(uintptr_t)(arg);
+
+    if (menu->settings.force_progressive_scan == enabled) {
+        return;
+    }
+
+    menu->settings.force_progressive_scan = enabled;
+    settings_save(&menu->settings);
+    menu_display_schedule_reinit(menu);
+}
+
+static void apply_overscan_margins (menu_t *menu) {
+    ui_margins_apply(
+        menu->settings.overscan_margin_left,
+        menu->settings.overscan_margin_right,
+        menu->settings.overscan_margin_top,
+        menu->settings.overscan_margin_bottom
+    );
+    settings_save(&menu->settings);
+}
+
+static int margin_preset_selection (int value) {
+    int best = 0;
+    int best_diff = abs(margin_presets[0] - value);
+
+    for (int i = 1; i < MARGIN_PRESET_COUNT; i++) {
+        int diff = abs(margin_presets[i] - value);
+        if (diff < best_diff) {
+            best = i;
+            best_diff = diff;
+        }
+    }
+
+    return best;
+}
+
+static void set_overscan_margin_left (menu_t *menu, void *arg) {
+    menu->settings.overscan_margin_left = (int)(uintptr_t)(arg);
+    apply_overscan_margins(menu);
+}
+
+static void set_overscan_margin_right (menu_t *menu, void *arg) {
+    menu->settings.overscan_margin_right = (int)(uintptr_t)(arg);
+    apply_overscan_margins(menu);
+}
+
+static void set_overscan_margin_top (menu_t *menu, void *arg) {
+    menu->settings.overscan_margin_top = (int)(uintptr_t)(arg);
+    apply_overscan_margins(menu);
+}
+
+static void set_overscan_margin_bottom (menu_t *menu, void *arg) {
+    menu->settings.overscan_margin_bottom = (int)(uintptr_t)(arg);
+    apply_overscan_margins(menu);
 }
 
 static void set_pal60_type (menu_t *menu, void *arg) {
@@ -297,6 +359,86 @@ static component_context_menu_t set_show_cheat_files_type_context_menu = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
+static int get_force_progressive_scan_current_selection (menu_t *menu) {
+    return menu->settings.force_progressive_scan ? 0 : 1;
+}
+
+static component_context_menu_t set_force_progressive_scan_context_menu = {
+    .get_default_selection = get_force_progressive_scan_current_selection,
+    .list = {
+        {.text = "On", .action = set_force_progressive_scan_type, .arg = (void *)(uintptr_t)(true) },
+        {.text = "Off", .action = set_force_progressive_scan_type, .arg = (void *)(uintptr_t)(false) },
+    COMPONENT_CONTEXT_MENU_LIST_END,
+}};
+
+static int get_overscan_margin_left_selection (menu_t *menu) {
+    return margin_preset_selection(menu->settings.overscan_margin_left);
+}
+
+static component_context_menu_t set_overscan_margin_left_context_menu = {
+    .get_default_selection = get_overscan_margin_left_selection,
+    .list = {
+        { .text = "16", .action = set_overscan_margin_left, .arg = (void *)(uintptr_t)(16) },
+        { .text = "24", .action = set_overscan_margin_left, .arg = (void *)(uintptr_t)(24) },
+        { .text = "32 (default)", .action = set_overscan_margin_left, .arg = (void *)(uintptr_t)(32) },
+        { .text = "40", .action = set_overscan_margin_left, .arg = (void *)(uintptr_t)(40) },
+        { .text = "48", .action = set_overscan_margin_left, .arg = (void *)(uintptr_t)(48) },
+        { .text = "56", .action = set_overscan_margin_left, .arg = (void *)(uintptr_t)(56) },
+        { .text = "64", .action = set_overscan_margin_left, .arg = (void *)(uintptr_t)(64) },
+    COMPONENT_CONTEXT_MENU_LIST_END,
+}};
+
+static int get_overscan_margin_right_selection (menu_t *menu) {
+    return margin_preset_selection(menu->settings.overscan_margin_right);
+}
+
+static component_context_menu_t set_overscan_margin_right_context_menu = {
+    .get_default_selection = get_overscan_margin_right_selection,
+    .list = {
+        { .text = "16", .action = set_overscan_margin_right, .arg = (void *)(uintptr_t)(16) },
+        { .text = "24", .action = set_overscan_margin_right, .arg = (void *)(uintptr_t)(24) },
+        { .text = "32 (default)", .action = set_overscan_margin_right, .arg = (void *)(uintptr_t)(32) },
+        { .text = "40", .action = set_overscan_margin_right, .arg = (void *)(uintptr_t)(40) },
+        { .text = "48", .action = set_overscan_margin_right, .arg = (void *)(uintptr_t)(48) },
+        { .text = "56", .action = set_overscan_margin_right, .arg = (void *)(uintptr_t)(56) },
+        { .text = "64", .action = set_overscan_margin_right, .arg = (void *)(uintptr_t)(64) },
+    COMPONENT_CONTEXT_MENU_LIST_END,
+}};
+
+static int get_overscan_margin_top_selection (menu_t *menu) {
+    return margin_preset_selection(menu->settings.overscan_margin_top);
+}
+
+static component_context_menu_t set_overscan_margin_top_context_menu = {
+    .get_default_selection = get_overscan_margin_top_selection,
+    .list = {
+        { .text = "16", .action = set_overscan_margin_top, .arg = (void *)(uintptr_t)(16) },
+        { .text = "24 (default)", .action = set_overscan_margin_top, .arg = (void *)(uintptr_t)(24) },
+        { .text = "32", .action = set_overscan_margin_top, .arg = (void *)(uintptr_t)(32) },
+        { .text = "40", .action = set_overscan_margin_top, .arg = (void *)(uintptr_t)(40) },
+        { .text = "48", .action = set_overscan_margin_top, .arg = (void *)(uintptr_t)(48) },
+        { .text = "56", .action = set_overscan_margin_top, .arg = (void *)(uintptr_t)(56) },
+        { .text = "64", .action = set_overscan_margin_top, .arg = (void *)(uintptr_t)(64) },
+    COMPONENT_CONTEXT_MENU_LIST_END,
+}};
+
+static int get_overscan_margin_bottom_selection (menu_t *menu) {
+    return margin_preset_selection(menu->settings.overscan_margin_bottom);
+}
+
+static component_context_menu_t set_overscan_margin_bottom_context_menu = {
+    .get_default_selection = get_overscan_margin_bottom_selection,
+    .list = {
+        { .text = "16", .action = set_overscan_margin_bottom, .arg = (void *)(uintptr_t)(16) },
+        { .text = "24 (default)", .action = set_overscan_margin_bottom, .arg = (void *)(uintptr_t)(24) },
+        { .text = "32", .action = set_overscan_margin_bottom, .arg = (void *)(uintptr_t)(32) },
+        { .text = "40", .action = set_overscan_margin_bottom, .arg = (void *)(uintptr_t)(40) },
+        { .text = "48", .action = set_overscan_margin_bottom, .arg = (void *)(uintptr_t)(48) },
+        { .text = "56", .action = set_overscan_margin_bottom, .arg = (void *)(uintptr_t)(56) },
+        { .text = "64", .action = set_overscan_margin_bottom, .arg = (void *)(uintptr_t)(64) },
+    COMPONENT_CONTEXT_MENU_LIST_END,
+}};
+
 static int get_pal60_current_selection (menu_t *menu) {
     return menu->settings.pal60_enabled ? 0 : 1;
 }
@@ -416,6 +558,31 @@ static const char *get_default_directory_value(menu_t *menu) {
     return menu->settings.default_directory;
 }
 
+static char overscan_margin_left_value[8];
+static char overscan_margin_right_value[8];
+static char overscan_margin_top_value[8];
+static char overscan_margin_bottom_value[8];
+
+static const char *get_overscan_margin_left_value(menu_t *menu) {
+    snprintf(overscan_margin_left_value, sizeof(overscan_margin_left_value), "%d", menu->settings.overscan_margin_left);
+    return overscan_margin_left_value;
+}
+
+static const char *get_overscan_margin_right_value(menu_t *menu) {
+    snprintf(overscan_margin_right_value, sizeof(overscan_margin_right_value), "%d", menu->settings.overscan_margin_right);
+    return overscan_margin_right_value;
+}
+
+static const char *get_overscan_margin_top_value(menu_t *menu) {
+    snprintf(overscan_margin_top_value, sizeof(overscan_margin_top_value), "%d", menu->settings.overscan_margin_top);
+    return overscan_margin_top_value;
+}
+
+static const char *get_overscan_margin_bottom_value(menu_t *menu) {
+    snprintf(overscan_margin_bottom_value, sizeof(overscan_margin_bottom_value), "%d", menu->settings.overscan_margin_bottom);
+    return overscan_margin_bottom_value;
+}
+
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
 static const char *get_rom_autoload_value(menu_t *menu) {
     return menu->settings.rom_autoload_enabled ? "On" : "Off";
@@ -479,6 +646,16 @@ static const settings_row_t system_settings[] = {
     { "Fast Reboot ROM", &set_use_rom_fast_reboot_context_menu, NULL, NULL,
       "On supported flashcarts, return to the last ROM when the N64 reset button is pressed." },
 #endif
+    { "240p Video", &set_force_progressive_scan_context_menu, NULL, NULL,
+      "Output progressive 240p instead of interlaced 480i. Useful for scalers and TVs that handle 240p better than 480i." },
+    { "CRT Margin Left", &set_overscan_margin_left_context_menu, get_overscan_margin_left_value, NULL,
+      "Safe-area margin on the left edge. Increasing left and right margins narrows the menu." },
+    { "CRT Margin Right", &set_overscan_margin_right_context_menu, get_overscan_margin_right_value, NULL,
+      "Safe-area margin on the right edge. Increasing left and right margins narrows the menu." },
+    { "CRT Margin Top", &set_overscan_margin_top_context_menu, get_overscan_margin_top_value, NULL,
+      "Safe-area margin on the top edge of the menu." },
+    { "CRT Margin Bottom", &set_overscan_margin_bottom_context_menu, get_overscan_margin_bottom_value, NULL,
+      "Safe-area margin on the bottom edge of the menu." },
 };
 
 static const char *settings_tab_labels[SETTINGS_TAB_COUNT] = {
@@ -509,20 +686,24 @@ static const char *setting_row_value(menu_t *menu, const settings_row_t *row) {
         return "Unavailable";
     }
 
+    if (row->get_value) {
+        return row->get_value(menu);
+    }
+
     if (row->choices) {
         int selected = row->choices->get_default_selection(menu);
         return row->choices->list[selected].text;
-    }
-
-    if (row->get_value) {
-        return row->get_value(menu);
     }
 
     return row->action ? "Apply" : "";
 }
 
 static void populate_settings_list(menu_t *menu, const settings_tab_t *tab) {
-    for (int i = 0; i < tab->row_count; i++) {
+    int row_count = tab->row_count;
+    if (row_count > SETTINGS_MAX_ROWS) {
+        row_count = SETTINGS_MAX_ROWS;
+    }
+    for (int i = 0; i < row_count; i++) {
         const settings_row_t *row = &tab->rows[i];
         snprintf(
             settings_entry_names[i],
@@ -675,11 +856,16 @@ static void draw (menu_t *menu, surface_t *d) {
         (VISIBLE_AREA_X1 - VISIBLE_AREA_X0) / (float)SETTINGS_TAB_COUNT
     );
     ui_components_layout_draw_tabbed();
+    /* LIST_ENTRIES is sized for a tabbed list with no extra column header. */
+    int visible_rows = LIST_ENTRIES > 1 ? LIST_ENTRIES - 1 : 1;
+    if (visible_rows > SETTINGS_MAX_ROWS) {
+        visible_rows = SETTINGS_MAX_ROWS;
+    }
     ui_components_file_list_draw(
         settings_entries,
         tab->row_count,
         selected_settings_rows[selected_settings_tab],
-        SETTINGS_MAX_ROWS,
+        visible_rows,
         false,
         "Setting                       Value",
         NULL

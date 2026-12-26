@@ -201,10 +201,10 @@ void ui_components_list_scrollbar_draw (int position, int items, int visible_ite
  * @param height The height of the dialog box.
  */
 void ui_components_dialog_draw (int width, int height) {
-    int x0 = DISPLAY_CENTER_X - (width / 2);
-    int y0 = DISPLAY_CENTER_Y - (height / 2);
-    int x1 = DISPLAY_CENTER_X + (width / 2);
-    int y1 = DISPLAY_CENTER_Y + (height / 2);
+    int x0 = VISIBLE_AREA_CENTER_X - (width / 2);
+    int y0 = VISIBLE_AREA_CENTER_Y - (height / 2);
+    int x1 = VISIBLE_AREA_CENTER_X + (width / 2);
+    int y1 = VISIBLE_AREA_CENTER_Y + (height / 2);
 
     ui_components_border_draw(x0, y0, x1, y1);
     ui_components_box_draw(x0, y0, x1, y1, DIALOG_BG_COLOR);
@@ -245,7 +245,7 @@ void ui_components_messagebox_draw (char *fmt, ...) {
         paragraph->bbox.y1 - paragraph->bbox.y0 + MESSAGEBOX_MARGIN
     );
 
-    rdpq_paragraph_render(paragraph, DISPLAY_CENTER_X - (MESSAGEBOX_MAX_WIDTH / 2), VISIBLE_AREA_Y0);
+    rdpq_paragraph_render(paragraph, VISIBLE_AREA_CENTER_X - (MESSAGEBOX_MAX_WIDTH / 2), VISIBLE_AREA_Y0);
 
     rdpq_paragraph_free(paragraph);
 }
@@ -413,10 +413,10 @@ void ui_components_tabs_draw(const char **text, int count, int selected, float w
 
 void ui_component_value_editor(const char **header_text, const char **value_text, int count, int selected, float width_adjustment ) {
     float field_width = (VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2)) / width_adjustment;
-    float starting_x = DISPLAY_CENTER_X - (field_width * count / 2.0f);
+    float starting_x = VISIBLE_AREA_CENTER_X - (field_width * count / 2.0f);
 
     float x = starting_x;
-    float y = DISPLAY_CENTER_Y;    
+    float y = VISIBLE_AREA_CENTER_Y;    
     float height = TAB_HEIGHT;
 
     // first draw the values that are not selected

@@ -4,6 +4,7 @@
 #include "../sound.h"
 #include "views.h"
 #include "info_tabs.h"
+#include "../ui_components/constants.h"
 
 
 static int joypad[4];
@@ -53,7 +54,7 @@ static void draw (menu_t *menu, surface_t *d) {
     rdpq_attach(d, NULL);
 
     ui_components_background_draw();
-    ui_components_tabs_draw(info_tabs, 3, 2, 162.0f);
+    ui_components_tabs_draw(info_tabs, 3, 2, INFO_TAB_WIDTH);
     ui_components_layout_draw_tabbed();
 
     ui_components_main_text_draw(

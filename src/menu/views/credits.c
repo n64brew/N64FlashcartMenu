@@ -1,6 +1,7 @@
 #include "views.h"
 #include "info_tabs.h"
 #include "../sound.h"
+#include "../ui_components/constants.h"
 
 #ifndef MENU_VERSION
 #define MENU_VERSION "Unknown"
@@ -41,7 +42,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_background_draw();
 
-    ui_components_tabs_draw(info_tabs, 3, 0, 162.0f);
+    ui_components_tabs_draw(info_tabs, 3, 0, INFO_TAB_WIDTH);
     ui_components_layout_draw_tabbed();
 
     ui_components_main_text_draw(

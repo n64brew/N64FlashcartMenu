@@ -13,6 +13,10 @@ static settings_t init = {
     .first_run = true,
     .pal60_enabled = false,
     .force_progressive_scan = false,
+    .overscan_margin_left = 32,
+    .overscan_margin_right = 32,
+    .overscan_margin_top = 24,
+    .overscan_margin_bottom = 24,
     .show_protected_entries = false,
     .default_directory = "/",
     .use_saves_folder = true,
@@ -59,6 +63,30 @@ void settings_load (settings_t *settings) {
     settings->first_run = ini_get_bool(ini, "menu", "first_run", init.first_run);
     settings->pal60_enabled = ini_get_bool(ini, "menu", "pal60", init.pal60_enabled);
     settings->force_progressive_scan = ini_get_bool(ini, "menu", "force_progressive_scan", init.force_progressive_scan);
+    settings->overscan_margin_left = ini_get_int(ini, "menu", "overscan_margin_left", init.overscan_margin_left);
+    settings->overscan_margin_right = ini_get_int(ini, "menu", "overscan_margin_right", init.overscan_margin_right);
+    settings->overscan_margin_top = ini_get_int(ini, "menu", "overscan_margin_top", init.overscan_margin_top);
+    settings->overscan_margin_bottom = ini_get_int(ini, "menu", "overscan_margin_bottom", init.overscan_margin_bottom);
+    if (settings->overscan_margin_left < 0) {
+        settings->overscan_margin_left = 0;
+    } else if (settings->overscan_margin_left > 96) {
+        settings->overscan_margin_left = 96;
+    }
+    if (settings->overscan_margin_right < 0) {
+        settings->overscan_margin_right = 0;
+    } else if (settings->overscan_margin_right > 96) {
+        settings->overscan_margin_right = 96;
+    }
+    if (settings->overscan_margin_top < 0) {
+        settings->overscan_margin_top = 0;
+    } else if (settings->overscan_margin_top > 96) {
+        settings->overscan_margin_top = 96;
+    }
+    if (settings->overscan_margin_bottom < 0) {
+        settings->overscan_margin_bottom = 0;
+    } else if (settings->overscan_margin_bottom > 96) {
+        settings->overscan_margin_bottom = 96;
+    }
     settings->show_protected_entries = ini_get_bool(ini, "menu", "show_protected_entries", init.show_protected_entries);
     free(settings->default_directory);
     settings->default_directory = strdup(ini_get_string(ini, "menu", "default_directory", init.default_directory));
@@ -104,6 +132,10 @@ void settings_save (settings_t *settings) {
     ini_set_bool(ini, "menu", "first_run", settings->first_run);
     ini_set_bool(ini, "menu", "pal60", settings->pal60_enabled);
     ini_set_bool(ini, "menu", "force_progressive_scan", settings->force_progressive_scan);
+    ini_set_int(ini, "menu", "overscan_margin_left", settings->overscan_margin_left);
+    ini_set_int(ini, "menu", "overscan_margin_right", settings->overscan_margin_right);
+    ini_set_int(ini, "menu", "overscan_margin_top", settings->overscan_margin_top);
+    ini_set_int(ini, "menu", "overscan_margin_bottom", settings->overscan_margin_bottom);
     ini_set_bool(ini, "menu", "show_protected_entries", settings->show_protected_entries);
     ini_set_string(ini, "menu", "default_directory", settings->default_directory);
     ini_set_bool(ini, "menu", "use_saves_folder", settings->use_saves_folder);

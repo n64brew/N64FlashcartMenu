@@ -76,6 +76,28 @@ The menu has default sound effects to improve the user experience. See the [soun
 
 Background Music turns menu music on or off and is OFF by default. Background Music Track selects between Flying Dreams, Warm Waves, Blue Horizon, and White Stones; Flying Dreams is selected by default.
 
+### 240p Video
+
+Outputs progressive 240p video instead of interlaced 480i. Useful for line doublers and scalers (for example N64Digital) that display 240p menus more clearly than 480i. This setting is OFF by default.
+
+You can also set `force_progressive_scan = true` under `[menu]` in `config.ini`, or toggle **240p Video** on the System tab of Menu Settings. The video mode switches immediately (the screen may flicker briefly).
+
+### CRT safe area (overscan margins)
+
+If the menu looks too wide or shifted on a CRT, adjust the safe-area margins in pixels (0–96, default 32 left/right and 24 top/bottom). Increase the **left** margin to move the menu right; increase **both** left and right to make the menu narrower.
+
+Example for a menu that is too wide and shifted left:
+
+```ini
+[menu]
+overscan_margin_left = 56
+overscan_margin_right = 48
+overscan_margin_top = 24
+overscan_margin_bottom = 24
+```
+
+You can also adjust margins from **Menu Settings** → System tab → **CRT Margin Left / Right / Top / Bottom** and pick a preset (16–64 pixels). Margin and 240p changes apply immediately.
+
 ### Fast ROM reboots
 
 Certain flashcarts support the ability to use the N64 `RESET` button for re-loading the last game, rather than returning to the menu. When enabled (and if supported by your flashcart), the power switch must be toggled to return to the menu.
