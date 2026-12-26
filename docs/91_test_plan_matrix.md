@@ -90,6 +90,9 @@ This matrix verifies that the menu displays correctly at boot and when launching
 **Test Checklist per Display Mod:**
 - [ ] Menu screen renders at correct resolution on boot
 - [ ] Menu screen renders at correct resolution when launching ROM
+- [ ] 240p Video can be enabled and disabled from Menu Settings without a reboot
+- [ ] PAL60 remains active after a live 240p/480i change on a PAL console
+- [ ] CRT safe-area margins keep the menu fully visible on the attached display
 - [ ] No visual artifacts or timing glitches during transitions
 - [ ] Game ID data transmitted correctly (PixelFX - check OSD after game boots)
 
@@ -103,6 +106,8 @@ This matrix verifies that the menu displays correctly at boot and when launching
 | **Cheat Codes** | Datel Cheat Application | ✓ | ✓ | Parser & installation validation |
 | **ROM Patches** | Patch Application | ✓ | ✓ | Feature validation |
 | **Save Data** | Game Save Persistence | ✓ | ✓ | Critical system feature |
+| **240p Video** | Toggle progressive menu output | ✓ | ✓ | Live switch between 240p and 480i |
+| **CRT safe area** | Adjust overscan margins | ✓ | ✓ | Independent left/right/top/bottom margins |
 
 ## Test Coverage Checklist
 
@@ -110,6 +115,7 @@ This matrix verifies that the menu displays correctly at boot and when launching
 - [ ] File browser navigation across all flashcarts
 - [ ] ROM detection (region, CIC type, save type)
 - [ ] Settings persistence across power cycles
+- [ ] 240p Video toggle and CRT margin settings persist after reboot
 - [ ] Audio playback (menu sounds & MP3 player)
 
 **ROM & Content Loading:**

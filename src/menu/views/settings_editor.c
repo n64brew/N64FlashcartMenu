@@ -647,7 +647,7 @@ static const settings_row_t system_settings[] = {
       "On supported flashcarts, return to the last ROM when the N64 reset button is pressed." },
 #endif
     { "240p Video", &set_force_progressive_scan_context_menu, NULL, NULL,
-      "Output progressive 240p instead of interlaced 480i. Useful for scalers and TVs that handle 240p better than 480i." },
+      "Output progressive 240p instead of interlaced 480i. Useful on CRTs to avoid interlacing jitter, and on scalers that handle 240p better than 480i." },
     { "CRT Margin Left", &set_overscan_margin_left_context_menu, get_overscan_margin_left_value, NULL,
       "Safe-area margin on the left edge. Increasing left and right margins narrows the menu." },
     { "CRT Margin Right", &set_overscan_margin_right_context_menu, get_overscan_margin_right_value, NULL,

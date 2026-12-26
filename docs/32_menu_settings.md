@@ -78,13 +78,22 @@ Background Music turns menu music on or off and is OFF by default. Background Mu
 
 ### 240p Video
 
-Outputs progressive 240p video instead of interlaced 480i. Useful for line doublers and scalers (for example N64Digital) that display 240p menus more clearly than 480i. This setting is OFF by default.
+Outputs progressive 240p video instead of interlaced 480i. On a CRT this gives a stable picture without interlacing jitter. It is also useful for line doublers and scalers (for example N64Digital) that display 240p menus more clearly than 480i. This setting is OFF by default, so the menu starts in 480i.
 
-You can also set `force_progressive_scan = true` under `[menu]` in `config.ini`, or toggle **240p Video** on the System tab of Menu Settings. The video mode switches immediately (the screen may flicker briefly).
+Toggle **240p Video** on the System tab of Menu Settings. The video mode switches immediately; the screen may flicker briefly. If PAL60 is enabled on a PAL console, PAL60 timing is reapplied after the mode change.
+
+The same option can be set in `sd:/menu/config.ini`:
+
+```ini
+[menu]
+force_progressive_scan = true
+```
 
 ### CRT safe area (overscan margins)
 
-If the menu looks too wide or shifted on a CRT, adjust the safe-area margins in pixels (0–96, default 32 left/right and 24 top/bottom). Increase the **left** margin to move the menu right; increase **both** left and right to make the menu narrower.
+If the menu looks too wide, too tall, or shifted on a CRT, adjust the safe-area margins in pixels. Each edge can be set independently from 0 to 96. Defaults are 32 left/right and 24 top/bottom. Increase the **left** margin to move the menu right; increase **both** left and right to make the menu narrower. Increase the **top** margin to move the menu down; increase **both** top and bottom to make the menu shorter.
+
+On the System tab, **CRT Margin Left / Right / Top / Bottom** offer presets of 16, 24, 32, 40, 48, 56, and 64 pixels. The settings list shows the value currently stored, including values set in `config.ini`. Margin changes apply immediately and are saved with the other menu settings.
 
 Example for a menu that is too wide and shifted left:
 
@@ -96,7 +105,7 @@ overscan_margin_top = 24
 overscan_margin_bottom = 24
 ```
 
-You can also adjust margins from **Menu Settings** → System tab → **CRT Margin Left / Right / Top / Bottom** and pick a preset (16–64 pixels). Margin and 240p changes apply immediately.
+Values outside 0–96 are clamped when the config file is loaded.
 
 ### Fast ROM reboots
 

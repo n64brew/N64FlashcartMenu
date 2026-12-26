@@ -11,19 +11,20 @@ Files are made available:
 ## Release Notes 202x-vFuture
 
 - **New Features**
-  - None.
+  - Added a System-tab **240p Video** toggle for progressive menu output, with live switching between 240p and 480i.
+  - Added configurable CRT safe-area margins for the left, right, top, and bottom edges.
 
 - **Bug Fixes**
   - None.
 
 - **Documentation**
-  - None.
+  - Documented 240p Video and CRT safe-area margin settings.
 
 - **Refactor**
   - None.
 
 - **Other**
-  - None.
+  - Added host tests for CRT layout, display settings persistence, and live 240p reconfiguration.
 
 ### Breaking changes
 
