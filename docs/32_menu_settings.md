@@ -76,6 +76,37 @@ The menu has default sound effects to improve the user experience. See the [soun
 
 Background Music turns menu music on or off and is OFF by default. Background Music Track selects between Flying Dreams, Warm Waves, Blue Horizon, and White Stones; Flying Dreams is selected by default.
 
+### 240p Video
+
+Outputs progressive 240p video instead of interlaced 480i. On a CRT this gives a stable picture without interlacing jitter. It is also useful for line doublers and scalers (for example N64Digital) that display 240p menus more clearly than 480i. This setting is OFF by default, so the menu starts in 480i.
+
+Toggle **240p Video** on the System tab of Menu Settings. The video mode switches immediately; the screen may flicker briefly. If PAL60 is enabled on a PAL console, PAL60 timing is reapplied after the mode change.
+
+The same option can be set in `sd:/menu/config.ini`:
+
+```ini
+[menu]
+force_progressive_scan = true
+```
+
+### CRT safe area (overscan margins)
+
+If the menu looks too wide, too tall, or shifted on a CRT, adjust the safe-area margins in pixels. Each edge can be set independently from 0 to 96. Defaults are 32 left/right and 24 top/bottom. Increase the **left** margin to move the menu right; increase **both** left and right to make the menu narrower. Increase the **top** margin to move the menu down; increase **both** top and bottom to make the menu shorter.
+
+On the System tab, **CRT Margin Left / Right / Top / Bottom** offer presets of 16, 24, 32, 40, 48, 56, and 64 pixels. The settings list shows the value currently stored, including values set in `config.ini`. Margin changes apply immediately and are saved with the other menu settings.
+
+Example for a menu that is too wide and shifted left:
+
+```ini
+[menu]
+overscan_margin_left = 56
+overscan_margin_right = 48
+overscan_margin_top = 24
+overscan_margin_bottom = 24
+```
+
+Values outside 0–96 are clamped when the config file is loaded. Values that cannot be parsed as a 32-bit integer use the default margin instead.
+
 ### Fast ROM reboots
 
 Certain flashcarts support the ability to use the N64 `RESET` button for re-loading the last game, rather than returning to the menu. When enabled (and if supported by your flashcart), the power switch must be toggled to return to the menu.

@@ -175,6 +175,23 @@ void ui_components_messagebox_draw(char *fmt, ...);
 void ui_components_main_text_draw(menu_font_type_t style, rdpq_align_t align, rdpq_valign_t valign, char *fmt, ...);
 
 /**
+ * @brief Draw main text and keep overflow reachable by line scrolling.
+ *
+ * When the laid-out text fits in the current content box, this matches
+ * @ref ui_components_main_text_draw. When it does not, @p scroll_line is
+ * clamped and the extra lines can be reached with that offset.
+ *
+ * @param style The font style.
+ * @param align Horizontal alignment.
+ * @param valign Vertical alignment.
+ * @param scroll_line In/out first visible line. NULL is treated as 0.
+ * @param fmt Format string for the text.
+ * @param ... Additional arguments for the format string.
+ * @return true when some lines are hidden and scrolling is required.
+ */
+bool ui_components_main_text_draw_scroll(menu_font_type_t style, rdpq_align_t align, rdpq_valign_t valign, int *scroll_line, char *fmt, ...);
+
+/**
  * @brief Draw the actions bar text component.
  * 
  * @param style The font style.

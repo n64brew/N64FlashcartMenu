@@ -18,6 +18,9 @@ On macOS, if you have extracted ROM's from ZIP or other compressed files, run `d
 ### I have changed the menu/config.ini file manually and things are not working.
 Delete the file. It will be re-created automatically with the default settings.
 
+### The menu is cut off or hard to read on my CRT or scaler
+Open **Menu Settings** → System. Enable **240p Video** for a stable CRT picture without interlacing jitter, or if a scaler handles progressive 240p better than interlaced 480i. Use **CRT Margin Left / Right / Top / Bottom** to keep the menu inside the visible area. See [Menu Settings](./32_menu_settings.md#240p-video) for the matching `config.ini` keys.
+
 ### Filenames have incorrect or missing characters
 Western Europe and most Japanese characters are fully compatible. Other Unicode characters, such as those from Eastern Europe, Russia or Middle East regions (to name just a few examples) may not be fully supported and may not be displayed.
 

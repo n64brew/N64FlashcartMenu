@@ -101,6 +101,8 @@ typedef struct {
     char *error_message;
     flashcart_err_t flashcart_err;
 
+    bool display_reinit_pending;
+
     time_t current_time;
 
     struct {

@@ -32,6 +32,15 @@ typedef struct {
     /** @brief Direct the VI to force progressive scan output at 240p. Meant for TVs and other devices which struggle to display interlaced video. */
     bool force_progressive_scan;
 
+    /** @brief Left safe-area margin in pixels (CRT overscan). */
+    int overscan_margin_left;
+    /** @brief Right safe-area margin in pixels (CRT overscan). */
+    int overscan_margin_right;
+    /** @brief Top safe-area margin in pixels (CRT overscan). */
+    int overscan_margin_top;
+    /** @brief Bottom safe-area margin in pixels (CRT overscan). */
+    int overscan_margin_bottom;
+
     /** @brief Show files/directories that are filtered in the browser */
     bool show_protected_entries;
 

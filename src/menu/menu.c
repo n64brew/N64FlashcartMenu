@@ -18,6 +18,8 @@
 #include "hdmi.h"
 #include "menu_state.h"
 #include "menu.h"
+#include "menu_display.h"
+#include "ui_components/ui_margins.h"
 #include "audio_player.h"
 #include "jpeg_decoder.h"
 #include "png_decoder.h"
@@ -37,11 +39,7 @@
 #define MENU_CACHE_DIRECTORY        "cache"
 #define BACKGROUND_CACHE_FILE       "background.data"
 
-#define FPS_LIMIT                   (30.0f)
-
 static menu_t *menu;
-
-static bool interlaced = true;
 
 /**
  * @brief Initialize the menu system.
@@ -82,6 +80,12 @@ static void menu_init (boot_params_t *boot_params) {
     path_push(path, MENU_SETTINGS_FILE);
     settings_init(path_get(path));
     settings_load(&menu->settings);
+    ui_margins_apply(
+        menu->settings.overscan_margin_left,
+        menu->settings.overscan_margin_right,
+        menu->settings.overscan_margin_top,
+        menu->settings.overscan_margin_bottom
+    );
     path_pop(path);
 
     path_push(path, MENU_ROM_LOAD_HISTORY_FILE);
@@ -91,30 +95,7 @@ static void menu_init (boot_params_t *boot_params) {
     menu->load.load_favorite_id = -1;
     path_pop(path);
 
-    // Force interlacing off in VI settings for TVs and other devices that struggle with interlaced video input.
-    interlaced = !menu->settings.force_progressive_scan;
-
-    resolution_t resolution = {
-        .width = 640,
-        .height = 480,
-        .interlaced = interlaced ? INTERLACE_HALF : INTERLACE_OFF,
-    };
-
-    display_init(resolution, DEPTH_16_BPP, 2, GAMMA_NONE, interlaced ? FILTERS_DISABLED : FILTERS_RESAMPLE);
-    
-    if (menu->settings.pal60_enabled) { // it is not given that hardware VI mods understand the output
-        tv_type_t tv_type = get_tv_type();
-        if (tv_type == TV_PAL) {
-            // Set VI timing so it will use 60Hz signal.
-            vi_set_timing_preset(&VI_TIMING_PAL60);
-
-            // FIXME: timeout and restore to PAL 50Hz if not shown, 
-            // this should be added as a button confirm, or reset combo, rather than re-setting via manual edit of the INI?.
-            //vi_set_timing_preset(&VI_TIMING_PAL);
-        }
-    }
-    
-    display_set_fps_limit(FPS_LIMIT);
+    menu_display_configure(&menu->settings);
 
     path_push(path, MENU_CACHE_DIRECTORY);
     directory_create(path_get(path));
@@ -245,6 +226,18 @@ void menu_run (boot_params_t *boot_params) {
     menu_init(boot_params);
 
     while (true) {
+        if (menu->display_reinit_pending) {
+            /* Finish deferred work from the previous frame (e.g. rdpq_detach_show). */
+            rspq_wait();
+            if (rdpq_is_attached()) {
+                rdpq_detach_wait();
+            }
+            /* Reconfigure in place (display_change). Do not display_close() —
+             * that reallocates framebuffers and fragments the heap. */
+            menu_display_configure(&menu->settings);
+            menu->display_reinit_pending = false;
+        }
+
         surface_t *display = display_try_get();
 
         if (display != NULL) {
