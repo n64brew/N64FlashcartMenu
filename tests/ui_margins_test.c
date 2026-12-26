@@ -78,10 +78,28 @@ static void test_visible_list_entries (void) {
     apply_default_margins();
 }
 
+/** @brief History/Favorites keep all 8 entries at default margins and scroll when the safe area shrinks. */
+static void test_history_viewport (void) {
+    apply_default_margins();
+    TEST_CHECK(ui_history_visible_items() >= 8);
+    TEST_CHECK(ui_viewport_start(7, 0, ui_history_visible_items(), 8) == 0);
+
+    ui_margins_apply(UI_MARGIN_MAX, UI_MARGIN_MAX, UI_MARGIN_MAX, UI_MARGIN_MAX);
+    int visible = ui_history_visible_items();
+    TEST_CHECK(visible >= 1);
+    TEST_CHECK(visible < 8);
+    TEST_CHECK(ui_viewport_start(0, 0, visible, 8) == 0);
+    TEST_CHECK(ui_viewport_start(7, 0, visible, 8) == 8 - visible);
+    TEST_CHECK(ui_viewport_start(3, 8 - visible, visible, 8) <= 3);
+
+    apply_default_margins();
+}
+
 TEST_LIST = {
     {"default margins keep the original 576x432 layout", test_default_layout},
     {"out of range margins clamp to 0-96", test_clamp_margins},
     {"asymmetric margins move the safe area independently", test_asymmetric_margins},
     {"visible list rows follow remaining safe-area height", test_visible_list_entries},
+    {"history viewport follows the selected entry", test_history_viewport},
     {NULL, NULL},
 };

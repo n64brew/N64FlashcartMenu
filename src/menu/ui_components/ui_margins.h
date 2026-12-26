@@ -22,11 +22,15 @@ extern int ui_margin_bottom;
 #define UI_LAYOUT_ACTIONS_BAR_HEIGHT    (56)
 #define UI_LIST_LINE_HEIGHT             (18)
 #define UI_LIST_ENTRIES_MAX             (24)
+/** @brief Height of one History/Favorites entry (two text lines). */
+#define UI_HISTORY_ITEM_HEIGHT          (38)
 
 int ui_layout_actions_separator_y (void);
 int ui_list_content_y0 (void);
 int ui_list_content_height (void);
 int ui_list_visible_entries (void);
+int ui_history_visible_items (void);
+int ui_viewport_start (int selected, int start, int visible, int count);
 
 /** @brief Apply safe-area margins (each edge 0–@ref UI_MARGIN_MAX pixels). */
 void ui_margins_apply (int left, int right, int top, int bottom);

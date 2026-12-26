@@ -56,3 +56,49 @@ int ui_list_visible_entries (void) {
 
     return entries;
 }
+
+int ui_history_visible_items (void) {
+    int items = ui_list_content_height() / UI_HISTORY_ITEM_HEIGHT;
+
+    if (items < 1) {
+        return 1;
+    }
+
+    return items;
+}
+
+int ui_viewport_start (int selected, int start, int visible, int count) {
+    if (count <= 0 || visible <= 0) {
+        return 0;
+    }
+
+    if (visible > count) {
+        visible = count;
+    }
+
+    if (selected < 0) {
+        selected = 0;
+    } else if (selected >= count) {
+        selected = count - 1;
+    }
+
+    if (start < 0) {
+        start = 0;
+    }
+
+    if (selected < start) {
+        start = selected;
+    } else if (selected >= start + visible) {
+        start = selected - visible + 1;
+    }
+
+    if (start > count - visible) {
+        start = count - visible;
+    }
+
+    if (start < 0) {
+        start = 0;
+    }
+
+    return start;
+}

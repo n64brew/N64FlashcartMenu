@@ -9,6 +9,8 @@
 
 static int joypad[4];
 static int accessory[4];
+static int info_scroll_line = 0;
+static bool info_scroll_needed = false;
 
 
 static const char *format_accessory (int joypad) {
@@ -47,6 +49,12 @@ static void process (menu_t *menu) {
     } else if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
         menu->next_mode = MENU_MODE_BROWSER;
+    } else if (info_scroll_needed && menu->actions.go_up && info_scroll_line > 0) {
+        info_scroll_line--;
+        sound_play_effect(SFX_CURSOR);
+    } else if (info_scroll_needed && menu->actions.go_down) {
+        info_scroll_line++;
+        sound_play_effect(SFX_CURSOR);
     }
 }
 
@@ -57,9 +65,10 @@ static void draw (menu_t *menu, surface_t *d) {
     ui_components_tabs_draw(info_tabs, 3, 2, INFO_TAB_WIDTH);
     ui_components_layout_draw_tabbed();
 
-    ui_components_main_text_draw(
+    info_scroll_needed = ui_components_main_text_draw_scroll(
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
+        &info_scroll_line,
         "\n"
         "\n"
         "Expansion PAK is %sinserted\n"
@@ -92,8 +101,7 @@ static void draw (menu_t *menu, surface_t *d) {
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
-        "\n"
-        "◀ Tabs ▶"
+        info_scroll_needed ? "▼/▲ Scroll | ◀ Tabs ▶" : "\n◀ Tabs ▶"
     );
 
     rdpq_detach_show();
@@ -101,7 +109,9 @@ static void draw (menu_t *menu, surface_t *d) {
 
 
 void view_system_info_init (menu_t *menu) {
-    // Nothing to initialize (yet)
+    (void)menu;
+    info_scroll_line = 0;
+    info_scroll_needed = false;
 }
 
 void view_system_info_display (menu_t *menu, surface_t *display) {

@@ -15,8 +15,21 @@ typedef enum {
 
 static bookkeeping_tab_context_t tab_context = BOOKKEEPING_TAB_CONTEXT_NONE;
 static int selected_item = -1;
+static int viewport_start = 0;
 static bookkeeping_item_t *item_list;
 static uint16_t item_max = 0;
+
+
+static void item_sync_viewport (void) {
+    int visible = ui_history_visible_items();
+
+    if (selected_item < 0) {
+        viewport_start = 0;
+        return;
+    }
+
+    viewport_start = ui_viewport_start(selected_item, viewport_start, visible, item_max);
+}
 
 
 static void item_reset_selected(menu_t *menu) {
@@ -27,7 +40,9 @@ static void item_reset_selected(menu_t *menu) {
             selected_item = i;
             break;
         }
-    }  
+    }
+
+    item_sync_viewport();
 }
 
 static void item_move_next() {
@@ -44,7 +59,9 @@ static void item_move_next() {
             sound_play_effect(SFX_CURSOR);
             break;
         }
-    } while (true);  
+    } while (true);
+
+    item_sync_viewport();
 }
 
 static void item_move_previous() {
@@ -61,6 +78,8 @@ static void item_move_previous() {
             break;
         }
     } while (true);
+
+    item_sync_viewport();
 }
 
 static void process(menu_t *menu) {
@@ -121,8 +140,20 @@ static void process(menu_t *menu) {
 }
 
 static void draw_list(menu_t *menu, surface_t *display) {
+    int visible = ui_history_visible_items();
+    int viewport_end;
+
+    (void)menu;
+    (void)display;
+
+    item_sync_viewport();
+    viewport_end = viewport_start + visible;
+    if (viewport_end > item_max) {
+        viewport_end = item_max;
+    }
+
     if(selected_item != -1) {
-        float highlight_y = VISIBLE_AREA_Y0 + TEXT_MARGIN_VERTICAL + TAB_HEIGHT +  TEXT_OFFSET_VERTICAL + (selected_item * 19 * 2);
+        float highlight_y = ui_list_content_y0() + ((selected_item - viewport_start) * UI_HISTORY_ITEM_HEIGHT);
 
         ui_components_box_draw(
             VISIBLE_AREA_X0,
@@ -136,7 +167,7 @@ static void draw_list(menu_t *menu, surface_t *display) {
     char buffer[1024];
     buffer[0] = 0;
 
-    for(uint16_t i=0; i < item_max; i++) {   
+    for(uint16_t i=viewport_start; i < viewport_end; i++) {
         if(path_has_value(item_list[i].primary_path)) {
             snprintf(buffer + strlen(buffer), sizeof(buffer) - strlen(buffer), "%d  : %s\n", (i+1), path_last_get(item_list[i].primary_path));
         } else {
@@ -154,7 +185,7 @@ static void draw_list(menu_t *menu, surface_t *display) {
     rdpq_text_printn(
         &(rdpq_textparms_t) {
             .width = VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2),
-            .height = LAYOUT_ACTIONS_SEPARATOR_Y - OVERSCAN_HEIGHT - (TEXT_MARGIN_VERTICAL * 2),
+            .height = LIST_CONTENT_HEIGHT,
             .align = ALIGN_LEFT,
             .valign = VALIGN_TOP,
             .wrap = WRAP_ELLIPSES,
@@ -162,10 +193,14 @@ static void draw_list(menu_t *menu, surface_t *display) {
         },
         FNT_DEFAULT,
         VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL,
-        VISIBLE_AREA_Y0 + TEXT_MARGIN_VERTICAL + TAB_HEIGHT +  TEXT_OFFSET_VERTICAL,
+        ui_list_content_y0(),
         buffer,
         nbytes
-    );           
+    );
+
+    if (item_max > visible) {
+        ui_components_list_scrollbar_draw(selected_item < 0 ? 0 : selected_item, item_max, visible);
+    }
 }
 
 static void draw(menu_t *menu, surface_t *display) {
@@ -216,6 +251,7 @@ void view_favorite_init (menu_t *menu) {
     tab_context = BOOKKEEPING_TAB_CONTEXT_FAVORITE;
     item_list = menu->bookkeeping.favorite_items;
     item_max = FAVORITES_COUNT;
+    viewport_start = 0;
 
     item_reset_selected(menu);
 }
@@ -229,6 +265,7 @@ void view_history_init (menu_t *menu) {
     tab_context = BOOKKEEPING_TAB_CONTEXT_HISTORY;
     item_list = menu->bookkeeping.history_items;
     item_max = HISTORY_COUNT;
+    viewport_start = 0;
 
     item_reset_selected(menu);
 }

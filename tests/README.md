@@ -14,8 +14,8 @@ project's build container; no console, USB utilities, or additional packages
 are needed. Test binaries go in `build/tests/`.
 
 The suites cover ROM information, ED64 Pro transport, startup and shutdown,
-storage and loading, RTC, 64DD loading, CRT safe-area layout, display settings
-persistence, and live 240p display reconfiguration. Individual targets are
+storage and loading, RTC, 64DD loading, CRT safe-area layout, History/Favorites
+viewport math, display settings persistence, and live 240p display reconfiguration. Individual targets are
 available for `test-rom-info`, `test-rtc`, `test-cart-load-dd`,
 `test-ui-margins`, `test-settings-display`, and `test-menu-display`; append
 `-sanitize` to run with sanitizers.

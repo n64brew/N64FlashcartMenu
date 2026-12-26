@@ -15,10 +15,11 @@ Files are made available:
   - Added configurable CRT safe-area margins for the left, right, top, and bottom edges.
 
 - **Bug Fixes**
-  - None.
+  - History and Favorites keep the selected entry inside the CRT safe area when vertical margins shrink the list.
+  - Flashcart information, Credits, and System information scroll when large CRT margins clip the page.
 
 - **Documentation**
-  - Documented 240p Video and CRT safe-area margin settings.
+  - Documented 240p Video and CRT safe-area margin settings, including the default fallback for unparsable margin values.
 
 - **Refactor**
   - None.

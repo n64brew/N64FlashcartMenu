@@ -93,6 +93,7 @@ This matrix verifies that the menu displays correctly at boot and when launching
 - [ ] 240p Video can be enabled and disabled from Menu Settings without a reboot
 - [ ] PAL60 remains active after a live 240p/480i change on a PAL console
 - [ ] CRT safe-area margins keep the menu fully visible on the attached display
+- [ ] History, Favorites, and info pages remain readable and scrollable at large CRT margins
 - [ ] No visual artifacts or timing glitches during transitions
 - [ ] Game ID data transmitted correctly (PixelFX - check OSD after game boots)
 

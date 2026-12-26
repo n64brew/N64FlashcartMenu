@@ -105,7 +105,7 @@ overscan_margin_top = 24
 overscan_margin_bottom = 24
 ```
 
-Values outside 0–96 are clamped when the config file is loaded.
+Values outside 0–96 are clamped when the config file is loaded. Values that cannot be parsed as a 32-bit integer use the default margin instead.
 
 ### Fast ROM reboots
 

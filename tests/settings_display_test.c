@@ -149,6 +149,33 @@ static void test_load_clamps_margins (void) {
     end_settings_fixture(&settings);
 }
 
+/** @brief Unparsable integer margins fall back to the defaults instead of clamping. */
+static void test_load_rejects_unparsable_margins (void) {
+    settings_t settings = {0};
+    FILE *file;
+
+    begin_settings_fixture();
+    file = fopen(settings_file, "w");
+    TEST_ASSERT(file != NULL);
+    fputs(
+        "[menu]\n"
+        "overscan_margin_left = 999999999999999999999999999\n"
+        "overscan_margin_right = not-a-number\n"
+        "overscan_margin_top = 12px\n"
+        "overscan_margin_bottom = \n",
+        file
+    );
+    TEST_CHECK(fclose(file) == 0);
+
+    settings_load(&settings);
+    TEST_CHECK(settings.overscan_margin_left == 32);
+    TEST_CHECK(settings.overscan_margin_right == 32);
+    TEST_CHECK(settings.overscan_margin_top == 24);
+    TEST_CHECK(settings.overscan_margin_bottom == 24);
+
+    end_settings_fixture(&settings);
+}
+
 /** @brief Older configs without the new keys keep 480i and default margins. */
 static void test_missing_keys_keep_defaults (void) {
     settings_t settings = {0};
@@ -175,6 +202,7 @@ TEST_LIST = {
     {"missing config writes 480i and default CRT margins", test_missing_config_writes_defaults},
     {"240p and CRT margins load and save through config.ini", test_load_and_save_display_settings},
     {"config margins clamp to 0-96", test_load_clamps_margins},
+    {"unparsable config margins keep the defaults", test_load_rejects_unparsable_margins},
     {"older configs without display keys keep defaults", test_missing_keys_keep_defaults},
     {NULL, NULL},
 };
