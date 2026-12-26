@@ -78,6 +78,13 @@ void view_system_info_init(menu_t *menu);
  */
 void view_system_info_display(menu_t *menu, surface_t *display);
 
+/** @brief Initialize the live controller testing view. */
+void view_controller_test_init(menu_t *menu);
+/** @brief Update and display the controller testing view. */
+void view_controller_test_display(menu_t *menu, surface_t *display);
+/** @brief Stop diagnostic rumble before leaving the view. */
+void view_controller_test_exit(void);
+
 /**
  * @brief Initialize the image viewer view.
  *

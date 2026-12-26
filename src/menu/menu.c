@@ -199,6 +199,7 @@ static view_t menu_views[] = {
     { MENU_MODE_BROWSER, view_browser_init, view_browser_display },
     { MENU_MODE_FILE_INFO, view_file_info_init, view_file_info_display },
     { MENU_MODE_SYSTEM_INFO, view_system_info_init, view_system_info_display },
+    { MENU_MODE_CONTROLLER_TEST, view_controller_test_init, view_controller_test_display },
     { MENU_MODE_IMAGE_VIEWER, view_image_viewer_init, view_image_viewer_display },
     { MENU_MODE_TEXT_VIEWER, view_text_viewer_init, view_text_viewer_display },
     { MENU_MODE_MUSIC_PLAYER, view_music_player_init, view_music_player_display },
@@ -280,6 +281,9 @@ void menu_run (boot_params_t *boot_params) {
                         "Insert the original Controller Pak and restart the menu."
                     );
                     continue;
+                }
+                if (menu->mode == MENU_MODE_CONTROLLER_TEST) {
+                    view_controller_test_exit();
                 }
                 menu->mode = menu->next_mode;
 

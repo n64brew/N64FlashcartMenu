@@ -41,3 +41,48 @@ $(ROM_INFO_TEST): $(ROM_INFO_DEPS)
 $(ROM_INFO_SANITIZE): $(ROM_INFO_DEPS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) $(ROM_INFO_FLAGS) -O1 $(SANITIZE_FLAGS) tests/rom_info_test.c $(LDFLAGS) $(ROM_INFO_LINK_FLAGS) -o $@
+
+CONTROLLER_TEST := $(HOST_BUILD_DIR)/controller_test_state_test
+CONTROLLER_TEST_SANITIZE := $(HOST_BUILD_DIR)/controller_test_state_test_sanitize
+CONTROLLER_TEST_DEPS := tests/controller_test_state_test.c src/menu/controller_test_state.h tests/Makefile
+
+.PHONY: test-controller test-controller-sanitize
+test: test-controller
+test-sanitize: test-controller-sanitize
+
+test-controller: $(CONTROLLER_TEST)
+	$(CONTROLLER_TEST)
+
+test-controller-sanitize: $(CONTROLLER_TEST_SANITIZE)
+	$(CONTROLLER_TEST_SANITIZE)
+
+$(CONTROLLER_TEST): $(CONTROLLER_TEST_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O2 tests/controller_test_state_test.c $(LDFLAGS) -o $@
+
+$(CONTROLLER_TEST_SANITIZE): $(CONTROLLER_TEST_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O1 $(SANITIZE_FLAGS) tests/controller_test_state_test.c $(LDFLAGS) -o $@
+
+CPAK_DIAG_TEST := $(HOST_BUILD_DIR)/controller_pak_diagnostics_test
+CPAK_DIAG_SANITIZE := $(HOST_BUILD_DIR)/controller_pak_diagnostics_test_sanitize
+CPAK_DIAG_SRCS := tests/controller_pak_diagnostics_test.c src/menu/controller_pak_diagnostics.c
+CPAK_DIAG_DEPS := $(CPAK_DIAG_SRCS) src/menu/controller_pak_diagnostics.h tests/Makefile
+
+.PHONY: test-controller-pak test-controller-pak-sanitize
+test: test-controller-pak
+test-sanitize: test-controller-pak-sanitize
+
+test-controller-pak: $(CPAK_DIAG_TEST)
+	$(CPAK_DIAG_TEST)
+
+test-controller-pak-sanitize: $(CPAK_DIAG_SANITIZE)
+	$(CPAK_DIAG_SANITIZE)
+
+$(CPAK_DIAG_TEST): $(CPAK_DIAG_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O2 $(CPAK_DIAG_SRCS) $(LDFLAGS) -o $@
+
+$(CPAK_DIAG_SANITIZE): $(CPAK_DIAG_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O1 $(SANITIZE_FLAGS) $(CPAK_DIAG_SRCS) $(LDFLAGS) -o $@
