@@ -63,3 +63,26 @@ $(CONTROLLER_TEST): $(CONTROLLER_TEST_DEPS)
 $(CONTROLLER_TEST_SANITIZE): $(CONTROLLER_TEST_DEPS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O1 $(SANITIZE_FLAGS) tests/controller_test_state_test.c $(LDFLAGS) -o $@
+
+CPAK_DIAG_TEST := $(HOST_BUILD_DIR)/controller_pak_diagnostics_test
+CPAK_DIAG_SANITIZE := $(HOST_BUILD_DIR)/controller_pak_diagnostics_test_sanitize
+CPAK_DIAG_SRCS := tests/controller_pak_diagnostics_test.c src/menu/controller_pak_diagnostics.c
+CPAK_DIAG_DEPS := $(CPAK_DIAG_SRCS) src/menu/controller_pak_diagnostics.h tests/Makefile
+
+.PHONY: test-controller-pak test-controller-pak-sanitize
+test: test-controller-pak
+test-sanitize: test-controller-pak-sanitize
+
+test-controller-pak: $(CPAK_DIAG_TEST)
+	$(CPAK_DIAG_TEST)
+
+test-controller-pak-sanitize: $(CPAK_DIAG_SANITIZE)
+	$(CPAK_DIAG_SANITIZE)
+
+$(CPAK_DIAG_TEST): $(CPAK_DIAG_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O2 $(CPAK_DIAG_SRCS) $(LDFLAGS) -o $@
+
+$(CPAK_DIAG_SANITIZE): $(CPAK_DIAG_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O1 $(SANITIZE_FLAGS) $(CPAK_DIAG_SRCS) $(LDFLAGS) -o $@

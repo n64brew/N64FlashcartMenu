@@ -58,6 +58,7 @@ SRCS = \
 	menu/shadow_cpak.c \
 	menu/audio_player.c \
 	menu/bookkeeping.c \
+	menu/controller_pak_diagnostics.c \
 	menu/cart_load.c \
 	menu/datel_codes.c \
 	menu/disk_info.c \

@@ -17,7 +17,7 @@ The suites cover ROM information, ED64 Pro transport, startup and shutdown,
 storage and loading, RTC, and 64DD loading. Individual targets are available for
 `test-rom-info`, `test-rtc`, and `test-cart-load-dd`; append `-sanitize` to run
 with sanitizers.
-`test-ed64-pro` runs all current suites, including debug and release startup
+`test-ed64-pro` runs the ED64 Pro-related suites, including debug and release startup
 tests and an injected write failure.
 
 [ED64 Pro hardware tests](ed64_pro/README.md) use the normal libdragon toolchain,
@@ -31,3 +31,9 @@ as `ed64_pro/`.
 tracking, reconnects, independent ports, hold-to-exit, and bounded rumble
 requests. Append `-sanitize` for the sanitizer build. Hardware testing is still
 needed for live rendering, actual accessory identification, and rumble response.
+
+`make -f tests/Makefile test-controller-pak` tests the read-only scanner using
+synthetic single-bank images, failed and short reads, inconsistent ID/FAT
+copies, multi-bank identification, and invalid note chains. Append
+`-sanitize` for the sanitizer build. Real hardware testing is required to
+verify controller/accessory communication.
