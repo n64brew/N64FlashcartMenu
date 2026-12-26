@@ -4,6 +4,7 @@
  * @ingroup ui_components
  */
 
+#include <limits.h>
 #include <stdarg.h>
 
 #include "../ui_components.h"
@@ -201,10 +202,10 @@ void ui_components_list_scrollbar_draw (int position, int items, int visible_ite
  * @param height The height of the dialog box.
  */
 void ui_components_dialog_draw (int width, int height) {
-    int x0 = DISPLAY_CENTER_X - (width / 2);
-    int y0 = DISPLAY_CENTER_Y - (height / 2);
-    int x1 = DISPLAY_CENTER_X + (width / 2);
-    int y1 = DISPLAY_CENTER_Y + (height / 2);
+    int x0 = VISIBLE_AREA_CENTER_X - (width / 2);
+    int y0 = VISIBLE_AREA_CENTER_Y - (height / 2);
+    int x1 = VISIBLE_AREA_CENTER_X + (width / 2);
+    int y1 = VISIBLE_AREA_CENTER_Y + (height / 2);
 
     ui_components_border_draw(x0, y0, x1, y1);
     ui_components_box_draw(x0, y0, x1, y1, DIALOG_BG_COLOR);
@@ -245,7 +246,7 @@ void ui_components_messagebox_draw (char *fmt, ...) {
         paragraph->bbox.y1 - paragraph->bbox.y0 + MESSAGEBOX_MARGIN
     );
 
-    rdpq_paragraph_render(paragraph, DISPLAY_CENTER_X - (MESSAGEBOX_MAX_WIDTH / 2), VISIBLE_AREA_Y0);
+    rdpq_paragraph_render(paragraph, VISIBLE_AREA_CENTER_X - (MESSAGEBOX_MAX_WIDTH / 2), VISIBLE_AREA_Y0);
 
     rdpq_paragraph_free(paragraph);
 }
@@ -288,6 +289,190 @@ void ui_components_main_text_draw (menu_font_type_t style, rdpq_align_t align, r
     if (formatted != buffer) {
         free(formatted);
     }
+}
+
+static int main_text_box_height (void) {
+    return LAYOUT_ACTIONS_SEPARATOR_Y - OVERSCAN_HEIGHT - (TEXT_MARGIN_VERTICAL * 2);
+}
+
+static int tabbed_content_y0 (void) {
+    return VISIBLE_AREA_Y0 + TAB_HEIGHT + BORDER_THICKNESS;
+}
+
+static int tabbed_content_height (void) {
+    int height = LAYOUT_ACTIONS_SEPARATOR_Y - tabbed_content_y0();
+
+    if (height < 0) {
+        return 0;
+    }
+
+    return height;
+}
+
+/** @brief One laid-out line advance for the current default font. */
+static int main_text_line_step (void) {
+    static int cached_step = 0;
+    static const rdpq_font_t *cached_font = NULL;
+    const rdpq_font_t *font = rdpq_text_get_font(FNT_DEFAULT);
+
+    if (cached_step > 0 && font == cached_font) {
+        return cached_step;
+    }
+
+    int step = UI_LIST_LINE_HEIGHT;
+    const char *probe = "Ag\nAg";
+    int nbytes = 5;
+    rdpq_paragraph_t *paragraph = rdpq_paragraph_build(&(rdpq_textparms_t) {
+        .wrap = WRAP_NONE,
+        .line_spacing = TEXT_LINE_SPACING_ADJUST,
+    }, FNT_DEFAULT, probe, &nbytes);
+
+    if (paragraph != NULL) {
+        int first_y = INT_MAX;
+        int second_y = INT_MAX;
+
+        for (int i = 0; i < paragraph->nchars; i++) {
+            int y = paragraph->chars[i].y;
+            if (y < first_y) {
+                first_y = y;
+            }
+        }
+
+        for (int i = 0; i < paragraph->nchars; i++) {
+            int y = paragraph->chars[i].y;
+            if (y > first_y && y < second_y) {
+                second_y = y;
+            }
+        }
+
+        if (first_y != INT_MAX && second_y != INT_MAX && second_y > first_y) {
+            step = second_y - first_y;
+        }
+
+        rdpq_paragraph_free(paragraph);
+    }
+
+    cached_font = font;
+    cached_step = (step > 0) ? step : UI_LIST_LINE_HEIGHT;
+    return cached_step;
+}
+
+bool ui_components_main_text_draw_scroll (menu_font_type_t style, rdpq_align_t align, rdpq_valign_t valign, int *scroll_line, char *fmt, ...) {
+    char buffer[1024];
+    size_t nbytes = sizeof(buffer);
+    int box_height = main_text_box_height();
+    int text_x = VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL;
+    int text_y = VISIBLE_AREA_Y0 + TEXT_MARGIN_VERTICAL + TEXT_OFFSET_VERTICAL;
+    int text_width = VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2);
+
+    va_list va;
+    va_start(va, fmt);
+    char *formatted = vasnprintf(buffer, &nbytes, fmt, va);
+    va_end(va);
+
+    int layout_nbytes = (int)nbytes;
+    /* A bounded height makes libdragon start the baseline at the font ascent,
+     * matching ui_components_main_text_draw. Keep the bound below libdragon's
+     * 2048 px glyph-Y limit, and larger than the visible box so overflow still
+     * layouts every line for later scrolling. */
+    rdpq_paragraph_t *paragraph = rdpq_paragraph_build(&(rdpq_textparms_t) {
+        .style_id = style,
+        .width = text_width,
+        .height = 2047,
+        .align = align,
+        .valign = VALIGN_TOP,
+        .wrap = WRAP_WORD,
+        .line_spacing = TEXT_LINE_SPACING_ADJUST,
+    }, FNT_DEFAULT, formatted, &layout_nbytes);
+
+    if (paragraph == NULL) {
+        rdpq_text_printn(
+            &(rdpq_textparms_t) {
+                .style_id = style,
+                .width = text_width,
+                .height = box_height,
+                .align = align,
+                .valign = valign,
+                .wrap = WRAP_WORD,
+                .line_spacing = TEXT_LINE_SPACING_ADJUST,
+            },
+            FNT_DEFAULT,
+            text_x,
+            text_y,
+            formatted,
+            nbytes
+        );
+        if (formatted != buffer) {
+            free(formatted);
+        }
+        return false;
+    }
+
+    int line_step = main_text_line_step();
+    int clip_height = tabbed_content_height();
+    int visible_lines = (line_step > 0) ? (clip_height / line_step) : 1;
+    if (visible_lines < 1) {
+        visible_lines = 1;
+    }
+
+    int content_height = 0;
+    if (paragraph->nlines > 0) {
+        content_height = (int)(paragraph->bbox.y1 - paragraph->bbox.y0 + 0.5f);
+    }
+
+    int max_scroll = 0;
+    if (content_height > box_height) {
+        max_scroll = paragraph->nlines - visible_lines;
+        if (max_scroll < 1) {
+            max_scroll = 1;
+        }
+    }
+
+    int offset = 0;
+    if (scroll_line != NULL) {
+        if (*scroll_line < 0) {
+            *scroll_line = 0;
+        } else if (*scroll_line > max_scroll) {
+            *scroll_line = max_scroll;
+        }
+        offset = *scroll_line;
+    }
+
+    if (max_scroll == 0) {
+        rdpq_text_printn(
+            &(rdpq_textparms_t) {
+                .style_id = style,
+                .width = text_width,
+                .height = box_height,
+                .align = align,
+                .valign = valign,
+                .wrap = WRAP_WORD,
+                .line_spacing = TEXT_LINE_SPACING_ADJUST,
+            },
+            FNT_DEFAULT,
+            text_x,
+            text_y,
+            formatted,
+            nbytes
+        );
+    } else {
+        rdpq_set_scissor(
+            VISIBLE_AREA_X0,
+            tabbed_content_y0(),
+            VISIBLE_AREA_X1,
+            LAYOUT_ACTIONS_SEPARATOR_Y
+        );
+        rdpq_paragraph_render(paragraph, text_x, text_y - (offset * line_step));
+        rdpq_set_scissor(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
+    }
+
+    rdpq_paragraph_free(paragraph);
+
+    if (formatted != buffer) {
+        free(formatted);
+    }
+
+    return max_scroll > 0;
 }
 
 /**
@@ -413,10 +598,10 @@ void ui_components_tabs_draw(const char **text, int count, int selected, float w
 
 void ui_component_value_editor(const char **header_text, const char **value_text, int count, int selected, float width_adjustment ) {
     float field_width = (VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2)) / width_adjustment;
-    float starting_x = DISPLAY_CENTER_X - (field_width * count / 2.0f);
+    float starting_x = VISIBLE_AREA_CENTER_X - (field_width * count / 2.0f);
 
     float x = starting_x;
-    float y = DISPLAY_CENTER_Y;    
+    float y = VISIBLE_AREA_CENTER_Y;    
     float height = TAB_HEIGHT;
 
     // first draw the values that are not selected

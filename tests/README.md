@@ -14,11 +14,13 @@ project's build container; no console, USB utilities, or additional packages
 are needed. Test binaries go in `build/tests/`.
 
 The suites cover ROM information, ED64 Pro transport, startup and shutdown,
-storage and loading, RTC, and 64DD loading. Individual targets are available for
-`test-rom-info`, `test-rtc`, and `test-cart-load-dd`; append `-sanitize` to run
-with sanitizers.
-`test-ed64-pro` runs all current suites, including debug and release startup
-tests and an injected write failure.
+storage and loading, RTC, 64DD loading, CRT safe-area layout, History/Favorites
+viewport math, display settings persistence, and live 240p display reconfiguration. Individual targets are
+available for `test-rom-info`, `test-rtc`, `test-cart-load-dd`,
+`test-ui-margins`, `test-settings-display`, and `test-menu-display`; append
+`-sanitize` to run with sanitizers.
+`test-ed64-pro` runs the ED64 Pro, ROM information, RTC, and 64DD suites,
+including debug and release startup tests and an injected write failure.
 
 [ED64 Pro hardware tests](ed64_pro/README.md) use the normal libdragon toolchain,
 an SD card, and the console. Their results appear on screen.

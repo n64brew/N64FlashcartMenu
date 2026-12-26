@@ -4,6 +4,7 @@
 #include "views.h"
 #include "../sound.h"
 #include "../fonts.h"
+#include "../ui_components/constants.h"
 #include <errno.h>
 #include <dir.h>
 #include "utils/fs.h"
@@ -765,7 +766,7 @@ static void draw (menu_t *menu, surface_t *d) {
         );
     }
 
-    ui_components_tabs_draw(controller_tabs, 4, controller_selected, 132.0f);
+    ui_components_tabs_draw(controller_tabs, 4, controller_selected, CONTROLLER_TAB_WIDTH);
     ui_components_layout_draw_tabbed();
     ui_components_file_list_draw(
         controller_note_entries,

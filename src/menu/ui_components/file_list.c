@@ -139,8 +139,9 @@ void ui_components_file_list_draw(
     int name_x = VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL;
     int header_y = VISIBLE_AREA_Y0 + TEXT_MARGIN_VERTICAL + TAB_HEIGHT + TEXT_OFFSET_VERTICAL;
     int name_y = header_y + header_height;
-    int name_width = (show_size ? FILE_LIST_MAX_WIDTH : VISIBLE_AREA_WIDTH - (show_scrollbar ? LIST_SCROLLBAR_WIDTH : 0))
-        - (TEXT_MARGIN_HORIZONTAL * 2);
+    int name_width = show_size
+        ? FILE_LIST_MAX_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2)
+        : (show_scrollbar ? FILE_LIST_NAME_WIDTH : VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2));
 
     if (selected < 0 || selected >= entries) {
         file_list_ticker_selected = -1;
@@ -224,8 +225,11 @@ void ui_components_file_list_draw(
         if (visible_entries > visible_items) {
             visible_entries = visible_items;
         }
+        if (visible_entries > LIST_ENTRIES_MAX) {
+            visible_entries = LIST_ENTRIES_MAX;
+        }
 
-        size_t name_lengths[LIST_ENTRIES];
+        size_t name_lengths[LIST_ENTRIES_MAX];
         size_t total_length = 1;
         menu_font_style_t selected_style = STL_DEFAULT;
 

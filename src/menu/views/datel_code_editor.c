@@ -249,16 +249,17 @@ static void process(menu_t *menu) {
  * @param selected Index of the currently selected entry.
  */
 void cheat_code_list_draw (cheat_file_code_t *list, int entries, int selected) {
+    int visible_entries = LIST_ENTRIES;
     int starting_position = 0;
 
-    if (entries > LIST_ENTRIES && selected >= (LIST_ENTRIES / 2)) {
-        starting_position = selected - (LIST_ENTRIES / 2);
-        if (starting_position >= entries - LIST_ENTRIES) {
-            starting_position = entries - LIST_ENTRIES;
+    if (entries > visible_entries && selected >= (visible_entries / 2)) {
+        starting_position = selected - (visible_entries / 2);
+        if (starting_position >= entries - visible_entries) {
+            starting_position = entries - visible_entries;
         }
     }
 
-    ui_components_list_scrollbar_draw(selected, entries, LIST_ENTRIES);
+    ui_components_list_scrollbar_draw(selected, entries, visible_entries);
 
     if (entries == 0) {
         ui_components_main_text_draw(
@@ -271,10 +272,10 @@ void cheat_code_list_draw (cheat_file_code_t *list, int entries, int selected) {
         rdpq_paragraph_t *cheat_list_layout;
         rdpq_paragraph_t *layout;
 
-        size_t cheat_string_lengths[LIST_ENTRIES];
+        size_t cheat_string_lengths[LIST_ENTRIES_MAX];
         size_t total_length = 1;
 
-        for (int i = 0; i < LIST_ENTRIES; i++) {
+        for (int i = 0; i < visible_entries; i++) {
             int entry_index = starting_position + i;
 
             if (entry_index >= entries) {
@@ -300,7 +301,7 @@ void cheat_code_list_draw (cheat_file_code_t *list, int entries, int selected) {
             cheat_list_layout
         );
 
-        for (int i = 0; i < LIST_ENTRIES; i++) {
+        for (int i = 0; i < visible_entries; i++) {
             int entry_index = starting_position + i;
 
             cheat_file_code_t *entry = &list[entry_index];
@@ -380,7 +381,7 @@ void cheat_code_list_draw (cheat_file_code_t *list, int entries, int selected) {
 
             rdpq_paragraph_builder_span(str_enabled_buffer, strlen(str_enabled_buffer));
 
-            if ((i + 1) == (starting_position + LIST_ENTRIES)) {
+            if ((i + 1) == (starting_position + visible_entries)) {
                 break;
             }
 

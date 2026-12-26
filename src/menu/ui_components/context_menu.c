@@ -145,8 +145,8 @@ void ui_components_context_menu_draw(component_context_menu_t *cm) {
 
     ui_components_dialog_draw(width, height);
 
-    int highlight_x0 = DISPLAY_CENTER_X - (width / 2);
-    int highlight_x1 = DISPLAY_CENTER_X + (width / 2);
+    int highlight_x0 = VISIBLE_AREA_CENTER_X - (width / 2);
+    int highlight_x1 = VISIBLE_AREA_CENTER_X + (width / 2);
     if (layout->nlines <= 0) {
         rdpq_paragraph_free(layout);
         return;
