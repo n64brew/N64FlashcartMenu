@@ -43,6 +43,9 @@ static void process (menu_t *menu) {
     } else if (menu->actions.go_right) {
         sound_play_effect(SFX_SETTING);
         menu->next_mode = MENU_MODE_CREDITS;
+    } else if (menu->actions.lz_context) {
+        sound_play_effect(SFX_SETTING);
+        menu->next_mode = MENU_MODE_CONTROLLER_TEST;
     } else if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
         menu->next_mode = MENU_MODE_BROWSER;
@@ -93,6 +96,13 @@ static void draw (menu_t *menu, surface_t *d) {
         ALIGN_CENTER, VALIGN_TOP,
         "\n"
         "◀ Tabs ▶"
+    );
+
+    ui_components_actions_bar_text_draw(
+        STL_DEFAULT,
+        ALIGN_RIGHT, VALIGN_TOP,
+        "\n"
+        "L|Z: Controller Test"
     );
 
     rdpq_detach_show();

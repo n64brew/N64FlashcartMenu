@@ -41,3 +41,25 @@ $(ROM_INFO_TEST): $(ROM_INFO_DEPS)
 $(ROM_INFO_SANITIZE): $(ROM_INFO_DEPS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) $(ROM_INFO_FLAGS) -O1 $(SANITIZE_FLAGS) tests/rom_info_test.c $(LDFLAGS) $(ROM_INFO_LINK_FLAGS) -o $@
+
+CONTROLLER_TEST := $(HOST_BUILD_DIR)/controller_test_state_test
+CONTROLLER_TEST_SANITIZE := $(HOST_BUILD_DIR)/controller_test_state_test_sanitize
+CONTROLLER_TEST_DEPS := tests/controller_test_state_test.c src/menu/controller_test_state.h tests/Makefile
+
+.PHONY: test-controller test-controller-sanitize
+test: test-controller
+test-sanitize: test-controller-sanitize
+
+test-controller: $(CONTROLLER_TEST)
+	$(CONTROLLER_TEST)
+
+test-controller-sanitize: $(CONTROLLER_TEST_SANITIZE)
+	$(CONTROLLER_TEST_SANITIZE)
+
+$(CONTROLLER_TEST): $(CONTROLLER_TEST_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O2 tests/controller_test_state_test.c $(LDFLAGS) -o $@
+
+$(CONTROLLER_TEST_SANITIZE): $(CONTROLLER_TEST_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O1 $(SANITIZE_FLAGS) tests/controller_test_state_test.c $(LDFLAGS) -o $@

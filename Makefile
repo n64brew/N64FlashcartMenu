@@ -88,6 +88,7 @@ SRCS = \
 	menu/usb_comm.c \
 	menu/views/browser.c \
 	menu/views/credits.c \
+	menu/views/controller_test.c \
 	menu/views/datel_code_editor.c \
 	menu/views/error.c \
 	menu/views/extract_file.c \
