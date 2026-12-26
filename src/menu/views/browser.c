@@ -414,9 +414,25 @@ static bool load_directory (menu_t *menu) {
 
 static bool reload_directory (menu_t *menu) {
     int selected = menu->browser.selected;
+    // The list is rebuilt and may have different indices after a filter change.
+    char *selected_name = NULL;
+    if (selected >= 0 && selected < menu->browser.entries) {
+        selected_name = strdup(menu->browser.list[selected].name);
+    }
 
     if (load_directory(menu)) {
+        free(selected_name);
         return true;
+    }
+
+    if (selected_name) {
+        for (int32_t i = 0; i < menu->browser.entries; i++) {
+            if (strcmp(menu->browser.list[i].name, selected_name) == 0) {
+                selected = i;
+                break;
+            }
+        }
+        free(selected_name);
     }
 
     menu->browser.selected = selected;
