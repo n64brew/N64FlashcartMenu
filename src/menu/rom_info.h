@@ -205,7 +205,7 @@ typedef struct {
         char *osi_license;          /**< The game OSI license type */
         char *website;              /**< The game official website URL */
         uint32_t age_rating;        /**< The minimum game age rating */
-        uint32_t num_players;       /**< The number of players supported */
+        uint32_t num_players;       /**< Maximum local players (1–4), or 0 when unknown */
         char *short_description;    /**< The short game description */
         char *long_description_fn;  /**< The long game description file name */
         char *metadata_zip_path;    /**< ZIP containing metadata images, if any */
@@ -267,6 +267,21 @@ bool rom_info_get_cic_seed(rom_info_t *rom_info, uint8_t *seed);
  * @return rom_err_t Error code
  */
 rom_err_t rom_config_load(path_t *path, rom_info_t *rom_info);
+
+/** @brief Read a ROM's declared maximum local players (0 for missing/invalid metadata). */
+uint32_t rom_info_read_player_count(path_t *path);
+
+/** @brief Player-count filters used by the file browser. */
+typedef enum {
+    ROM_PLAYER_FILTER_ALL = 0,
+    ROM_PLAYER_FILTER_TWO = 2,
+    ROM_PLAYER_FILTER_THREE = 3,
+    ROM_PLAYER_FILTER_FOUR = 4,
+    ROM_PLAYER_FILTER_UNKNOWN = 5,
+} rom_player_filter_t;
+
+/** @brief Match a declared player count against a browser filter. */
+bool rom_info_matches_player_filter(uint32_t players, rom_player_filter_t filter);
 
 /**
  * @brief Get the CIC type for the ROM.

@@ -75,6 +75,7 @@ typedef struct {
     entry_type_t type;
     int64_t size;
     int32_t index;
+    bool player_filter_match; /**< Temporary match result during a player-count scan. */
 } entry_t;
 
 typedef struct {
@@ -129,6 +130,9 @@ typedef struct {
         entry_t *entry;
         int32_t selected;
         path_t* select_file;
+        rom_player_filter_t player_filter;
+        bool player_filter_scanning;
+        int32_t player_filter_cursor;
     } browser;
 
     struct {
