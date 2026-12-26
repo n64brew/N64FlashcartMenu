@@ -372,12 +372,13 @@ bool ui_components_main_text_draw_scroll (menu_font_type_t style, rdpq_align_t a
 
     int layout_nbytes = (int)nbytes;
     /* A bounded height makes libdragon start the baseline at the font ascent,
-     * matching ui_components_main_text_draw. Keep the bound large enough that
-     * overflow still layouts every line for later scrolling. */
+     * matching ui_components_main_text_draw. Keep the bound below libdragon's
+     * 2048 px glyph-Y limit, and larger than the visible box so overflow still
+     * layouts every line for later scrolling. */
     rdpq_paragraph_t *paragraph = rdpq_paragraph_build(&(rdpq_textparms_t) {
         .style_id = style,
         .width = text_width,
-        .height = 4096,
+        .height = 2047,
         .align = align,
         .valign = VALIGN_TOP,
         .wrap = WRAP_WORD,
