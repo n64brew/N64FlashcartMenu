@@ -415,9 +415,11 @@ bool ui_components_main_text_draw_scroll (menu_font_type_t style, rdpq_align_t a
         visible_lines = 1;
     }
 
+    /* libdragon's bbox starts at the first glyph, so leading blank lines are
+     * omitted from y1 - y0. y1 is the bottom extent from the layout origin. */
     int content_height = 0;
-    if (paragraph->nlines > 0) {
-        content_height = (int)(paragraph->bbox.y1 - paragraph->bbox.y0 + 0.5f);
+    if (paragraph->nchars > 0) {
+        content_height = (int)(paragraph->bbox.y1 + 0.5f);
     }
 
     int max_scroll = 0;
