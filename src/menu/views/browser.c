@@ -29,6 +29,8 @@ static const char *rom_meta_extensions[] = { "meta", "metadata", NULL };
 #define ARCHIVE_MAX_ENTRIES_JUMPER_PAK 512
 // Fixed cap keeps memory use predictable on 4MB systems when scanning huge folders.
 #define DIRECTORY_MAX_ENTRIES_JUMPER_PAK 1024
+// Limit expensive metadata reads per frame to keep the scan cancellable.
+#define PLAYER_FILTER_ROMS_PER_FRAME 2
 
 static bool archive_entry_limit_exceeded = false;
 static bool archive_entry_precheck_failed = false;
@@ -177,6 +179,8 @@ static void browser_list_free (menu_t *menu) {
         mz_zip_reader_end(&menu->browser.zip);
     }
     menu->browser.archive = false;
+    menu->browser.player_filter_scanning = false;
+    menu->browser.player_filter_cursor = 0;
 
     for (int i = menu->browser.entries - 1; i >= 0; i--) {
         free(menu->browser.list[i].name);
@@ -403,14 +407,32 @@ static bool load_directory (menu_t *menu) {
 
     qsort(menu->browser.list, menu->browser.entries, sizeof(entry_t), compare_entry);
 
+    menu->browser.player_filter_scanning =
+        menu->browser.player_filter != ROM_PLAYER_FILTER_ALL && menu->browser.entries > 0;
     return false;
 }
 
 static bool reload_directory (menu_t *menu) {
     int selected = menu->browser.selected;
+    // The list is rebuilt and may have different indices after a filter change.
+    char *selected_name = NULL;
+    if (selected >= 0 && selected < menu->browser.entries) {
+        selected_name = strdup(menu->browser.list[selected].name);
+    }
 
     if (load_directory(menu)) {
+        free(selected_name);
         return true;
+    }
+
+    if (selected_name) {
+        for (int32_t i = 0; i < menu->browser.entries; i++) {
+            if (strcmp(menu->browser.list[i].name, selected_name) == 0) {
+                selected = i;
+                break;
+            }
+        }
+        free(selected_name);
     }
 
     menu->browser.selected = selected;
@@ -466,6 +488,8 @@ static bool pop_directory (menu_t *menu) {
 }
 
 static bool select_file (menu_t *menu, path_t *file) {
+    // History/favorites navigation must be able to reveal any requested target.
+    menu->browser.player_filter = ROM_PLAYER_FILTER_ALL;
     path_t *previous_directory = path_clone(menu->browser.directory);
 
     path_free(menu->browser.directory);
@@ -490,6 +514,110 @@ static bool select_file (menu_t *menu, path_t *file) {
 
     return false;
 }
+
+/** @brief Scan the current list incrementally, without retaining ROM metadata in RAM. */
+static void scan_player_filter (menu_t *menu) {
+    int roms_read = 0;
+    while (menu->browser.player_filter_cursor < menu->browser.entries &&
+           roms_read < PLAYER_FILTER_ROMS_PER_FRAME) {
+        entry_t *entry = &menu->browser.list[menu->browser.player_filter_cursor++];
+        // Directories remain visible so users can navigate to other game folders.
+        entry->player_filter_match = entry->type == ENTRY_TYPE_DIR;
+        if (entry->type == ENTRY_TYPE_ROM) {
+            path_t *path = path_clone_push(menu->browser.directory, entry->name);
+            uint32_t players = rom_info_read_player_count(path);
+            path_free(path);
+            entry->player_filter_match = rom_info_matches_player_filter(players, menu->browser.player_filter);
+            roms_read++;
+        }
+    }
+    if (menu->browser.player_filter_cursor < menu->browser.entries) {
+        return;
+    }
+
+    // Compact only after scanning is complete, so cancellation never destroys entries.
+    int32_t kept = 0;
+    int32_t selection = -1;
+    for (int32_t i = 0; i < menu->browser.entries; i++) {
+        entry_t *entry = &menu->browser.list[i];
+        if (entry->player_filter_match) {
+            if (i == menu->browser.selected) {
+                selection = kept;
+            }
+            menu->browser.list[kept++] = *entry;
+        } else {
+            free(entry->name);
+        }
+    }
+    menu->browser.entries = kept;
+    menu->browser.selected = selection >= 0 ? selection : (kept > 0 ? 0 : -1);
+    menu->browser.entry = menu->browser.selected >= 0
+        ? &menu->browser.list[menu->browser.selected] : NULL;
+    menu->browser.player_filter_scanning = false;
+}
+
+static void draw_player_filter_scan (menu_t *menu, surface_t *d) {
+    rdpq_attach(d, NULL);
+    ui_components_background_draw();
+    ui_components_layout_draw();
+    ui_components_loader_draw(
+        (float)menu->browser.player_filter_cursor / (float)menu->browser.entries,
+        "Checking player counts..."
+    );
+    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "B: Cancel filter");
+    rdpq_detach_show();
+}
+
+static void set_player_filter (menu_t *menu, void *arg) {
+    rom_player_filter_t filter = (rom_player_filter_t)(intptr_t)arg;
+    if (filter == menu->browser.player_filter) {
+        return;
+    }
+    menu->browser.player_filter = filter;
+    if (reload_directory(menu)) {
+        menu->browser.player_filter = ROM_PLAYER_FILTER_ALL;
+        menu->browser.valid = false;
+        menu_show_error(menu, "Couldn't refresh directory for player filter");
+    }
+}
+
+static void filter_connected_controllers (menu_t *menu, void *arg) {
+    (void)arg;
+    int count = 0;
+    JOYPAD_PORT_FOREACH (port) {
+        if (joypad_get_style(port) == JOYPAD_STYLE_N64) {
+            count++;
+        }
+    }
+    if (count < 2) {
+        menu_show_error(menu, "Connect at least two N64 controllers");
+        return;
+    }
+    set_player_filter(menu, (void *)(intptr_t)count);
+}
+
+static const char *player_filter_label (rom_player_filter_t filter) {
+    switch (filter) {
+        case ROM_PLAYER_FILTER_TWO: return "2+ Players";
+        case ROM_PLAYER_FILTER_THREE: return "3+ Players";
+        case ROM_PLAYER_FILTER_FOUR: return "4 Players";
+        case ROM_PLAYER_FILTER_UNKNOWN: return "Unknown players";
+        default: return "All files";
+    }
+}
+
+static component_context_menu_t player_filter_menu = {
+    .row_selected = -1,
+    .list = {
+        { .text = "All files (clear filter)", .action = set_player_filter, .arg = (void *)ROM_PLAYER_FILTER_ALL },
+        { .text = "2 or more players", .action = set_player_filter, .arg = (void *)ROM_PLAYER_FILTER_TWO },
+        { .text = "3 or more players", .action = set_player_filter, .arg = (void *)ROM_PLAYER_FILTER_THREE },
+        { .text = "4 players", .action = set_player_filter, .arg = (void *)ROM_PLAYER_FILTER_FOUR },
+        { .text = "Match connected controllers", .action = filter_connected_controllers },
+        { .text = "Unknown player count", .action = set_player_filter, .arg = (void *)ROM_PLAYER_FILTER_UNKNOWN },
+        COMPONENT_CONTEXT_MENU_LIST_END,
+    }
+};
 
 static void show_properties (menu_t *menu, void *arg) {
     menu->next_mode = menu->browser.entry->type == ENTRY_TYPE_ARCHIVED ? MENU_MODE_EXTRACT_FILE : MENU_MODE_FILE_INFO;
@@ -561,6 +689,10 @@ static component_context_menu_t settings_context_menu = {
 };
 
 static void process (menu_t *menu) {
+    if (ui_components_context_menu_process(menu, &player_filter_menu)) {
+        return;
+    }
+
     if (ui_components_context_menu_process(menu, menu->browser.archive ? &archive_context_menu : &entry_context_menu)) {
         return;
     }
@@ -709,6 +841,16 @@ static void process (menu_t *menu) {
             );
         }
         sound_play_effect(SFX_EXIT);
+    } else if (menu->actions.lz_context && !menu->browser.archive && !menu->load.rom_patch_selecting_rom) {
+        ui_components_context_menu_show(&player_filter_menu);
+        switch (menu->browser.player_filter) {
+            case ROM_PLAYER_FILTER_TWO: player_filter_menu.row_selected = 1; break;
+            case ROM_PLAYER_FILTER_THREE: player_filter_menu.row_selected = 2; break;
+            case ROM_PLAYER_FILTER_FOUR: player_filter_menu.row_selected = 3; break;
+            case ROM_PLAYER_FILTER_UNKNOWN: player_filter_menu.row_selected = 5; break;
+            default: break;
+        }
+        sound_play_effect(SFX_SETTING);
     } else if (menu->actions.options && menu->browser.entry) {
         ui_components_context_menu_show(menu->browser.archive ? &archive_context_menu : &entry_context_menu);
         sound_play_effect(SFX_SETTING);
@@ -733,7 +875,10 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_layout_draw_tabbed();
 
-    ui_components_file_list_draw(menu->browser.list, menu->browser.entries, menu->browser.selected, LIST_ENTRIES, true, NULL, NULL);
+    ui_components_file_list_draw(
+        menu->browser.list, menu->browser.entries, menu->browser.selected, LIST_ENTRIES, true, NULL,
+        menu->browser.player_filter != ROM_PLAYER_FILTER_ALL ? "No matching games" : NULL
+    );
 
     const char *action = NULL;
 
@@ -764,7 +909,8 @@ static void draw (menu_t *menu, surface_t *d) {
         "%s\n"
         "^%02XB: Back^00",
         menu->browser.entries == 0 ? "" : action,
-        menu->load.rom_patch_selecting_rom ? "^00L|Z: Cancel patch^00" : "",
+        menu->load.rom_patch_selecting_rom ? "^00L|Z: Cancel patch^00"
+            : menu->browser.archive ? "" : "L|Z: Players",
         path_is_root(menu->browser.directory) && !menu->load.rom_patch_selecting_rom
             ? STL_GRAY
             : STL_DEFAULT
@@ -775,11 +921,17 @@ static void draw (menu_t *menu, surface_t *d) {
         ALIGN_RIGHT, VALIGN_TOP,
         "^%02XStart: Settings^00\n"
         "^%02XR:  Options^00",
-        menu->browser.entries == 0 ? STL_GRAY : STL_DEFAULT,
+        STL_DEFAULT,
         menu->browser.entries == 0 ? STL_GRAY : STL_DEFAULT
     );
 
-    if (menu->current_time >= 0) {
+    if (menu->browser.player_filter != ROM_PLAYER_FILTER_ALL && !menu->browser.archive) {
+        ui_components_actions_bar_text_draw(
+            STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP,
+            "C-▼/▲ Fast Scroll | ◀ Tabs ▶ \n%s",
+            player_filter_label(menu->browser.player_filter)
+        );
+    } else if (menu->current_time >= 0) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_CENTER, VALIGN_TOP,
@@ -799,6 +951,7 @@ static void draw (menu_t *menu, surface_t *d) {
     ui_components_context_menu_draw(menu->browser.archive ? &archive_context_menu : &entry_context_menu);
 
     ui_components_context_menu_draw(&settings_context_menu);
+    ui_components_context_menu_draw(&player_filter_menu);
 
     rdpq_detach_show();
 }
@@ -811,7 +964,8 @@ static void reload_if_requested (menu_t *menu) {
     }
 
     // An open context menu keeps the request, because its actions use the selected entry
-    if ((entry_context_menu.row_selected >= 0) || (archive_context_menu.row_selected >= 0)) {
+    if ((entry_context_menu.row_selected >= 0) || (archive_context_menu.row_selected >= 0) ||
+        (player_filter_menu.row_selected >= 0)) {
         return;
     }
 
@@ -828,10 +982,16 @@ static void reload_if_requested (menu_t *menu) {
 }
 
 void view_browser_init (menu_t *menu) {
+    // Never restrict the ROM picker used by the patch workflow.
+    if (menu->load.rom_patch_selecting_rom && menu->browser.player_filter != ROM_PLAYER_FILTER_ALL) {
+        menu->browser.player_filter = ROM_PLAYER_FILTER_ALL;
+        menu->browser.reload = true;
+    }
     if (!menu->browser.valid) {
         ui_components_context_menu_init(&entry_context_menu);
         ui_components_context_menu_init(&archive_context_menu);
         ui_components_context_menu_init(&settings_context_menu);
+        ui_components_context_menu_init(&player_filter_menu);
         if (load_directory(menu)) {
             path_free(menu->browser.directory);
             menu->browser.directory = path_init(menu->storage_prefix, "");
@@ -869,7 +1029,23 @@ void view_browser_display (menu_t *menu, surface_t *display) {
         reload_if_requested(menu);
     }
 
-    process(menu);
+    if (menu->browser.player_filter_scanning) {
+        if (menu->actions.back) {
+            // The original list is intact until the final scan step.
+            menu->browser.player_filter = ROM_PLAYER_FILTER_ALL;
+            menu->browser.player_filter_scanning = false;
+            sound_play_effect(SFX_EXIT);
+        } else {
+            scan_player_filter(menu);
+        }
+        if (menu->browser.player_filter_scanning) {
+            draw_player_filter_scan(menu, display);
+        } else {
+            draw(menu, display);
+        }
+        return;
+    }
 
+    process(menu);
     draw(menu, display);
 }

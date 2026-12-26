@@ -401,6 +401,11 @@ static const char *format_cic_type (rom_cic_type_t cic_type) {
     }
 }
 
+static const char *format_player_count (uint32_t players) {
+    static const char *counts[] = { "Unknown", "1", "2", "3", "4" };
+    return players <= 4 ? counts[players] : counts[0];
+}
+
 static const char *format_age_rating (uint32_t age_rating) {
     if (age_rating >= 18) {
         return "Adults Only";
@@ -1016,7 +1021,7 @@ static void draw (menu_t *menu, surface_t *d) {
                 "\n"
                 "Title: %.20s\n"
                 "Age Rating: %s\n"
-                "Players: %u\n"
+                "Players: %s\n"
                 "Release Date: %s\n"
                 "Author: %s\n"
                 "Website: %s\n"
@@ -1029,7 +1034,7 @@ static void draw (menu_t *menu, surface_t *d) {
                 "Press L|Z to return.\n",
                 menu->load.rom_info.title,
                 format_age_rating(menu->load.rom_info.meta.age_rating),
-                menu->load.rom_info.meta.num_players,
+                format_player_count(menu->load.rom_info.meta.num_players),
                 menu->load.rom_info.meta.release_date,
                 menu->load.rom_info.meta.author,
                 menu->load.rom_info.meta.website,

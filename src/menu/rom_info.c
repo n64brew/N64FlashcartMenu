@@ -784,7 +784,7 @@ static void extract_rom_info (match_t *match, rom_header_t *rom_header, rom_info
     rom_info->meta.osi_license = strdup("Not specified");
     rom_info->meta.website = strdup("Not specified");
     rom_info->meta.age_rating = 0;
-    rom_info->meta.num_players = 1;
+    rom_info->meta.num_players = 0;
     rom_info->meta.short_description = strdup("");
     rom_info->meta.size_limit_exceeded = false;
 
@@ -897,6 +897,12 @@ path_t *rom_info_resolve_metadata_directory (const char *storage_prefix, const c
     return path;
 }
 
+/** @brief Treat missing, malformed, and out-of-range player counts as unknown. */
+static uint32_t read_metadata_player_count (ini_t *ini) {
+    int count = ini_get_int(ini, "meta", "num-players", 0);
+    return count >= 1 && count <= 4 ? (uint32_t)count : 0;
+}
+
 /**
  * @brief Try to load metadata from a ZIP file path (e.g., .meta file)
  * 
@@ -1002,7 +1008,7 @@ static bool load_metadata_from_zip_file (const char *zip_path, rom_info_t *rom_i
         ok &= replace_owned_string(&rom_info->meta.osi_license,       ini_get_string(meta_ini, "meta", "osi-license",  "Not specified"));
         ok &= replace_owned_string(&rom_info->meta.website,           ini_get_string(meta_ini, "meta", "website",      "Not specified"));
         rom_info->meta.age_rating = ini_get_int(meta_ini, "meta", "age-rating", 0);
-        rom_info->meta.num_players = ini_get_int(meta_ini, "meta", "num-players", 1);
+        rom_info->meta.num_players = read_metadata_player_count(meta_ini);
         ok &= replace_owned_string(&rom_info->meta.short_description, ini_get_string(meta_ini, "meta", "short-desc",   ""));
         ok &= replace_owned_string(&rom_info->meta.long_description_fn, ini_get_string(meta_ini, "meta", "long-desc", ""));
         ok &= load_meta_art_fields(meta_ini, rom_info);
@@ -1156,7 +1162,7 @@ static bool load_rom_meta_from_embedded_zip (const char *rom_path, rom_header_t 
         ok &= replace_owned_string(&rom_info->meta.osi_license,       ini_get_string(meta_ini, "meta", "osi-license",  "Not specified"));
         ok &= replace_owned_string(&rom_info->meta.website,           ini_get_string(meta_ini, "meta", "website",      "Not specified"));
         rom_info->meta.age_rating = ini_get_int(meta_ini, "meta", "age-rating", 0);
-        rom_info->meta.num_players = ini_get_int(meta_ini, "meta", "num-players", 1);
+        rom_info->meta.num_players = read_metadata_player_count(meta_ini);
         ok &= replace_owned_string(&rom_info->meta.short_description, ini_get_string(meta_ini, "meta", "short-desc",   ""));
         ok &= replace_owned_string(&rom_info->meta.long_description_fn, ini_get_string(meta_ini, "meta", "long-desc", ""));
         ok &= load_meta_art_fields(meta_ini, rom_info);
@@ -1221,7 +1227,7 @@ static void load_rom_meta_from_file (path_t *path, rom_info_t *rom_info) {
         ok &= replace_owned_string(&rom_info->meta.osi_license,       ini_get_string(rom_meta_ini, "meta", "osi-license",  "Not specified"));
         ok &= replace_owned_string(&rom_info->meta.website,           ini_get_string(rom_meta_ini, "meta", "website",      "Not specified"));
         rom_info->meta.age_rating = ini_get_int(rom_meta_ini, "meta", "age-rating", 0);
-        rom_info->meta.num_players = ini_get_int(rom_meta_ini, "meta", "num-players", 1);
+        rom_info->meta.num_players = read_metadata_player_count(rom_meta_ini);
         ok &= replace_owned_string(&rom_info->meta.short_description, ini_get_string(rom_meta_ini, "meta", "short-desc",   ""));
         ok &= replace_owned_string(&rom_info->meta.long_description_fn, ini_get_string(rom_meta_ini, "meta", "long-desc", ""));
         ok &= load_meta_art_fields(rom_meta_ini, rom_info);
@@ -1841,7 +1847,7 @@ bool rom_info_needs_exported_config(const rom_info_t *rom_info) {
            rom_info->settings.clear_rdram_enabled;
 }
 
-rom_err_t rom_config_load (path_t *path, rom_info_t *rom_info) {
+static rom_err_t load_rom_info (path_t *path, rom_info_t *rom_info, bool load_config) {
     FILE *f;
     rom_header_t rom_header;
     
@@ -1869,7 +1875,9 @@ rom_err_t rom_config_load (path_t *path, rom_info_t *rom_info) {
            rom_info->game_code[0], rom_info->game_code[1], rom_info->game_code[2], rom_info->game_code[3],
            rom_info->cic_type);
 
-    load_rom_config_from_file(path, rom_info);
+    if (load_config) {
+        load_rom_config_from_file(path, rom_info);
+    }
 
     // Try to load metadata from external .meta file first, then from embedded ZIP
     load_rom_meta_from_file(path, rom_info);
@@ -1878,7 +1886,11 @@ rom_err_t rom_config_load (path_t *path, rom_info_t *rom_info) {
     // If external .meta load found nothing (name is still empty), try embedded metadata
     if (rom_info->meta.name && strlen(rom_info->meta.name) == 0) {
         debugf("[META] rom_config_load: name is empty, trying embedded metadata\\n");
+        uint32_t external_players = rom_info->meta.num_players;
         load_rom_meta_from_embedded_zip(path_get(path), &rom_header, rom_info);
+        if (external_players != 0) {
+            rom_info->meta.num_players = external_players;
+        }
         debugf("[META] rom_config_load: after load_rom_meta_from_embedded_zip, name='%s'\\n", rom_info->meta.name);
     } else {
         debugf("[META] rom_config_load: external metadata found, skipping embedded\\n");
@@ -1887,4 +1899,30 @@ rom_err_t rom_config_load (path_t *path, rom_info_t *rom_info) {
     debugf("[META] rom_config_load: complete\\n");
 
     return ROM_OK;
+}
+
+rom_err_t rom_config_load (path_t *path, rom_info_t *rom_info) {
+    return load_rom_info(path, rom_info, true);
+}
+
+uint32_t rom_info_read_player_count (path_t *path) {
+    rom_info_t info = {0};
+    uint32_t players = 0;
+    if (load_rom_info(path, &info, false) == ROM_OK) {
+        players = info.meta.num_players;
+    }
+    rom_info_free_meta(&info);
+    return players;
+}
+
+bool rom_info_matches_player_filter (uint32_t players, rom_player_filter_t filter) {
+    bool known = players >= 1 && players <= 4;
+    switch (filter) {
+        case ROM_PLAYER_FILTER_ALL: return true;
+        case ROM_PLAYER_FILTER_UNKNOWN: return !known;
+        case ROM_PLAYER_FILTER_TWO:
+        case ROM_PLAYER_FILTER_THREE:
+        case ROM_PLAYER_FILTER_FOUR: return known && players >= (uint32_t)filter;
+        default: return false;
+    }
 }

@@ -147,7 +147,60 @@ static void test_override_persistence (void) {
     TEST_CHECK(rmdir(directory) == 0);
 }
 
+static void test_player_metadata (void) {
+    static const struct {
+        const char *text;
+        uint32_t expected;
+    } cases[] = {
+        {"[meta]\nname=Example\n", 0},
+        {"[meta]\nnum-players=1\n", 1},
+        {"[meta]\nnum-players=2\n", 2},
+        {"[meta]\nnum-players=3\n", 3},
+        {"[meta]\nnum-players=4\n", 4},
+        {"[meta]\nnum-players=0\n", 0},
+        {"[meta]\nnum-players=-1\n", 0},
+        {"[meta]\nnum-players=5\n", 0},
+        {"[meta]\nnum-players=2-4\n", 0},
+        {"[meta]\nnum-players=garbage\n", 0},
+        {"[meta]\nnum-players=999999999999999999999\n", 0},
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        TEST_CASE(cases[i].text);
+        ini_t *ini = ini_parse_buffer(cases[i].text, strlen(cases[i].text));
+        TEST_ASSERT(ini != NULL);
+        TEST_CHECK(read_metadata_player_count(ini) == cases[i].expected);
+        ini_free(ini);
+    }
+    rom_info_t info = extract_header("NSME", 0);
+    TEST_CHECK(info.meta.num_players == 0);
+    rom_info_free_meta(&info);
+}
+
+static void test_player_filters (void) {
+    static const rom_player_filter_t filters[] = {
+        ROM_PLAYER_FILTER_ALL, ROM_PLAYER_FILTER_TWO, ROM_PLAYER_FILTER_THREE,
+        ROM_PLAYER_FILTER_FOUR, ROM_PLAYER_FILTER_UNKNOWN
+    };
+    static const bool expected[][5] = {
+        {true, false, false, false, true},  // unknown
+        {true, false, false, false, false}, // 1
+        {true, true, false, false, false},  // 2
+        {true, true, true, false, false},   // 3
+        {true, true, true, true, false},    // 4
+        {true, false, false, false, true},  // invalid
+    };
+    for (uint32_t players = 0; players <= 5; players++) {
+        for (size_t i = 0; i < sizeof(filters) / sizeof(filters[0]); i++) {
+            TEST_CHECK(rom_info_matches_player_filter(players, filters[i]) == expected[players][i]);
+        }
+    }
+    TEST_CHECK(!rom_info_matches_player_filter(4, (rom_player_filter_t)99));
+    TEST_CHECK(rom_info_matches_player_filter(UINT32_MAX, ROM_PLAYER_FILTER_UNKNOWN));
+}
+
 TEST_LIST = {
+    {"Player metadata validates 1–4 and distinguishes unknown", test_player_metadata},
+    {"Player filters match declared local capacity", test_player_filters},
     {"ROM destinations select NTSC PAL MPAL or unknown", test_destination_tv_type},
     {"homebrew region-free flags preserve destination TV selection", test_homebrew_region_features},
     {"PAL NTSC PAL metadata selection has no stale region", test_regional_sequence},
