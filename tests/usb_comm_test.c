@@ -33,6 +33,8 @@ static const unsigned char *packet;
 static size_t packet_length, packet_offset;
 static unsigned char raw_output[16384];
 static size_t raw_length;
+static const unsigned char *read_data;
+static size_t read_length, read_offset;
 static char text_output[256];
 static int open_calls, seek_calls, write_calls, close_calls;
 static size_t last_write_length;
@@ -75,8 +77,12 @@ FRESULT f_open(FIL *fp, const TCHAR *path, BYTE mode) {
 }
 FRESULT f_close(FIL *fp) { (void)fp; close_calls++; return close_result; }
 FRESULT f_read(FIL *fp, void *buff, UINT btr, UINT *br) {
-    (void)fp; (void)buff; (void)btr;
-    *br = 0;
+    (void)fp;
+    size_t count = read_length - read_offset;
+    if (count > btr) count = btr;
+    if (count) memcpy(buff, read_data + read_offset, count);
+    read_offset += count;
+    *br = (UINT)count;
     return FR_OK;
 }
 FRESULT f_write(FIL *fp, const void *buff, UINT btw, UINT *bw) {
@@ -121,6 +127,8 @@ static void set_packet(const void *data, size_t size) {
     packet_length = size;
     packet_offset = 0;
     raw_length = 0;
+    read_data = NULL;
+    read_length = read_offset = 0;
     text_output[0] = 0;
     open_calls = seek_calls = write_calls = close_calls = 0;
     last_write_length = 0;
@@ -170,6 +178,19 @@ static void test_usb_file_commands(void) {
     SEND(&m, "get-file:5 12 3 file");
     assert(open_calls == 1 && seek_calls == 1 && last_offset == 12 && close_calls == 1);
     assert(strcmp(text_output, "get-file:5:ok\n") == 0);
+    assert(raw_length == 0);
+
+    static const unsigned char download[] = {0x00, 0x7f, 0xff};
+    static const char request_download[] = "get-file:9 12 3 file";
+    set_packet(request_download, sizeof(request_download));
+    read_data = download;
+    read_length = sizeof(download);
+    usb_comm_poll(&m);
+    assert(open_calls == 1 && seek_calls == 1 && last_offset == 12 && close_calls == 1);
+    assert(write_calls == 0 && read_offset == sizeof(download));
+    assert(strcmp(text_output, "get-file:9:ok\n") == 0);
+    assert(raw_length == sizeof(download) && memcmp(raw_output, download, raw_length) == 0);
+
     static const char upload[] = "put-file:6 0 file\0xyz";
     set_packet(upload, sizeof(upload) - 1);
     usb_comm_poll(&m);
