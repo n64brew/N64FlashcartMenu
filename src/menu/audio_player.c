@@ -268,7 +268,11 @@ static void track_unload (audio_track_t *t) {
 }
 
 static audioplayer_err_t track_load_mp3 (audio_track_t *t, int id3_flags) {
-    id3_parse(t->f, t->file_size, &t->metadata, id3_flags);
+    if (!id3_parse(t->f, t->file_size, &t->metadata, id3_flags)) {
+        fclose(t->f);
+        t->f = NULL;
+        return AUDIOPLAYER_ERR_IO;
+    }
 
     mp3_reset_decoder(t);
 

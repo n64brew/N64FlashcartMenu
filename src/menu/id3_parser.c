@@ -62,14 +62,10 @@ static size_t de_unsync(uint8_t *data, size_t len) {
 
 /* --- ID3v1 --- */
 
-static bool parse_id3v1(FILE *f, size_t file_size, id3_metadata_t *meta) {
-    if (file_size < 128) return false;
-
+/* Caller has sought to the last 128 bytes and will restore the position. */
+static bool parse_id3v1(FILE *f, id3_metadata_t *meta) {
     uint8_t tag[128];
-    long saved = ftell(f);
-    if (fseek(f, -(long)sizeof(tag), SEEK_END)) return false;
     size_t rd = fread(tag, 1, sizeof(tag), f);
-    fseek(f, saved, SEEK_SET);
     if (rd < 128 || memcmp(tag, "TAG", 3) != 0) return false;
 
     trim_copy(meta->title,  &tag[3],  30, ID3_FIELD_MAX);
@@ -353,13 +349,17 @@ done:
 
 /* --- Public API --- */
 
-void id3_parse(FILE *f, size_t file_size, id3_metadata_t *meta, int flags) {
+bool id3_parse(FILE *f, size_t file_size, id3_metadata_t *meta, int flags) {
+    if (!meta) return false;
     memset(meta, 0, sizeof(*meta));
+    if (!f) return false;
 
     long saved = ftell(f);
+    if (saved < 0) return false;
 
-    /* Try ID3v2 from the start of the file */
-    fseek(f, 0, SEEK_SET);
+    /* Try ID3v2 from the start of the file. */
+    bool ok = fseek(f, 0, SEEK_SET) == 0;
+    if (!ok) goto restore;
 
     uint8_t header[10];
     if (fread(header, 1, 10, f) == 10 && memcmp(header, "ID3", 3) == 0 &&
@@ -371,7 +371,11 @@ void id3_parse(FILE *f, size_t file_size, id3_metadata_t *meta, int flags) {
             size_t free_mem = (size_t)(heap.total - heap.used);
             uint8_t *tag_buf = (free_mem > tag_size + 64 * 1024) ? malloc(tag_size) : NULL;
             if (tag_buf) {
-                fseek(f, 0, SEEK_SET);
+                if (fseek(f, 0, SEEK_SET) != 0) {
+                    free(tag_buf);
+                    ok = false;
+                    goto restore;
+                }
                 size_t rd = fread(tag_buf, 1, tag_size, f);
                 if (rd == tag_size) {
                     parse_id3v2(tag_buf, tag_size, meta, flags);
@@ -381,10 +385,27 @@ void id3_parse(FILE *f, size_t file_size, id3_metadata_t *meta, int flags) {
         }
     }
 
-    /* Fall back to ID3v1 if nothing found */
-    if (!meta->has_metadata) {
-        parse_id3v1(f, file_size, meta);
+    if (ferror(f)) {
+        ok = false;
+        goto restore;
     }
 
-    fseek(f, saved, SEEK_SET);
+    /* Fall back to ID3v1 if nothing found. An absent tag isn't an I/O error. */
+    if (!meta->has_metadata && file_size >= 128) {
+        if (fseek(f, -128L, SEEK_END) != 0) {
+            ok = false;
+            goto restore;
+        }
+        parse_id3v1(f, meta);
+        if (ferror(f)) ok = false;
+    }
+
+restore:
+    if (fseek(f, saved, SEEK_SET) != 0) ok = false;
+    if (!ok) {
+        free(meta->cover_art_data);
+        memset(meta, 0, sizeof(*meta));
+        debugf("[ID3] File read or seek failed\n");
+    }
+    return ok;
 }

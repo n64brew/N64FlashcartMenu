@@ -17,7 +17,7 @@ include tests/ed64_pro/host.mk
 ROM_INFO_TEST := $(HOST_BUILD_DIR)/rom_info_test
 ROM_INFO_SANITIZE := $(HOST_BUILD_DIR)/rom_info_test_sanitize
 ROM_INFO_DEPS := tests/rom_info_test.c src/menu/rom_info.c src/menu/rom_info.h \
-	src/menu/ini_parser.c src/menu/ini_parser.h src/menu/path.c src/menu/path.h \
+	src/menu/ini_parser.c src/menu/ini_parser.h src/menu/path.c src/menu/path.h src/utils/file_position.h \
 	src/boot/cic.c src/boot/cic.h tests/stubs/libdragon.h tests/stubs/rdk.h src/libs/acutest/acutest.h \
 	$(wildcard src/libs/miniz/*.h) src/libs/miniz_export.h tests/Makefile
 ROM_INFO_FLAGS := -ffunction-sections -fdata-sections -Isrc/libs -Isrc/libs/miniz
@@ -75,7 +75,7 @@ IMPORT_HARDENING_SANITIZE := $(HOST_BUILD_DIR)/import_hardening_test_sanitize
 IMPORT_HARDENING_SRCS := tests/import_hardening_test.c src/menu/path.c src/utils/utf_converter.c
 IMPORT_HARDENING_DEPS := $(IMPORT_HARDENING_SRCS) src/menu/datel_codes.c src/menu/datel_codes.h \
 	src/menu/id3_parser.c src/menu/id3_parser.h src/menu/numeric_parse.h src/menu/text_format.h \
-	src/menu/path.h src/utils/utf_converter.h src/utils/cpak_size.h src/utils/fs.h src/utils/utils.h \
+	src/menu/path.h src/utils/utf_converter.h src/utils/cpak_size.h src/utils/file_position.h src/utils/fs.h src/utils/utils.h \
 	tests/stubs/rdk.h tests/stubs/libdragon.h tests/Makefile
 
 .PHONY: test-import-hardening test-import-hardening-sanitize

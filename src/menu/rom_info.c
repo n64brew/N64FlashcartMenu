@@ -18,6 +18,7 @@
 #include "flashcart/flashcart.h"
 #include "rom_info.h"
 #include "utils/fs.h"
+#include "utils/file_position.h"
 
 
 #define SWAP_VARS(x0, x1)       { typeof(x0) tmp = (x0); (x0) = (x1); (x1) = (tmp); }
@@ -1051,13 +1052,11 @@ static bool load_rom_meta_from_embedded_zip (const char *rom_path, rom_header_t 
     }
     
     // Get file size
-    fseek(rom_file, 0, SEEK_END);
-    long file_size = ftell(rom_file);
-    rewind(rom_file);
+    long file_size = file_measure_and_rewind(rom_file);
     debugf("[META] load_rom_meta_from_embedded_zip: ROM file size=%ld bytes\n", file_size);
     
     if (file_size < 100) {
-        debugf("[META] load_rom_meta_from_embedded_zip: file too small\n");
+        debugf("[META] load_rom_meta_from_embedded_zip: file unreadable or too small\n");
         fclose(rom_file);
         return false;
     }

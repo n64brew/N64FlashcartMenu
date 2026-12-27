@@ -6,6 +6,7 @@
 #include "../shadow_cpak.h"
 #include "boot/boot.h"
 #include "utils/fs.h"
+#include "utils/file_position.h"
 #include "../ui_components/constants.h"
 #include "views.h"
 #include <string.h>
@@ -207,9 +208,7 @@ static const char *load_full_description(menu_t *menu) {
     if (file_exists(desc_file_path)) {
         FILE *f = fopen(desc_file_path, "r");
         if (f) {
-            fseek(f, 0, SEEK_END);
-            long size = ftell(f);
-            fseek(f, 0, SEEK_SET);
+            long size = file_measure_and_rewind(f);
 
             if (size > 0 && size <= 64 * 1024) {
                 full_description_cache = malloc(size + 1);

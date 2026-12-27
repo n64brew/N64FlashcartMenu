@@ -10,6 +10,7 @@
 #include "../path.h"
 #include "../ui_components/constants.h"
 #include "utils/fs.h"
+#include "utils/file_position.h"
 #include "views.h"
 
 
@@ -171,12 +172,13 @@ static const char *queue_entry_name (menu_t *menu, int queue_idx, char *buf, siz
             struct stat st;
             if (fstat(fileno(f), &st) == 0) {
                 id3_metadata_t meta;
-                id3_parse(f, st.st_size, &meta, 0);  /* text only, no APIC */
-                if (meta.has_metadata && meta.title[0]) {
-                    strncpy(c->title, meta.title, ID3_FIELD_MAX - 1);
-                    c->title[ID3_FIELD_MAX - 1] = '\0';
+                if (id3_parse(f, st.st_size, &meta, 0)) {  /* text only, no APIC */
+                    if (meta.has_metadata && meta.title[0]) {
+                        strncpy(c->title, meta.title, ID3_FIELD_MAX - 1);
+                        c->title[ID3_FIELD_MAX - 1] = '\0';
+                    }
+                    c->track_number = meta.track_number;
                 }
-                c->track_number = meta.track_number;
             }
             fclose(f);
         }
@@ -284,10 +286,9 @@ static const char *png_extensions[] = { "png", NULL };
 static uint8_t *slurp_file (const char *path, size_t *out_size) {
     FILE *f = fopen(path, "rb");
     if (!f) return NULL;
-    fseek(f, 0, SEEK_END);
-    size_t sz = (size_t)ftell(f);
-    fseek(f, 0, SEEK_SET);
-    if (sz == 0 || sz > 2 * 1024 * 1024) { fclose(f); return NULL; }
+    long size = file_measure_and_rewind(f);
+    if (size <= 0 || size > 2 * 1024 * 1024) { fclose(f); return NULL; }
+    size_t sz = (size_t)size;
     uint8_t *buf = malloc(sz);
     if (!buf) { fclose(f); return NULL; }
     if (fread(buf, 1, sz, f) != sz) { free(buf); fclose(f); return NULL; }
@@ -396,9 +397,10 @@ static void scan_directory_for_cover (path_t *dir) {
     }
 }
 
-/** Find the path that cover art would come from (no decoding).
- *  Returns the path string in out_path, or empty string if none found. */
-static void find_cover_art_source (path_t *directory, char *out_path, size_t out_size) {
+/** Find the cover source without decoding. True means artwork is present;
+ *  an empty key means the full path did not fit and caching must be bypassed. */
+static bool find_cover_art_source (path_t *directory, char *out_path, size_t out_size) {
+    if (!out_size) return false;
     out_path[0] = '\0';
 
     const id3_metadata_t *meta = audioplayer_get_metadata();
@@ -412,15 +414,16 @@ static void find_cover_art_source (path_t *directory, char *out_path, size_t out
             for (size_t i = 0; i < meta->cover_art_size; i++) {
                 hash = ((hash << 5) + hash) ^ meta->cover_art_data[i];
             }
-            snprintf(out_path, out_size, "embedded:%08lx",
-                     (unsigned long)hash);
+            int length = snprintf(out_path, out_size, "embedded:%08lx",
+                                  (unsigned long)hash);
+            if (length < 0 || (size_t)length >= out_size) out_path[0] = '\0';
+            return true;
         } else {
             /* Buffer was already taken by a previous decode — reuse the
              * cached source key so we don't trigger a redundant reload. */
-            strncpy(out_path, cover_art_source, out_size - 1);
-            out_path[out_size - 1] = '\0';
+            return cover_art_source[0] &&
+                path_copy_checked(out_path, out_size, cover_art_source);
         }
-        return;
     }
 
     /* Check preferred filenames */
@@ -431,10 +434,9 @@ static void find_cover_art_source (path_t *directory, char *out_path, size_t out
             path_t *candidate = path_clone_push(directory, filename);
             struct stat st;
             if (stat(path_get(candidate), &st) == 0) {
-                strncpy(out_path, path_get(candidate), out_size - 1);
-                out_path[out_size - 1] = '\0';
+                path_copy_checked(out_path, out_size, path_get(candidate));
                 path_free(candidate);
-                return;
+                return true;
             }
             path_free(candidate);
         }
@@ -447,24 +449,24 @@ static void find_cover_art_source (path_t *directory, char *out_path, size_t out
             if (dir_entry.d_type == DT_REG &&
                 file_has_extensions(dir_entry.d_name, cover_image_extensions)) {
                 path_t *candidate = path_clone_push(directory, dir_entry.d_name);
-                strncpy(out_path, path_get(candidate), out_size - 1);
-                out_path[out_size - 1] = '\0';
+                path_copy_checked(out_path, out_size, path_get(candidate));
                 path_free(candidate);
-                return;
+                return true;
             }
         } while (dir_findnext(path_get(directory), &dir_entry) == 0);
     }
+    return false;
 }
 
 /** Start the cover art loading process for the current track. */
 static void load_cover_art (path_t *directory) {
     /* Find what art source this track would use */
     char new_source[256];
-    find_cover_art_source(directory, new_source, sizeof(new_source));
+    bool artwork_present = find_cover_art_source(directory, new_source, sizeof(new_source));
 
     /* For embedded art, find_cover_art_source already set new_source
-     * to "embedded:<size>" — same album tracks typically have identical
-     * embedded art (same size), different albums trigger a reload. */
+     * to "embedded:<hash>" — matching keys can reuse the current image.
+     * Overlong paths leave the key empty, forcing a fresh load. */
 
     /* If same source as current and we already have an image, skip reload */
     if (cover_image && new_source[0] && strcmp(new_source, cover_art_source) == 0) {
@@ -475,7 +477,7 @@ static void load_cover_art (path_t *directory) {
     abort_cover_decode();
     cover_dir_scan_active = false;
 
-    cover_art_expected = (new_source[0] != '\0');
+    cover_art_expected = artwork_present;
 
     /* On first load or no art: free old image. Otherwise keep it visible
      * while the new one decodes (avoids blank flash between tracks). */
@@ -494,8 +496,7 @@ static void load_cover_art (path_t *directory) {
     }
 
     /* Store the new source so we can compare on next track change */
-    strncpy(cover_art_source, new_source, sizeof(cover_art_source) - 1);
-    cover_art_source[sizeof(cover_art_source) - 1] = '\0';
+    path_copy_checked(cover_art_source, sizeof(cover_art_source), new_source);
 
     const id3_metadata_t *meta = audioplayer_get_metadata();
 

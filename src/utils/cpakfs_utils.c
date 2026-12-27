@@ -11,6 +11,7 @@
 #include <dir.h>
 #include "cpakfs_utils.h"
 #include "cpak_size.h"
+#include "file_position.h"
 
 /**
  * @brief Array of Controller Pak mount point strings.
@@ -189,7 +190,7 @@ int get_file_size_from_fs_path(const char *filename_cpak) {
     if (!f) {
         return -1;
     }
-    long size = cpak_measure_file(f);
+    long size = file_measure_and_rewind(f);
     if (fclose(f) != 0 || size < 0 || (unsigned long)size > INT_MAX) return -1;
     return (int)size;
 }

@@ -10,6 +10,28 @@
 #include "menu/numeric_parse.h"
 #include "menu/text_format.h"
 #include "utils/cpak_size.h"
+#include "menu/path.h"
+
+/* Inject individual seek/tell failures into the actual production readers. */
+static int fail_seek_at, fail_tell_at, seek_calls, tell_calls;
+static void position_failures(int seek_at, int tell_at) {
+    fail_seek_at = seek_at;
+    fail_tell_at = tell_at;
+    seek_calls = tell_calls = 0;
+}
+static int test_fseek(FILE *file, long offset, int whence) {
+    if (++seek_calls == fail_seek_at) { errno = EIO; return -1; }
+    return fseek(file, offset, whence);
+}
+static long test_ftell(FILE *file) {
+    if (++tell_calls == fail_tell_at) { errno = EIO; return -1; }
+    return ftell(file);
+}
+#define fseek test_fseek
+#define ftell test_ftell
+#include "utils/file_position.h"
+#undef ftell
+#undef fseek
 
 /* SDK services needed by the production parser sources on the host. */
 typedef struct { size_t total, used; } heap_stats_t;
@@ -24,7 +46,11 @@ bool file_exists(char *path) {
 }
 
 #include "../src/menu/datel_codes.c"
+#define fseek test_fseek
+#define ftell test_ftell
 #include "../src/menu/id3_parser.c"
+#undef ftell
+#undef fseek
 
 static void test_cheat_codes(void) {
     cheat_file_code_t code;
@@ -108,9 +134,39 @@ static void test_id3(void) {
     assert(f && fwrite(tag, 1, length, f) == length);
     assert(fseek(f, 7, SEEK_SET) == 0);
     id3_metadata_t meta;
-    id3_parse(f, length, &meta, 0);
+    assert(id3_parse(f, length, &meta, 0));
     assert(meta.has_metadata && strcmp(meta.title, "Test track") == 0 && meta.track_number == 3);
     assert(ftell(f) == 7);
+    for (int failure = 1; failure <= 3; failure++) {
+        assert(fseek(f, 7, SEEK_SET) == 0);
+        position_failures(failure, 0);
+        assert(!id3_parse(f, length, &meta, 0));
+        assert(!meta.has_metadata && !meta.track_number && !meta.cover_art_data);
+        if (failure != 3) assert(ftell(f) == 7);
+    }
+    assert(fseek(f, 7, SEEK_SET) == 0);
+    position_failures(0, 1);
+    assert(!id3_parse(f, length, &meta, 0));
+    assert(ftell(f) == 7 && !meta.has_metadata);
+    position_failures(0, 0);
+    assert(id3_parse(f, length, &meta, 0));
+    assert(meta.has_metadata && meta.track_number == 3 && ftell(f) == 7);
+    fclose(f);
+
+    // Preserve the v1 fallback and original position too.
+    unsigned char v1[128] = { 'T', 'A', 'G' };
+    memcpy(v1 + 3, "Legacy tag", 10);
+    v1[126] = 7;
+    f = tmpfile();
+    assert(f && fwrite(v1, 1, sizeof(v1), f) == sizeof(v1));
+    assert(fseek(f, 5, SEEK_SET) == 0);
+    assert(id3_parse(f, sizeof(v1), &meta, 0));
+    assert(meta.has_metadata && meta.track_number == 7 && ftell(f) == 5);
+    assert(strcmp(meta.title, "Legacy tag") == 0);
+    position_failures(2, 0);
+    assert(!id3_parse(f, sizeof(v1), &meta, 0));
+    assert(ftell(f) == 5 && !meta.has_metadata);
+    position_failures(0, 0);
     fclose(f);
 
     memset(&meta, 0, sizeof(meta));
@@ -149,6 +205,51 @@ static void test_dates(void) {
     assert(strcmp(menu_format_datetime(NULL, 0, 0), "Unknown\n") == 0);
 }
 
+static void test_paths(void) {
+    path_t *empty = path_create("");
+    path_push(empty, "Games");
+    assert(strcmp(path_get(empty), "/Games") == 0);
+    path_push(empty, "/Racing");
+    assert(strcmp(path_get(empty), "/Games/Racing") == 0);
+    path_free(empty);
+    path_t *root = path_init("sd:", "/");
+    path_push(root, "ROMs");
+    assert(strcmp(path_get(root), "sd:/ROMs") == 0);
+    path_free(root);
+
+    // Source buffers and album cache keys must never accept a partial path.
+    char a[260], b[260], key[256], source[255];
+    memset(a, 'a', sizeof(a) - 1);
+    a[0] = '/';
+    a[259] = '\0';
+    memcpy(b, a, sizeof(b));
+    b[258] = 'b';
+    assert(strncmp(a, b, 255) == 0 && strcmp(a, b) != 0);
+    assert(!path_copy_checked(key, sizeof(key), a) && key[0] == '\0');
+    assert(!path_copy_checked(key, sizeof(key), b) && key[0] == '\0');
+    a[255] = '\0';
+    assert(path_copy_checked(key, sizeof(key), a) && strcmp(key, a) == 0);
+    assert(!path_copy_checked(source, sizeof(source), a) && source[0] == '\0');
+    a[254] = '\0';
+    assert(path_copy_checked(source, sizeof(source), a) && strcmp(source, a) == 0);
+    assert(!path_copy_checked(source, sizeof(source), NULL) && source[0] == '\0');
+    assert(!path_copy_checked(NULL, 0, a));
+}
+
+static void test_file_position_failures(void) {
+    FILE *file = tmpfile();
+    assert(file && fputs("music", file) >= 0);
+    position_failures(1, 0);
+    assert(file_measure_and_rewind(file) == -1 && tell_calls == 0);
+    position_failures(0, 1);
+    assert(file_measure_and_rewind(file) == -1 && seek_calls == 2);
+    position_failures(2, 0);
+    assert(file_measure_and_rewind(file) == -1);
+    position_failures(0, 0);
+    assert(file_measure_and_rewind(file) == 5 && ftell(file) == 0);
+    fclose(file);
+}
+
 static void test_cpak_sizes(void) {
     assert(cpak_block_count(-1, 256) == -1);
     assert(cpak_block_count(0, 256) == -1);
@@ -162,19 +263,19 @@ static void test_cpak_sizes(void) {
     assert(cpak_block_count(256, 0) == -1);
 
     FILE *file = tmpfile();
-    assert(file && cpak_measure_file(file) == 0);
+    assert(file && file_measure_and_rewind(file) == 0);
     assert(fseek(file, 255, SEEK_SET) == 0 && fputc(0, file) == 0);
-    assert(cpak_block_count(cpak_measure_file(file), 256) == 1);
+    assert(cpak_block_count(file_measure_and_rewind(file), 256) == 1);
     assert(ftell(file) == 0);
     fclose(file);
 
     int fd[2];
     assert(pipe(fd) == 0);
     FILE *stream = fdopen(fd[0], "rb");
-    assert(stream && cpak_measure_file(stream) == -1);
+    assert(stream && file_measure_and_rewind(stream) == -1);
     fclose(stream);
     close(fd[1]);
-    assert(cpak_measure_file(NULL) == -1);
+    assert(file_measure_and_rewind(NULL) == -1);
 }
 
 int main(void) {
@@ -183,7 +284,9 @@ int main(void) {
     test_track_numbers();
     test_id3();
     test_dates();
+    test_paths();
+    test_file_position_failures();
     test_cpak_sizes();
-    puts("Import hardening: cheat codes, track numbers, ID3 framing, timestamps and Controller Pak sizes passed");
+    puts("Import hardening: cheat codes, track numbers, ID3 framing, timestamps, paths, seek failures and Controller Pak sizes passed");
     return 0;
 }
