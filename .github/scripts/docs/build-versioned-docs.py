@@ -15,6 +15,14 @@ import tarfile
 import tempfile
 import zipfile
 
+try:
+    from compression.zstd import ZstdError
+except ImportError:
+    # Python 3.13 and builds without the optional zstd module use ZIP.
+    ZSTD_ERRORS = ()
+else:
+    ZSTD_ERRORS = (ZstdError,)
+
 
 ROOT = Path(__file__).resolve().parents[3]
 SELECTOR_SOURCE = ROOT / ".github" / "scripts" / "docs" / "version-selector.js"
@@ -52,7 +60,7 @@ def extract_tag(tag, destination):
         subprocess.run(["git", "archive", tag], cwd=ROOT, stdout=archive, check=True)
         archive.seek(0)
         with tarfile.open(fileobj=archive) as files:
-            files.extractall(destination)
+            files.extractall(destination, filter="data")
 
 
 def relative_url(page, target):
@@ -142,22 +150,36 @@ def archive_cache_context():
 def build_archived_site(tag, destination, cache):
     """Cache raw tagged output; regenerate final version links on every build."""
     archive = None
+    archive_format = "zip"
     if cache:
+        if ("zstdtar" in dict(shutil.get_archive_formats()) and
+                any(name == "zstdtar" for name, _, _ in shutil.get_unpack_formats())):
+            archive_format = "zstdtar"
         directory, versions = cache
         try:
             commit = subprocess.check_output(
                 ["git", "rev-parse", f"{tag}^{{commit}}"], cwd=ROOT, text=True
             ).strip()
-            key = hashlib.sha256(f"{commit}\n{versions}".encode()).hexdigest()
-            archive = directory / f"{key}.zip"
+            key = hashlib.sha256(f"{commit}\n{versions}\n{archive_format}".encode()).hexdigest()
+            extension = ".tar.zst" if archive_format == "zstdtar" else ".zip"
+            archive = directory / f"{key}{extension}"
+            checksum = archive.with_name(archive.name + ".sha256")
             if archive.is_file():
-                shutil.unpack_archive(archive, destination)
+                with archive.open("rb") as binary:
+                    actual = hashlib.file_digest(binary, "sha256").hexdigest()
+                if actual != checksum.read_text(encoding="ascii").strip():
+                    raise ValueError("cached archive checksum mismatch")
+                if archive_format == "zstdtar":
+                    shutil.unpack_archive(archive, destination, filter="data")
+                else:
+                    shutil.unpack_archive(archive, destination)
                 if not (destination / "index.html").is_file():
                     raise ValueError("cached site is incomplete")
-                print(f"Reusing cached documentation for {tag}")
+                print(f"Reusing cached documentation for {tag} ({archive_format})")
                 return True
-        except (OSError, ValueError, shutil.ReadError, zipfile.BadZipFile, RuntimeError, EOFError, NotImplementedError,
-                subprocess.SubprocessError):
+        except ((OSError, ValueError, shutil.ReadError, zipfile.BadZipFile, tarfile.TarError,
+                 RuntimeError, EOFError, NotImplementedError, subprocess.SubprocessError)
+                + ZSTD_ERRORS):
             # Never leave partial cached files mixed with a rebuilt site.
             shutil.rmtree(destination, ignore_errors=True)
             print(f"Documentation cache unavailable for {tag}; rebuilding")
@@ -173,10 +195,16 @@ def build_archived_site(tag, destination, cache):
         try:
             # Atomic publication avoids saving incomplete archives.
             with tempfile.TemporaryDirectory(dir=archive.parent) as temporary:
-                staged = shutil.make_archive(str(Path(temporary) / "site"), "zip", destination)
+                staged = Path(shutil.make_archive(str(Path(temporary) / "site"), archive_format, destination))
+                with staged.open("rb") as binary:
+                    digest = hashlib.file_digest(binary, "sha256").hexdigest()
+                staged_checksum = Path(temporary) / "checksum"
+                staged_checksum.write_text(digest + "\n", encoding="ascii")
                 os.replace(staged, archive)
+                os.replace(staged_checksum, checksum)
             archive.parent.with_name(archive.parent.name + "-changed").touch()
-        except (OSError, ValueError, zipfile.BadZipFile):
+        except ((OSError, ValueError, zipfile.BadZipFile, tarfile.TarError,
+                 RuntimeError, EOFError, NotImplementedError) + ZSTD_ERRORS):
             print(f"Could not cache documentation for {tag}; generated site retained")
     return False
 

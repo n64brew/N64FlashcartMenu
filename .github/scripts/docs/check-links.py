@@ -89,6 +89,9 @@ def check_site(site):
         page.close()
         pages[path] = page
 
+    # The generated site is read-only during validation. Reuse resolution and
+    # file existence results across pages, fragments and query strings.
+    targets = {}
     issues = set()
     checked = 0
     for path, page in pages.items():
@@ -99,14 +102,19 @@ def check_site(site):
         for link in set(page.links):
             try:
                 url = urljoin(base, link.strip())
-                target = local_target(site, url)
+                parsed = urlsplit(url)
+                key = (parsed.scheme, parsed.netloc, parsed.path)
+                if key not in targets:
+                    target = local_target(site, url)
+                    targets[key] = (target, target is not None and target.is_file())
+                target, exists = targets[key]
                 if target is None:
                     continue
                 checked += 1
-                if not target.is_file():
+                if not exists:
                     issues.add((str(relative), link, "missing local target"))
                     continue
-                fragment = unquote(urlsplit(url).fragment).split(":~:text=", 1)[0]
+                fragment = unquote(parsed.fragment).split(":~:text=", 1)[0]
                 if (fragment and fragment.lower() != "top" and target in pages
                         and fragment not in pages[target].anchors):
                     issues.add((str(relative), link, "missing HTML anchor"))

@@ -1,5 +1,6 @@
 """Regression tests for CI selection, ROM validation, and documentation caching."""
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -164,11 +165,46 @@ class DocsCacheTests(unittest.TestCase):
                 self.assertTrue(docs.build_archived_site("V1", root / "second", (cache, "tools-v1")))
                 self.assertEqual(builder.call_count, 1)
                 self.assertEqual((root / "second" / "index.html").read_text(), "<head></head>")
-                next(cache.glob("*.zip")).write_bytes(b"corrupt")
+                archive = next(path for path in cache.iterdir() if not path.name.endswith(".sha256"))
+                supports_zstd = ("zstdtar" in dict(docs.shutil.get_archive_formats()) and
+                                 any(name == "zstdtar" for name, _, _ in docs.shutil.get_unpack_formats()))
+                self.assertTrue(archive.name.endswith(".tar.zst" if supports_zstd else ".zip"))
+                checksum = archive.with_name(archive.name + ".sha256")
+                self.assertEqual(checksum.read_text().strip(), hashlib.sha256(archive.read_bytes()).hexdigest())
+                archive.write_bytes(b"corrupt")
                 self.assertFalse(docs.build_archived_site("V1", root / "third", (cache, "tools-v1")))
                 self.assertEqual(builder.call_count, 2)
-                self.assertFalse(docs.build_archived_site("V1", root / "fourth", (cache, "tools-v2")))
+                # Verify that even a matching digest cannot make a malformed archive usable.
+                archive.write_bytes(b"corrupt")
+                checksum.write_text(hashlib.sha256(b"corrupt").hexdigest())
+                self.assertFalse(docs.build_archived_site("V1", root / "fourth", (cache, "tools-v1")))
                 self.assertEqual(builder.call_count, 3)
+                checksum.unlink()
+                self.assertFalse(docs.build_archived_site("V1", root / "fifth", (cache, "tools-v1")))
+                self.assertEqual(builder.call_count, 4)
+                self.assertFalse(docs.build_archived_site("V1", root / "sixth", (cache, "tools-v2")))
+                self.assertEqual(builder.call_count, 5)
+
+    def test_zip_fallback(self):
+        # Force the fallback even when this test is executed under Python 3.14+.
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            cache = root / "cache"
+            cache.mkdir()
+
+            def build(source):
+                site = source / "_site"
+                site.mkdir()
+                (site / "index.html").write_text("<head></head>")
+                return site
+
+            with patch.object(docs.shutil, "get_archive_formats", return_value=[("zip", "ZIP")]), \
+                    patch.object(docs.subprocess, "check_output", return_value="commit-sha\n"), \
+                    patch.object(docs, "extract_tag"), patch.object(docs, "build_site", side_effect=build) as builder:
+                self.assertFalse(docs.build_archived_site("V1", root / "first", (cache, "tools")))
+                self.assertTrue(docs.build_archived_site("V1", root / "second", (cache, "tools")))
+                self.assertEqual(builder.call_count, 1)
+                self.assertEqual(len(list(cache.glob("*.zip"))), 1)
 
 
     def test_cache_summary_outputs(self):
@@ -233,6 +269,16 @@ class DocsLinkTests(unittest.TestCase):
         self.assertEqual(checked, 5)
         self.assertEqual(issues, [])
         self.assertEqual(errors, [])
+
+    def test_reuses_target_resolution_without_skipping_fragments(self):
+        (self.site / "index.html").write_text(
+            '<a href="versions/V1/?v=1#setup">Valid</a>'
+            '<a href="versions/V1/?v=2#missing">Invalid anchor</a>')
+        with patch.object(links, "local_target", wraps=links.local_target) as resolve:
+            _, _, issues, _ = links.check_site(self.site)
+        self.assertEqual(resolve.call_count, 3)
+        self.assertEqual(len(issues), 1)
+        self.assertEqual(issues[0][2], "missing HTML anchor")
 
     def test_missing_links_images_and_anchors(self):
         (self.site / "index.html").write_text(

@@ -72,3 +72,11 @@ Historical cache entries also depend on the installed .NET SDK and runtimes,
 npm, machine architecture, Debian packages, and Playwright Chromium binaries.
 The latest documentation is built first so its PDF browser is available to
 fingerprint; if the fingerprint cannot be established, archived sites rebuild.
+
+Historical documentation caches use native Zstandard-compressed tar archives
+when the Python runtime supports both packing and unpacking them (Python 3.14
+or later with Zstandard available); older Python versions continue to use ZIP.
+An archive checksum is verified before extraction, and invalid or incomplete
+caches are rebuilt. The link checker reuses local file lookups across pages
+and query strings while still validating each distinct HTML fragment.
+CI treats Python deprecation warnings in the helper regression suite as errors.

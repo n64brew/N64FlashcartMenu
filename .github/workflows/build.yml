@@ -32,7 +32,7 @@ jobs:
         run: python3 .github/scripts/ci/plan.py
 
       - name: Test CI helpers
-        run: python3 -m unittest discover -s tests -p 'test_ci_helpers.py'
+        run: python3 -W error::DeprecationWarning -m unittest discover -s tests -p 'test_ci_helpers.py'
 
       - name: Initialize submodules
         if: steps.plan.outputs.host != 'false' || steps.plan.outputs.rom != 'false'
