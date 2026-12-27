@@ -41,3 +41,25 @@ $(ROM_INFO_TEST): $(ROM_INFO_DEPS)
 $(ROM_INFO_SANITIZE): $(ROM_INFO_DEPS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) $(ROM_INFO_FLAGS) -O1 $(SANITIZE_FLAGS) tests/rom_info_test.c $(LDFLAGS) $(ROM_INFO_LINK_FLAGS) -o $@
+
+ROM_SEARCH_TEST := $(HOST_BUILD_DIR)/rom_search_test
+ROM_SEARCH_SANITIZE := $(HOST_BUILD_DIR)/rom_search_test_sanitize
+ROM_SEARCH_DEPS := tests/rom_search_test.c src/menu/rom_search.h tests/Makefile
+
+.PHONY: test-rom-search test-rom-search-sanitize
+test: test-rom-search
+test-sanitize: test-rom-search-sanitize
+
+test-rom-search: $(ROM_SEARCH_TEST)
+	$(ROM_SEARCH_TEST)
+
+test-rom-search-sanitize: $(ROM_SEARCH_SANITIZE)
+	$(ROM_SEARCH_SANITIZE)
+
+$(ROM_SEARCH_TEST): $(ROM_SEARCH_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O2 $< $(LDFLAGS) -o $@
+
+$(ROM_SEARCH_SANITIZE): $(ROM_SEARCH_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O1 $(SANITIZE_FLAGS) $< $(LDFLAGS) -o $@

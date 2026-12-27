@@ -891,6 +891,7 @@ static void process (menu_t *menu) {
         }
     } else if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
+        view_browser_request_rom_search_resume();
         menu->next_mode = MENU_MODE_BROWSER;
     } else if (menu->actions.options) {
         ui_components_context_menu_show(&options_context_menu);

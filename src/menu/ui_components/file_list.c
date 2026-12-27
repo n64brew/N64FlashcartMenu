@@ -11,6 +11,7 @@
 
 #include "../ui_components.h"
 #include "../fonts.h"
+#include "../rom_search.h"
 #include "constants.h"
 
 /**
@@ -36,6 +37,8 @@ static char *file_list_ticker_name = NULL;
 static bool file_list_ticker_widths_valid = false;
 static const rdpq_font_t *file_list_ticker_font = NULL;
 static menu_font_style_t file_list_ticker_style = STL_DEFAULT;
+static bool file_list_ticker_search = false;
+static char file_list_ticker_query[ROM_SEARCH_QUERY_MAX + 1];
 static int file_list_ticker_name_width = 0;
 static int file_list_ticker_padding_width = 0;
 
@@ -113,6 +116,20 @@ static int format_file_size(char *buffer, int64_t size) {
     }
 }
 
+void ui_components_search_name_span(const char *name, const char *query) {
+    size_t length = strlen(name);
+    size_t offset = 0, start, end;
+    while (rom_search_highlight_next(name, length, query, offset, &start, &end)) {
+        rdpq_paragraph_builder_style(STL_DEFAULT);
+        if (start > offset) rdpq_paragraph_builder_span(name + offset, start - offset);
+        rdpq_paragraph_builder_style(STL_YELLOW);
+        rdpq_paragraph_builder_span(name + start, end - start);
+        offset = end;
+    }
+    rdpq_paragraph_builder_style(STL_DEFAULT);
+    if (offset < length) rdpq_paragraph_builder_span(name + offset, length - offset);
+}
+
 /**
  * @brief Draw the file list UI component.
  *
@@ -124,14 +141,15 @@ static int format_file_size(char *buffer, int64_t size) {
  * @param column_header Optional column labels drawn above the scrolling entries.
  * @param empty_message Optional message to draw when the list is empty.
  */
-void ui_components_file_list_draw(
+static void file_list_draw(
     entry_t *list,
     int entries,
     int selected,
     int visible_items,
     bool show_size,
     const char *column_header,
-    const char *empty_message
+    const char *empty_message,
+    const char *query
 ) {
     int starting_position = 0;
     bool show_scrollbar = entries > visible_items;
@@ -290,7 +308,8 @@ void ui_components_file_list_draw(
                 selected_style = style;
             }
 
-            rdpq_paragraph_builder_span(entry->name, name_lengths[i]);
+            if (query) ui_components_search_name_span(entry->name, query);
+            else rdpq_paragraph_builder_span(entry->name, name_lengths[i]);
 
             if ((i + 1) >= visible_entries) {
                 break;
@@ -323,17 +342,27 @@ void ui_components_file_list_draw(
             const char *wrap_pad = "     ";
             const rdpq_font_t *font = rdpq_text_get_font(FNT_DEFAULT);
 
+            // Kerning can depend on the span boundaries introduced by the query.
+            bool search_changed = file_list_ticker_search != (query != NULL) ||
+                (query && strcmp(query, file_list_ticker_query) != 0);
             if (file_list_ticker_name && (!file_list_ticker_widths_valid ||
                 strcmp(selected_name, file_list_ticker_name) != 0 ||
-                font != file_list_ticker_font || selected_style != file_list_ticker_style)) {
+                font != file_list_ticker_font || selected_style != file_list_ticker_style ||
+                search_changed)) {
                 file_list_ticker_widths_valid = false;
                 int name_bytes = (int)strlen(selected_name);
                 int padding_bytes = (int)strlen(wrap_pad);
-                rdpq_paragraph_t *name_layout = rdpq_paragraph_build(
-                    &(rdpq_textparms_t) { .style_id = selected_style, .wrap = WRAP_NONE },
-                    FNT_DEFAULT,
-                    selected_name, &name_bytes
-                );
+                rdpq_paragraph_t *name_layout;
+                if (query) {
+                    rdpq_paragraph_builder_begin(
+                        &(rdpq_textparms_t) { .wrap = WRAP_NONE }, FNT_DEFAULT, NULL);
+                    ui_components_search_name_span(selected_name, query);
+                    name_layout = rdpq_paragraph_builder_end();
+                } else {
+                    name_layout = rdpq_paragraph_build(
+                        &(rdpq_textparms_t) { .style_id = selected_style, .wrap = WRAP_NONE },
+                        FNT_DEFAULT, selected_name, &name_bytes);
+                }
                 rdpq_paragraph_t *padding_layout = rdpq_paragraph_build(
                     &(rdpq_textparms_t) { .style_id = selected_style, .wrap = WRAP_NONE },
                     FNT_DEFAULT,
@@ -345,6 +374,13 @@ void ui_components_file_list_draw(
                     file_list_ticker_padding_width = (int)padding_layout->advance_x;
                     file_list_ticker_font = font;
                     file_list_ticker_style = selected_style;
+                    file_list_ticker_search = query != NULL;
+                    snprintf(file_list_ticker_query, sizeof(file_list_ticker_query),
+                             "%s", query ? query : "");
+                    if (search_changed) {
+                        file_list_ticker_offset = 0.0f;
+                        file_list_ticker_delay_frames = FILE_ENTRY_TICKER_START_DELAY;
+                    }
                     file_list_ticker_widths_valid = true;
                 }
 
@@ -365,10 +401,6 @@ void ui_components_file_list_draw(
                     : 0;
                 int row = selected - starting_position;
                 int ticker_y = name_y + first_baseline + row * line_step;
-                char scroll_name[576];
-                snprintf(scroll_name, sizeof(scroll_name), "%s%s%s%s",
-                         selected_name, wrap_pad, selected_name, wrap_pad);
-                size_t scroll_len = strlen(scroll_name);
                 int cycle_width = file_list_ticker_name_width + file_list_ticker_padding_width;
 
                 if (file_list_ticker_delay_frames > 0) {
@@ -386,12 +418,30 @@ void ui_components_file_list_draw(
                     FILE_LIST_HIGHLIGHT_COLOR
                 );
                 rdpq_set_scissor(name_x, highlight_y, name_x + name_width, highlight_y + highlight_height);
-                rdpq_text_printn(
-                    &(rdpq_textparms_t) { .style_id = selected_style },
-                    FNT_DEFAULT,
-                    name_x - (int)file_list_ticker_offset, ticker_y,
-                    scroll_name, scroll_len
-                );
+                if (query) {
+                    rdpq_paragraph_builder_begin(
+                        &(rdpq_textparms_t) { .wrap = WRAP_NONE }, FNT_DEFAULT, NULL);
+                    for (int i = 0; i < 2; i++) {
+                        ui_components_search_name_span(selected_name, query);
+                        rdpq_paragraph_builder_span(wrap_pad, strlen(wrap_pad));
+                    }
+                    rdpq_paragraph_t *ticker = rdpq_paragraph_builder_end();
+                    if (ticker) {
+                        rdpq_paragraph_render(ticker, name_x - (int)file_list_ticker_offset, ticker_y);
+                        rdpq_paragraph_free(ticker);
+                    }
+                } else {
+                    char scroll_name[576];
+                    snprintf(scroll_name, sizeof(scroll_name), "%s%s%s%s",
+                             selected_name, wrap_pad, selected_name, wrap_pad);
+                    size_t scroll_len = strlen(scroll_name);
+                    rdpq_text_printn(
+                        &(rdpq_textparms_t) { .style_id = selected_style },
+                        FNT_DEFAULT,
+                        name_x - (int)file_list_ticker_offset, ticker_y,
+                        scroll_name, scroll_len
+                    );
+                }
                 rdpq_set_scissor(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
             }
         }
@@ -441,4 +491,18 @@ void ui_components_file_list_draw(
             rdpq_paragraph_free(layout);
         }
     }
+}
+
+void ui_components_file_list_draw(
+    entry_t *list, int entries, int selected, int visible_items, bool show_size,
+    const char *column_header, const char *empty_message
+) {
+    file_list_draw(list, entries, selected, visible_items, show_size, column_header, empty_message, NULL);
+}
+
+void ui_components_file_list_draw_search(
+    entry_t *list, int entries, int selected, int visible_items,
+    const char *column_header, const char *empty_message, const char *query
+) {
+    file_list_draw(list, entries, selected, visible_items, false, column_header, empty_message, query);
 }
