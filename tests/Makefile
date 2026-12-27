@@ -48,6 +48,8 @@ USB_COMM_SRCS := tests/usb_comm_test.c src/menu/path.c
 USB_COMM_DEPS := $(USB_COMM_SRCS) src/menu/usb_comm.c src/menu/usb_comm.h src/menu/path.h \
 	src/menu/text_format.h src/menu/sound.h src/menu/menu_state.h src/menu/views/views.h \
 	src/utils/utils.h tests/stubs/usb.h libdragon/src/fatfs/ff.h libdragon/src/fatfs/ffconf.h tests/Makefile
+# Use the pinned SDK FatFs header instead of the reduced host-test stub.
+# This include directory must precede tests/stubs in HOST_FLAGS.
 USB_COMM_FLAGS := -Ilibdragon/src
 
 .PHONY: test-usb-comm test-usb-comm-sanitize
@@ -62,8 +64,8 @@ test-usb-comm-sanitize: $(USB_COMM_SANITIZE)
 
 $(USB_COMM_TEST): $(USB_COMM_DEPS)
 	@mkdir -p $(dir $@)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) $(USB_COMM_FLAGS) -O2 $(USB_COMM_SRCS) $(LDFLAGS) -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(USB_COMM_FLAGS) $(HOST_FLAGS) -O2 $(USB_COMM_SRCS) $(LDFLAGS) -o $@
 
 $(USB_COMM_SANITIZE): $(USB_COMM_DEPS)
 	@mkdir -p $(dir $@)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) $(USB_COMM_FLAGS) -O1 $(SANITIZE_FLAGS) $(USB_COMM_SRCS) $(LDFLAGS) -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(USB_COMM_FLAGS) $(HOST_FLAGS) -O1 $(SANITIZE_FLAGS) $(USB_COMM_SRCS) $(LDFLAGS) -o $@
