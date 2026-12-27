@@ -19,6 +19,7 @@
 #include "rom_info.h"
 #include "settings.h"
 #include "bookkeeping.h"
+#include "folder_bookmarks.h"
 
 
 /** @brief Menu mode enumeration */
@@ -48,7 +49,8 @@ typedef enum {
     MENU_MODE_FAVORITE,
     MENU_MODE_HISTORY,
     MENU_MODE_DATEL_CODE_EDITOR,
-    MENU_MODE_EXTRACT_FILE
+    MENU_MODE_EXTRACT_FILE,
+    MENU_MODE_BOOKMARKS
 } menu_mode_t;
 
 /** @brief File entry type enumeration */
@@ -96,6 +98,7 @@ typedef struct {
     const char *storage_prefix;
     settings_t settings;
     bookkeeping_t bookkeeping;
+    folder_bookmarks_t bookmarks;
     boot_params_t *boot_params;
 
     char *error_message;

@@ -491,6 +491,49 @@ static bool select_file (menu_t *menu, path_t *file) {
     return false;
 }
 
+bookmark_open_result_t view_browser_open_bookmark(menu_t *menu, const char *relative_path) {
+    if (!folder_bookmark_path_valid(relative_path)) return BOOKMARK_OPEN_ERROR;
+    path_t *target = path_init(menu->storage_prefix, (char *)relative_path);
+    if (!directory_exists(path_get(target))) {
+        path_free(target);
+        return BOOKMARK_OPEN_MISSING;
+    }
+
+    path_t *previous = menu->browser.directory;
+    bool was_archive = menu->browser.archive;
+    int selected = menu->browser.selected;
+    menu->browser.directory = target;
+    if (load_directory(menu) || !directory_exists(path_get(target))) {
+        bool too_large = directory_entry_limit_exceeded;
+        path_free(target);
+        menu->browser.directory = previous;
+        // The list was freed during the attempted load. Rebuild the previous
+        // directory/archive without keeping two potentially large lists in RAM.
+        bool restore_failed = was_archive ? load_archive(menu) : load_directory(menu);
+        menu->browser.valid = !restore_failed;
+        if (restore_failed && was_archive) {
+            // A failed archive restore leaves a file path; the normal browser
+            // initializer must instead start from its parent directory.
+            path_pop(menu->browser.directory);
+        } else if (!restore_failed && menu->browser.entries > 0) {
+            if (selected < 0) selected = 0;
+            if (selected >= menu->browser.entries) selected = menu->browser.entries - 1;
+            menu->browser.selected = selected;
+            menu->browser.entry = &menu->browser.list[selected];
+        }
+        return too_large ? BOOKMARK_OPEN_TOO_LARGE : BOOKMARK_OPEN_ERROR;
+    }
+
+    path_free(previous);
+    menu->browser.valid = true;
+    menu->browser.reload = false;
+    path_free(menu->browser.select_file);
+    menu->browser.select_file = NULL;
+    menu->load.load_favorite_id = -1;
+    menu->load.load_history_id = -1;
+    return BOOKMARK_OPEN_OK;
+}
+
 static void show_properties (menu_t *menu, void *arg) {
     menu->next_mode = menu->browser.entry->type == ENTRY_TYPE_ARCHIVED ? MENU_MODE_EXTRACT_FILE : MENU_MODE_FILE_INFO;
 }
@@ -528,11 +571,34 @@ static void set_default_directory (menu_t *menu, void *arg) {
     settings_save(&menu->settings);
 }
 
+static void bookmark_current_directory(menu_t *menu, void *arg) {
+    (void)arg;
+    if (menu->browser.archive || !menu->browser.valid) return;
+    folder_bookmark_result_t result = folder_bookmarks_add(&menu->bookmarks,
+        strip_fs_prefix(path_get(menu->browser.directory)));
+    switch (result) {
+        case FOLDER_BOOKMARK_OK:
+        case FOLDER_BOOKMARK_DUPLICATE:
+            menu->next_mode = MENU_MODE_BOOKMARKS;
+            break;
+        case FOLDER_BOOKMARK_FULL:
+            menu_show_error(menu, "Bookmarks are full. Remove one in the Bookmarks tab.");
+            break;
+        case FOLDER_BOOKMARK_INVALID:
+            menu_show_error(menu, "This folder path is too long or invalid for a bookmark.");
+            break;
+        default:
+            menu_show_error(menu, "Couldn't save folder bookmarks.");
+            break;
+    }
+}
+
 static component_context_menu_t entry_context_menu = {
     .list = {
         { .text = "Show entry properties", .action = show_properties },
         { .text = "Delete selected entry", .action = delete_entry },
         { .text = "Set current directory as default", .action = set_default_directory },
+        { .text = "Bookmark current directory", .action = bookmark_current_directory },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
@@ -719,7 +785,7 @@ static void process (menu_t *menu) {
         menu->next_mode = MENU_MODE_HISTORY;
         sound_play_effect(SFX_CURSOR);
     } else if (menu->actions.go_left) {
-        menu->next_mode = MENU_MODE_FAVORITE;
+        menu->next_mode = MENU_MODE_BOOKMARKS;
         sound_play_effect(SFX_CURSOR);
     }
 }

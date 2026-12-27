@@ -58,6 +58,7 @@ SRCS = \
 	menu/shadow_cpak.c \
 	menu/audio_player.c \
 	menu/bookkeeping.c \
+	menu/folder_bookmarks.c \
 	menu/cart_load.c \
 	menu/datel_codes.c \
 	menu/disk_info.c \
@@ -87,6 +88,7 @@ SRCS = \
 	menu/ui_components/tabs.c \
 	menu/usb_comm.c \
 	menu/views/browser.c \
+	menu/views/bookmarks.c \
 	menu/views/credits.c \
 	menu/views/datel_code_editor.c \
 	menu/views/error.c \

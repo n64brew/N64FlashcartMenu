@@ -33,6 +33,7 @@
 #define MENU_CUSTOM_FONT_FILE       "custom.font64"
 #define MENU_CUSTOM_BGM_FILE        "custom.wav64"
 #define MENU_ROM_LOAD_HISTORY_FILE  "history.ini"
+#define MENU_BOOKMARKS_FILE         "bookmarks.ini"
 
 #define MENU_CACHE_DIRECTORY        "cache"
 #define BACKGROUND_CACHE_FILE       "background.data"
@@ -89,6 +90,10 @@ static void menu_init (boot_params_t *boot_params) {
     bookkeeping_load(&menu->bookkeeping);
     menu->load.load_history_id = -1;
     menu->load.load_favorite_id = -1;
+    path_pop(path);
+
+    path_push(path, MENU_BOOKMARKS_FILE);
+    folder_bookmarks_init(&menu->bookmarks, path_get(path));
     path_pop(path);
 
     // Force interlacing off in VI settings for TVs and other devices that struggle with interlaced video input.
@@ -171,6 +176,7 @@ static void menu_deinit (menu_t *menu) {
     }
     free(menu->browser.list);
     path_free(menu->browser.directory);
+    folder_bookmarks_deinit(&menu->bookmarks);
     free(menu);
 
     display_close();
@@ -216,6 +222,7 @@ static view_t menu_views[] = {
     { MENU_MODE_ERROR, view_error_init, view_error_display },
     { MENU_MODE_FAULT, view_fault_init, view_fault_display },
     { MENU_MODE_FAVORITE, view_favorite_init, view_favorite_display },
+    { MENU_MODE_BOOKMARKS, view_bookmarks_init, view_bookmarks_display },
     { MENU_MODE_HISTORY, view_history_init, view_history_display },
     { MENU_MODE_DATEL_CODE_EDITOR, view_datel_code_editor_init, view_datel_code_editor_display },
     { MENU_MODE_EXTRACT_FILE, view_extract_file_init, view_extract_file_display }

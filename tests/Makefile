@@ -41,3 +41,27 @@ $(ROM_INFO_TEST): $(ROM_INFO_DEPS)
 $(ROM_INFO_SANITIZE): $(ROM_INFO_DEPS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) $(ROM_INFO_FLAGS) -O1 $(SANITIZE_FLAGS) tests/rom_info_test.c $(LDFLAGS) $(ROM_INFO_LINK_FLAGS) -o $@
+
+FOLDER_BOOKMARKS_TEST := $(HOST_BUILD_DIR)/folder_bookmarks_test
+FOLDER_BOOKMARKS_SANITIZE := $(HOST_BUILD_DIR)/folder_bookmarks_test_sanitize
+FOLDER_BOOKMARKS_SRCS := tests/folder_bookmarks_test.c src/menu/folder_bookmarks.c
+FOLDER_BOOKMARKS_DEPS := $(FOLDER_BOOKMARKS_SRCS) src/menu/folder_bookmarks.h \
+	src/menu/ini_parser.c src/menu/ini_parser.h tests/stubs/rdk.h tests/stubs/libdragon.h tests/Makefile
+
+.PHONY: test-folder-bookmarks test-folder-bookmarks-sanitize
+test: test-folder-bookmarks
+test-sanitize: test-folder-bookmarks-sanitize
+
+test-folder-bookmarks: $(FOLDER_BOOKMARKS_TEST)
+	$(FOLDER_BOOKMARKS_TEST)
+
+test-folder-bookmarks-sanitize: $(FOLDER_BOOKMARKS_SANITIZE)
+	$(FOLDER_BOOKMARKS_SANITIZE)
+
+$(FOLDER_BOOKMARKS_TEST): $(FOLDER_BOOKMARKS_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O2 $(FOLDER_BOOKMARKS_SRCS) $(LDFLAGS) -o $@
+
+$(FOLDER_BOOKMARKS_SANITIZE): $(FOLDER_BOOKMARKS_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O1 $(SANITIZE_FLAGS) $(FOLDER_BOOKMARKS_SRCS) $(LDFLAGS) -o $@

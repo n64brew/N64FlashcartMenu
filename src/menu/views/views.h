@@ -48,6 +48,21 @@ void view_browser_init(menu_t *menu);
  */
 void view_browser_display(menu_t *menu, surface_t *display);
 
+/** @brief Result of navigating directly to a bookmarked directory. */
+typedef enum {
+    BOOKMARK_OPEN_OK,
+    BOOKMARK_OPEN_MISSING,
+    BOOKMARK_OPEN_TOO_LARGE,
+    BOOKMARK_OPEN_ERROR,
+} bookmark_open_result_t;
+
+/** @brief Open a root-relative directory, retaining the previous folder on failure. */
+bookmark_open_result_t view_browser_open_bookmark(menu_t *menu, const char *relative_path);
+
+/** @brief Initialize and display the folder bookmarks tab. */
+void view_bookmarks_init(menu_t *menu);
+void view_bookmarks_display(menu_t *menu, surface_t *display);
+
 /**
  * @brief Initialize the file info view.
  *
