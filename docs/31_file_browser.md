@@ -41,13 +41,13 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
 
 ### Searching for ROMs
 
-Highlight any entry in a normal folder, press **R** to open Options, and choose **Search ROMs in this folder**.
+Highlight any entry in a normal folder, press **R**, then **A** to choose **Search ROMs in this folder** (the first Options item).
 
 - Use the D-Pad or analog stick to move around the keyboard, **A** to add a character, **R** to erase the last character and **L/Z** to clear the entire query.
-- The number of matches and the first four matching filenames update as you type. Separate search words with spaces to match them anywhere in the filename, in any order (for example, `USA Mario`).
-- Press **Start** to show the matches. An empty query lists all N64 ROMs currently visible in the folder.
+- The number of matches and the first four matching filenames update as you type. Separate search words with spaces to match them anywhere in the filename, in any order (for example, `USA Mario`). Common separators such as spaces, hyphens, underscores, apostrophes and periods are ignored within matching terms (for example, `STARFOX` matches `Star Fox 64`). Punctuation-only terms match literally.
+- Press **Start** to show the matches. An empty query lists all N64 ROMs currently visible in the folder in their normal order. Nonempty queries prioritize exact title matches (ignoring extensions and trailing parenthesized/bracketed tags), then title prefixes, then other matches. Ties preserve the browser order. Matching filename portions are highlighted in yellow in previews and results.
 - Use Up/Down to browse the results (C-Up/C-Down for fast scrolling), then **A** to open the selected ROM through the normal ROM information/loading flow.
-- Press **B** in the results to edit the query, or **L/Z** to cancel the search. **B** on the keyboard returns to the normal browser.
+- Press **B** in the results to edit the query, or **L/Z** to cancel the search. **B** on the keyboard returns to the normal browser. Reopening search in the same folder recalls the last query; navigating to a different folder clears it.
 - Press **B** from ROM information to resume the same search results and selected game, provided the browser list has not changed.
 
-The search uses case-insensitive ASCII filename matching (including the file extension), supports up to 32 characters, and searches only N64 ROMs in the current folder, not subfolders, ZIP contents, other file types, or ROM metadata. Canceling leaves the browser selection unchanged. Selecting a result updates the original browser selection. A directory reload (for example, after a USB file-management command or editing a ROM configuration) closes the search, including suspended results, to avoid stale indices. Search does not modify files or settings.
+The search uses case-insensitive ASCII filename matching (including the file extension), supports up to 32 characters, and searches only N64 ROMs in the current folder, not subfolders, ZIP contents, other file types, or ROM metadata. Canceling leaves the browser selection unchanged. Selecting a result updates the original browser selection. A directory reload (for example, after a USB file-management command or editing a ROM configuration) closes the search, including suspended results, to avoid stale indices. Reopening search rebuilds the results from the current folder listing. Search does not modify files or settings.

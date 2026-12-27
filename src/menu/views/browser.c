@@ -440,6 +440,9 @@ static bool push_directory (menu_t *menu, char *directory, bool archive) {
         return true;
     }
 
+    if (!path_are_match(previous_directory, menu->browser.directory)) {
+        rom_search_clear(&rom_search);
+    }
     path_free(previous_directory);
 
     return false;
@@ -464,6 +467,9 @@ static bool pop_directory (menu_t *menu) {
         }
     }
 
+    if (!path_are_match(previous_directory, menu->browser.directory)) {
+        rom_search_clear(&rom_search);
+    }
     path_free(previous_directory);
 
     return false;
@@ -490,6 +496,9 @@ static bool select_file (menu_t *menu, path_t *file) {
         }
     }
 
+    if (!path_are_match(previous_directory, menu->browser.directory)) {
+        rom_search_clear(&rom_search);
+    }
     path_free(previous_directory);
 
     return false;
@@ -559,7 +568,7 @@ static void refresh_rom_search(menu_t *menu) {
 
 static void start_rom_search(menu_t *menu, void *arg) {
     (void)arg;
-    rom_search_begin(&rom_search);
+    rom_search_reopen(&rom_search);
     refresh_rom_search(menu);
 }
 
@@ -649,9 +658,9 @@ static void draw_rom_search(menu_t *menu, surface_t *d) {
                  (long)(rom_search.total ? rom_search.page_start + 1 : 0),
                  (long)(rom_search.page_start + rom_search.page_count),
                  (long)rom_search.total);
-        ui_components_file_list_draw(page, rom_search.page_count,
+        ui_components_file_list_draw_search(page, rom_search.page_count,
             rom_search.page_count ? rom_search.selected - rom_search.page_start : -1,
-            ROM_SEARCH_PAGE_SIZE, false, header, "No matching ROMs");
+            ROM_SEARCH_PAGE_SIZE, header, "No matching ROMs", rom_search.query);
         ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP,
             "A: Select ROM\nB: Edit search\nL|Z: Cancel");
         ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP,
@@ -699,7 +708,7 @@ static void draw_rom_search(menu_t *menu, surface_t *d) {
             for (int32_t i = 0; i < rom_search.preview_count; i++) {
                 const char *name = menu->browser.list[rom_search.preview[i]].name;
                 if (i) rdpq_paragraph_builder_newline();
-                rdpq_paragraph_builder_span(name, strlen(name));
+                ui_components_search_name_span(name, rom_search.query);
             }
             rdpq_paragraph_t *layout = rdpq_paragraph_builder_end();
             if (layout) {
@@ -718,10 +727,10 @@ static void draw_rom_search(menu_t *menu, surface_t *d) {
 
 static component_context_menu_t entry_context_menu = {
     .list = {
+        { .text = "Search ROMs in this folder", .action = start_rom_search },
         { .text = "Show entry properties", .action = show_properties },
         { .text = "Delete selected entry", .action = delete_entry },
         { .text = "Set current directory as default", .action = set_default_directory },
-        { .text = "Search ROMs in this folder", .action = start_rom_search },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
@@ -1012,6 +1021,8 @@ void view_browser_request_rom_search_resume(void) {
 void view_browser_init (menu_t *menu) {
     rom_search.active = false;
     if (!menu->browser.valid) {
+        // An invalid browser may have been redirected to a different folder.
+        rom_search_clear(&rom_search);
         ui_components_context_menu_init(&entry_context_menu);
         ui_components_context_menu_init(&archive_context_menu);
         ui_components_context_menu_init(&settings_context_menu);

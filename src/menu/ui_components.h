@@ -257,6 +257,15 @@ void ui_components_file_list_draw(
     const char *empty_message
 );
 
+/** Draw a ROM search result page, highlighting matching filename spans. */
+void ui_components_file_list_draw_search(
+    entry_t *list, int entries, int selected, int visible_items,
+    const char *column_header, const char *empty_message, const char *query
+);
+
+/** Append a literal filename with matching spans in the search highlight style. */
+void ui_components_search_name_span(const char *name, const char *query);
+
 /**
  * @brief Free file list component cached resources.
  */
