@@ -63,12 +63,19 @@ static void item_move_previous() {
     } while (true);
 }
 
+static bool can_view_rom_details (menu_t *menu) {
+    return menu->settings.skip_rom_details && selected_item != -1 &&
+        item_list[selected_item].bookkeeping_type == BOOKKEEPING_TYPE_ROM &&
+        !menu->load.rom_patch_selecting_rom;
+}
+
 static void process(menu_t *menu) {
     if(menu->actions.go_down) {
         item_move_next();   
     } else if(menu->actions.go_up) {
         item_move_previous();
-    } else if(menu->actions.enter && selected_item != -1) {
+    } else if ((menu->actions.enter && selected_item != -1) ||
+               (menu->actions.lz_context && can_view_rom_details(menu))) {
                 
         if(tab_context == BOOKKEEPING_TAB_CONTEXT_FAVORITE) {
             menu->load.load_favorite_id = selected_item;
@@ -95,6 +102,7 @@ static void process(menu_t *menu) {
                 menu->load.rom_patch_rom_selected = true;
                 menu->next_mode = MENU_MODE_LOAD_ROM_PATCH;
             } else {
+                menu->load.direct_launch_requested = menu->settings.skip_rom_details && menu->actions.enter;
                 menu->next_mode = MENU_MODE_LOAD_ROM;
             }
             sound_play_effect(SFX_ENTER);
@@ -188,7 +196,8 @@ static void draw(menu_t *menu, surface_t *display) {
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
             "A: Load Game\n"
-            "\n"
+            "%s",
+            can_view_rom_details(menu) ? "L|Z: Details" : ""
         );
         
         if(tab_context == BOOKKEEPING_TAB_CONTEXT_FAVORITE && selected_item != -1) {

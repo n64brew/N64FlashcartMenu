@@ -848,6 +848,19 @@ static component_context_menu_t cheats_load_confirm_menu = { .list = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
+// Keep direct launches and the details screen on the same confirmation path.
+static void request_rom_launch (menu_t *menu) {
+    if (rom_requires_missing_expansion_pak(menu)) {
+        show_expansion_pak_warning = true;
+        sound_play_effect(SFX_ERROR);
+    } else if (rom_has_enabled_cheats_available(menu)) {
+        ui_components_context_menu_show(&cheats_load_confirm_menu);
+        sound_play_effect(SFX_SETTING);
+    } else {
+        menu->load_pending.rom_file = true;
+    }
+}
+
 static void process (menu_t *menu) {
     if (ui_components_context_menu_process(menu, &options_context_menu)) {
         return;
@@ -880,15 +893,7 @@ static void process (menu_t *menu) {
     }
 
     if (menu->actions.enter) {
-        if (rom_requires_missing_expansion_pak(menu)) {
-            show_expansion_pak_warning = true;
-            sound_play_effect(SFX_ERROR);
-        } else if (rom_has_enabled_cheats_available(menu)) {
-            ui_components_context_menu_show(&cheats_load_confirm_menu);
-            sound_play_effect(SFX_SETTING);
-        } else {
-            menu->load_pending.rom_file = true;
-        }
+        request_rom_launch(menu);
     } else if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
         menu->next_mode = MENU_MODE_BROWSER;
@@ -937,11 +942,15 @@ static void draw (menu_t *menu, surface_t *d) {
     rdpq_attach(d, NULL);
 
     ui_components_background_draw();
+    if (menu->load_pending.rom_file) {
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-    if (menu->load_pending.rom_file && menu->settings.loading_progress_bar_enabled) {
+        if (menu->settings.loading_progress_bar_enabled) {
+            ui_components_loader_draw(0.0f, NULL);
+        }
+#else
         ui_components_loader_draw(0.0f, NULL);
-    } else {
 #endif
+    } else {
         ui_components_layout_draw();
 
         ui_components_main_text_draw(
@@ -1115,9 +1124,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
         ui_components_context_menu_draw(&options_context_menu);
         ui_components_context_menu_draw(&cheats_load_confirm_menu);
-#ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     }
-#endif
 
     rdpq_detach_show();
 }
@@ -1320,18 +1327,62 @@ static void deinit (void) {
 }
 
 
+static void init_rom_artwork (menu_t *menu) {
+    current_metadata_image_index = 0;
+    scan_metadata_images(menu);
+    if (metadata_image_count > 0 && metadata_image_available[0] && metadata_image_embedded[0]) {
+        uint8_t *data = NULL;
+        size_t size = 0;
+        if (!is_memory_expanded()) {
+            ui_components_background_image_free_only();
+        }
+        if (rom_info_extract_metadata_image(&menu->load.rom_info, metadata_image_names[0], &data, &size)) {
+            boxart = !is_memory_expanded()
+                ? ui_components_boxart_init_mem_into(
+                    metadata_image_names[0], data, size,
+                    BOXART_WIDTH_MAX, BOXART_HEIGHT_MAX,
+                    ui_components_background_get_decode_buffer())
+                : ui_components_boxart_init_mem(
+                    metadata_image_names[0], data, size,
+                    BOXART_WIDTH_MAX, BOXART_HEIGHT_MAX);
+        }
+        if (boxart == NULL) {
+            // The embedded entry passed the scan-time ZIP existence/size check but could
+            // not actually be extracted or decoded; fall back to SD-card artwork instead
+            // of leaving the ROM info screen without any boxart.
+            ui_components_background_reload();
+            boxart_sd_fallback_attempted = true;
+            boxart = ui_components_boxart_init(
+                menu->storage_prefix, menu->load.rom_info.game_code,
+                menu->load.rom_info.title, IMAGE_BOXART_FRONT
+            );
+        }
+    } else {
+        boxart_sd_fallback_attempted = true;
+        boxart = ui_components_boxart_init(
+            menu->storage_prefix, menu->load.rom_info.game_code,
+            menu->load.rom_info.title, IMAGE_BOXART_FRONT
+        );
+    }
+}
+
 void view_load_rom_init (menu_t *menu) {
     // Must run unconditionally before any rom_info_free_meta()/rom_config_load() below:
     // metadata_image_names may hold borrowed pointers into the ROM metadata about to be
     // freed/replaced (e.g. on the Datel code editor return path, which skips deinit()).
     reset_metadata_image_cache();
 
-#ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-    if (!menu->settings.rom_autoload_enabled) {
-#endif
+    // The persistent autoload setting does not mean this selection is an autoload.
+    // The startup view supplies a path and sets rom_file before entering this view.
+    const bool startup_autoload = menu->load_pending.rom_file;
+    const bool direct_launch = menu->load.direct_launch_requested;
+    menu->load.direct_launch_requested = false;
+
+    if (!startup_autoload) {
         if (menu->load.rom_path) {
             rom_info_free_meta(&menu->load.rom_info);
             path_free(menu->load.rom_path);
+            menu->load.rom_path = NULL;
         }
 
         if(menu->load.load_history_id != -1) {
@@ -1341,11 +1392,8 @@ void view_load_rom_init (menu_t *menu) {
         } else {
             menu->load.rom_path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
         }
-
-        rom_filename = path_last_get(menu->load.rom_path);
-#ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     }
-#endif 
+    rom_filename = path_last_get(menu->load.rom_path);
 
     if (show_extra_info_message) {
         show_extra_info_message = false;
@@ -1364,6 +1412,7 @@ void view_load_rom_init (menu_t *menu) {
         rom_info_free_meta(&menu->load.rom_info);
         path_free(menu->load.rom_path);
         menu->load.rom_path = NULL;
+        menu->load_pending.rom_file = false;
         //disable the attempt at loading the favorite / history
         menu->load.load_history_id = -1;
         menu->load.load_favorite_id = -1;
@@ -1387,58 +1436,32 @@ void view_load_rom_init (menu_t *menu) {
     }
 
     if (menu->load.rom_info.meta.size_limit_exceeded) {
+        menu->load_pending.rom_file = false;
         menu_show_error(menu, "ROM metadata was skipped\nmetadata.ini exceeds size limit");
+        return;
     }
 
-#ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-    if (!menu->settings.rom_autoload_enabled) {
-#endif
-        current_metadata_image_index = 0;
-        scan_metadata_images(menu);
-        if (metadata_image_count > 0 && metadata_image_available[0] && metadata_image_embedded[0]) {
-            uint8_t *data = NULL;
-            size_t size = 0;
-            if (!is_memory_expanded()) {
-                ui_components_background_image_free_only();
-            }
-            if (rom_info_extract_metadata_image(&menu->load.rom_info, metadata_image_names[0], &data, &size)) {
-                boxart = !is_memory_expanded()
-                    ? ui_components_boxart_init_mem_into(
-                        metadata_image_names[0], data, size,
-                        BOXART_WIDTH_MAX, BOXART_HEIGHT_MAX,
-                        ui_components_background_get_decode_buffer())
-                    : ui_components_boxart_init_mem(
-                        metadata_image_names[0], data, size,
-                        BOXART_WIDTH_MAX, BOXART_HEIGHT_MAX);
-            }
-            if (boxart == NULL) {
-                // The embedded entry passed the scan-time ZIP existence/size check but could
-                // not actually be extracted or decoded; fall back to SD-card artwork instead
-                // of leaving the ROM info screen without any boxart.
-                ui_components_background_reload();
-                boxart_sd_fallback_attempted = true;
-                boxart = ui_components_boxart_init(
-                    menu->storage_prefix, menu->load.rom_info.game_code,
-                    menu->load.rom_info.title, IMAGE_BOXART_FRONT
-                );
-            }
-        } else {
-            boxart_sd_fallback_attempted = true;
-            boxart = ui_components_boxart_init(
-                menu->storage_prefix, menu->load.rom_info.game_code,
-                menu->load.rom_info.title, IMAGE_BOXART_FRONT
-            );
+    ui_components_context_menu_init(&options_context_menu);
+    ui_components_context_menu_init(&cheats_load_confirm_menu);
+
+    if (direct_launch && !startup_autoload) {
+        request_rom_launch(menu);
+        // Ordinary direct launches do not scan or decode display-only artwork.
+        // A confirmation instead opens the normal details view, including artwork.
+        if (menu->load_pending.rom_file) {
+            return;
         }
-        ui_components_context_menu_init(&options_context_menu);
-        ui_components_context_menu_init(&cheats_load_confirm_menu);
-#ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     }
-#endif
 
+    if (!startup_autoload) {
+        init_rom_artwork(menu);
+    }
 }
 
 void view_load_rom_display (menu_t *menu, surface_t *display) {
-    process(menu);
+    if (!menu->load_pending.rom_file) {
+        process(menu);
+    }
 
     if (pending_boxart && !pending_boxart->loading) {
         if (pending_boxart->image) {
@@ -1474,8 +1497,16 @@ void view_load_rom_display (menu_t *menu, surface_t *display) {
     draw(menu, display);
 
     if (menu->load_pending.rom_file) {
+        // The loading frame does not draw context menus, so explicitly close the
+        // cheat confirmation before a possible Shadow Controller Pak prompt.
+        ui_components_context_menu_init(&cheats_load_confirm_menu);
         menu->load_pending.rom_file = false;
         load(menu);
+        // A missing physical Controller Pak can interrupt a direct launch.
+        // Restore the details view so Cancel and retry behave normally.
+        if (show_shadow_cpak_warning && !metadata_images_scanned) {
+            init_rom_artwork(menu);
+        }
     }
 
     if (menu->next_mode != MENU_MODE_LOAD_ROM && menu->next_mode != MENU_MODE_DATEL_CODE_EDITOR) {

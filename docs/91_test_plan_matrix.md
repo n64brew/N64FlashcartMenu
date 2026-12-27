@@ -104,6 +104,20 @@ This matrix verifies that the menu displays correctly at boot and when launching
 | **ROM Patches** | Patch Application | ✓ | ✓ | Feature validation |
 | **Save Data** | Game Save Persistence | ✓ | ✓ | Critical system feature |
 
+
+### Skip ROM Details Screen
+
+Test on both Jumper Pak and Expansion Pak configurations, and representative supported flashcarts.
+
+- [ ] Existing config files without the setting open ROM details as before; enabling/disabling it persists across a reboot.
+- [ ] A normal N64 ROM launches from Browser, History and Favorites in one press when enabled; saves and history update normally.
+- [ ] R > View ROM details in Browser and L/Z in History/Favorites open the same details view without launching.
+- [ ] Missing Expansion Pak warning, enabled cheat confirmation, and missing Shadow Controller Pak prompt still appear; cancelling does not launch or cause an automatic retry.
+- [ ] A failed ROM load, corrupt ROM or missing History/Favorites file reports the error; the next selection launches the correct ROM.
+- [ ] With startup autoload enabled in a supported build, subsequent manual ROM selections resolve their own paths.
+- [ ] ROM patch selection/application, disk loading, emulator loading and ZIP extraction retain their existing flows.
+- [ ] Returning from ROM description or cheat editor does not trigger an automatic launch.
+
 ## Test Coverage Checklist
 
 **Core Menu Functionality:**

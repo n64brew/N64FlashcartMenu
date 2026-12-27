@@ -118,6 +118,11 @@ static void set_show_full_rom_descriptions_type (menu_t *menu, void *arg) {
     settings_save(&menu->settings);
 }
 
+static void set_skip_rom_details_type (menu_t *menu, void *arg) {
+    menu->settings.skip_rom_details = (bool)(uintptr_t)(arg);
+    settings_save(&menu->settings);
+}
+
 static void set_shadow_cpak_enabled_type(menu_t *menu, void *arg) {
     menu->settings.shadow_cpak_enabled = (bool)(uintptr_t)(arg);
     settings_save(&menu->settings);
@@ -333,6 +338,18 @@ static component_context_menu_t set_show_full_rom_descriptions_context_menu = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
+static int get_skip_rom_details_current_selection (menu_t *menu) {
+    return menu->settings.skip_rom_details ? 0 : 1;
+}
+
+static component_context_menu_t set_skip_rom_details_context_menu = {
+    .get_default_selection = get_skip_rom_details_current_selection,
+    .list = {
+        {.text = "On", .action = set_skip_rom_details_type, .arg = (void *)(uintptr_t)(true) },
+        {.text = "Off", .action = set_skip_rom_details_type, .arg = (void *)(uintptr_t)(false) },
+        COMPONENT_CONTEXT_MENU_LIST_END,
+}};
+
 static int get_shadow_cpak_enabled_current_selection(menu_t *menu) {
     return menu->settings.shadow_cpak_enabled ? 0 : 1;
 }
@@ -432,6 +449,8 @@ static const settings_row_t general_settings[] = {
       "Continue from the last file to the first, and vice versa." },
     { "Show Full ROM Descriptions", &set_show_full_rom_descriptions_context_menu, NULL, NULL,
       "Allow opening a ROM's full metadata description when available." },
+    { "Skip ROM Details Screen", &set_skip_rom_details_context_menu, NULL, NULL,
+      "Launch selected N64 ROMs directly. Use R in the browser or L/Z in History/Favorites to view details." },
     { "Shadow Controller Pak", &set_shadow_cpak_enabled_context_menu, NULL, NULL,
       "Backs up and restores the physical Controller Pak through an SD image." },
 };

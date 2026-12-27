@@ -142,6 +142,8 @@ typedef struct {
         path_t *rom_patch_path;
         bool rom_patch_selecting_rom;
         bool rom_patch_rom_selected;
+        /** One-shot request for a manually selected ROM; consumed by view_load_rom_init. */
+        bool direct_launch_requested;
     } load;
 
     struct {

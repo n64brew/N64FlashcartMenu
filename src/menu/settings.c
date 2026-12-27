@@ -37,6 +37,7 @@ static settings_t init = {
     .wrap_file_list_scrolling = false,
     .rumble_enabled = false,
     .show_full_rom_descriptions = false,
+    .skip_rom_details = false,
     .shadow_cpak_enabled = false,
 };
 
@@ -92,6 +93,7 @@ void settings_load (settings_t *settings) {
     settings->wrap_file_list_scrolling = ini_get_bool(ini, "menu", "wrap_file_list_scrolling", init.wrap_file_list_scrolling);
     settings->rumble_enabled = ini_get_bool(ini, "menu_beta_flag", "rumble_enabled", init.rumble_enabled);
     settings->show_full_rom_descriptions = ini_get_bool(ini, "menu", "show_full_rom_descriptions", init.show_full_rom_descriptions);
+    settings->skip_rom_details = ini_get_bool(ini, "menu", "skip_rom_details", init.skip_rom_details);
     settings->shadow_cpak_enabled = ini_get_bool(ini, "menu", "shadow_cpak_enabled", init.shadow_cpak_enabled);
 
     ini_free(ini);
@@ -128,6 +130,7 @@ void settings_save (settings_t *settings) {
     // ini_set_bool(ini, "menu", "show_browser_rom_tags", settings->show_browser_rom_tags);
     ini_set_bool(ini, "menu", "wrap_file_list_scrolling", settings->wrap_file_list_scrolling);
     ini_set_bool(ini, "menu", "show_full_rom_descriptions", settings->show_full_rom_descriptions);
+    ini_set_bool(ini, "menu", "skip_rom_details", settings->skip_rom_details);
     ini_set_bool(ini, "menu", "shadow_cpak_enabled", settings->shadow_cpak_enabled);
     // ini_set_bool(ini, "menu_beta_flag", "rumble_enabled", settings->rumble_enabled);
 

@@ -528,11 +528,24 @@ static void set_default_directory (menu_t *menu, void *arg) {
     settings_save(&menu->settings);
 }
 
+static void show_rom_details (menu_t *menu, void *arg) {
+    (void)arg;
+    if (!menu->browser.entry || menu->browser.entry->type != ENTRY_TYPE_ROM ||
+        menu->load.rom_patch_selecting_rom) {
+        return;
+    }
+    menu->load.direct_launch_requested = false;
+    menu->next_mode = MENU_MODE_LOAD_ROM;
+}
+
+enum { ROM_DETAILS_CONTEXT_INDEX = 3 };
+
 static component_context_menu_t entry_context_menu = {
     .list = {
         { .text = "Show entry properties", .action = show_properties },
         { .text = "Delete selected entry", .action = delete_entry },
         { .text = "Set current directory as default", .action = set_default_directory },
+        [ROM_DETAILS_CONTEXT_INDEX] = { .text = NULL, .action = show_rom_details },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
@@ -660,6 +673,7 @@ static void process (menu_t *menu) {
                     menu->load.rom_patch_rom_selected = true;
                     menu->next_mode = MENU_MODE_LOAD_ROM_PATCH;
                 } else {
+                    menu->load.direct_launch_requested = menu->settings.skip_rom_details;
                     menu->next_mode = MENU_MODE_LOAD_ROM;
                 }
                 break;
@@ -710,6 +724,13 @@ static void process (menu_t *menu) {
         }
         sound_play_effect(SFX_EXIT);
     } else if (menu->actions.options && menu->browser.entry) {
+        if (!menu->browser.archive) {
+            // Only offer the details action when it is useful and the selected entry is a ROM.
+            entry_context_menu.list[ROM_DETAILS_CONTEXT_INDEX].text = (menu->settings.skip_rom_details &&
+                menu->browser.entry->type == ENTRY_TYPE_ROM && !menu->load.rom_patch_selecting_rom)
+                ? "View ROM details" : NULL;
+            ui_components_context_menu_init(&entry_context_menu);
+        }
         ui_components_context_menu_show(menu->browser.archive ? &archive_context_menu : &entry_context_menu);
         sound_play_effect(SFX_SETTING);
     } else if (menu->actions.settings) {
