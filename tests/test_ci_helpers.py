@@ -6,9 +6,13 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import struct
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import zipfile
+import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -207,6 +211,45 @@ class DocsCacheTests(unittest.TestCase):
                 self.assertEqual(len(list(cache.glob("*.zip"))), 1)
 
 
+    def test_corrupt_zip_deflate_rebuilds_without_partial_output(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            cache = root / "cache"
+            cache.mkdir()
+            destination = root / "site"
+            key = hashlib.sha256(b"commit-sha\ntools\nzip").hexdigest()
+            archive = cache / f"{key}.zip"
+            with zipfile.ZipFile(archive, "w") as cached:
+                cached.writestr("stale.html", "partial cache")
+                cached.writestr("index.html", "<head></head>", compress_type=zipfile.ZIP_DEFLATED)
+                offset = cached.getinfo("index.html").header_offset
+            data = bytearray(archive.read_bytes())
+            name_size, extra_size = struct.unpack_from("<HH", data, offset + 26)
+            data[offset + 30 + name_size + extra_size] = 0xff
+            archive.write_bytes(data)
+            checksum = archive.with_name(archive.name + ".sha256")
+            checksum.write_text(hashlib.sha256(data).hexdigest())
+            with zipfile.ZipFile(archive) as cached:
+                with self.assertRaises(zlib.error):
+                    cached.read("index.html")
+
+            def build(source):
+                self.assertFalse(destination.exists(), "partial cache should be removed before rebuilding")
+                site = source / "_site"
+                site.mkdir()
+                (site / "index.html").write_text("rebuilt")
+                return site
+
+            with patch.object(docs.shutil, "get_archive_formats", return_value=[("zip", "ZIP")]), \
+                    patch.object(docs.subprocess, "check_output", return_value="commit-sha\n"), \
+                    patch.object(docs, "extract_tag"), patch.object(docs, "build_site", side_effect=build) as builder:
+                self.assertFalse(docs.build_archived_site("V1", destination, (cache, "tools")))
+                builder.assert_called_once()
+                self.assertEqual((destination / "index.html").read_text(), "rebuilt")
+                self.assertFalse((destination / "stale.html").exists())
+                self.assertTrue(docs.build_archived_site("V1", root / "reused", (cache, "tools")))
+                builder.assert_called_once()
+
     def test_cache_summary_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -296,6 +339,58 @@ class DocsLinkTests(unittest.TestCase):
             {"id": "latest", "path": ""}, {"id": "../outside", "path": "versions/../outside/"}
         ]}))
         self.assertTrue(any("invalid version path" in error for error in links.version_errors(self.site)))
+
+    def test_nested_release_tag_and_unsafe_components(self):
+        nested = self.site / "versions" / "V1" / "rc1"
+        nested.mkdir()
+        (nested / "index.html").write_text("<head></head>")
+        manifest = self.site / "versions.json"
+
+        def write_version(version_id):
+            manifest.write_text(json.dumps({"versions": [
+                {"id": "latest", "path": ""},
+                {"id": version_id, "path": f"versions/{version_id}/"},
+            ]}))
+
+        write_version("V1/rc1")
+        self.assertEqual(links.version_errors(self.site), [])
+        for version_id in ("/V1", "V1/", "V1//rc1", "V1/./rc1", "V1/../rc1", r"V1\rc1"):
+            with self.subTest(version_id=version_id):
+                write_version(version_id)
+                self.assertTrue(any("invalid version path" in error
+                                    for error in links.version_errors(self.site)))
+        (self.site / "versions" / "V1" / "escape").symlink_to(self.site, target_is_directory=True)
+        write_version("V1/escape")
+        self.assertTrue(links.version_errors(self.site))
+
+    def test_invalid_base_url_reports_warning_and_continues(self):
+        (self.site / "bad.html").write_text('<base href="http://["><a href="ignored.html">Bad base</a>')
+        (self.site / "index.html").write_text('<a href="missing.html">Missing</a>')
+        pages, _, issues, errors = links.check_site(self.site)
+        self.assertEqual(pages, 3)
+        self.assertEqual(issues, [
+            ("bad.html", "http://[", "invalid local URL"),
+            ("index.html", "missing.html", "missing local target"),
+        ])
+        self.assertEqual(errors, [])
+        script = ROOT / ".github/scripts/docs/check-links.py"
+        for args, expected in (([], 0), (["--strict"], 1)):
+            with self.subTest(args=args):
+                result = subprocess.run([sys.executable, str(script), str(self.site), *args],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, expected, result.stderr)
+                self.assertIn("2 broken links/resources", result.stdout)
+
+    def test_html_named_directory_is_not_read_as_a_page(self):
+        directory = self.site / "examples.html"
+        directory.mkdir()
+        (directory / "index.html").write_text("<head></head>")
+        pages, _, issues, errors = links.check_site(self.site)
+        self.assertEqual(pages, 3)
+        self.assertEqual(issues, [])
+        self.assertEqual(errors, [])
+        docs.postprocess_html(self.site, "latest", self.site, self.site / "version-selector.js")
+        self.assertIn("data-doc-version", (directory / "index.html").read_text())
 
     def test_symlink_target_cannot_escape_site(self):
         with tempfile.TemporaryDirectory() as directory:

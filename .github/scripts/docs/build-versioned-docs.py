@@ -14,6 +14,7 @@ import sys
 import tarfile
 import tempfile
 import zipfile
+import zlib
 
 try:
     from compression.zstd import ZstdError
@@ -70,6 +71,8 @@ def relative_url(page, target):
 
 def postprocess_html(site, version_id, version_root, global_selector):
     for page in sorted(version_root.rglob("*.html")):
+        if not page.is_file():
+            continue
         if version_id == "latest" and "versions" in page.relative_to(site).parts:
             continue
         selector_path = relative_url(page, global_selector)
@@ -178,7 +181,7 @@ def build_archived_site(tag, destination, cache):
                 print(f"Reusing cached documentation for {tag} ({archive_format})")
                 return True
         except ((OSError, ValueError, shutil.ReadError, zipfile.BadZipFile, tarfile.TarError,
-                 RuntimeError, EOFError, NotImplementedError, subprocess.SubprocessError)
+                 RuntimeError, EOFError, NotImplementedError, zlib.error, subprocess.SubprocessError)
                 + ZSTD_ERRORS):
             # Never leave partial cached files mixed with a rebuilt site.
             shutil.rmtree(destination, ignore_errors=True)

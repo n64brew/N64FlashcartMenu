@@ -66,10 +66,12 @@ def version_errors(site):
                 raise ValueError("missing or duplicate version ID")
             ids.add(version_id)
             expected = "" if version_id == "latest" else f"versions/{version_id}/"
-            if path != expected or "/" in version_id or "\\" in version_id or version_id in (".", ".."):
+            if (path != expected or "\\" in version_id
+                    or any(part in ("", ".", "..") for part in version_id.split("/"))):
                 raise ValueError(f"invalid version path: {path!r}")
             target = (site / path / "index.html").resolve()
-            if not target.is_relative_to(site) or not target.is_file():
+            version_directory = site if version_id == "latest" else site / "versions"
+            if not target.is_relative_to(version_directory) or not target.is_file():
                 errors.append(f"Missing version entry point: {path}index.html")
         if "latest" not in ids:
             errors.append("Missing latest version entry")
@@ -82,7 +84,7 @@ def check_site(site):
     site = site.resolve()
     pages = {}
     for path in sorted(site.rglob("*.html")):
-        if not path.resolve().is_relative_to(site):
+        if not path.is_file() or not path.resolve().is_relative_to(site):
             continue
         page = Page()
         page.feed(path.read_text(encoding="utf-8", errors="replace"))
@@ -98,7 +100,11 @@ def check_site(site):
         relative = path.relative_to(site)
         base = SITE_ORIGIN + "/" + quote(relative.as_posix(), safe="/")
         if page.base:
-            base = urljoin(base, page.base)
+            try:
+                base = urljoin(base, page.base)
+            except ValueError:
+                issues.add((str(relative), page.base, "invalid local URL"))
+                continue
         for link in set(page.links):
             try:
                 url = urljoin(base, link.strip())
