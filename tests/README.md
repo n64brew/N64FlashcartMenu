@@ -30,6 +30,7 @@ as `ed64_pro/`.
 ## ROM search
 
 Run `make -f tests/Makefile test-rom-search` and
-`make -f tests/Makefile test-rom-search-sanitize` for matching, keyboard query
-bounds, result-to-browser index mapping, paging, and large-directory tests.
+`make -f tests/Makefile test-rom-search-sanitize` for multi-word matching, keyboard query
+bounds and clearing, preview and result-to-browser index mapping, paging, large directories,
+and search restoration/invalidation tests.
 Both targets are also included in the aggregate host test suites.

@@ -43,9 +43,11 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
 
 Highlight any entry in a normal folder, press **R** to open Options, and choose **Search ROMs in this folder**.
 
-- Use the D-Pad or analog stick to move around the keyboard, **A** to add a character and **R** to erase the last character.
+- Use the D-Pad or analog stick to move around the keyboard, **A** to add a character, **R** to erase the last character and **L/Z** to clear the entire query.
+- The number of matches and the first four matching filenames update as you type. Separate search words with spaces to match them anywhere in the filename, in any order (for example, `USA Mario`).
 - Press **Start** to show the matches. An empty query lists all N64 ROMs currently visible in the folder.
 - Use Up/Down to browse the results (C-Up/C-Down for fast scrolling), then **A** to open the selected ROM through the normal ROM information/loading flow.
 - Press **B** in the results to edit the query, or **L/Z** to cancel the search. **B** on the keyboard returns to the normal browser.
+- Press **B** from ROM information to resume the same search results and selected game, provided the browser list has not changed.
 
-The search uses case-insensitive ASCII filename matching (including the file extension), supports up to 32 characters, and searches only N64 ROMs in the current folder, not subfolders, ZIP contents, other file types, or ROM metadata. Canceling leaves the browser selection unchanged. Selecting a result updates the original browser selection. A directory reload (for example, after a USB file-management command) closes the search to avoid stale results. Search does not modify files or settings.
+The search uses case-insensitive ASCII filename matching (including the file extension), supports up to 32 characters, and searches only N64 ROMs in the current folder, not subfolders, ZIP contents, other file types, or ROM metadata. Canceling leaves the browser selection unchanged. Selecting a result updates the original browser selection. A directory reload (for example, after a USB file-management command or editing a ROM configuration) closes the search, including suspended results, to avoid stale indices. Search does not modify files or settings.

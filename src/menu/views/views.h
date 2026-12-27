@@ -40,6 +40,9 @@ void view_startup_display(menu_t *menu, surface_t *display);
  */
 void view_browser_init(menu_t *menu);
 
+/** @brief Request restoration of a suspended ROM search on normal ROM-info Back. */
+void view_browser_request_rom_search_resume(void);
+
 /**
  * @brief Display the browser view.
  *
