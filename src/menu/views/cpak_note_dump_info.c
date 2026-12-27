@@ -4,7 +4,10 @@
 #include "views.h"
 #include "../sound.h"
 #include "../fonts.h"
+#include "../path.h"
 #include "utils/cpakfs_utils.h"
+#include "utils/cpak_size.h"
+#include "utils/file_position.h"
 
 static char cpak_note_path[255];
 static int16_t controller_selected;
@@ -12,6 +15,7 @@ static char failure_message_note[255];
 static bool start_note_restore;
 
 static bool restore_controller_pak_note(int controller) {
+    if (!cpak_note_path[0]) return false;
     snprintf(failure_message_note, sizeof(failure_message_note), " ");
 
     if (!has_cpak(controller)) {
@@ -67,8 +71,16 @@ static bool restore_controller_pak_note(int controller) {
         return false;
     }
 
-    int size = get_block_size_from_fs_path(cpak_note_path);
-    //debugf("Size in blocks: %d\n", size);
+    // Measure the already-open source, reject empty or partial notes before
+    // creating any destination entry, and reset the source to its start.
+    int size = cpak_block_count(file_measure_and_rewind(fSource), FS_BLOCK_DIVIDER);
+    if (size < 0) {
+        snprintf(failure_message_note, sizeof(failure_message_note),
+                 "Invalid Controller Pak note size or unreadable file!");
+        fclose(fSource);
+        cpakfs_unmount(controller);
+        return false;
+    }
 
     if (size > free_blocks) {
         snprintf(failure_message_note, sizeof(failure_message_note), "Not enough space on Controller Pak in controller %d!\n(Required: %d / Available: %d)", controller + 1, size, free_blocks);
@@ -78,7 +90,14 @@ static bool restore_controller_pak_note(int controller) {
     }
 
 
-    snprintf(filename_note, sizeof(filename_note), "%s%s", CPAK_MOUNT_ARRAY[controller], decoded_title);
+    int name_length = snprintf(filename_note, sizeof(filename_note), "%s%s",
+                               CPAK_MOUNT_ARRAY[controller], decoded_title);
+    if (name_length < 0 || (size_t)name_length >= sizeof(filename_note)) {
+        snprintf(failure_message_note, sizeof(failure_message_note), "Destination note path is too long!");
+        fclose(fSource);
+        cpakfs_unmount(controller);
+        return false;
+    }
     
     //debugf("Dest. filename: %s\n", filename_note);
 
@@ -91,7 +110,12 @@ static bool restore_controller_pak_note(int controller) {
                                             unique_full, sizeof unique_full,
                                             file_exists_full) == 0)
         {
-            snprintf(filename_note, sizeof(filename_note), "%s", unique_full);
+            if (!path_copy_checked(filename_note, sizeof(filename_note), unique_full)) {
+                snprintf(failure_message_note, sizeof(failure_message_note), "Destination note path is too long!");
+                fclose(fSource);
+                cpakfs_unmount(controller);
+                return false;
+            }
             //debugf("File exists, new name picked: %s\n", filename_note);
         } else {
             cpakfs_unmount(controller);
@@ -152,7 +176,7 @@ static void process (menu_t *menu) {
     } else if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
         menu->next_mode = MENU_MODE_BROWSER;
-    } else if (menu->actions.enter) {
+    } else if (menu->actions.enter && cpak_note_path[0]) {
         sound_play_effect(SFX_ENTER);
         start_note_restore = true;
     }
@@ -192,13 +216,17 @@ static void draw (menu_t *menu, surface_t *d) {
     );
 
     
-    ui_components_messagebox_draw(
-        "Do you want to restore this note dump to the Controller Pak?\n\n"
-        "Controller selected: %d\n\n"
-        "A: Yes  B: No \n"
-        "<- / ->: Change controller",
-        controller_selected + 1
-    );
+    if (!cpak_note_path[0]) {
+        ui_components_messagebox_draw("Cannot restore this file.\n\nB: Back");
+    } else {
+        ui_components_messagebox_draw(
+            "Do you want to restore this note dump to the Controller Pak?\n\n"
+            "Controller selected: %d\n\n"
+            "A: Yes  B: No \n"
+            "<- / ->: Change controller",
+            controller_selected + 1
+        );
+    }
 
     if (start_note_restore) {
         rdpq_detach_show();
@@ -217,9 +245,13 @@ void view_controller_pak_note_dump_info_init (menu_t *menu) {
 
     path_t *path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
 
-    snprintf(cpak_note_path, sizeof(cpak_note_path), "%s", path_get(path));
     start_note_restore = false;
-    snprintf(failure_message_note, sizeof(failure_message_note), " ");
+    if (!path_copy_checked(cpak_note_path, sizeof(cpak_note_path), path_get(path)) || !cpak_note_path[0]) {
+        snprintf(failure_message_note, sizeof(failure_message_note),
+                 "Source path is invalid or too long to restore!");
+    } else {
+        snprintf(failure_message_note, sizeof(failure_message_note), " ");
+    }
 
     path_free(path);
 

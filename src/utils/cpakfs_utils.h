@@ -58,7 +58,7 @@ extern const char * const CPAK_MOUNT_ARRAY[4];
  * @brief Get the block size from a Controller Pak file system path.
  *
  * @param filename_cpak The Controller Pak file path.
- * @return The block size, or -1 on error.
+ * @return The number of whole blocks, or -1 on error or invalid size.
  */
 int get_block_size_from_fs_path(const char *filename_cpak);
 

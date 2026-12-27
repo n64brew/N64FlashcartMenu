@@ -12,6 +12,7 @@
 #include "../zip_entry_count.h"
 #include "utils/fs.h"
 #include "views.h"
+#include "../text_format.h"
 #include "../sound.h"
 
 static const char *archive_extensions[] = { "zip", NULL };
@@ -725,6 +726,7 @@ static void process (menu_t *menu) {
 }
 
 static void draw (menu_t *menu, surface_t *d) {
+    char datetime[MENU_DATETIME_CAPACITY];
     rdpq_attach(d, NULL);
 
     ui_components_background_draw();
@@ -785,7 +787,7 @@ static void draw (menu_t *menu, surface_t *d) {
             ALIGN_CENTER, VALIGN_TOP,
             "C-▼/▲ Fast Scroll | ◀ Tabs ▶ \n"
             "%s",
-            ctime(&menu->current_time)
+            menu_format_datetime(datetime, sizeof(datetime), menu->current_time)
         );
     } else {
         ui_components_actions_bar_text_draw(

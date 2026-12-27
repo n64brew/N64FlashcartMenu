@@ -4,7 +4,10 @@
 #include "views.h"
 #include "../sound.h"
 #include "../fonts.h"
+#include "../path.h"
 #include "utils/cpakfs_utils.h"
+#include "utils/cpak_size.h"
+#include "utils/file_position.h"
 
 
 static char cpak_path[255];
@@ -15,6 +18,7 @@ static bool start_complete_restore;
 #define CONTROLLERPAK_BANK_SIZE 32768
 
 static bool restore_controller_pak(int controller) {
+    if (!cpak_path[0]) return false;
     snprintf(failure_message, sizeof(failure_message), " ");
 
     if (!has_cpak(controller)) {
@@ -37,22 +41,14 @@ static bool restore_controller_pak(int controller) {
         return false;
     }
 
-    if (fseek(fp, 0, SEEK_END) != 0) {
-        snprintf(failure_message, sizeof(failure_message), "Seek failed!");
+    long filesize = file_measure_and_rewind(fp);
+    int total_banks = cpak_block_count(filesize, CONTROLLERPAK_BANK_SIZE);
+    if (total_banks < 0) {
+        snprintf(failure_message, sizeof(failure_message), "Invalid dump size or unreadable file!");
         fclose(fp);
         free(data);
         return false;
     }
-    long filesize = ftell(fp);
-    if (filesize < 0) {
-        snprintf(failure_message, sizeof(failure_message), "ftell failed!");
-        fclose(fp);
-        free(data);
-        return false;
-    }
-    rewind(fp);
-
-    int total_banks = (int)((filesize + CONTROLLERPAK_BANK_SIZE - 1) / CONTROLLERPAK_BANK_SIZE);
 
     int banks_on_device = cpak_probe_banks(controller);
     if (banks_on_device < 1) {
@@ -113,7 +109,7 @@ static void process (menu_t *menu) {
     } else if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
         menu->next_mode = MENU_MODE_BROWSER;
-    } else if (menu->actions.enter) {
+    } else if (menu->actions.enter && cpak_path[0]) {
         sound_play_effect(SFX_ENTER);
         start_complete_restore = true;
     }
@@ -149,13 +145,17 @@ static void draw (menu_t *menu, surface_t *d) {
     );
 
     
-    ui_components_messagebox_draw(
-        "Do you want to restore this dump to the Controller Pak?\n\n"
-        "Controller selected: %d\n\n"
-        "A: Yes  B: No \n"
-        "◀ Change controller ▶",
-        controller_selected + 1
-    );
+    if (!cpak_path[0]) {
+        ui_components_messagebox_draw("Cannot restore this file.\n\nB: Back");
+    } else {
+        ui_components_messagebox_draw(
+            "Do you want to restore this dump to the Controller Pak?\n\n"
+            "Controller selected: %d\n\n"
+            "A: Yes  B: No \n"
+            "◀ Change controller ▶",
+            controller_selected + 1
+        );
+    }
 
     if (start_complete_restore) {
         ui_components_loader_draw(0, "Writing Controller Pak...");
@@ -175,9 +175,13 @@ void view_controller_pak_dump_info_init (menu_t *menu) {
 
     path_t *path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
 
-    snprintf(cpak_path, sizeof(cpak_path), "%s", path_get(path));
     start_complete_restore = false;
-    snprintf(failure_message, sizeof(failure_message), " ");
+    if (!path_copy_checked(cpak_path, sizeof(cpak_path), path_get(path)) || !cpak_path[0]) {
+        snprintf(failure_message, sizeof(failure_message),
+                 "Source path is invalid or too long to restore!");
+    } else {
+        snprintf(failure_message, sizeof(failure_message), " ");
+    }
 
     path_free(path);
 }

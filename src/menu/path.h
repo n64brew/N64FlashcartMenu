@@ -150,4 +150,7 @@ bool path_has_value(path_t *path);
  */
 bool path_are_match(path_t *left, path_t *right);
 
+/** Copy a complete path, or clear the destination and return false on truncation. */
+bool path_copy_checked(char *destination, size_t capacity, const char *source);
+
 #endif // PATH_H__

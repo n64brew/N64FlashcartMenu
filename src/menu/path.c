@@ -178,7 +178,8 @@ void path_pop (path_t *path) {
  * @param string String to push to the path.
  */
 void path_push (path_t *path, char *string) {
-    if (path->buffer[strlen(path->buffer) - 1] != '/') {
+    size_t length = strlen(path->buffer);
+    if (length == 0 || path->buffer[length - 1] != '/') {
         path_append(path, "/");
     }
     if (string[0] == '/') {
@@ -272,4 +273,19 @@ bool path_are_match(path_t *left, path_t *right) {
     } else {
         return false;
     }
+}
+/** Copy a complete path, or clear the destination if it cannot fit. */
+bool path_copy_checked(char *destination, size_t capacity, const char *source) {
+    if (!destination || !capacity) return false;
+    if (!source) {
+        destination[0] = '\0';
+        return false;
+    }
+    size_t length = strnlen(source, capacity);
+    if (length == capacity) {
+        destination[0] = '\0';
+        return false;
+    }
+    memmove(destination, source, length + 1);
+    return true;
 }

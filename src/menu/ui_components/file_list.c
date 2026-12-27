@@ -11,6 +11,7 @@
 
 #include "../ui_components.h"
 #include "../fonts.h"
+#include "../text_format.h"
 #include "constants.h"
 
 /**
@@ -88,29 +89,6 @@ void ui_components_file_list_free(void) {
     file_list_ticker_name = NULL;
     file_list_ticker_selected = -1;
     file_list_ticker_widths_valid = false;
-}
-
-/**
- * @brief Format the file size into a human-readable string.
- *
- * @param buffer Buffer to store the formatted string.
- * @param size Size of the file in bytes.
- * @return Number of characters written to the buffer.
- */
-static int format_file_size(char *buffer, int64_t size) {
-    if (size < 0) {
-        return sprintf(buffer, "unknown");
-    } else if (size == 0) {
-        return sprintf(buffer, "empty");
-    } else if (size < 8 * 1024) {
-        return sprintf(buffer, "%lld B", size);
-    } else if (size < 4 * 1024 * 1024) {
-        return sprintf(buffer, "%lld kB", size / 1024);
-    } else if (size < 1 * 1024 * 1024 * 1024) {
-        return sprintf(buffer, "%lld MB", size / 1024 / 1024);
-    } else {
-        return sprintf(buffer, "%lld GB", size / 1024 / 1024 / 1024);
-    }
 }
 
 /**
@@ -417,7 +395,12 @@ void ui_components_file_list_draw(
 
                 if (entry->type != ENTRY_TYPE_DIR) {
                     // TODO: add option to use font icons instead of file sizes.
-                    rdpq_paragraph_builder_span(file_size, format_file_size(file_size, entry->size));
+                    int length = menu_format_file_size(file_size, sizeof(file_size), entry->size);
+                    if (length >= 0) {
+                        rdpq_paragraph_builder_span(file_size, length);
+                    } else {
+                        rdpq_paragraph_builder_span("unknown", sizeof("unknown") - 1);
+                    }
                 }
                 else {
                     rdpq_paragraph_builder_span(directory_icon, 5);

@@ -38,13 +38,15 @@ typedef struct {
  *
  * Tries ID3v2 first (from the beginning of the file), then falls back
  * to ID3v1 (last 128 bytes). The file position is restored afterward.
- * Any parsing failure results in zeroed metadata, never a crash.
+ * Missing or malformed tags are not I/O errors. On a read/positioning failure
+ * metadata is cleared and the caller must not assume the stream position is valid.
  *
  * @param f         Open file handle (must be seekable).
  * @param file_size Total file size in bytes.
  * @param meta      Output metadata struct (zeroed on entry).
  * @param flags     Bitmask of ID3_FLAG_* options. Pass 0 for text-only parsing.
+ * @return true if the read and position restoration succeeded, false on I/O failure.
  */
-void id3_parse(FILE *f, size_t file_size, id3_metadata_t *meta, int flags);
+bool id3_parse(FILE *f, size_t file_size, id3_metadata_t *meta, int flags);
 
 #endif /* ID3_PARSER_H__ */

@@ -52,7 +52,7 @@ typedef struct {
  * @return int The character read, or -1 if no character is available.
  */
 static int usb_comm_get_char (void) {
-    char c;
+    unsigned char c;
 
     if (USBHEADER_GETSIZE(usb_poll()) <= 0) {
         return -1;
@@ -64,34 +64,43 @@ static int usb_comm_get_char (void) {
 }
 
 /**
- * @brief Read a string from the USB input.
- * 
- * @param string Buffer to store the string.
- * @param length Maximum length of the string.
- * @param end Character indicating the end of the string.
- * @return true if the string was read successfully, false otherwise.
+ * @brief Read a string from USB. On error the output remains NUL-terminated.
+ * @param allow_nul Allow NUL as an alternate delimiter for command IDs only.
+ * @return true on error, false on success.
  */
-static bool usb_comm_read_string (char *string, int length, char end) {
-    for (int i = 0; i < length; i++) {
+static bool usb_comm_read_token(char *string, size_t capacity, char end, bool allow_nul) {
+    if (!capacity) return true;
+    for (size_t i = 0; i < capacity; i++) {
         int c = usb_comm_get_char();
-
-        if (c < 0) {
-            return true;
-        }
-
-        string[i] = (char) (c);
-
-        if (c == '\0' || c == end) {
+        if (c == end || (allow_nul && c == '\0')) {
             string[i] = '\0';
-            break;
+            return false;
         }
-
-        if (i == (length - 1)) {
+        if (c < 0 || c == '\0' || i == capacity - 1) {
+            string[i] = '\0';
             return true;
         }
+        string[i] = (char)c;
     }
+    return true;
+}
 
-    return false;
+static bool usb_comm_read_string(char *string, size_t capacity, char end) {
+    return usb_comm_read_token(string, capacity, end, false);
+}
+
+/** @brief Parse an unsigned decimal without signs, spaces or overflow. */
+static bool usb_comm_parse_number(const char *text, uint64_t *value) {
+    if (!*text) return false;
+    uint64_t number = 0;
+    for (; *text; text++) {
+        if (*text < '0' || *text > '9') return false;
+        unsigned digit = (unsigned)(*text - '0');
+        if (number > (UINT64_MAX - digit) / 10) return false;
+        number = number * 10 + digit;
+    }
+    *value = number;
+    return true;
 }
 
 /**
@@ -133,7 +142,7 @@ static void command_receive_file (menu_t *menu) {
     uint8_t data[8192];
     char length[8];
 
-    if (usb_comm_read_string(buffer, sizeof(buffer), ' ')) {
+    if (usb_comm_read_token(buffer, sizeof(buffer), ' ', true) || !buffer[0]) {
         return usb_comm_send_error("Invalid path argument\n");
     }
 
@@ -145,8 +154,23 @@ static void command_receive_file (menu_t *menu) {
         return usb_comm_send_error("Invalid file length argument\n");
     }
 
-    path_t *path = path_init(menu->storage_prefix, buffer);
+    // Validate the declared length and the available packet bytes before
+    // opening the destination: a malformed length or short packet must not truncate it.
+    uint64_t declared_length;
+    if (!usb_comm_parse_number(length, &declared_length)) {
+        return usb_comm_send_error("Invalid file length argument\n");
+    }
+    if (declared_length > MAX_FILE_SIZE) {
+        return usb_comm_send_error("File size too big\n");
+    }
+    if ((uint64_t)USBHEADER_GETSIZE(usb_poll()) < declared_length + 1) {
+        return usb_comm_send_error("Incomplete file data\n");
+    }
+    if (menu->browser.archive) {
+        return usb_comm_send_error("Cannot write while an archive is open\n");
+    }
 
+    path_t *path = path_init(menu->storage_prefix, buffer);
     if ((f = fopen(path_get(path), "wb")) == NULL) {
         path_free(path);
         return usb_comm_send_error("Couldn't create file\n");
@@ -154,15 +178,11 @@ static void command_receive_file (menu_t *menu) {
     setbuf(f, NULL);
     path_free(path);
 
-    int remaining = atoi(length);
-
-    if (remaining > MAX_FILE_SIZE) {
-        return usb_comm_send_error("File size too big\n");
-    }
+    size_t remaining = (size_t)declared_length;
 
     while (remaining > 0) {
-        int block_size = MIN(remaining, sizeof(data));
-        usb_read(data, block_size);
+        size_t block_size = MIN(remaining, sizeof(data));
+        usb_read(data, (int)block_size);
         if (fwrite(data, 1, block_size, f) != block_size) {
             fclose(f);
             return usb_comm_send_error("Couldn't write all required data to the file\n");
@@ -190,8 +210,12 @@ static char request[MAX_REQUEST_LENGTH];
 static void usb_comm_send_result (FRESULT result) {
     char message[MAX_REQUEST_LENGTH + 32];
     int length = (result == FR_OK)
-        ? sprintf(message, "%s:ok\n", request)
-        : sprintf(message, "%s:error:%d\n", request, (int) (result));
+        ? snprintf(message, sizeof(message), "%s:ok\n", request)
+        : snprintf(message, sizeof(message), "%s:error:%d\n", request, (int)result);
+    if (length < 0 || (size_t)length >= sizeof(message)) {
+        usb_comm_send_error("Couldn't format command result\n");
+        return;
+    }
     usb_purge();
     usb_write(DATATYPE_TEXT, message, length);
 }
@@ -204,34 +228,30 @@ static void usb_comm_send_result (FRESULT result) {
  */
 static bool usb_comm_read_number (uint64_t *value) {
     char buffer[24];
-    char *end;
-
-    if (usb_comm_read_string(buffer, sizeof(buffer), ' ') || (buffer[0] == '\0')) {
-        return true;
-    }
-
-    *value = strtoull(buffer, &end, 10);
-
-    return (*end != '\0');
+    return usb_comm_read_string(buffer, sizeof(buffer), ' ') ||
+        !usb_comm_parse_number(buffer, value);
 }
 
 /**
  * @brief Format a directory entry as "attributes size date time name".
  *
  * @param buffer Buffer to store the line.
+ * @param capacity Buffer capacity including the terminator.
  * @param info FatFs file information.
- * @return int Length of the line.
+ * @return Length of the line, or -1 on truncation/invalid name.
  */
-static int format_entry (char *buffer, FILINFO *info) {
-    return sprintf(
-        buffer,
+static int format_entry(char *buffer, size_t capacity, const FILINFO *info) {
+    if (!capacity || !memchr(info->fname, '\0', sizeof(info->fname))) return -1;
+    int length = snprintf(
+        buffer, capacity,
         "%u %llu %u %u %s\n",
-        info->fattrib,
-        (unsigned long long) (info->fsize),
-        info->fdate,
-        info->ftime,
+        (unsigned)info->fattrib,
+        (unsigned long long)info->fsize,
+        (unsigned)info->fdate,
+        (unsigned)info->ftime,
         info->fname
     );
+    return length < 0 || (size_t)length >= capacity ? -1 : length;
 }
 
 /**
@@ -244,7 +264,7 @@ static int format_entry (char *buffer, FILINFO *info) {
 static void command_list_dir (menu_t *menu) {
     char path[MAX_PATH_LENGTH];
     char data[DATA_CHUNK_SIZE];
-    int length = 0;
+    size_t length = 0;
     DIR dir;
     FILINFO info;
 
@@ -259,19 +279,25 @@ static void command_list_dir (menu_t *menu) {
     }
 
     while (((result = f_readdir(&dir, &info)) == FR_OK) && (info.fname[0] != '\0')) {
-        if (length > (sizeof(data) - sizeof(info.fname) - 64)) {
-            if (usb_write(DATATYPE_RAWBINARY, data, length) != 1) {
+        if (length && sizeof(data) - length < sizeof(info.fname) + 64) {
+            if (usb_write(DATATYPE_RAWBINARY, data, (int)length) != 1) {
                 f_closedir(&dir);
                 return;
             }
             length = 0;
         }
-        length += format_entry(data + length, &info);
+        int written = format_entry(data + length, sizeof(data) - length, &info);
+        if (written < 0) {
+            result = FR_INT_ERR;
+            break;
+        }
+        length += (size_t)written;
     }
 
-    f_closedir(&dir);
+    FRESULT close_result = f_closedir(&dir);
+    if (result == FR_OK) result = close_result;
 
-    if ((result == FR_OK) && (length > 0) && (usb_write(DATATYPE_RAWBINARY, data, length) != 1)) {
+    if ((result == FR_OK) && (length > 0) && (usb_write(DATATYPE_RAWBINARY, data, (int)length) != 1)) {
         return;
     }
 
@@ -296,8 +322,13 @@ static void command_stat (menu_t *menu) {
     usb_purge();
 
     FRESULT result = f_stat(path, &info);
-    if ((result == FR_OK) && (usb_write(DATATYPE_RAWBINARY, data, format_entry(data, &info)) != 1)) {
-        return;
+    if (result == FR_OK) {
+        int length = format_entry(data, sizeof(data), &info);
+        if (length < 0) {
+            result = FR_INT_ERR;
+        } else if (usb_write(DATATYPE_RAWBINARY, data, (int)length) != 1) {
+            return;
+        }
     }
 
     usb_comm_send_result(result);
@@ -317,7 +348,8 @@ static void command_send_file (menu_t *menu) {
     uint64_t remaining;
     FIL file;
 
-    if (usb_comm_read_number(&offset) || usb_comm_read_number(&remaining)) {
+    if (usb_comm_read_number(&offset) || usb_comm_read_number(&remaining) ||
+        (uint64_t)(FSIZE_t)offset != offset) {
         return usb_comm_send_result(FR_INVALID_PARAMETER);
     }
     if (usb_comm_read_string(path, sizeof(path), '\0')) {
@@ -346,9 +378,9 @@ static void command_send_file (menu_t *menu) {
         remaining -= bytes_read;
     }
 
-    f_close(&file);
+    FRESULT close_result = f_close(&file);
 
-    usb_comm_send_result(result);
+    usb_comm_send_result((result == FR_OK) ? close_result : result);
 }
 
 /**
@@ -364,7 +396,7 @@ static void command_put_file (menu_t *menu) {
     uint64_t offset;
     FIL file;
 
-    if (usb_comm_read_number(&offset)) {
+    if (usb_comm_read_number(&offset) || (uint64_t)(FSIZE_t)offset != offset) {
         return usb_comm_send_result(FR_INVALID_PARAMETER);
     }
     if (usb_comm_read_string(path, sizeof(path), '\0')) {
@@ -377,7 +409,10 @@ static void command_put_file (menu_t *menu) {
     }
 
     // The rest of the packet is the data. Offset 0 starts a new file, anything else continues one.
-    int remaining = USBHEADER_GETSIZE(usb_poll());
+    size_t remaining = USBHEADER_GETSIZE(usb_poll());
+    if ((uint64_t)remaining > (uint64_t)((FSIZE_t)-1) - offset) {
+        return usb_comm_send_result(FR_INVALID_PARAMETER);
+    }
 
     FRESULT result = f_open(&file, path, FA_WRITE | ((offset == 0) ? FA_CREATE_ALWAYS : FA_OPEN_EXISTING));
     if (result != FR_OK) {
@@ -444,12 +479,14 @@ static FRESULT delete_tree (char *path, int depth) {
     size_t length = strlen(path);
 
     while (((result = f_readdir(&dir, &info)) == FR_OK) && (info.fname[0] != '\0')) {
-        if ((length + strlen(info.fname) + 2) > MAX_PATH_LENGTH) {
+        size_t name_length = strnlen(info.fname, sizeof(info.fname));
+        if (name_length == sizeof(info.fname) ||
+            (length + name_length + 2) > MAX_PATH_LENGTH) {
             result = FR_INVALID_NAME;
             break;
         }
         path[length] = '/';
-        strcpy(path + length + 1, info.fname);
+        memcpy(path + length + 1, info.fname, name_length + 1);
         result = delete_tree(path, depth + 1);
         path[length] = '\0';
         if (result != FR_OK) {
@@ -530,15 +567,20 @@ static void command_free_space (menu_t *menu) {
     usb_purge();
 
     FRESULT result = f_getfree("", &free_clusters, &fs);
+    if (result == FR_OK && (!fs || fs->n_fatent < 2 || free_clusters > fs->n_fatent - 2)) {
+        result = FR_INT_ERR;
+    }
     if (result == FR_OK) {
         uint64_t cluster_size = (uint64_t) (fs->csize) * FF_MAX_SS;
-        int length = sprintf(
-            data,
+        int length = snprintf(
+            data, sizeof(data),
             "%llu %llu\n",
             (unsigned long long) ((fs->n_fatent - 2) * cluster_size),
             (unsigned long long) (free_clusters * cluster_size)
         );
-        if (usb_write(DATATYPE_RAWBINARY, data, length) != 1) {
+        if (length < 0 || (size_t)length >= sizeof(data)) {
+            result = FR_INT_ERR;
+        } else if (usb_write(DATATYPE_RAWBINARY, data, (int)length) != 1) {
             return;
         }
     }
@@ -574,7 +616,7 @@ void usb_comm_poll (menu_t *menu) {
     }
 
     if (USBHEADER_GETSIZE(header) > 0) {
-        if (usb_comm_read_string(request, sizeof(request), ' ')) {
+        if (usb_comm_read_token(request, sizeof(request), ' ', true)) {
             usb_comm_send_error("Command id too long\n");
         } else {
             usb_comm_command_t *cmd = commands;
