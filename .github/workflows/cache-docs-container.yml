@@ -1,0 +1,40 @@
+name: Cache documentation container
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.devcontainer/doc-builder/**'
+      - '.github/workflows/cache-docs-container.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: docs-container-cache
+  cancel-in-progress: true
+
+jobs:
+  cache-docs-container:
+    # Only the canonical repository and trusted main branch publish a cache.
+    if: github.repository == 'n64brew/N64FlashcartMenu' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish documentation build container cache
+        uses: devcontainers/ci@v0.3
+        with:
+          configFile: .devcontainer/doc-builder/devcontainer.json
+          imageName: ghcr.io/n64brew/n64flashcartmenu-docbuilder-devcontainer
+          cacheFrom: ghcr.io/n64brew/n64flashcartmenu-docbuilder-devcontainer
+          push: always

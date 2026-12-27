@@ -8,9 +8,15 @@ on:
       - created
   workflow_dispatch:
 
+# Cancel superseded PR/feature-branch checks, never release/main/develop runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || (github.event_name == 'push' && github.ref_type == 'branch' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop' && github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop') }}
+
 jobs:
   build-menu:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
       packages: write
@@ -18,20 +24,46 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: recursive
+          fetch-depth: 2
           persist-credentials: false
 
+      - name: Select CI checks
+        id: plan
+        run: python3 .github/scripts/ci/plan.py
+
+      - name: Test CI helpers
+        run: python3 -W error::DeprecationWarning -m unittest discover -s tests -p 'test_ci_helpers.py'
+
+      - name: Initialize submodules
+        if: steps.plan.outputs.host != 'false' || steps.plan.outputs.rom != 'false'
+        run: git submodule update --init --recursive --depth 1
+
       - name: Run host tests
-        run: make -f tests/Makefile test test-sanitize
+        id: host-tests
+        if: steps.plan.outputs.host != 'false'
+        run: |
+          start=$(date +%s)
+          status=0
+          make -f tests/Makefile test test-sanitize || status=$?
+          echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
+          exit "$status"
 
       - name: Login to GitHub Container Registry
+        if: steps.plan.outputs.rom != 'false'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Record ROM container start
+        id: rom-start
+        if: steps.plan.outputs.rom != 'false'
+        run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
+
       - name: Build N64FlashcartMenu ROM
+        id: rom-build
+        if: steps.plan.outputs.rom != 'false'
         uses: devcontainers/ci@v0.3
         with:
           imageName: ghcr.io/n64brew/n64flashcartmenu-ci-devcontainer
@@ -40,40 +72,62 @@ jobs:
           push: ${{ github.repository_owner == 'n64brew' && 'filter' || 'never' }}
           refFilterForPush: refs/heads/main
           runCmd: |
-            make all -j
+            set -e
+            start=$(date +%s)
+            echo "started=$start" >> "$GITHUB_OUTPUT"
+            status=0
+            make all -j || status=$?
+            echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
+            exit "$status"
         env:
           FLAGS: -DNDEBUG
 
+      - name: Validate artifacts and generate checksums
+        id: artifacts
+        if: steps.plan.outputs.rom != 'false'
+        run: python3 .github/scripts/ci/validate_artifacts.py
+
       - name: Upload artifact (Standard ROM)
+        if: steps.plan.outputs.rom != 'false'
         uses: actions/upload-artifact@v7
         with:
+          if-no-files-found: error
           name: N64FlashcartMenu
           path: |
             ./output/N64FlashcartMenu.n64
             ./output/menu.n64
             ./build/N64FlashcartMenu.elf
+            ./output/SHA256SUMS
 
       - name: Upload artifact (64drive version)
+        if: steps.plan.outputs.rom != 'false'
         uses: actions/upload-artifact@v7
         with:
+          if-no-files-found: error
           name: 64drive
           path: ./output/menu.bin
 
       - name: Upload artifact (ED64 version)
+        if: steps.plan.outputs.rom != 'false'
         uses: actions/upload-artifact@v7
         with:
+          if-no-files-found: error
           name: ED64
           path: ./output/OS64.v64
 
       - name: Upload artifact (ED64P version)
+        if: steps.plan.outputs.rom != 'false'
         uses: actions/upload-artifact@v7
         with:
+          if-no-files-found: error
           name: ED64P
           path: ./output/OS64P.v64
 
       - name: Upload artifact (SC64 version)
+        if: steps.plan.outputs.rom != 'false'
         uses: actions/upload-artifact@v7
         with:
+          if-no-files-found: error
           name: SC64
           path: ./output/sc64menu.n64
 
@@ -113,3 +167,38 @@ jobs:
             ./output/menu.n64
             ./output/sc64menu.n64
         continue-on-error: true
+
+      - name: Build summary
+        if: always()
+        env:
+          HOST_RESULT: ${{ steps.host-tests.outcome }}
+          ROM_RESULT: ${{ steps.rom-build.outcome }}
+          ARTIFACT_RESULT: ${{ steps.artifacts.outcome }}
+          HOST_SELECTED: ${{ steps.plan.outputs.host }}
+          ROM_SELECTED: ${{ steps.plan.outputs.rom }}
+          HOST_SECONDS: ${{ steps.host-tests.outputs.seconds }}
+          ROM_CONTAINER_START: ${{ steps.rom-start.outputs.epoch }}
+          ROM_COMMAND_START: ${{ steps.rom-build.outputs.started }}
+          ROM_SECONDS: ${{ steps.rom-build.outputs.seconds }}
+        run: |
+          if [[ "$HOST_SELECTED" == false ]]; then
+            HOST_RESULT="skipped (no relevant PR changes)"
+          fi
+          if [[ "$ROM_SELECTED" == false ]]; then
+            ROM_RESULT="skipped (no relevant PR changes)"
+            ARTIFACT_RESULT="$ROM_RESULT"
+          fi
+          setup="—"
+          if [[ "$ROM_CONTAINER_START" =~ ^[0-9]+$ && "$ROM_COMMAND_START" =~ ^[0-9]+$ ]] &&
+             (( ROM_COMMAND_START >= ROM_CONTAINER_START )); then
+            setup="$((ROM_COMMAND_START - ROM_CONTAINER_START)) s"
+          fi
+          {
+            echo "### CI results and timings"
+            echo "| Check | Result | Duration |"
+            echo "| --- | --- | --- |"
+            echo "| Host tests | $HOST_RESULT | ${HOST_SECONDS:+${HOST_SECONDS} s} |"
+            echo "| ROM container preparation | | $setup |"
+            echo "| N64 ROM compilation | $ROM_RESULT | ${ROM_SECONDS:+${ROM_SECONDS} s} |"
+            echo "| Artifact validation | $ARTIFACT_RESULT | — |"
+          } >> "$GITHUB_STEP_SUMMARY"

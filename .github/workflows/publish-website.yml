@@ -16,40 +16,130 @@ permissions:
   actions: read
   contents: read
 
-# Allow only one concurrent deployment, skipping runs queued between the run in-progress and latest queued.
-# However, do NOT cancel in-progress runs as we want to allow these production deployments to complete.
+# Keep production deployments serialized and independent of PR checks.
 concurrency:
-  group: "pages"
-  cancel-in-progress: false
-  
+  group: ${{ github.event_name == 'pull_request' && format('docs-pr-{0}', github.event.pull_request.number) || ((github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop-docs' || github.event_name == 'release') && 'pages') || format('docs-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/develop') }}
+
 jobs:
   docs-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOCS_CACHE_ENABLED: ${{ github.repository == 'n64brew/N64FlashcartMenu' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop-docs' || github.event_name == 'release') && 'true' || 'false' }}
 
     steps:
     - name: Checkout
       uses: actions/checkout@v7
       with:
-        fetch-depth: 0
+        fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
         persist-credentials: false
         ref: ${{ github.event_name == 'release' && 'main' || github.ref }}
 
+    - name: Select CI checks
+      id: plan
+      run: python3 .github/scripts/ci/plan.py
+
+    - name: Restore historical documentation cache
+      id: archive-cache
+      if: env.DOCS_CACHE_ENABLED == 'true'
+      continue-on-error: true
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: .git/n64-docs-cache
+        key: docs-archive-v1-${{ runner.os }}-${{ hashFiles('.devcontainer/doc-builder/**', '.github/scripts/docs/build-versioned-docs.py') }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          docs-archive-v1-${{ runner.os }}-${{ hashFiles('.devcontainer/doc-builder/**', '.github/scripts/docs/build-versioned-docs.py') }}-
+
+    - name: Record documentation container start
+      id: docs-start
+      if: steps.plan.outputs.docs != 'false'
+      run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
+
     - name: Build documentation site
+      id: docs
+      if: steps.plan.outputs.docs != 'false'
       uses: devcontainers/ci@v0.3
       with:
         configFile: .devcontainer/doc-builder/devcontainer.json
+        cacheFrom: ghcr.io/n64brew/n64flashcartmenu-docbuilder-devcontainer
         push: 'never'
         env: |
           DOCS_RELEASE_ARGS
+          DOCS_ARCHIVE_CACHE
         runCmd: |
-          python3 .github/scripts/docs/build-versioned-docs.py $DOCS_RELEASE_ARGS
+          set -e
+          start=$(date +%s)
+          echo "started=$start" >> "$GITHUB_OUTPUT"
+          status=0
+          python3 .github/scripts/docs/build-versioned-docs.py ${DOCS_RELEASE_ARGS:+"$DOCS_RELEASE_ARGS"} || status=$?
+          echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
+          exit "$status"
       env:
         DOCS_RELEASE_ARGS: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop-docs' || github.event_name == 'release') && '--with-releases' || '' }}
+        DOCS_ARCHIVE_CACHE: ${{ env.DOCS_CACHE_ENABLED == 'true' && '.git/n64-docs-cache' || '' }}
+
+    - name: Validate generated documentation links
+      if: steps.plan.outputs.docs != 'false'
+      run: python3 .github/scripts/docs/check-links.py _site
+
+    - name: Check historical documentation cache updates
+      id: cache-updates
+      if: env.DOCS_CACHE_ENABLED == 'true'
+      run: |
+        if test -f .git/n64-docs-cache-changed; then
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Save historical documentation cache
+      if: steps.cache-updates.outputs.changed == 'true' && steps.archive-cache.outputs.cache-primary-key != ''
+      continue-on-error: true
+      uses: actions/cache/save@v6.1.0
+      with:
+        path: .git/n64-docs-cache
+        key: ${{ steps.archive-cache.outputs.cache-primary-key }}
 
     - name: Upload artifact
+      if: steps.plan.outputs.docs != 'false'
       uses: actions/upload-pages-artifact@v5
       with:
         path: '_site'
+
+    - name: Documentation summary
+      if: always()
+      env:
+        DOCS_RESULT: ${{ steps.docs.outcome }}
+        DOCS_SELECTED: ${{ steps.plan.outputs.docs }}
+        DOCS_CONTAINER_START: ${{ steps.docs-start.outputs.epoch }}
+        DOCS_COMMAND_START: ${{ steps.docs.outputs.started }}
+        DOCS_SECONDS: ${{ steps.docs.outputs.seconds }}
+        CACHE_STATUS: ${{ steps.docs.outputs.historical_cache_status }}
+        CACHE_HITS: ${{ steps.docs.outputs.historical_cache_hits }}
+        CACHE_MISSES: ${{ steps.docs.outputs.historical_cache_misses }}
+        HISTORICAL_REBUILT: ${{ steps.docs.outputs.historical_rebuilt }}
+      run: |
+        if [[ "$DOCS_SELECTED" == false ]]; then
+          DOCS_RESULT="skipped (no relevant PR changes)"
+        fi
+        setup="—"
+        if [[ "$DOCS_CONTAINER_START" =~ ^[0-9]+$ && "$DOCS_COMMAND_START" =~ ^[0-9]+$ ]] &&
+           (( DOCS_COMMAND_START >= DOCS_CONTAINER_START )); then
+          setup="$((DOCS_COMMAND_START - DOCS_CONTAINER_START)) s"
+        fi
+        {
+          echo "### Documentation results and timings"
+          echo "| Check | Result | Duration |"
+          echo "| --- | --- | --- |"
+          echo "| Container preparation | | $setup |"
+          echo "| Documentation generation | $DOCS_RESULT | ${DOCS_SECONDS:+${DOCS_SECONDS} s} |"
+          if [[ -n "$CACHE_STATUS" ]]; then
+            echo ""
+            echo "Historical documentation cache: $CACHE_STATUS"
+            echo "- Hits: $CACHE_HITS"
+            echo "- Misses: $CACHE_MISSES"
+            echo "- Historical versions rebuilt: $HISTORICAL_REBUILT"
+          fi
+        } >> "$GITHUB_STEP_SUMMARY"
 
   deploy-pages:
     needs: docs-build
@@ -59,6 +149,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
 
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       actions: read
       pages: write
