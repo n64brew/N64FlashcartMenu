@@ -10,6 +10,7 @@
 #include <errno.h>
 #include <dir.h>
 #include "cpakfs_utils.h"
+#include "cpak_size.h"
 
 /**
  * @brief Array of Controller Pak mount point strings.
@@ -174,7 +175,7 @@ bool has_cpak(int controller) {
  * @return The block size, or -1 on error.
  */
 int get_block_size_from_fs_path(const char *filename_cpak) {
-    return get_file_size_from_fs_path(filename_cpak) / (MEMPAK_BLOCK_SIZE);
+    return cpak_block_count(get_file_size_from_fs_path(filename_cpak), MEMPAK_BLOCK_SIZE);
 }
 
 /**
@@ -188,10 +189,9 @@ int get_file_size_from_fs_path(const char *filename_cpak) {
     if (!f) {
         return -1;
     }
-    fseek(f, 0L, SEEK_END);
-    int sz = ftell(f);
-    fclose(f);
-    return sz;
+    long size = cpak_measure_file(f);
+    if (fclose(f) != 0 || size < 0 || (unsigned long)size > INT_MAX) return -1;
+    return (int)size;
 }
 
 /**

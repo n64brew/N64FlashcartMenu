@@ -4,6 +4,7 @@
 #include <sys/time.h>
 #include "../sound.h"
 #include "views.h"
+#include "../text_format.h"
 
 #define MAX(a,b)  ({ typeof(a) _a = a; typeof(b) _b = b; _a > _b ? _a : _b; })
 #define MIN(a,b)  ({ typeof(a) _a = a; typeof(b) _b = b; _a < _b ? _a : _b; })
@@ -142,6 +143,7 @@ static void process (menu_t *menu) {
 }
 
 static void draw (menu_t *menu, surface_t *d) {
+    char datetime[MENU_DATETIME_CAPACITY];
     rdpq_attach(d, NULL);
 
     ui_components_background_draw();
@@ -163,7 +165,7 @@ static void draw (menu_t *menu, surface_t *d) {
                 "\n"
                 "Current date & time: %s\n"
                 "\n",
-                menu->current_time >= 0 ? ctime(&menu->current_time) : "Unknown"
+                menu->current_time >= 0 ? menu_format_datetime(datetime, sizeof(datetime), menu->current_time) : "Unknown"
             );
 
             ui_components_actions_bar_text_draw(
@@ -185,7 +187,7 @@ static void draw (menu_t *menu, surface_t *d) {
                 "\n"
                 "Current date & time: %s\n"
                 "\n",
-                menu->current_time >= 0 ? ctime(&menu->current_time) : "Unknown"
+                menu->current_time >= 0 ? menu_format_datetime(datetime, sizeof(datetime), menu->current_time) : "Unknown"
             );
 
             ui_components_actions_bar_text_draw(

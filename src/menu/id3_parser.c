@@ -15,6 +15,7 @@
 
 #include "utils/utf_converter.h"
 #include "id3_parser.h"
+#include "numeric_parse.h"
 
 #define ID3V2_MAX_TAG_SIZE      (1024 * 1024)
 
@@ -87,6 +88,11 @@ static bool parse_id3v1(FILE *f, size_t file_size, id3_metadata_t *meta) {
 
 
 /* --- ID3v2 --- */
+
+/** A synchsafe integer has no set high bits. */
+static bool syncsafe_valid(const uint8_t *b) {
+    return ((b[0] | b[1] | b[2] | b[3]) & 0x80) == 0;
+}
 
 /** Read a synchsafe integer (7 bits per byte). */
 static size_t read_syncsafe(const uint8_t *b) {
@@ -261,8 +267,9 @@ static bool parse_id3v2(const uint8_t *buf, size_t buf_size, id3_metadata_t *met
     uint8_t hdr_flags = buf[5];
     bool tag_unsync = (hdr_flags & 0x80) != 0;
 
+    if (!syncsafe_valid(&buf[6])) return false;
     size_t tag_size = read_syncsafe(&buf[6]) + 10;
-    if (tag_size > buf_size) tag_size = buf_size;
+    if (tag_size > buf_size) return false;
 
     /* For unsynchronized tags, work on a mutable copy */
     uint8_t *work_buf = NULL;
@@ -282,9 +289,14 @@ static bool parse_id3v2(const uint8_t *buf, size_t buf_size, id3_metadata_t *met
     size_t pos = 10;
     if (version >= 3 && (hdr_flags & 0x40)) {
         if (pos + 4 > tag_size) goto done;
+        if (version == 4 && !syncsafe_valid(&buf[pos])) goto done;
         size_t ext_size = (version == 4) ? read_syncsafe(&buf[pos]) : read_be32(&buf[pos]);
-        size_t skip = (version == 3) ? ext_size + 4 : ext_size;
-        if (skip > tag_size - pos) goto done;
+        // ID3v2.3 excludes the size field itself. Check before adding
+        // four bytes: size_t is 32-bit on the N64.
+        size_t size_field = version == 3 ? 4 : 0;
+        if (ext_size > tag_size - pos - size_field ||
+            ext_size < 6) goto done;
+        size_t skip = ext_size + size_field;
         pos += skip;
     }
 
@@ -299,6 +311,7 @@ static bool parse_id3v2(const uint8_t *buf, size_t buf_size, id3_metadata_t *met
         if (version == 2) {
             frame_size = read_be24(&fhdr[3]);
         } else if (version == 4) {
+            if (!syncsafe_valid(&fhdr[4])) break;
             frame_size = read_syncsafe(&fhdr[4]);
         } else {
             frame_size = read_be32(&fhdr[4]);
@@ -315,9 +328,9 @@ static bool parse_id3v2(const uint8_t *buf, size_t buf_size, id3_metadata_t *met
         if (target) {
             decode_text_frame(data, data_len, target, ID3_FIELD_MAX);
         } else if (is_track_frame(fhdr, id_len)) {
-            char tmp[16];
+            char tmp[ID3_FIELD_MAX] = {0};
             decode_text_frame(data, data_len, tmp, sizeof(tmp));
-            meta->track_number = atoi(tmp);
+            meta->track_number = menu_parse_track_number(tmp);
         } else if (is_year_frame(fhdr, id_len) && !meta->year[0]) {
             char tmp[32];
             decode_text_frame(data, data_len, tmp, sizeof(tmp));
@@ -349,9 +362,10 @@ void id3_parse(FILE *f, size_t file_size, id3_metadata_t *meta, int flags) {
     fseek(f, 0, SEEK_SET);
 
     uint8_t header[10];
-    if (fread(header, 1, 10, f) == 10 && memcmp(header, "ID3", 3) == 0) {
+    if (fread(header, 1, 10, f) == 10 && memcmp(header, "ID3", 3) == 0 &&
+        syncsafe_valid(&header[6])) {
         size_t tag_size = read_syncsafe(&header[6]) + 10;
-        if (tag_size <= ID3V2_MAX_TAG_SIZE) {
+        if (tag_size <= ID3V2_MAX_TAG_SIZE && tag_size <= file_size) {
             heap_stats_t heap;
             sys_get_heap_stats(&heap);
             size_t free_mem = (size_t)(heap.total - heap.used);

@@ -5,6 +5,7 @@
 #include "../sound.h"
 #include "../fonts.h"
 #include "utils/cpakfs_utils.h"
+#include "utils/cpak_size.h"
 
 static char cpak_note_path[255];
 static int16_t controller_selected;
@@ -67,8 +68,16 @@ static bool restore_controller_pak_note(int controller) {
         return false;
     }
 
-    int size = get_block_size_from_fs_path(cpak_note_path);
-    //debugf("Size in blocks: %d\n", size);
+    // Measure the already-open source, reject empty or partial notes before
+    // creating any destination entry, and reset the source to its start.
+    int size = cpak_block_count(cpak_measure_file(fSource), FS_BLOCK_DIVIDER);
+    if (size < 0) {
+        snprintf(failure_message_note, sizeof(failure_message_note),
+                 "Invalid Controller Pak note size or unreadable file!");
+        fclose(fSource);
+        cpakfs_unmount(controller);
+        return false;
+    }
 
     if (size > free_blocks) {
         snprintf(failure_message_note, sizeof(failure_message_note), "Not enough space on Controller Pak in controller %d!\n(Required: %d / Available: %d)", controller + 1, size, free_blocks);

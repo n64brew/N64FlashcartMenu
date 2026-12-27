@@ -5,6 +5,7 @@
 #include "../sound.h"
 #include "../fonts.h"
 #include "utils/cpakfs_utils.h"
+#include "utils/cpak_size.h"
 
 
 static char cpak_path[255];
@@ -37,22 +38,14 @@ static bool restore_controller_pak(int controller) {
         return false;
     }
 
-    if (fseek(fp, 0, SEEK_END) != 0) {
-        snprintf(failure_message, sizeof(failure_message), "Seek failed!");
+    long filesize = cpak_measure_file(fp);
+    int total_banks = cpak_block_count(filesize, CONTROLLERPAK_BANK_SIZE);
+    if (total_banks < 0) {
+        snprintf(failure_message, sizeof(failure_message), "Invalid dump size or unreadable file!");
         fclose(fp);
         free(data);
         return false;
     }
-    long filesize = ftell(fp);
-    if (filesize < 0) {
-        snprintf(failure_message, sizeof(failure_message), "ftell failed!");
-        fclose(fp);
-        free(data);
-        return false;
-    }
-    rewind(fp);
-
-    int total_banks = (int)((filesize + CONTROLLERPAK_BANK_SIZE - 1) / CONTROLLERPAK_BANK_SIZE);
 
     int banks_on_device = cpak_probe_banks(controller);
     if (banks_on_device < 1) {

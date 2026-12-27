@@ -15,6 +15,7 @@
 
 #include "audio_player.h"
 #include "id3_parser.h"
+#include "numeric_parse.h"
 #include "sound.h"
 #include "utils/fs.h"
 #include "utils/utils.h"
@@ -131,7 +132,7 @@ static void flac_parse_vorbis_comment (const char *comment, id3_metadata_t *meta
         strncpy(meta->year, comment + 5, sizeof(meta->year) - 1);
         meta->year[4] = '\0';  /* just the year portion */
     } else if (strncasecmp(comment, "TRACKNUMBER=", 12) == 0) {
-        meta->track_number = atoi(comment + 12);
+        meta->track_number = menu_parse_track_number(comment + 12);
     }
 }
 

@@ -69,3 +69,27 @@ $(USB_COMM_TEST): $(USB_COMM_DEPS)
 $(USB_COMM_SANITIZE): $(USB_COMM_DEPS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(USB_COMM_FLAGS) $(HOST_FLAGS) -O1 $(SANITIZE_FLAGS) $(USB_COMM_SRCS) $(LDFLAGS) -o $@
+
+IMPORT_HARDENING_TEST := $(HOST_BUILD_DIR)/import_hardening_test
+IMPORT_HARDENING_SANITIZE := $(HOST_BUILD_DIR)/import_hardening_test_sanitize
+IMPORT_HARDENING_SRCS := tests/import_hardening_test.c src/menu/path.c src/utils/utf_converter.c
+IMPORT_HARDENING_DEPS := $(IMPORT_HARDENING_SRCS) src/menu/datel_codes.c src/menu/datel_codes.h \
+	src/menu/id3_parser.c src/menu/id3_parser.h src/menu/numeric_parse.h src/menu/text_format.h \
+	src/menu/path.h src/utils/utf_converter.h src/utils/cpak_size.h src/utils/fs.h src/utils/utils.h \
+	tests/stubs/rdk.h tests/stubs/libdragon.h tests/Makefile
+
+.PHONY: test-import-hardening test-import-hardening-sanitize
+test: test-import-hardening
+test-sanitize: test-import-hardening-sanitize
+test-import-hardening: $(IMPORT_HARDENING_TEST)
+	$(IMPORT_HARDENING_TEST)
+test-import-hardening-sanitize: $(IMPORT_HARDENING_SANITIZE)
+	$(IMPORT_HARDENING_SANITIZE)
+
+$(IMPORT_HARDENING_TEST): $(IMPORT_HARDENING_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O2 $(IMPORT_HARDENING_SRCS) $(LDFLAGS) -o $@
+
+$(IMPORT_HARDENING_SANITIZE): $(IMPORT_HARDENING_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O1 $(SANITIZE_FLAGS) $(IMPORT_HARDENING_SRCS) $(LDFLAGS) -o $@

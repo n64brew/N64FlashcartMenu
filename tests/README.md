@@ -28,3 +28,7 @@ cartridge-specific sources and build rules in a cartridge subdirectory such
 as `ed64_pro/`.
 
 USB and menu formatting: `make -f tests/Makefile test-usb-comm` runs the real USB handler with a mocked USB transport and FatFs adapter using the pinned FatFs headers. It covers decimal parsing, UTF-8 tokens, malformed legacy uploads that must preserve an existing file, valid file transfers, bounded responses and directory listings, file-size formatting, and Controller Pak timestamp formatting. Use `make -f tests/Makefile test-usb-comm-sanitize` for ASan/UBSan.
+
+Import hardening: `make -f tests/Makefile test-import-hardening` exercises
+the real cheat and ID3 parsers, shared track-number parsing, safe date
+formatting and Controller Pak size validation. Append `-sanitize` for ASan/UBSan.

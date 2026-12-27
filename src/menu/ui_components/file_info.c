@@ -9,6 +9,7 @@
 #include "../ui_components.h"
 #include "../utils/fs.h"
 #include "../fonts.h"
+#include "../text_format.h"
 #include "constants.h"
 
 static const char *n64_rom_extensions[] = { "z64", "n64", "v64", "rom", NULL };
@@ -106,6 +107,8 @@ void ui_components_file_info_draw(char* filename, file_info_t *info) {
         filename
     );
 
+    char datetime[MENU_DATETIME_CAPACITY];
+    const char *modified = menu_format_datetime(datetime, sizeof(datetime), info->mtime);
     const char *file_type = format_file_type(filename, info);
     const char *file_mode = info->directory ? "Directory" : "File";
     const char *zip_file_access = info->zip_file_attributes.encrypted ? "(Encrypted)" : info->zip_file_attributes.writeable ? "" : "(Read only)";
@@ -129,7 +132,7 @@ void ui_components_file_info_draw(char* filename, file_info_t *info) {
             zip_file_access,
             format_fat_file_attributes_type(filename, info),
             file_type,
-            ctime(&info->mtime),
+            modified,
             info->zip_file_attributes.crc32
         );
     } else if (info->directory) {
@@ -146,7 +149,7 @@ void ui_components_file_info_draw(char* filename, file_info_t *info) {
             file_mode,
             format_fat_file_attributes_type(filename, info),
             file_type,
-            ctime(&info->mtime)
+            modified
         );
     }  else {
         ui_components_main_text_draw(
@@ -164,7 +167,7 @@ void ui_components_file_info_draw(char* filename, file_info_t *info) {
             file_mode,
             format_fat_file_attributes_type(filename, info),
             file_type,
-            ctime(&info->mtime)
+            modified
         );
     }
 }

@@ -1,5 +1,7 @@
 #include <ctype.h>
+#include <inttypes.h>
 #include "datel_codes.h"
+#include "numeric_parse.h"
 #include <string.h>
 #include <rdk.h> // only included for debugf
 #include <sys/stat.h>
@@ -85,44 +87,28 @@ void populate_cheat_code_description(cheat_file_code_t *code, const char *descri
  * @param code_str The cheat code string in the format "address value description".
  */
 void parse_cheat_code_string(cheat_file_code_t *code, const char *code_str) {
-    if (code && code_str) {
-        unsigned int addr = 0, val = 0;
-        char description[32] = {0};
-        int parsed = sscanf(code_str, " %x %x %31[^\n]", &addr, &val, description);
-        if ((parsed == 2 || parsed == 3) && val > UINT16_MAX) {
-            debugf("Failed to parse cheat code value above FFFF: %s\n", code_str);
-            code->address = 0;
-            code->value = 0;
-            code->enabled = false;
-            code->description[0] = '\0';
-            return;
-        }
-        if (parsed == 3) {
-            code->address = (uint32_t)addr;
-            code->value   = (uint32_t)val;
-            code->enabled = true;
-            populate_cheat_code_description(code, description);
-        } else if (parsed == 2) {
-            code->address = (uint32_t)addr;
-            code->value   = (uint32_t)val;
-            code->enabled = true;
-            code->description[0] = '\0';
-        } else {
-            debugf("Failed to parse cheat code string: %s\n", code_str);
-            code->address = 0;
-            code->value   = 0;
-            code->enabled = false;
-            code->description[0] = '\0'; // Clear description
-        }
-    } else {
-        debugf("Invalid cheat code or code string provided.\n");
-        if (code) {
-            code->address = 0;
-            code->value   = 0;
-            code->enabled = false;
-            code->description[0] = '\0'; // Clear description
-        }
+    if (!code) return;
+    *code = (cheat_file_code_t){0};
+    if (!code_str) return;
+
+    const char *text = code_str;
+    uint32_t address, value;
+    if (!menu_parse_unsigned(&text, 16, UINT32_MAX, &address) ||
+        !isspace((unsigned char)*text) ||
+        !menu_parse_unsigned(&text, 16, UINT16_MAX, &value) ||
+        (*text && !isspace((unsigned char)*text))) {
+        debugf("Failed to parse cheat code string: %s\n", code_str);
+        return;
     }
+
+    code->address = address;
+    code->value = (uint16_t)value;
+    code->enabled = true;
+    text = menu_skip_space(text);
+    size_t length = strcspn(text, "\n");
+    if (length >= sizeof(code->description)) length = sizeof(code->description) - 1;
+    memcpy(code->description, text, length);
+    code->description[length] = '\0';
 }
 
 /**
@@ -365,11 +351,11 @@ bool save_cheats_to_file(char *path) {
                 fprintf(f, ": ");
             } 
             if (code->description[0] != '\0') {
-                if (fprintf(f, "%08lX %04X %s\n", code->address, code->value, code->description) < 0) {
+                if (fprintf(f, "%08" PRIX32 " %04X %s\n", code->address, (unsigned)code->value, code->description) < 0) {
                     write_failed = true;
                 }
             } else {
-                if (fprintf(f, "%08lX %04X\n", code->address, code->value) < 0) {
+                if (fprintf(f, "%08" PRIX32 " %04X\n", code->address, (unsigned)code->value) < 0) {
                     write_failed = true;
                 }
             }

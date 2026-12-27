@@ -4,6 +4,7 @@
 #include "../ui_components/constants.h"
 #include "../sound.h"
 #include "views.h"
+#include "../text_format.h"
 
 
 typedef enum {
@@ -169,6 +170,7 @@ static void draw_list(menu_t *menu, surface_t *display) {
 }
 
 static void draw(menu_t *menu, surface_t *display) {
+    char datetime[MENU_DATETIME_CAPACITY];
     rdpq_attach(display, NULL);
 
     ui_components_background_draw();
@@ -206,7 +208,7 @@ static void draw(menu_t *menu, surface_t *display) {
         ALIGN_CENTER, VALIGN_TOP,
         "▼/▲ Scroll | ◀ Tabs ▶\n"
         "%s",
-        ctime(&menu->current_time)
+        menu_format_datetime(datetime, sizeof(datetime), menu->current_time)
     );    
 
     rdpq_detach_show();   
