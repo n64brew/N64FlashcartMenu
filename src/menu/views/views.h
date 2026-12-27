@@ -173,6 +173,12 @@ void view_rtc_display(menu_t *menu, surface_t *display);
  * @param menu Pointer to the menu structure.
  */
 void view_controller_pakfs_init(menu_t *menu);
+
+/** @brief Initialize the Transfer Pak backup view. */
+void view_transfer_pak_init(menu_t *menu);
+
+/** @brief Display the Transfer Pak backup view. */
+void view_transfer_pak_display(menu_t *menu, surface_t *display);
 /**
  * @brief Display the Controller Pak FS manager view.
  * @param menu Pointer to the menu structure.

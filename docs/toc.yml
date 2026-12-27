@@ -12,6 +12,8 @@
   href: 14_rom_patches.md
 - name: Controller PAKs
   href: 15_controller_paks.md
+- name: Transfer Pak backups
+  href: 20_transfer_pak.md
 - name: Background Images
   href: 16_background_images.md
 - name: 64DD

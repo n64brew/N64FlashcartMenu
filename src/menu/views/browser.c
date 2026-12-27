@@ -553,6 +553,7 @@ static void set_menu_next_mode (menu_t *menu, void *arg) {
 static component_context_menu_t settings_context_menu = {
     .list = {
         { .text = "Controller Pak manager", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CONTROLLER_PAKFS) },
+        { .text = "Transfer Pak backups", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_TRANSFER_PAK) },
         { .text = "Menu settings", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_SETTINGS_EDITOR) },
         { .text = "Time (RTC) settings", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_RTC) },
         { .text = "Device information", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CREDITS) },

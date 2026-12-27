@@ -26,3 +26,10 @@ an SD card, and the console. Their results appear on screen.
 Keep shared tests and build settings here, reusable SDK stubs in `stubs/`, and
 cartridge-specific sources and build rules in a cartridge subdirectory such
 as `ed64_pro/`.
+
+
+The Transfer Pak mapper tests use synthetic cartridge ROM/RAM and mock register
+access. Run `make -f tests/Makefile test-transfer-pak` (or
+`test-transfer-pak-sanitize`) to verify mapper banking, checksums, read-only RAM
+backups, unsupported headers and cancellation/error handling. Physical Transfer
+Pak communication must still be tested on hardware.
