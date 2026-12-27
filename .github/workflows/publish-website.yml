@@ -42,6 +42,11 @@ jobs:
         env: |
           DOCS_RELEASE_ARGS
         runCmd: |
+          set -e
+          python3 --version
+          node --version
+          doxygen --version
+          python3 -m unittest discover -s tests -p 'test_python_tools.py'
           python3 .github/scripts/docs/build-versioned-docs.py $DOCS_RELEASE_ARGS
       env:
         DOCS_RELEASE_ARGS: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop-docs' || github.event_name == 'release') && '--with-releases' || '' }}

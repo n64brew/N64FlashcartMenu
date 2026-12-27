@@ -1,9 +1,29 @@
-FROM debian:trixie-slim
+# Both official runtime images use Debian 13 (Trixie), as before.
+FROM node:26.15.1-trixie-slim AS node
+FROM python:3.15.3-slim-trixie
+
+# Reuse the official Node.js runtime and bundled npm without installing
+# Debian's older Node.js 20 package or replacing the distro's system tools.
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
+    ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
 # Minimal image: install only what's needed for building and the project's toolchain
 RUN apt-get update && \
     apt-get upgrade -y && \
-    apt-get install -y build-essential doxygen git python3 wget nodejs npm
+    apt-get install -y build-essential git wget libatomic1
+
+# Install the official Doxygen x86_64 binary (the RDK toolchain also requires x86_64).
+ARG DOXYGEN_VERSION=1.18.0
+ARG DOXYGEN_SHA256=14fa81bdc34171edb5f1f02b1d60e74802f0439b77fa44e592565d517d72df90
+RUN wget "https://github.com/doxygen/doxygen/releases/download/Release_$(printf "%s" "$DOXYGEN_VERSION" | tr . _)/doxygen-${DOXYGEN_VERSION}.linux.bin.tar.gz" -O /tmp/doxygen.tar.gz && \
+    echo "$DOXYGEN_SHA256  /tmp/doxygen.tar.gz" | sha256sum -c - && \
+    tar -xzf /tmp/doxygen.tar.gz -C /tmp && \
+    install -m 0755 "/tmp/doxygen-${DOXYGEN_VERSION}/bin/doxygen" /usr/local/bin/doxygen && \
+    rm -rf /tmp/doxygen.tar.gz "/tmp/doxygen-${DOXYGEN_VERSION}"
+
+RUN python3 --version && node --version && npm --version && doxygen --version
 
 # Install dotNet tools
 RUN wget https://dot.net/v1/dotnet-install.sh -O dotnet-install.sh && \
@@ -17,7 +37,7 @@ ENV PATH=$PATH:$DOTNET_ROOT:$DOTNET_ROOT/tools
 
 # Install system dependencies required by Playwright/Chromium
 # Automatically install all missing system dependencies for browsers
-RUN npx playwright install-deps
+RUN npx --yes playwright install-deps
 
 # Install Reality Development Kit toolchain (packaged .deb)
 RUN wget https://github.com/n64brew/realitydevkit/releases/download/toolchain-continuous-prerelease/gcc-toolchain-mips64-x86_64.deb && \

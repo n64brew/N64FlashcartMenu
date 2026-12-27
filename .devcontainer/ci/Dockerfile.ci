@@ -1,4 +1,4 @@
-FROM debian:trixie-slim
+FROM python:3.15.3-slim-trixie
 
 # Non-root user. VS Code automatically adjusts this user's UID/GID to match
 # the local user on Linux hosts (updateRemoteUserUID), so files created
@@ -10,7 +10,10 @@ ARG USER_GID=$USER_UID
 # Minimal image: install only what's needed for building and the project's toolchain
 RUN apt-get update && \
     apt-get upgrade -y && \
-    apt-get install -y build-essential git python3 wget
+    apt-get install -y build-essential git wget
+
+# Confirm the selected interpreter rather than a distro Python pulled in by dependencies.
+RUN python3 --version
 
 # Install Reality Development Kit toolchain (packaged .deb)
 RUN wget https://github.com/n64brew/realitydevkit/releases/download/toolchain-continuous-prerelease/gcc-toolchain-mips64-x86_64.deb && \
