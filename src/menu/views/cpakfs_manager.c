@@ -4,6 +4,7 @@
 #include "views.h"
 #include "../sound.h"
 #include "../fonts.h"
+#include "../text_format.h"
 #include <errno.h>
 #include <dir.h>
 #include "utils/fs.h"
@@ -100,14 +101,13 @@ static void reset_vars(){
     error_message_displayed = false;
 }
 
-static void get_rtc_time(char* formatted_time) {
-    time_t t = time(NULL);
-
-    struct tm tm = *localtime(&t);
-
-    sprintf(formatted_time, "%04d-%02d-%02d_%02d%02d%02d",
-            tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
-            tm.tm_hour, tm.tm_min, tm.tm_sec);
+static bool get_rtc_time(char *formatted_time, size_t capacity) {
+    if (menu_format_cpak_timestamp(formatted_time, capacity, time(NULL)) < 0) {
+        snprintf(failure_message_note, sizeof(failure_message_note), "Invalid RTC time for Controller Pak backup.");
+        error_message_displayed = true;
+        return false;
+    }
+    return true;
 }
 
 static void free_controller_pak_name_notes() {
@@ -314,9 +314,15 @@ static void dump_complete_cpak(int port) {
         banks = 1;
     }
 
-    get_rtc_time(string_datetime_cpak);
+    if (!get_rtc_time(string_datetime_cpak, sizeof(string_datetime_cpak))) return;
     char complete_filename[200];
-    snprintf(complete_filename, sizeof(complete_filename), "%s/CPAK_%s%s", CPAK_PATH, string_datetime_cpak, CPAK_EXTENSION);
+    int filename_length = snprintf(complete_filename, sizeof(complete_filename),
+        "%s/CPAK_%s%s", CPAK_PATH, string_datetime_cpak, CPAK_EXTENSION);
+    if (filename_length < 0 || (size_t)filename_length >= sizeof(complete_filename)) {
+        snprintf(failure_message_note, sizeof(failure_message_note), "Controller Pak backup filename is too long.");
+        error_message_displayed = true;
+        return;
+    }
 
     FILE *fp = fopen(complete_filename, "wb");
     if (!fp) {
@@ -380,7 +386,7 @@ static void dump_single_note(int _port, int16_t selected_index) {
     FILE *fSource, *fDump;
     char filename_note[256];
 
-    get_rtc_time(string_datetime_cpak);
+    if (!get_rtc_time(string_datetime_cpak, sizeof(string_datetime_cpak))) return;
 
     snprintf(filename_note, sizeof(filename_note), "%s%s", CPAK_MOUNT_ARRAY[controller_selected], controller_pak_name_notes[selected_index]);
 
@@ -393,7 +399,14 @@ static void dump_single_note(int _port, int16_t selected_index) {
 
     char sanitized_note_name[MAX_STRING_LENGTH];
     cpakfs_sanitize_fat_filename(sanitized_note_name, controller_pak_name_notes[selected_index], sizeof(sanitized_note_name));
-    snprintf(filename_note, sizeof(filename_note), "%s/%s_%s%s", CPAK_NOTES_PATH, sanitized_note_name, string_datetime_cpak, CPAK_NOTE_EXTENSION);
+    int filename_length = snprintf(filename_note, sizeof(filename_note), "%s/%s_%s%s",
+        CPAK_NOTES_PATH, sanitized_note_name, string_datetime_cpak, CPAK_NOTE_EXTENSION);
+    if (filename_length < 0 || (size_t)filename_length >= sizeof(filename_note)) {
+        snprintf(failure_message_note, sizeof(failure_message_note), "Controller Pak note backup filename is too long.");
+        error_message_displayed = true;
+        fclose(fSource);
+        return;
+    }
 
     fDump = fopen(filename_note, "wb");
     if (fDump == NULL) {

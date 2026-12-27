@@ -41,3 +41,29 @@ $(ROM_INFO_TEST): $(ROM_INFO_DEPS)
 $(ROM_INFO_SANITIZE): $(ROM_INFO_DEPS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) $(ROM_INFO_FLAGS) -O1 $(SANITIZE_FLAGS) tests/rom_info_test.c $(LDFLAGS) $(ROM_INFO_LINK_FLAGS) -o $@
+
+USB_COMM_TEST := $(HOST_BUILD_DIR)/usb_comm_test
+USB_COMM_SANITIZE := $(HOST_BUILD_DIR)/usb_comm_test_sanitize
+USB_COMM_SRCS := tests/usb_comm_test.c src/menu/path.c
+USB_COMM_DEPS := $(USB_COMM_SRCS) src/menu/usb_comm.c src/menu/usb_comm.h src/menu/path.h \
+	src/menu/text_format.h src/menu/sound.h src/menu/menu_state.h src/menu/views/views.h \
+	src/utils/utils.h tests/stubs/usb.h libdragon/src/fatfs/ff.h libdragon/src/fatfs/ffconf.h tests/Makefile
+USB_COMM_FLAGS := -Ilibdragon/src
+
+.PHONY: test-usb-comm test-usb-comm-sanitize
+test: test-usb-comm
+test-sanitize: test-usb-comm-sanitize
+
+test-usb-comm: $(USB_COMM_TEST)
+	$(USB_COMM_TEST)
+
+test-usb-comm-sanitize: $(USB_COMM_SANITIZE)
+	$(USB_COMM_SANITIZE)
+
+$(USB_COMM_TEST): $(USB_COMM_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) $(USB_COMM_FLAGS) -O2 $(USB_COMM_SRCS) $(LDFLAGS) -o $@
+
+$(USB_COMM_SANITIZE): $(USB_COMM_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) $(USB_COMM_FLAGS) -O1 $(SANITIZE_FLAGS) $(USB_COMM_SRCS) $(LDFLAGS) -o $@
