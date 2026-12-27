@@ -52,6 +52,7 @@ replace only the ID sectors without changing notes or save data.
 Features:
 - Full pak backup and restore (saved to `SD:/cpak_saves/`).
 - Partial pak ('note') backup and restore (saved to `SD:/cpak_saves/notes/`).
+- Full Controller Pak IDs can be viewed on the `.pak` file information screen.
 - Full Pak restore preserves a valid existing non-generic Pak identity.
 
 > [!NOTE]

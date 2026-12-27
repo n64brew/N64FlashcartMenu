@@ -156,6 +156,77 @@ bool cpakfs_serial_needs_repair(int controller) {
     return !id_copies_match(controller, expected_sector);
 }
 
+void cpakfs_serial_format(
+    const uint8_t serial[CPAKFS_SERIAL_SIZE],
+    char *text,
+    size_t text_size
+) {
+    static const char hex[] = "0123456789ABCDEF";
+    if (text_size == 0) {
+        return;
+    }
+
+    size_t written = 0;
+    for (size_t index = 0;
+         index < CPAKFS_SERIAL_SIZE && written + 2 < text_size;
+         index++) {
+        text[written++] = hex[serial[index] >> 4];
+        text[written++] = hex[serial[index] & 0x0F];
+    }
+    text[written] = '\0';
+}
+
+void cpakfs_serial_format_parts(
+    const uint8_t serial[CPAKFS_SERIAL_SIZE],
+    char *random_text,
+    size_t random_text_size,
+    char marker_text[7],
+    uint16_t *flags
+) {
+    static const char hex[] = "0123456789ABCDEF";
+    size_t written = 0;
+    for (size_t index = 0; index < 16 && written + 2 < random_text_size; index++) {
+        random_text[written++] = hex[serial[index] >> 4];
+        random_text[written++] = hex[serial[index] & 0x0F];
+    }
+    random_text[written] = '\0';
+    for (size_t index = 0; index < 6; index++) {
+        uint8_t value = serial[16 + index];
+        marker_text[index] =
+            value >= 0x20 && value <= 0x7E ? (char)value : '.';
+    }
+    marker_text[6] = '\0';
+    *flags = (uint16_t)(((uint16_t)serial[22] << 8) | serial[23]);
+}
+
+bool cpakfs_image_serial(
+    const char *filename,
+    uint8_t serial[CPAKFS_SERIAL_SIZE]
+) {
+    static const uint16_t offsets[] = {0x20, 0x60, 0x80, 0xC0};
+    FILE *file = fopen(filename, "rb");
+    uint8_t sector[32];
+    if (!file) {
+        return false;
+    }
+
+    bool found = false;
+    for (size_t index = 0;
+         index < sizeof(offsets) / sizeof(offsets[0]) && !found;
+         index++) {
+        if (fseek(file, offsets[index], SEEK_SET) == 0 &&
+            fread(sector, 1, sizeof(sector), file) == sizeof(sector) &&
+            validate_id_sector(sector)) {
+            memcpy(serial, sector, CPAKFS_SERIAL_SIZE);
+            found = true;
+        }
+    }
+    if (fclose(file) != 0) {
+        found = false;
+    }
+    return found;
+}
+
 /**
  * @brief Check if a Controller Pak is present in the given controller.
  *

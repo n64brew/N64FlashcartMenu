@@ -35,6 +35,28 @@ bool cpakfs_ensure_unique_serial(
 );
 bool cpakfs_serial_needs_repair(int controller);
 
+/** @brief Format a Controller Pak serial as hexadecimal text. */
+void cpakfs_serial_format(
+    const uint8_t serial[CPAKFS_SERIAL_SIZE],
+    char *text,
+    size_t text_size
+);
+
+/** @brief Split a Controller Pak serial into its raw 16/6/2-byte display fields. */
+void cpakfs_serial_format_parts(
+    const uint8_t serial[CPAKFS_SERIAL_SIZE],
+    char *random_text,
+    size_t random_text_size,
+    char marker_text[7],
+    uint16_t *flags
+);
+
+/** @brief Read a Controller Pak serial from a raw Pak image. */
+bool cpakfs_image_serial(
+    const char *filename,
+    uint8_t serial[CPAKFS_SERIAL_SIZE]
+);
+
 /**
  * @struct cpakfs_path_strings_t
  * @brief Structure holding parsed components of a Controller Pak file path.
