@@ -25,6 +25,7 @@ typedef enum {
     TPAK_DUMP_CHANGED,
     TPAK_DUMP_CHECKSUM,
     TPAK_DUMP_OUTPUT,
+    TPAK_DUMP_VERIFY,
     TPAK_DUMP_CANCELLED,
 } tpak_dump_result_t;
 
@@ -52,6 +53,7 @@ typedef struct {
 
 tpak_dump_result_t tpak_cart_probe(const tpak_dump_io_t *io, tpak_cart_info_t *info);
 tpak_dump_result_t tpak_cart_dump(const tpak_dump_io_t *io, const tpak_cart_info_t *info, bool save);
+tpak_dump_result_t tpak_cart_dump_rtc(const tpak_dump_io_t *io, const tpak_cart_info_t *info);
 const char *tpak_mapper_name(tpak_mapper_t mapper);
 const char *tpak_dump_error(tpak_dump_result_t result);
 

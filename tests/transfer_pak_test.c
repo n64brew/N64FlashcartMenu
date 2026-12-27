@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "menu/transfer_pak.h"
+#include "menu/transfer_pak_hash.h"
 
 typedef struct {
     tpak_mapper_t mapper;
@@ -15,7 +16,9 @@ typedef struct {
     bool fail_bank, fail_read, change_save, cancel, bad_output;
     bool different_header;
     size_t output_size;
-    bool save;
+    bool save, rtc, rtc_latched, rtc_latch_zero, rtc_mismatch;
+    uint8_t rtc_data[5];
+    unsigned int rtc_reads;
     unsigned int ram_reads;
     unsigned int writes;
 } fake_cart_t;
@@ -84,11 +87,24 @@ static bool fake_reg(void *context, uint16_t address, uint8_t value) {
         case 0x3000: c->high = value; break;
         case 0x4000:
             assert(c->mapper != TPAK_MAPPER_MBC2);
-            assert(c->mapper != TPAK_MAPPER_MBC3 || value < 4);
+            assert(c->mapper != TPAK_MAPPER_MBC3 || value < 4 ||
+                   (c->rtc && value >= 8 && value <= 12));
             assert(!c->rumble || value < 8);
             c->select = value;
             break;
-        case 0x6000: assert(c->mapper == TPAK_MAPPER_MBC1); c->mode = value; break;
+        case 0x6000:
+            if (c->mapper == TPAK_MAPPER_MBC1) {
+                c->mode = value;
+            } else {
+                assert(c->mapper == TPAK_MAPPER_MBC3 && c->rtc);
+                if (value == 0) {
+                    c->rtc_latch_zero = true;
+                } else {
+                    assert(value == 1 && c->rtc_latch_zero);
+                    c->rtc_latched = true;
+                }
+            }
+            break;
         default: assert(!"unexpected register");
     }
     return true;
@@ -101,6 +117,14 @@ static bool fake_read(void *context, uint16_t address, uint8_t *data, size_t siz
     }
     if (address >= 0xa000) {
         assert(c->ram_enabled || c->mapper == TPAK_MAPPER_ROM);
+        if (c->mapper == TPAK_MAPPER_MBC3 && c->select >= 8) {
+            assert(c->rtc && c->rtc_latched && c->select <= 12 && size == 32);
+            memset(data, c->rtc_data[c->select - 8], size);
+            if (c->rtc_mismatch && ++c->rtc_reads == 2) {
+                data[0] ^= 1;
+            }
+            return true;
+        }
         size_t bank = c->mapper == TPAK_MAPPER_MBC1 ? (c->mode ? c->select : 0) : c->select;
         size_t offset = bank * TPAK_RAM_BANK_SIZE + address - 0xa000;
         assert(offset + size <= c->ram_size);
@@ -151,8 +175,8 @@ static tpak_dump_result_t fake_output(void *context, const uint8_t *data, size_t
     if (c->bad_output) {
         return TPAK_DUMP_OUTPUT;
     }
-    size_t total = c->save ? c->ram_size : c->rom_size;
-    const uint8_t *expected = c->save ? c->ram : c->rom;
+    size_t total = c->rtc ? sizeof(c->rtc_data) : (c->save ? c->ram_size : c->rom_size);
+    const uint8_t *expected = c->rtc ? c->rtc_data : (c->save ? c->ram : c->rom);
     assert(c->output_size + size <= total);
     assert(!memcmp(expected + c->output_size, data, size));
     c->output_size += size;
@@ -249,6 +273,48 @@ static void test_errors(void) {
     free_cart(&c);
 }
 
+static void test_rtc(void) {
+    fake_cart_t c = make_cart(TPAK_MAPPER_MBC3, 0x0f, 0, 0);
+    c.rtc = true;
+    memcpy(c.rtc_data, (uint8_t[]){59, 58, 23, 255, 0xc1}, 5);
+    tpak_dump_io_t io = io_for(&c);
+    tpak_cart_info_t info;
+    assert(tpak_cart_probe(&io, &info) == TPAK_DUMP_OK && info.rtc && !info.ram_size);
+    assert(tpak_cart_dump_rtc(&io, &info) == TPAK_DUMP_OK);
+    assert(c.output_size == 5 && !c.ram_enabled && c.select == 0);
+    c.output_size = 0;
+    c.rtc_mismatch = true;
+    assert(tpak_cart_dump_rtc(&io, &info) == TPAK_DUMP_CHANGED);
+    assert(!c.output_size && !c.ram_enabled && c.select == 0);
+    c.rtc_mismatch = false;
+    c.cancel = true;
+    assert(tpak_cart_dump_rtc(&io, &info) == TPAK_DUMP_CANCELLED);
+    assert(!c.ram_enabled && c.select == 0);
+    c.cancel = false;
+    c.different_header = true;
+    unsigned int writes = c.writes;
+    assert(tpak_cart_dump_rtc(&io, &info) == TPAK_DUMP_CHANGED && c.writes == writes);
+    info.rtc = false;
+    assert(tpak_cart_dump_rtc(&io, &info) == TPAK_DUMP_UNSUPPORTED);
+    free_cart(&c);
+}
+
+static void test_hash(const char *data, uint32_t expected_crc, const char *expected_sha) {
+    tpak_hash_t hash;
+    tpak_hash_init(&hash);
+    for (size_t i = 0; i < strlen(data); i++) {
+        tpak_hash_update(&hash, (const uint8_t *)data + i, 1);
+    }
+    uint32_t crc;
+    char sha[65];
+    tpak_hash_finish(&hash, &crc, sha);
+    assert(crc == expected_crc && !strcmp(sha, expected_sha));
+    tpak_hash_init(&hash);
+    tpak_hash_update(&hash, (const uint8_t *)data, strlen(data));
+    tpak_hash_finish(&hash, &crc, sha);
+    assert(crc == expected_crc && !strcmp(sha, expected_sha));
+}
+
 int main(void) {
     test_mapper(TPAK_MAPPER_ROM, 0, 0, 0);
     test_mapper(TPAK_MAPPER_ROM, 9, 0, 2);
@@ -261,6 +327,11 @@ int main(void) {
     test_invalid();
     test_multicart();
     test_errors();
-    puts("Transfer Pak mapper and error handling tests passed");
+    test_rtc();
+    test_hash("", 0x00000000u, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    test_hash("abc", 0x352441c2u, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    test_hash("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", 0x171a3f5fu, "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
+    test_hash("123456789123456789123456789123456789123456789123456789123456789123456789123456789123456789123456789123456789123456789123456789123456789123456789123456789123456789123456789123456789", 0xe7d710c5u, "a1aee2684a1098b26ab5a67be456ccb26739109af239b90df61bc3aaec8f8a55");
+    puts("Transfer Pak mapper, RTC, hashing and error handling tests passed");
     return 0;
 }

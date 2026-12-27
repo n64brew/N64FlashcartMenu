@@ -2,10 +2,12 @@
 #include <fatfs/ff.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "../actions.h"
 #include "../sound.h"
 #include "../transfer_pak.h"
+#include "../transfer_pak_hash.h"
 #include "../ui_components/constants.h"
 #include "utils/fs.h"
 #include "views.h"
@@ -24,16 +26,30 @@ typedef struct {
     uint8_t reset_status;
     menu_t *menu;
     FIL file;
-    bool file_open;
     uint32_t total;
     uint32_t written;
-    bool save;
+    uint64_t started_ms;
+    const char *phase;
+    bool verifying;
+    tpak_hash_t hash;
 } dump_session_t;
 
 static joypad_port_t selected_port;
 static tpak_cart_info_t cartridge;
 static bool cartridge_valid;
 static char message[192];
+
+typedef enum { BACKUP_ALL, BACKUP_ROM, BACKUP_SAVE, BACKUP_RTC, BACKUP_MODE_COUNT } backup_mode_t;
+typedef enum { FILE_ROM, FILE_SAVE, FILE_RTC, FILE_MANIFEST, FILE_COUNT } backup_file_t;
+static backup_mode_t mode;
+static bool verify_rom, details;
+
+typedef struct {
+    char final[DUMP_PATH_SIZE], partial[DUMP_PATH_SIZE];
+    uint32_t size, crc;
+    char sha[65];
+    bool selected, created, published;
+} backup_entry_t;
 
 static bool connected(int port) {
     return joypad_get_accessory_type(port) == JOYPAD_ACCESSORY_TYPE_TRANSFER_PAK;
@@ -159,17 +175,40 @@ static tpak_dump_result_t write_output(void *opaque, const uint8_t *data, size_t
     if (session->menu->actions.back) {
         return TPAK_DUMP_CANCELLED;
     }
-    UINT written = 0;
-    if (f_write(&session->file, data, (UINT)size, &written) != FR_OK || written != size) {
-        return TPAK_DUMP_OUTPUT;
+    UINT transferred = 0;
+    if (session->verifying) {
+        uint8_t stored[512];
+        if (size > sizeof(stored) ||
+            f_read(&session->file, stored, (UINT)size, &transferred) != FR_OK || transferred != size) {
+            return TPAK_DUMP_OUTPUT;
+        }
+        if (memcmp(stored, data, size)) {
+            return TPAK_DUMP_VERIFY;
+        }
+    } else {
+        if (f_write(&session->file, data, (UINT)size, &transferred) != FR_OK || transferred != size) {
+            return TPAK_DUMP_OUTPUT;
+        }
+        tpak_hash_update(&session->hash, data, size);
     }
     session->written += size;
     surface_t *display = display_try_get();
     if (display) {
+        uint64_t elapsed = get_ticks_us() / 1000 - session->started_ms;
+        uint32_t rate = elapsed ? (uint64_t)session->written * 1000 / elapsed : 0;
+        char progress[96];
+        if (rate) {
+            uint32_t eta = (session->total - session->written + rate - 1) / rate;
+            snprintf(progress, sizeof(progress), "%s %luB/s ETA %lum%02lus",
+                session->phase, (unsigned long)rate, (unsigned long)(eta / 60),
+                (unsigned long)(eta % 60));
+        } else {
+            snprintf(progress, sizeof(progress), "%s...", session->phase);
+        }
         rdpq_attach(display, NULL);
         ui_components_background_draw();
-        ui_components_loader_draw((float)session->written / session->total,
-            session->save ? "Backing up save... B: Cancel" : "Backing up ROM... B: Cancel");
+        ui_components_loader_draw((float)session->written / session->total, progress);
+        ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_BOTTOM, "B: Cancel");
         rdpq_detach_show();
     }
     sound_poll();
@@ -201,10 +240,10 @@ static bool unused_path(const char *path) {
     return f_stat(path, &info) == FR_NO_FILE;
 }
 
-/* All supported N64 flashcarts mount their SD card as the default FAT
- * volume (also used by filesystem_capacity). Use FatFs directly because
- * the pinned RDK stdio filesystem does not expose rename. */
-static bool make_paths(bool save, char *final, char *partial) {
+/* Reserve a shared basename for every file in a backup set. A sequence
+ * number prevents overwrites even when the clock is unset or unchanged. */
+static bool make_paths(backup_entry_t entries[FILE_COUNT], char *base, size_t base_size,
+                       char timestamp[20]) {
     FRESULT result = f_mkdir(DUMP_DIRECTORY);
     if (result != FR_OK && result != FR_EXIST) {
         return false;
@@ -213,39 +252,162 @@ static bool make_paths(bool save, char *final, char *partial) {
     if (f_stat(DUMP_DIRECTORY, &directory) != FR_OK || !(directory.fattrib & AM_DIR)) {
         return false;
     }
-
-    const char *extension = save ? "sav" : (cartridge.color ? "gbc" : "gb");
+    time_t now = time(NULL);
+    struct tm *date = localtime(&now);
+    if (!date || date->tm_year < 100 || date->tm_year > 199 ||
+        !strftime(timestamp, 20, "%Y%m%d-%H%M%S", date)) {
+        strcpy(timestamp, "UNDATED");
+    }
+    const char *extensions[FILE_COUNT] = {cartridge.color ? "gbc" : "gb", "sav", "rtc.bin", "checksums.txt"};
     for (unsigned int i = 1; i <= 999; i++) {
-        int n = snprintf(final, DUMP_PATH_SIZE, DUMP_DIRECTORY "/%s-%04X-%03u.%s",
-            cartridge.title, (unsigned int)cartridge.checksum, i, extension);
-        if (n < 0 || n >= DUMP_PATH_SIZE) {
+        int n = snprintf(base, base_size, DUMP_DIRECTORY "/%s-%04X-%s-%03u",
+            cartridge.title, (unsigned int)cartridge.checksum, timestamp, i);
+        if (n < 0 || (size_t)n >= base_size) {
             return false;
         }
-        n = snprintf(partial, DUMP_PATH_SIZE, "%s.part", final);
-        if (n < 0 || n >= DUMP_PATH_SIZE) {
-            return false;
+        bool available = true;
+        for (unsigned int j = 0; j < FILE_COUNT; j++) {
+            n = snprintf(entries[j].final, sizeof(entries[j].final), "%s.%s", base, extensions[j]);
+            if (n < 0 || (size_t)n >= sizeof(entries[j].final)) {
+                return false;
+            }
+            n = snprintf(entries[j].partial, sizeof(entries[j].partial), "%s.part", entries[j].final);
+            if (n < 0 || (size_t)n >= sizeof(entries[j].partial)) {
+                return false;
+            }
+            FILINFO file_info;
+            FRESULT final_status = f_stat(entries[j].final, &file_info);
+            FRESULT partial_status = f_stat(entries[j].partial, &file_info);
+            if ((final_status != FR_OK && final_status != FR_NO_FILE) ||
+                (partial_status != FR_OK && partial_status != FR_NO_FILE)) {
+                return false;
+            }
+            if (final_status == FR_OK || partial_status == FR_OK) {
+                available = false;
+                break;
+            }
         }
-        if (unused_path(final) && unused_path(partial)) {
+        if (available) {
             return true;
         }
     }
     return false;
 }
 
-static void backup(menu_t *menu, bool save) {
+static bool mode_available(backup_mode_t candidate) {
+    return candidate == BACKUP_ALL || candidate == BACKUP_ROM ||
+           (candidate == BACKUP_SAVE && cartridge.ram_size != 0) ||
+           (candidate == BACKUP_RTC && cartridge.rtc);
+}
+
+static bool code_char(uint8_t c) {
+    return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z');
+}
+
+static const char *mode_name(void) {
+    switch (mode) {
+        case BACKUP_ALL: return "All available data";
+        case BACKUP_ROM: return "ROM only";
+        case BACKUP_SAVE: return "Save RAM only";
+        case BACKUP_RTC: return "RTC only";
+        default: return "";
+    }
+}
+
+static tpak_dump_result_t dump_entry(dump_session_t *session, const tpak_dump_io_t *io,
+                                    const tpak_cart_info_t *info, backup_entry_t *entry,
+                                    backup_file_t kind, bool verify) {
+    if (f_open(&session->file, entry->partial, FA_READ | FA_WRITE | FA_CREATE_NEW) != FR_OK) {
+        return TPAK_DUMP_OUTPUT;
+    }
+    entry->created = true;
+    session->phase = kind == FILE_ROM ? "ROM" : (kind == FILE_SAVE ? "Save" : "RTC");
+    session->verifying = false;
+    tpak_hash_init(&session->hash);
+    uint32_t before = session->written;
+    tpak_dump_result_t result = kind == FILE_RTC ? tpak_cart_dump_rtc(io, info) :
+        tpak_cart_dump(io, info, kind == FILE_SAVE);
+    if (result == TPAK_DUMP_OK && session->written - before != entry->size) {
+        result = TPAK_DUMP_OUTPUT;
+    }
+    if (result == TPAK_DUMP_OK) {
+        tpak_hash_finish(&session->hash, &entry->crc, entry->sha);
+        if (verify && kind == FILE_ROM) {
+            if (f_sync(&session->file) != FR_OK || f_size(&session->file) != entry->size || f_lseek(&session->file, 0) != FR_OK) {
+                result = TPAK_DUMP_OUTPUT;
+            } else {
+                session->verifying = true;
+                session->phase = "Verify";
+                before = session->written;
+                result = tpak_cart_dump(io, info, false);
+                if (result == TPAK_DUMP_OK && session->written - before != entry->size) {
+                    result = TPAK_DUMP_VERIFY;
+                }
+            }
+        }
+    }
+    session->verifying = false;
+    if (f_close(&session->file) != FR_OK && result == TPAK_DUMP_OK) {
+        result = TPAK_DUMP_OUTPUT;
+    }
+    return result;
+}
+
+static bool write_manifest(dump_session_t *session, backup_entry_t entries[FILE_COUNT],
+                           const char *timestamp, bool verify) {
+    backup_entry_t *manifest = &entries[FILE_MANIFEST];
+    if (f_open(&session->file, manifest->partial, FA_WRITE | FA_CREATE_NEW) != FR_OK) {
+        return false;
+    }
+    manifest->created = true;
+    char line[256];
+    UINT written;
+    int n = snprintf(line, sizeof(line), "Transfer Pak backup\nBackup start time: %s\nROM read-back: %s\n",
+        timestamp, !entries[FILE_ROM].selected ? "not applicable" : (verify ? "passed" : "not requested"));
+    bool ok = n >= 0 && (size_t)n < sizeof(line) &&
+        f_write(&session->file, line, (UINT)n, &written) == FR_OK && written == (UINT)n;
+    for (unsigned int i = 0; i < FILE_MANIFEST && ok; i++) {
+        if (!entries[i].selected) {
+            continue;
+        }
+        const char *name = strrchr(entries[i].final, '/');
+        n = snprintf(line, sizeof(line), "%s\nBytes: %lu\nCRC32: %08lX\nSHA256: %s\n",
+            name ? name + 1 : entries[i].final, (unsigned long)entries[i].size,
+            (unsigned long)entries[i].crc, entries[i].sha);
+        ok = n >= 0 && (size_t)n < sizeof(line) &&
+            f_write(&session->file, line, (UINT)n, &written) == FR_OK && written == (UINT)n;
+    }
+    return f_close(&session->file) == FR_OK && ok;
+}
+
+static void backup(menu_t *menu) {
     if (strcmp(menu->storage_prefix, "sd:/") != 0) {
         snprintf(message, sizeof(message), "Backup requires a mounted SD card");
         return;
     }
+    backup_entry_t entries[FILE_COUNT] = {
+        [FILE_ROM] = {.selected = mode == BACKUP_ALL || mode == BACKUP_ROM, .size = cartridge.rom_size},
+        [FILE_SAVE] = {.selected = mode == BACKUP_SAVE || (mode == BACKUP_ALL && cartridge.ram_size),
+                       .size = cartridge.ram_size},
+        [FILE_RTC] = {.selected = mode == BACKUP_RTC || (mode == BACKUP_ALL && cartridge.rtc), .size = 5},
+        [FILE_MANIFEST] = {.selected = true},
+    };
+    uint32_t bytes = 0;
+    for (unsigned int i = 0; i < FILE_MANIFEST; i++) {
+        if (entries[i].selected) {
+            bytes += entries[i].size;
+        }
+    }
+    bool verify = verify_rom && entries[FILE_ROM].selected;
     dump_session_t session = {
-        .port = selected_port, .bank = -1, .menu = menu, .save = save,
-        .total = save ? cartridge.ram_size : cartridge.rom_size,
+        .port = selected_port, .bank = -1, .menu = menu,
+        .total = bytes + (verify ? cartridge.rom_size : 0),
+        .started_ms = get_ticks_us() / 1000,
     };
     tpak_dump_io_t io = dump_io(&session);
     tpak_cart_info_t current;
-    char final[DUMP_PATH_SIZE], partial[DUMP_PATH_SIZE];
+    char base[DUMP_PATH_SIZE], timestamp[20];
     tpak_dump_result_t result = TPAK_DUMP_IO;
-    bool partial_created = false;
     if (!power_on(&session)) {
         goto cleanup;
     }
@@ -257,48 +419,58 @@ static void backup(menu_t *menu, bool save) {
         result = TPAK_DUMP_CHANGED;
         goto cleanup;
     }
-
     uint64_t total_bytes, free_bytes;
-    if ((filesystem_capacity(&total_bytes, &free_bytes) && free_bytes < session.total) ||
-        !make_paths(save, final, partial)) {
+    if ((filesystem_capacity(&total_bytes, &free_bytes) && free_bytes < bytes + 1024u) ||
+        !make_paths(entries, base, sizeof(base), timestamp)) {
         result = TPAK_DUMP_OUTPUT;
         goto cleanup;
     }
-
-    // Use exclusive creation, never truncate an existing backup or partial.
-    if (f_open(&session.file, partial, FA_WRITE | FA_CREATE_NEW) != FR_OK) {
-        result = TPAK_DUMP_OUTPUT;
-        goto cleanup;
+    for (unsigned int i = 0; i < FILE_MANIFEST; i++) {
+        if (entries[i].selected) {
+            result = dump_entry(&session, &io, &current, &entries[i], i, verify);
+            if (result != TPAK_DUMP_OK) {
+                goto cleanup;
+            }
+        }
     }
-    partial_created = true;
-    session.file_open = true;
-    result = tpak_cart_dump(&io, &current, save);
-    if (result == TPAK_DUMP_OK && session.written != session.total) {
+    if (!write_manifest(&session, entries, timestamp, verify)) {
         result = TPAK_DUMP_OUTPUT;
     }
 
 cleanup:
-    if (session.file_open && f_close(&session.file) != FR_OK && result == TPAK_DUMP_OK) {
-        result = TPAK_DUMP_OUTPUT;
-    }
     if (!power_off(&session) && result == TPAK_DUMP_OK) {
         result = TPAK_DUMP_IO;
     }
     if (result == TPAK_DUMP_OK) {
-        // The mounted FAT filesystem rejects existing targets. Check anyway;
-        // never replace an existing ROM or save backup.
-        if (!unused_path(final) || f_rename(partial, final) != FR_OK) {
-            result = TPAK_DUMP_OUTPUT;
-        } else {
-            partial_created = false;
-            menu->browser.reload = true;
-            snprintf(message, sizeof(message), "Saved:\nsd:%s", final);
+        // Publish the manifest last: it marks a complete backup set.
+        for (unsigned int i = 0; i < FILE_COUNT; i++) {
+            if (!entries[i].selected) {
+                continue;
+            }
+            if (!unused_path(entries[i].final) ||
+                f_rename(entries[i].partial, entries[i].final) != FR_OK) {
+                result = TPAK_DUMP_OUTPUT;
+                break;
+            }
+            entries[i].created = false;
+            entries[i].published = true;
         }
     }
-    if (partial_created && f_unlink(partial) != FR_OK) {
-        snprintf(message, sizeof(message), "Backup failed; remove incomplete file:\nsd:%s", partial);
-    } else if (result != TPAK_DUMP_OK) {
-        snprintf(message, sizeof(message), "%s", tpak_dump_error(result));
+    if (result == TPAK_DUMP_OK) {
+        menu->browser.reload = true;
+        snprintf(message, sizeof(message), "Backup complete:\nsd:%s", base);
+    } else {
+        bool cleanup_failed = false;
+        for (unsigned int i = 0; i < FILE_COUNT; i++) {
+            const char *path = entries[i].created ? entries[i].partial :
+                               (entries[i].published ? entries[i].final : NULL);
+            if (path && f_unlink(path) != FR_OK) {
+                cleanup_failed = true;
+            }
+        }
+        snprintf(message, sizeof(message), "%s%s", tpak_dump_error(result),
+            cleanup_failed ? "\nCheck tpak_dumps for leftover files" : "");
+        menu->browser.reload = true;
     }
     if (result == TPAK_DUMP_CHANGED || result == TPAK_DUMP_IO || result == TPAK_DUMP_BAD_HEADER) {
         cartridge_valid = false;
@@ -310,12 +482,14 @@ void view_transfer_pak_init(menu_t *menu) {
     (void)menu;
     selected_port = JOYPAD_PORT_1;
     cartridge_valid = false;
+    mode = BACKUP_ALL;
+    verify_rom = false;
+    details = false;
     snprintf(message, sizeof(message), "Select a controller port, then press A to inspect.");
 }
 
 void view_transfer_pak_display(menu_t *menu, surface_t *display) {
     bool run_backup = false;
-    bool save = false;
     if (!connected(selected_port) && cartridge_valid) {
         cartridge_valid = false;
         snprintf(message, sizeof(message), "Transfer Pak disconnected");
@@ -325,6 +499,8 @@ void view_transfer_pak_display(menu_t *menu, surface_t *display) {
     } else if (menu->actions.go_left || menu->actions.go_right) {
         selected_port = (selected_port + (menu->actions.go_left ? 3 : 1)) % JOYPAD_PORT_COUNT;
         cartridge_valid = false;
+        mode = BACKUP_ALL;
+        details = false;
         snprintf(message, sizeof(message), "Press A to inspect cartridge.");
         sound_play_effect(SFX_CURSOR);
     } else if (menu->actions.enter && connected(selected_port)) {
@@ -333,39 +509,64 @@ void view_transfer_pak_display(menu_t *menu, surface_t *display) {
         } else {
             probe(menu);
         }
-    } else if (menu->actions.options && cartridge_valid && cartridge.ram_size) {
-        run_backup = true;
-        save = true;
-    } else if (menu->actions.lz_context && connected(selected_port)) {
+    } else if (menu->actions.settings && connected(selected_port)) {
         probe(menu);
+        mode = BACKUP_ALL;
+    } else if (cartridge_valid) {
+        if (menu->actions.go_up || menu->actions.go_down) {
+            do {
+                mode = (mode + (menu->actions.go_up ? BACKUP_MODE_COUNT - 1 : 1)) % BACKUP_MODE_COUNT;
+            } while (!mode_available(mode));
+            sound_play_effect(SFX_CURSOR);
+        } else if (menu->actions.options) {
+            verify_rom = !verify_rom;
+        } else if (menu->actions.lz_context) {
+            details = !details;
+        }
     }
 
     rdpq_attach(display, NULL);
     ui_components_background_draw();
     ui_components_layout_draw();
     ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP,
-        "Transfer Pak backups\n\n"
-        "Controller %d: %s\n",
+        "Transfer Pak backups\n\nController %d: %s\n",
         selected_port + 1, connected(selected_port) ? "Transfer Pak detected" : "No Transfer Pak");
-    if (cartridge_valid) {
+    if (cartridge_valid && details) {
+        const uint8_t *h = cartridge.header;
+        char publisher[12];
+        if (h[0x4b] == 0x33 && code_char(h[0x44]) && code_char(h[0x45])) {
+            snprintf(publisher, sizeof(publisher), "%c%c", h[0x44], h[0x45]);
+        } else {
+            snprintf(publisher, sizeof(publisher), "%02X", (unsigned int)h[0x4b]);
+        }
+        ui_components_main_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP,
+            "\n\n\n\n%s\nType: %02X  Revision: %u\nRegion: %s  Publisher: %s\n"
+            "CGB: %s  SGB: %s\nHeader checksum: %02X\nGlobal checksum: %04X",
+            cartridge.title, (unsigned int)h[0x47], (unsigned int)h[0x4c],
+            h[0x4a] == 0 ? "Japan" : (h[0x4a] == 1 ? "Overseas" : "Unknown"),
+            publisher, h[0x43] == 0xc0 ? "Only" : (cartridge.color ? "Yes" : "No"),
+            h[0x46] == 3 && h[0x4b] == 0x33 ? "Yes" : "No",
+            (unsigned int)h[0x4d], (unsigned int)cartridge.checksum);
+    } else if (cartridge_valid) {
         ui_components_main_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP,
             "\n\n\n\n%s\nMapper: %s\nROM: %lu KiB (%s)\n"
-            "Save RAM: %lu bytes%s\n%s",
+            "Save: %lu bytes%s\nRTC: %s  Rumble: %s\nMode: %s\nROM verify: %s",
             cartridge.title, tpak_mapper_name(cartridge.mapper),
             (unsigned long)(cartridge.rom_size / 1024), cartridge.color ? "GB/GBC" : "GB",
             (unsigned long)cartridge.ram_size, cartridge.battery ? " (battery)" : "",
-            cartridge.rtc ? "RTC registers not included in save backup" : "");
+            cartridge.rtc ? "Yes" : "No", cartridge.rumble ? "Yes" : "No",
+            mode_name(), verify_rom ? "On" : "Off");
     }
     ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_BOTTOM, "%s", message);
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP,
-        "%s\nB: Back", cartridge_valid ? "A: Backup ROM" : "A: Inspect");
-    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP,
-        "%s\nL|Z: Inspect", cartridge_valid && cartridge.ram_size ? "R: Backup save" : "");
+        "%s\nB: Back", cartridge_valid ? "A: Backup" : "A: Inspect");
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP,
-        "Left/Right: Port");
+        "Left/Right: Port\n%s", cartridge_valid ? "Up/Down: Mode" : "");
+    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP,
+        "%s\n%s", cartridge_valid ? "R: Verify" : "", cartridge_valid ? "L|Z: Details" : "Start: Inspect");
     rdpq_detach_show();
 
     if (run_backup) {
-        backup(menu, save);
+        backup(menu);
     }
 }

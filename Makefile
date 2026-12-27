@@ -57,6 +57,7 @@ SRCS = \
 	menu/actions.c \
 	menu/shadow_cpak.c \
 	menu/transfer_pak.c \
+	menu/transfer_pak_hash.c \
 	menu/audio_player.c \
 	menu/bookkeeping.c \
 	menu/cart_load.c \

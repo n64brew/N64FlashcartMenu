@@ -45,7 +45,7 @@ $(ROM_INFO_SANITIZE): $(ROM_INFO_DEPS)
 
 TPAK_TEST := $(HOST_BUILD_DIR)/transfer_pak_test
 TPAK_TEST_SANITIZE := $(HOST_BUILD_DIR)/transfer_pak_test_sanitize
-TPAK_TEST_DEPS := tests/transfer_pak_test.c src/menu/transfer_pak.c src/menu/transfer_pak.h tests/Makefile
+TPAK_TEST_DEPS := tests/transfer_pak_test.c src/menu/transfer_pak.c src/menu/transfer_pak.h src/menu/transfer_pak_hash.c src/menu/transfer_pak_hash.h tests/Makefile
 
 .PHONY: test-transfer-pak test-transfer-pak-sanitize
 test: test-transfer-pak
@@ -59,8 +59,8 @@ test-transfer-pak-sanitize: $(TPAK_TEST_SANITIZE)
 
 $(TPAK_TEST): $(TPAK_TEST_DEPS)
 	@mkdir -p $(dir $@)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O2 tests/transfer_pak_test.c src/menu/transfer_pak.c $(LDFLAGS) -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O2 tests/transfer_pak_test.c src/menu/transfer_pak.c src/menu/transfer_pak_hash.c $(LDFLAGS) -o $@
 
 $(TPAK_TEST_SANITIZE): $(TPAK_TEST_DEPS)
 	@mkdir -p $(dir $@)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O1 $(SANITIZE_FLAGS) tests/transfer_pak_test.c src/menu/transfer_pak.c $(LDFLAGS) -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O1 $(SANITIZE_FLAGS) tests/transfer_pak_test.c src/menu/transfer_pak.c src/menu/transfer_pak_hash.c $(LDFLAGS) -o $@

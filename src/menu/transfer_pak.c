@@ -304,6 +304,53 @@ cleanup:
     return result;
 }
 
+/* Latch the clock once, then read each of its five registers twice.
+ * The latch and bank selection are mapper controls, not RTC data writes. */
+tpak_dump_result_t tpak_cart_dump_rtc(const tpak_dump_io_t *io, const tpak_cart_info_t *info) {
+    uint8_t header[TPAK_CART_HEADER_SIZE], data[32], verify[32], clock[5];
+    if (info->mapper != TPAK_MAPPER_MBC3 || !info->rtc) {
+        return TPAK_DUMP_UNSUPPORTED;
+    }
+    if (!read_header(io, header)) {
+        return TPAK_DUMP_IO;
+    }
+    if (memcmp(header, info->header, sizeof(header))) {
+        return TPAK_DUMP_CHANGED;
+    }
+    tpak_dump_result_t result = TPAK_DUMP_IO;
+    if (!reset_mapper(io, info->mapper) || !reg(io, RAM_ENABLE, 0x0a) ||
+        !reg(io, MBC1_MODE, 0) || !reg(io, MBC1_MODE, 1)) {
+        goto cleanup;
+    }
+    for (unsigned int i = 0; i < sizeof(clock); i++) {
+        if (!reg(io, RAM_BANK, 0x08 + i) ||
+            !io->read(io->context, SRAM_ADDRESS, data, sizeof(data)) ||
+            !io->read(io->context, SRAM_ADDRESS, verify, sizeof(verify))) {
+            goto cleanup;
+        }
+        if (data[0] != verify[0]) {
+            result = TPAK_DUMP_CHANGED;
+            goto cleanup;
+        }
+        clock[i] = data[0];
+    }
+    result = TPAK_DUMP_OK;
+cleanup:
+    if (!reset_mapper(io, info->mapper) && result == TPAK_DUMP_OK) {
+        result = TPAK_DUMP_IO;
+    }
+    if (result != TPAK_DUMP_OK) {
+        return result;
+    }
+    if (!read_header(io, header)) {
+        return TPAK_DUMP_IO;
+    }
+    if (memcmp(header, info->header, sizeof(header))) {
+        return TPAK_DUMP_CHANGED;
+    }
+    return io->output(io->context, clock, sizeof(clock));
+}
+
 const char *tpak_mapper_name(tpak_mapper_t mapper) {
     switch (mapper) {
         case TPAK_MAPPER_ROM: return "ROM only / ROM+RAM";
@@ -323,6 +370,7 @@ const char *tpak_dump_error(tpak_dump_result_t result) {
         case TPAK_DUMP_IO: return "Transfer Pak communication failed";
         case TPAK_DUMP_CHANGED: return "Cartridge or save data changed during backup";
         case TPAK_DUMP_CHECKSUM: return "ROM checksum mismatch; backup discarded";
+        case TPAK_DUMP_VERIFY: return "ROM read-back mismatch; backup discarded";
         case TPAK_DUMP_OUTPUT: return "Could not write backup to SD card";
         case TPAK_DUMP_CANCELLED: return "Backup cancelled";
     }

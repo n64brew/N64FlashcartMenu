@@ -31,5 +31,6 @@ as `ed64_pro/`.
 The Transfer Pak mapper tests use synthetic cartridge ROM/RAM and mock register
 access. Run `make -f tests/Makefile test-transfer-pak` (or
 `test-transfer-pak-sanitize`) to verify mapper banking, checksums, read-only RAM
-backups, unsupported headers and cancellation/error handling. Physical Transfer
+backups, latched RTC registers, CRC32/SHA-256 reference vectors, unsupported
+headers and cancellation/error handling. Physical Transfer
 Pak communication must still be tested on hardware.
