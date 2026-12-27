@@ -60,7 +60,7 @@ void view_favorite_add_result(menu_t *menu, favorite_result_t result) {
         case FAVORITE_IO_ERROR:
             favorite_feedback = bookkeeping_is_available()
                 ? "Couldn't save favorites."
-                : "History and Favorites are read-only.\nRestart the menu to retry.";
+                : "History and Favorites are read-only.\nCheck storage/recovery files.\nRestart the menu to retry.";
             break;
     }
     sound_play_effect(SFX_ERROR);
@@ -320,7 +320,7 @@ static void draw(menu_t *menu, surface_t *display) {
         "C-▼/▲ Fast Scroll | ◀ Tabs ▶\n"
         "%s",
         favorite_status ? favorite_status : !bookkeeping_is_available()
-            ? "History/Favorites read-only: restart to retry" : ctime(&menu->current_time)
+            ? "History/Favorites read-only: check storage" : ctime(&menu->current_time)
     );    
 
     rdpq_detach_show();   

@@ -46,4 +46,10 @@ Favorites support up to 32 items in total (games and folders combined). Use Up/D
 
 Existing favorites are loaded from `menu/history.ini`; additional slots are stored in its `favorite_extra` section. Older menu versions do not understand folder entries or the expanded list, so back up this file before downgrading.
 
-Failed additions display a dialog on the current screen; press `A` or `B` to close it without losing your selection. If the menu cannot read or recover its history file, History and Favorites are read-only until restart. Check the storage and restart the menu to retry. If both a favorite-folder jump and restoration of the prior location fail, the Favorites tab reports both failures.
+Before downgrading, restart the current menu with writable storage and confirm that recovery has completed. If `menu/history.ini.txn` still exists, do not boot an older version until the pending recovery is resolved. If you already downgraded while recovery was pending, the new menu preserves both an unrecognized primary and its backup instead of automatically overwriting either. History and Favorites remain read-only until the conflict is resolved.
+
+To resolve a conflict, power off, copy `history.ini`, `history.ini.bak`, and `history.ini.txn` (if present) to a separate location on your computer, and choose which history file to retain. To keep the primary, move the backup and transaction marker off the SD card. To recover the backup, move the primary off the SD card while leaving the backup and transaction marker in place, then restart the current menu. Keep the copied files in case you need to recover entries from either version.
+
+Game paths longer than 255 bytes are not recorded in History; this does not prevent launching the game or saving other History and Favorites entries.
+
+Failed additions display a dialog on the current screen; press `A` or `B` to close it without losing your selection. If the menu cannot read or recover its history file, History and Favorites are read-only. Check the storage and any pending recovery files, then restart the menu to retry. If both a favorite-folder jump and restoration of the prior location fail, the Favorites tab reports both failures.

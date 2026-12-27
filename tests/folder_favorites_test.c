@@ -219,6 +219,108 @@ static void test_partial_write_and_recovery(void) {
     clean(&b);
 }
 
+static void test_history_path_limits(void) {
+    bookkeeping_t b = {0};
+    bookkeeping_load(&b);
+    char path255[256], path256[257];
+    memset(path255, 'a', sizeof(path255) - 1);
+    memset(path256, 'b', sizeof(path256) - 1);
+    path255[0] = path256[0] = '/';
+    path255[128] = path256[128] = '/';
+    path255[255] = path256[256] = 0;
+    path_t *fits = path_create(path255);
+    path_t *too_long = path_create(path256);
+    path_t *short_path = path_create("/Game.z64");
+
+    bookkeeping_history_add(&b, fits, fits, BOOKKEEPING_TYPE_PATCH);
+    assert(strcmp(path_get(b.history_items[0].primary_path), path255) == 0);
+    assert(strcmp(path_get(b.history_items[0].secondary_path), path255) == 0);
+    bookkeeping_history_add(&b, too_long, NULL, BOOKKEEPING_TYPE_ROM);
+    bookkeeping_history_add(&b, short_path, too_long, BOOKKEEPING_TYPE_PATCH);
+    bookkeeping_history_add(&b, NULL, NULL, BOOKKEEPING_TYPE_ROM);
+    assert(strcmp(path_get(b.history_items[0].primary_path), path255) == 0);
+    assert(strcmp(path_get(b.history_items[0].secondary_path), path255) == 0);
+
+    // Invalid History entries must not poison subsequent Favorites saves.
+    assert(bookkeeping_favorite_remove(&b, 0) == FAVORITE_OK);
+    assert(add(&b, "/Path limit test", BOOKKEEPING_TYPE_FOLDER) == FAVORITE_OK);
+    clean(&b);
+    bookkeeping_load(&b);
+    assert(strcmp(path_get(b.history_items[0].primary_path), path255) == 0);
+    assert(strcmp(path_get(b.history_items[0].secondary_path), path255) == 0);
+    assert(strcmp(path_get(b.favorite_items[0].primary_path), "/Path limit test") == 0);
+    path_free(fits);
+    path_free(too_long);
+    path_free(short_path);
+    clean(&b);
+}
+
+static void test_downgrade_pending_recovery(void) {
+    bookkeeping_t b = {0};
+    // Simulate a pending recovery followed by a successful legacy writer.
+    assert(history_copy(filename, backup, false));
+    assert(history_mark_pending(marker));
+    ini_t *legacy = ini_create();
+    assert(legacy);
+    ini_set_string(legacy, "history", "0_primary_path", "sd:/Legacy update.z64");
+    ini_set_int(legacy, "history", "0_type", BOOKKEEPING_TYPE_ROM);
+    ini_set_string(legacy, "favorite", "0_primary_path", "sd:/Legacy favorite.z64");
+    ini_set_int(legacy, "favorite", "0_type", BOOKKEEPING_TYPE_ROM);
+    assert(ini_save(legacy, filename));
+    ini_free(legacy);
+    assert(!history_primary_tagged());
+
+    bookkeeping_init(filename);
+    bookkeeping_load(&b);
+    assert(!bookkeeping_is_available());
+    assert(strcmp(path_get(b.history_items[0].primary_path), "sd:/Legacy update.z64") == 0);
+    assert(strcmp(path_get(b.favorite_items[0].primary_path), "sd:/Legacy favorite.z64") == 0);
+    assert(add(&b, "/Cannot overwrite backup", BOOKKEEPING_TYPE_FOLDER) == FAVORITE_IO_ERROR);
+    assert(access(marker, F_OK) == 0 && access(backup, F_OK) == 0);
+    ini_t *preserved = ini_load(filename);
+    assert(preserved);
+    assert(strcmp(ini_get_string(preserved, "history", "0_primary_path", ""), "sd:/Legacy update.z64") == 0);
+    ini_free(preserved);
+    preserved = ini_load(backup);
+    assert(preserved);
+    assert(strcmp(ini_get_string(preserved, "favorite", "0_primary_path", ""), "/Path limit test") == 0);
+    ini_free(preserved);
+    clean(&b);
+
+    // Even an empty legacy file is ambiguous. Keep the backup readable
+    // without overwriting the empty primary or clearing pending recovery.
+    FILE *empty = fopen(filename, "wb");
+    assert(empty && fclose(empty) == 0);
+    bookkeeping_init(filename);
+    bookkeeping_load(&b);
+    assert(!bookkeeping_is_available());
+    struct stat st;
+    assert(stat(filename, &st) == 0 && st.st_size == 0);
+    assert(strcmp(path_get(b.favorite_items[0].primary_path), "/Path limit test") == 0);
+    assert(access(marker, F_OK) == 0 && access(backup, F_OK) == 0);
+    clean(&b);
+
+    // User chooses the backup and moves the conflicting primary aside.
+    assert(unlink(filename) == 0);
+    bookkeeping_init(filename);
+    bookkeeping_load(&b);
+    assert(bookkeeping_is_available());
+    assert(strcmp(path_get(b.favorite_items[0].primary_path), "/Path limit test") == 0);
+    assert(access(marker, F_OK) != 0 && access(backup, F_OK) != 0);
+    clean(&b);
+
+    // An untouched legacy primary identical to its backup is safe.
+    legacy_file();
+    assert(history_copy(filename, backup, false));
+    assert(history_mark_pending(marker));
+    bookkeeping_init(filename);
+    bookkeeping_load(&b);
+    assert(bookkeeping_is_available());
+    assert(strcmp(path_get(b.history_items[0].primary_path), "sd:/Game.z64") == 0);
+    assert(access(marker, F_OK) != 0 && access(backup, F_OK) != 0);
+    clean(&b);
+}
+
 static void test_read_only_and_first_save(void) {
     bookkeeping_t b = {0};
     assert(unlink(filename) == 0);
@@ -251,6 +353,8 @@ int main(void) {
     test_invalid_and_failed_write();
     test_folder_never_enters_history();
     test_partial_write_and_recovery();
+    test_history_path_limits();
+    test_downgrade_pending_recovery();
     test_read_only_and_first_save();
     assert(rename_calls == 0);
     assert(access(temp, F_OK) != 0);
@@ -258,6 +362,6 @@ int main(void) {
     assert(access(marker, F_OK) != 0);
     assert(unlink(filename) == 0);
     assert(rmdir(dir) == 0);
-    puts("Folder favorites: legacy compatibility, capacity, validation, rename-free persistence, partial-write rollback, restart recovery and read-only handling passed");
+    puts("Folder favorites: legacy compatibility, capacity, validation, rename-free persistence, partial-write rollback, restart recovery, history path limits, downgrade protection and read-only handling passed");
     return 0;
 }

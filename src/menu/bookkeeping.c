@@ -23,6 +23,12 @@ static bool bookkeeping_available;
 // Keep the original section and put additional slots in a second section.
 #define FAVORITES_FIRST_SECTION 16
 #define FAVORITE_PATH_MAX 254
+#define BOOKKEEPING_PATH_MAX 255 // INI values have a 256-byte buffer, including NUL.
+
+// Older firmware rewrites history.ini from scratch and emits no comments.
+// Mark primary writes before any INI data so interrupted new-format writes
+// can be distinguished from a successful save by older firmware.
+static const char history_write_tag[] = "; N64FlashcartMenu bookkeeping\n";
 
 bool bookkeeping_folder_path_valid(const char *path) {
     if (!path || path[0] != '/' || strlen(path) > FAVORITE_PATH_MAX) return false;
@@ -58,7 +64,7 @@ static int history_file_state(const char *path) {
 
 // The target filesystems implement stdio and unlink, but not POSIX rename.
 // Copy using a bounded buffer and check both read and write completion.
-static bool history_copy(const char *source, const char *destination) {
+static bool history_copy(const char *source, const char *destination, bool tag_primary) {
     FILE *input = fopen(source, "rb");
     if (!input) return false;
     FILE *output = fopen(destination, "wb");
@@ -68,16 +74,56 @@ static bool history_copy(const char *source, const char *destination) {
     }
     unsigned char buffer[512];
     bool ok = true;
-    size_t size;
-    while ((size = fread(buffer, 1, sizeof(buffer), input)) != 0) {
+    size_t size = fread(buffer, 1, sizeof(buffer), input);
+    const size_t tag_size = sizeof(history_write_tag) - 1;
+    if (tag_primary && (size < tag_size || memcmp(buffer, history_write_tag, tag_size) != 0)) {
+        ok = fwrite(history_write_tag, 1, tag_size, output) == tag_size;
+    }
+    while (ok && size != 0) {
         if (fwrite(buffer, 1, size, output) != size) {
             ok = false;
             break;
         }
+        size = fread(buffer, 1, sizeof(buffer), input);
     }
     if (ferror(input)) ok = false;
     if (fclose(output) != 0) ok = false;
     if (fclose(input) != 0) ok = false;
+    return ok;
+}
+
+// Even a partial tag identifies the new writer. An empty or untagged
+// primary is ambiguous: never automatically replace it with a backup.
+static bool history_primary_tagged(void) {
+    FILE *file = fopen(history_path, "rb");
+    if (!file) return false;
+    char tag[sizeof(history_write_tag) - 1];
+    size_t size = fread(tag, 1, sizeof(tag), file);
+    bool ok = !ferror(file) && size > 0 && memcmp(tag, history_write_tag, size) == 0;
+    return fclose(file) == 0 && ok;
+}
+
+static bool history_files_equal(const char *left, const char *right) {
+    FILE *a = fopen(left, "rb");
+    if (!a) return false;
+    FILE *b = fopen(right, "rb");
+    if (!b) {
+        fclose(a);
+        return false;
+    }
+    unsigned char x[512], y[512];
+    bool ok = true;
+    while (true) {
+        size_t nx = fread(x, 1, sizeof(x), a);
+        size_t ny = fread(y, 1, sizeof(y), b);
+        if (ferror(a) || ferror(b) || nx != ny || memcmp(x, y, nx) != 0) {
+            ok = false;
+            break;
+        }
+        if (nx < sizeof(x)) break;
+    }
+    if (fclose(a) != 0) ok = false;
+    if (fclose(b) != 0) ok = false;
     return ok;
 }
 
@@ -97,7 +143,7 @@ static bool history_mark_pending(const char *marker) {
 static bool history_restore(const char *backup, const char *marker) {
     if (history_file_state(backup) != 1 ||
         history_file_state(history_path) < 0 ||
-        !history_copy(backup, history_path) || !history_remove(marker)) return false;
+        !history_copy(backup, history_path, true) || !history_remove(marker)) return false;
     // The primary is authoritative once the marker has been removed.
     history_remove(backup);
     return true;
@@ -175,11 +221,29 @@ void bookkeeping_load (bookkeeping_t *history) {
         // If recovery fails, load the intact backup read-only instead of
         // accepting a potentially partial primary.
         if (saved != 1) goto done;
-        bool marked = pending == 1 || history_mark_pending(marker);
-        if (!marked || !history_restore(backup, marker)) {
-            bookkeeping_available = false;
-            bookkeeping_ini = ini_load(backup);
-            goto done;
+        if (pending == 1 && primary == 1 && !history_primary_tagged()) {
+            // Older firmware may have saved to the primary while a recovery
+            // was pending. If the files are identical, no restore is needed.
+            // Otherwise preserve BOTH versions and require manual resolution.
+            if (history_files_equal(history_path, backup) && history_remove(marker)) {
+                history_remove(backup);
+            } else {
+                bookkeeping_available = false;
+                struct stat st;
+                // An empty primary may be a failed write, so show the backup
+                // read-only rather than hiding its recoverable entries.
+                bookkeeping_ini = stat(history_path, &st) == 0 && st.st_size == 0
+                    ? ini_load(backup) : ini_load(history_path);
+                debugf("[BOOKKEEPING] Ambiguous pending recovery; keeping primary and backup\n");
+                goto done;
+            }
+        } else {
+            bool marked = pending == 1 || history_mark_pending(marker);
+            if (!marked || !history_restore(backup, marker)) {
+                bookkeeping_available = false;
+                bookkeeping_ini = ini_load(backup);
+                goto done;
+            }
         }
         primary = 1;
     }
@@ -272,14 +336,14 @@ bool bookkeeping_save(bookkeeping_t *history) {
         if (!empty || fclose(empty) != 0) goto done;
     }
 
-    if (!history_copy(history_path, backup)) goto done;
+    if (!history_copy(history_path, backup, false)) goto done;
     if (!history_mark_pending(marker)) {
         // A failed close may have created the marker. Leave the old primary
         // untouched and the complete backup available for restart recovery.
         if (history_file_state(marker) != 0) bookkeeping_available = false;
         goto done;
     }
-    if (!history_copy(temp, history_path) || !history_remove(marker)) {
+    if (!history_copy(temp, history_path, true) || !history_remove(marker)) {
         if (!history_restore(backup, marker)) bookkeeping_available = false;
         goto done;
     }
@@ -407,6 +471,11 @@ static void bookkeeping_insert_top(bookkeeping_item_t *list, int count, bookkeep
     bookkeeping_copy_item(new_item, &list[0]);
 }
 
+static bool bookkeeping_paths_fit(path_t *primary_path, path_t *secondary_path) {
+    return path_has_value(primary_path) && strlen(path_get(primary_path)) <= BOOKKEEPING_PATH_MAX &&
+        (!path_has_value(secondary_path) || strlen(path_get(secondary_path)) <= BOOKKEEPING_PATH_MAX);
+}
+
 /**
  * @brief Add a new item to the bookkeeping history.
  * 
@@ -416,7 +485,8 @@ static void bookkeeping_insert_top(bookkeeping_item_t *list, int count, bookkeep
  * @param type The type of the bookkeeping item.
  */
 void bookkeeping_history_add(bookkeeping_t *bookkeeping, path_t *primary_path, path_t *secondary_path, bookkeeping_item_types_t type) {
-    if (type == BOOKKEEPING_TYPE_FOLDER) return;
+    if (type < BOOKKEEPING_TYPE_ROM || type > BOOKKEEPING_TYPE_PATCH ||
+        !bookkeeping_paths_fit(primary_path, secondary_path)) return;
     bookkeeping_item_t new_item = {
         .primary_path = primary_path,
         .secondary_path = secondary_path,
@@ -437,8 +507,7 @@ void bookkeeping_history_add(bookkeeping_t *bookkeeping, path_t *primary_path, p
  */
 favorite_result_t bookkeeping_favorite_add(bookkeeping_t *bookkeeping, path_t *primary_path, path_t *secondary_path, bookkeeping_item_types_t type) {
     if (!bookkeeping_available) return FAVORITE_IO_ERROR;
-    if (!path_has_value(primary_path) || strlen(path_get(primary_path)) > 255 ||
-        (path_has_value(secondary_path) && strlen(path_get(secondary_path)) > 255) ||
+    if (!bookkeeping_paths_fit(primary_path, secondary_path) ||
         (type == BOOKKEEPING_TYPE_FOLDER &&
          (!bookkeeping_folder_path_valid(path_get(primary_path)) || path_has_value(secondary_path)))) {
         return FAVORITE_INVALID;
