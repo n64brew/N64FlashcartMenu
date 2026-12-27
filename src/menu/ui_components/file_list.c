@@ -38,6 +38,7 @@ static bool file_list_ticker_widths_valid = false;
 static const rdpq_font_t *file_list_ticker_font = NULL;
 static menu_font_style_t file_list_ticker_style = STL_DEFAULT;
 static bool file_list_ticker_search = false;
+static char file_list_ticker_query[ROM_SEARCH_QUERY_MAX + 1];
 static int file_list_ticker_name_width = 0;
 static int file_list_ticker_padding_width = 0;
 
@@ -341,10 +342,13 @@ static void file_list_draw(
             const char *wrap_pad = "     ";
             const rdpq_font_t *font = rdpq_text_get_font(FNT_DEFAULT);
 
+            // Kerning can depend on the span boundaries introduced by the query.
+            bool search_changed = file_list_ticker_search != (query != NULL) ||
+                (query && strcmp(query, file_list_ticker_query) != 0);
             if (file_list_ticker_name && (!file_list_ticker_widths_valid ||
                 strcmp(selected_name, file_list_ticker_name) != 0 ||
                 font != file_list_ticker_font || selected_style != file_list_ticker_style ||
-                file_list_ticker_search != (query != NULL))) {
+                search_changed)) {
                 file_list_ticker_widths_valid = false;
                 int name_bytes = (int)strlen(selected_name);
                 int padding_bytes = (int)strlen(wrap_pad);
@@ -352,7 +356,7 @@ static void file_list_draw(
                 if (query) {
                     rdpq_paragraph_builder_begin(
                         &(rdpq_textparms_t) { .wrap = WRAP_NONE }, FNT_DEFAULT, NULL);
-                    rdpq_paragraph_builder_span(selected_name, (size_t)name_bytes);
+                    ui_components_search_name_span(selected_name, query);
                     name_layout = rdpq_paragraph_builder_end();
                 } else {
                     name_layout = rdpq_paragraph_build(
@@ -371,6 +375,12 @@ static void file_list_draw(
                     file_list_ticker_font = font;
                     file_list_ticker_style = selected_style;
                     file_list_ticker_search = query != NULL;
+                    snprintf(file_list_ticker_query, sizeof(file_list_ticker_query),
+                             "%s", query ? query : "");
+                    if (search_changed) {
+                        file_list_ticker_offset = 0.0f;
+                        file_list_ticker_delay_frames = FILE_ENTRY_TICKER_START_DELAY;
+                    }
                     file_list_ticker_widths_valid = true;
                 }
 
