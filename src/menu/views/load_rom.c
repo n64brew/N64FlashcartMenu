@@ -523,7 +523,7 @@ static void set_clear_rdram_option(menu_t *menu, void *arg) {
 }
 
 static void add_favorite (menu_t *menu, void *arg) {
-    bookkeeping_favorite_add(&menu->bookkeeping, menu->load.rom_path, NULL, BOOKKEEPING_TYPE_ROM);
+    view_favorite_add_result(menu, bookkeeping_favorite_add(&menu->bookkeeping, menu->load.rom_path, NULL, BOOKKEEPING_TYPE_ROM));
 }
 
 static void iterate_metadata_image(menu_t *menu, int direction) {
@@ -849,6 +849,7 @@ static component_context_menu_t cheats_load_confirm_menu = { .list = {
 }};
 
 static void process (menu_t *menu) {
+    if (view_favorite_feedback_process(menu)) return;
     if (ui_components_context_menu_process(menu, &options_context_menu)) {
         return;
     }
@@ -1119,6 +1120,7 @@ static void draw (menu_t *menu, surface_t *d) {
     }
 #endif
 
+    view_favorite_feedback_draw();
     rdpq_detach_show();
 }
 
@@ -1321,6 +1323,7 @@ static void deinit (void) {
 
 
 void view_load_rom_init (menu_t *menu) {
+    view_favorite_feedback_reset();
     // Must run unconditionally before any rom_info_free_meta()/rom_config_load() below:
     // metadata_image_names may hold borrowed pointers into the ROM metadata about to be
     // freed/replaced (e.g. on the Datel code editor return path, which skips deinit()).

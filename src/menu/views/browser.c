@@ -491,6 +491,51 @@ static bool select_file (menu_t *menu, path_t *file) {
     return false;
 }
 
+favorite_folder_open_result_t view_browser_open_favorite_folder(menu_t *menu, const char *relative_path) {
+    if (!bookkeeping_folder_path_valid(relative_path)) return FAVORITE_FOLDER_OPEN_ERROR;
+    path_t *target = path_init(menu->storage_prefix, (char *)relative_path);
+    if (!directory_exists(path_get(target))) {
+        path_free(target);
+        return FAVORITE_FOLDER_OPEN_MISSING;
+    }
+
+    path_t *previous = menu->browser.directory;
+    bool was_archive = menu->browser.archive;
+    int selected = menu->browser.selected;
+    menu->browser.directory = target;
+    if (load_directory(menu) || !directory_exists(path_get(target))) {
+        bool too_large = directory_entry_limit_exceeded;
+        path_free(target);
+        menu->browser.directory = previous;
+        // The list was freed during the attempted load. Rebuild the previous
+        // directory/archive without keeping two potentially large lists in RAM.
+        bool restore_failed = was_archive ? load_archive(menu) : load_directory(menu);
+        menu->browser.valid = !restore_failed;
+        if (restore_failed && was_archive) {
+            // A failed archive restore leaves a file path; the normal browser
+            // initializer must instead start from its parent directory.
+            path_pop(menu->browser.directory);
+        } else if (!restore_failed && menu->browser.entries > 0) {
+            if (selected < 0) selected = 0;
+            if (selected >= menu->browser.entries) selected = menu->browser.entries - 1;
+            menu->browser.selected = selected;
+            menu->browser.entry = &menu->browser.list[selected];
+        }
+        if (restore_failed)
+            return too_large ? FAVORITE_FOLDER_OPEN_TOO_LARGE_RESTORE_FAILED : FAVORITE_FOLDER_OPEN_RESTORE_FAILED;
+        return too_large ? FAVORITE_FOLDER_OPEN_TOO_LARGE : FAVORITE_FOLDER_OPEN_ERROR;
+    }
+
+    path_free(previous);
+    menu->browser.valid = true;
+    menu->browser.reload = false;
+    path_free(menu->browser.select_file);
+    menu->browser.select_file = NULL;
+    menu->load.load_favorite_id = -1;
+    menu->load.load_history_id = -1;
+    return FAVORITE_FOLDER_OPEN_OK;
+}
+
 static void show_properties (menu_t *menu, void *arg) {
     menu->next_mode = menu->browser.entry->type == ENTRY_TYPE_ARCHIVED ? MENU_MODE_EXTRACT_FILE : MENU_MODE_FILE_INFO;
 }
@@ -528,11 +573,37 @@ static void set_default_directory (menu_t *menu, void *arg) {
     settings_save(&menu->settings);
 }
 
+static void add_folder_favorite(menu_t *menu, void *arg) {
+    (void)arg;
+    if (menu->browser.archive || !menu->browser.entry ||
+        menu->browser.entry->type != ENTRY_TYPE_DIR) return;
+
+    path_t *folder = path_clone_push(menu->browser.directory, menu->browser.entry->name);
+    favorite_result_t result = FAVORITE_INVALID;
+    if (directory_exists(path_get(folder))) {
+        path_t *relative = path_create(strip_fs_prefix(path_get(folder)));
+        result = bookkeeping_favorite_add(&menu->bookkeeping, relative, NULL, BOOKKEEPING_TYPE_FOLDER);
+        path_free(relative);
+    }
+    path_free(folder);
+    view_favorite_add_result(menu, result);
+}
+
 static component_context_menu_t entry_context_menu = {
     .list = {
         { .text = "Show entry properties", .action = show_properties },
         { .text = "Delete selected entry", .action = delete_entry },
         { .text = "Set current directory as default", .action = set_default_directory },
+        COMPONENT_CONTEXT_MENU_LIST_END,
+    }
+};
+
+static component_context_menu_t directory_context_menu = {
+    .list = {
+        { .text = "Show entry properties", .action = show_properties },
+        { .text = "Delete selected entry", .action = delete_entry },
+        { .text = "Set current directory as default", .action = set_default_directory },
+        { .text = "Add to favorites", .action = add_folder_favorite },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
@@ -544,6 +615,12 @@ static component_context_menu_t archive_context_menu = {
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
+
+static component_context_menu_t *browser_entry_context_menu(menu_t *menu) {
+    if (menu->browser.archive) return &archive_context_menu;
+    if (menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_DIR) return &directory_context_menu;
+    return &entry_context_menu;
+}
 
 static void set_menu_next_mode (menu_t *menu, void *arg) {
     menu_mode_t next_mode = (menu_mode_t) (arg);
@@ -561,7 +638,10 @@ static component_context_menu_t settings_context_menu = {
 };
 
 static void process (menu_t *menu) {
-    if (ui_components_context_menu_process(menu, menu->browser.archive ? &archive_context_menu : &entry_context_menu)) {
+    if (view_favorite_feedback_process(menu)) return;
+    if (ui_components_context_menu_process(menu, &directory_context_menu) ||
+        ui_components_context_menu_process(menu, &entry_context_menu) ||
+        ui_components_context_menu_process(menu, &archive_context_menu)) {
         return;
     }
 
@@ -710,7 +790,7 @@ static void process (menu_t *menu) {
         }
         sound_play_effect(SFX_EXIT);
     } else if (menu->actions.options && menu->browser.entry) {
-        ui_components_context_menu_show(menu->browser.archive ? &archive_context_menu : &entry_context_menu);
+        ui_components_context_menu_show(browser_entry_context_menu(menu));
         sound_play_effect(SFX_SETTING);
     } else if (menu->actions.settings) {
         ui_components_context_menu_show(&settings_context_menu);
@@ -796,10 +876,13 @@ static void draw (menu_t *menu, surface_t *d) {
         );
     }
 
-    ui_components_context_menu_draw(menu->browser.archive ? &archive_context_menu : &entry_context_menu);
+    ui_components_context_menu_draw(&entry_context_menu);
+    ui_components_context_menu_draw(&directory_context_menu);
+    ui_components_context_menu_draw(&archive_context_menu);
 
     ui_components_context_menu_draw(&settings_context_menu);
 
+    view_favorite_feedback_draw();
     rdpq_detach_show();
 }
 
@@ -811,7 +894,8 @@ static void reload_if_requested (menu_t *menu) {
     }
 
     // An open context menu keeps the request, because its actions use the selected entry
-    if ((entry_context_menu.row_selected >= 0) || (archive_context_menu.row_selected >= 0)) {
+    if ((entry_context_menu.row_selected >= 0) || (archive_context_menu.row_selected >= 0) ||
+        (directory_context_menu.row_selected >= 0)) {
         return;
     }
 
@@ -828,8 +912,10 @@ static void reload_if_requested (menu_t *menu) {
 }
 
 void view_browser_init (menu_t *menu) {
+    view_favorite_feedback_reset();
     if (!menu->browser.valid) {
         ui_components_context_menu_init(&entry_context_menu);
+        ui_components_context_menu_init(&directory_context_menu);
         ui_components_context_menu_init(&archive_context_menu);
         ui_components_context_menu_init(&settings_context_menu);
         if (load_directory(menu)) {
