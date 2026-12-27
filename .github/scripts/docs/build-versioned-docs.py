@@ -48,7 +48,7 @@ def extract_tag(tag, destination):
         subprocess.run(["git", "archive", tag], cwd=ROOT, stdout=archive, check=True)
         archive.seek(0)
         with tarfile.open(fileobj=archive) as files:
-            files.extractall(destination)
+            files.extractall(destination, filter="data")
 
 
 def relative_url(page, target):

@@ -40,6 +40,9 @@ jobs:
           push: ${{ github.repository_owner == 'n64brew' && 'filter' || 'never' }}
           refFilterForPush: refs/heads/main
           runCmd: |
+            set -e
+            python3 --version
+            python3 -m unittest discover -s tests -p 'test_python_tools.py'
             make all -j
         env:
           FLAGS: -DNDEBUG
