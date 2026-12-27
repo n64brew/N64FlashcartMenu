@@ -70,8 +70,10 @@ jobs:
           set -e
           start=$(date +%s)
           echo "started=$start" >> "$GITHUB_OUTPUT"
-          trap 'echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"' EXIT
-          python3 .github/scripts/docs/build-versioned-docs.py ${DOCS_RELEASE_ARGS:+"$DOCS_RELEASE_ARGS"}
+          status=0
+          python3 .github/scripts/docs/build-versioned-docs.py ${DOCS_RELEASE_ARGS:+"$DOCS_RELEASE_ARGS"} || status=$?
+          echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
+          exit "$status"
       env:
         DOCS_RELEASE_ARGS: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop-docs' || github.event_name == 'release') && '--with-releases' || '' }}
         DOCS_ARCHIVE_CACHE: ${{ env.DOCS_CACHE_ENABLED == 'true' && '.git/n64-docs-cache' || '' }}

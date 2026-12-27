@@ -42,8 +42,10 @@ jobs:
         if: steps.plan.outputs.host != 'false'
         run: |
           start=$(date +%s)
-          trap 'echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"' EXIT
-          make -f tests/Makefile test test-sanitize
+          status=0
+          make -f tests/Makefile test test-sanitize || status=$?
+          echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
+          exit "$status"
 
       - name: Login to GitHub Container Registry
         if: steps.plan.outputs.rom != 'false'
@@ -72,8 +74,10 @@ jobs:
             set -e
             start=$(date +%s)
             echo "started=$start" >> "$GITHUB_OUTPUT"
-            trap 'echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"' EXIT
-            make all -j
+            status=0
+            make all -j || status=$?
+            echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
+            exit "$status"
         env:
           FLAGS: -DNDEBUG
 
