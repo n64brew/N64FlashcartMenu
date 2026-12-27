@@ -8,6 +8,11 @@ on:
       - created
   workflow_dispatch:
 
+# Cancel superseded PR/feature-branch checks, never release/main/develop runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || (github.event_name == 'push' && github.ref_type == 'branch' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop' && github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop') }}
+
 jobs:
   build-menu:
     runs-on: ubuntu-latest
@@ -18,13 +23,27 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: recursive
+          fetch-depth: 2
           persist-credentials: false
 
+      - name: Select CI checks
+        id: plan
+        run: python3 .github/scripts/ci/plan.py
+
+      - name: Test CI helpers
+        run: python3 -m unittest discover -s tests -p 'test_ci_helpers.py'
+
+      - name: Initialize submodules
+        if: steps.plan.outputs.host != 'false' || steps.plan.outputs.rom != 'false'
+        run: git submodule update --init --recursive --depth 1
+
       - name: Run host tests
+        id: host-tests
+        if: steps.plan.outputs.host != 'false'
         run: make -f tests/Makefile test test-sanitize
 
       - name: Login to GitHub Container Registry
+        if: steps.plan.outputs.rom != 'false'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -32,6 +51,8 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build N64FlashcartMenu ROM
+        id: rom-build
+        if: steps.plan.outputs.rom != 'false'
         uses: devcontainers/ci@v0.3
         with:
           imageName: ghcr.io/n64brew/n64flashcartmenu-ci-devcontainer
@@ -44,36 +65,52 @@ jobs:
         env:
           FLAGS: -DNDEBUG
 
+      - name: Validate artifacts and generate checksums
+        id: artifacts
+        if: steps.plan.outputs.rom != 'false'
+        run: python3 .github/scripts/ci/validate_artifacts.py
+
       - name: Upload artifact (Standard ROM)
+        if: steps.plan.outputs.rom != 'false'
         uses: actions/upload-artifact@v7
         with:
+          if-no-files-found: error
           name: N64FlashcartMenu
           path: |
             ./output/N64FlashcartMenu.n64
             ./output/menu.n64
             ./build/N64FlashcartMenu.elf
+            ./output/SHA256SUMS
 
       - name: Upload artifact (64drive version)
+        if: steps.plan.outputs.rom != 'false'
         uses: actions/upload-artifact@v7
         with:
+          if-no-files-found: error
           name: 64drive
           path: ./output/menu.bin
 
       - name: Upload artifact (ED64 version)
+        if: steps.plan.outputs.rom != 'false'
         uses: actions/upload-artifact@v7
         with:
+          if-no-files-found: error
           name: ED64
           path: ./output/OS64.v64
 
       - name: Upload artifact (ED64P version)
+        if: steps.plan.outputs.rom != 'false'
         uses: actions/upload-artifact@v7
         with:
+          if-no-files-found: error
           name: ED64P
           path: ./output/OS64P.v64
 
       - name: Upload artifact (SC64 version)
+        if: steps.plan.outputs.rom != 'false'
         uses: actions/upload-artifact@v7
         with:
+          if-no-files-found: error
           name: SC64
           path: ./output/sc64menu.n64
 
@@ -113,3 +150,19 @@ jobs:
             ./output/menu.n64
             ./output/sc64menu.n64
         continue-on-error: true
+
+      - name: Build summary
+        if: always()
+        env:
+          HOST_RESULT: ${{ steps.host-tests.outcome }}
+          ROM_RESULT: ${{ steps.rom-build.outcome }}
+          ARTIFACT_RESULT: ${{ steps.artifacts.outcome }}
+        run: |
+          {
+            echo "### CI results"
+            echo "| Check | Result |"
+            echo "| --- | --- |"
+            echo "| Host tests | $HOST_RESULT |"
+            echo "| N64 ROM build | $ROM_RESULT |"
+            echo "| Artifact validation | $ARTIFACT_RESULT |"
+          } >> "$GITHUB_STEP_SUMMARY"

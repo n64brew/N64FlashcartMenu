@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -8,8 +9,10 @@ import posixpath
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
+import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -93,6 +96,65 @@ def build_site(source):
     return source / "_site"
 
 
+def archive_cache_context():
+    """Only use optional CI cache when actual generator versions are known."""
+    location = os.environ.get("DOCS_ARCHIVE_CACHE")
+    if not location:
+        return None
+    try:
+        versions = [sys.version, hashlib.sha256(Path(__file__).read_bytes()).hexdigest()]
+        for tool in ("doxygen", "docfx", "node"):
+            versions.append(subprocess.check_output(
+                [tool, "--version"], cwd=ROOT, text=True, stderr=subprocess.STDOUT
+            ).strip())
+        directory = Path(location).resolve()
+        directory.mkdir(parents=True, exist_ok=True)
+        return directory, "\n".join(versions)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def build_archived_site(tag, destination, cache):
+    """Cache raw tagged output; regenerate final version links on every build."""
+    archive = None
+    if cache:
+        directory, versions = cache
+        try:
+            commit = subprocess.check_output(
+                ["git", "rev-parse", f"{tag}^{{commit}}"], cwd=ROOT, text=True
+            ).strip()
+            key = hashlib.sha256(f"{commit}\n{versions}".encode()).hexdigest()
+            archive = directory / f"{key}.zip"
+            if archive.is_file():
+                shutil.unpack_archive(archive, destination)
+                if not (destination / "index.html").is_file():
+                    raise ValueError("cached site is incomplete")
+                print(f"Reusing cached documentation for {tag}")
+                return
+        except (OSError, ValueError, shutil.ReadError, zipfile.BadZipFile, RuntimeError, EOFError, NotImplementedError,
+                subprocess.SubprocessError):
+            # Never leave partial cached files mixed with a rebuilt site.
+            shutil.rmtree(destination, ignore_errors=True)
+            print(f"Documentation cache unavailable for {tag}; rebuilding")
+
+    with tempfile.TemporaryDirectory(prefix="n64-docs-") as tag_temporary:
+        source = Path(tag_temporary) / "source"
+        source.mkdir()
+        extract_tag(tag, source)
+        archived_site = build_site(source)
+        shutil.copytree(archived_site, destination)
+
+    if archive:
+        try:
+            # Atomic publication avoids saving incomplete archives.
+            with tempfile.TemporaryDirectory(dir=archive.parent) as temporary:
+                staged = shutil.make_archive(str(Path(temporary) / "site"), "zip", destination)
+                os.replace(staged, archive)
+            archive.parent.with_name(archive.parent.name + "-changed").touch()
+        except (OSError, ValueError, zipfile.BadZipFile):
+            print(f"Could not cache documentation for {tag}; generated site retained")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build latest and tagged DocFX documentation")
     parser.add_argument(
@@ -109,6 +171,7 @@ def main():
     args = parser.parse_args()
 
     releases = tagged_releases() if args.with_releases else args.release
+    archive_cache = archive_cache_context() if args.with_releases else None
     with tempfile.TemporaryDirectory(prefix="n64-docs-site-") as temporary:
         staging = Path(temporary) / "site"
         staging.mkdir()
@@ -119,18 +182,13 @@ def main():
 
         versions = [{"id": "latest", "label": "Latest (main)", "path": ""}]
         for tag in releases:
-            with tempfile.TemporaryDirectory(prefix="n64-docs-") as tag_temporary:
-                source = Path(tag_temporary) / "source"
-                source.mkdir()
-                extract_tag(tag, source)
-                archived_site = build_site(source)
-                destination = staging / "versions" / tag
-                shutil.copytree(archived_site, destination)
-                versions.append({
-                    "id": tag,
-                    "label": tag,
-                    "path": f"versions/{tag}/",
-                })
+            destination = staging / "versions" / tag
+            build_archived_site(tag, destination, archive_cache)
+            versions.append({
+                "id": tag,
+                "label": tag,
+                "path": f"versions/{tag}/",
+            })
 
         selector = staging / "version-selector.js"
         shutil.copy2(SELECTOR_SOURCE, selector)

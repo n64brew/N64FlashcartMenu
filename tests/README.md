@@ -26,3 +26,28 @@ an SD card, and the console. Their results appear on screen.
 Keep shared tests and build settings here, reusable SDK stubs in `stubs/`, and
 cartridge-specific sources and build rules in a cartridge subdirectory such
 as `ed64_pro/`.
+
+## CI checks
+
+Pull requests always report the existing `build-menu` and `docs-build` jobs.
+Documentation-only changes skip the ROM and host tests; host-test-only changes
+skip the ROM and documentation builds. Unrecognized changes, pushes, releases,
+and manual runs use the full checks. Regression tests for this selection,
+artifact validation and documentation caching run with:
+
+```sh
+python3 -m unittest discover -s tests -p 'test_ci_helpers.py'
+```
+
+Successful ROM builds include `SHA256SUMS` in the standard build artifact, with
+paths relative to the repository root. All flashcart copies must match
+the shared ROM byte-for-byte.
+
+The canonical repository's documentation container cache is refreshed when
+its configuration changes on main (or by manually running the cache workflow).
+For anonymous pulls from fork PRs, the GHCR package
+`n64flashcartmenu-docbuilder-devcontainer` must be publicly readable; maintainers
+can configure this once after the first publication. A missing cache falls back
+to a normal build. Trusted deployment runs also cache raw historical docs by
+tag commit and generator versions; the latest documentation and version links
+are always regenerated.
