@@ -50,6 +50,6 @@ Before downgrading, restart the current menu with writable storage and confirm t
 
 To resolve a conflict, power off, copy `history.ini`, `history.ini.bak`, and `history.ini.txn` (if present) to a separate location on your computer, and choose which history file to retain. To keep the primary, move the backup and transaction marker off the SD card. To recover the backup, move the primary off the SD card while leaving the backup and transaction marker in place, then restart the current menu. Keep the copied files in case you need to recover entries from either version.
 
-Game paths longer than 255 bytes are not recorded in History; this does not prevent launching the game or saving other History and Favorites entries.
+History entries are skipped if any game, disk, or patch path is longer than 255 bytes, including the base ROM path when one is required. This does not prevent launching the game or saving other History and Favorites entries.
 
 Failed additions display a dialog on the current screen; press `A` or `B` to close it without losing your selection. If the menu cannot read or recover its history file, History and Favorites are read-only. Check the storage and any pending recovery files, then restart the menu to retry. If both a favorite-folder jump and restoration of the prior location fail, the Favorites tab reports both failures.
