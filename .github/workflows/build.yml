@@ -16,6 +16,7 @@ concurrency:
 jobs:
   build-menu:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
       packages: write

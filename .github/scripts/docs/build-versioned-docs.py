@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import platform
 import posixpath
 import re
 import shutil
@@ -102,11 +103,35 @@ def archive_cache_context():
     if not location:
         return None
     try:
-        versions = [sys.version, hashlib.sha256(Path(__file__).read_bytes()).hexdigest()]
-        for tool in ("doxygen", "docfx", "node"):
+        versions = [sys.version, platform.machine(),
+                    hashlib.sha256(Path(__file__).read_bytes()).hexdigest()]
+        commands = [
+            ["doxygen", "--version"], ["docfx", "--version"],
+            ["node", "--version"], ["npm", "--version"],
+            ["dotnet", "--version"], ["dotnet", "--list-runtimes"],
+            ["dpkg-query", "-W", "-f=${binary:Package}=${Version}\n"],
+        ]
+        for command in commands:
             versions.append(subprocess.check_output(
-                [tool, "--version"], cwd=ROOT, text=True, stderr=subprocess.STDOUT
+                command, cwd=ROOT, text=True, stderr=subprocess.STDOUT
             ).strip())
+
+        # DocFX downloads its Playwright browser during the first PDF build.
+        # Capture the actual browser revisions and binaries after the latest
+        # site has been generated. Unknown environments bypass the cache.
+        browser_path = os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "")
+        if browser_path == "0":
+            return None
+        browser_root = Path(browser_path) if browser_path else Path.home() / ".cache" / "ms-playwright"
+        browsers = sorted(path for path in browser_root.glob("chromium*/*/*")
+                          if path.name in ("chrome", "chrome-headless-shell", "headless_shell")
+                          and path.is_file())
+        if not browsers:
+            print("Historical documentation cache unavailable: Playwright browser not found")
+            return None
+        for browser in browsers:
+            with browser.open("rb") as binary:
+                versions.append(f"{browser.relative_to(browser_root)}:{hashlib.file_digest(binary, 'sha256').hexdigest()}")
         directory = Path(location).resolve()
         directory.mkdir(parents=True, exist_ok=True)
         return directory, "\n".join(versions)
@@ -172,13 +197,13 @@ def main():
     args = parser.parse_args()
 
     releases = tagged_releases() if args.with_releases else args.release
-    archive_cache = archive_cache_context() if args.with_releases else None
     archive_hits = 0
     with tempfile.TemporaryDirectory(prefix="n64-docs-site-") as temporary:
         staging = Path(temporary) / "site"
         staging.mkdir()
 
         latest_site = build_site(ROOT)
+        archive_cache = archive_cache_context() if args.with_releases else None
         shutil.copytree(latest_site, staging, dirs_exist_ok=True)
         shutil.rmtree(latest_site)
 

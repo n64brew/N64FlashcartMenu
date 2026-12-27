@@ -24,6 +24,7 @@ concurrency:
 jobs:
   docs-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       DOCS_CACHE_ENABLED: ${{ github.repository == 'n64brew/N64FlashcartMenu' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop-docs' || github.event_name == 'release') && 'true' || 'false' }}
 
@@ -77,6 +78,10 @@ jobs:
       env:
         DOCS_RELEASE_ARGS: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop-docs' || github.event_name == 'release') && '--with-releases' || '' }}
         DOCS_ARCHIVE_CACHE: ${{ env.DOCS_CACHE_ENABLED == 'true' && '.git/n64-docs-cache' || '' }}
+
+    - name: Validate generated documentation links
+      if: steps.plan.outputs.docs != 'false'
+      run: python3 .github/scripts/docs/check-links.py _site
 
     - name: Check historical documentation cache updates
       id: cache-updates
@@ -144,6 +149,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
 
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       actions: read
       pages: write

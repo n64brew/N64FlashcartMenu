@@ -17,6 +17,7 @@ jobs:
     # Only the canonical repository and trusted main branch publish a cache.
     if: github.repository == 'n64brew/N64FlashcartMenu' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write

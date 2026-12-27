@@ -60,3 +60,15 @@ Workflow changes trigger a separate actionlint check. Build summaries report
 host test, container preparation, ROM compilation and documentation generation
 times, along with intentionally skipped checks. Documentation summaries also
 report historical cache hits, misses and rebuilt versions.
+
+The documentation workflow validates generated local HTML links, resource URLs,
+and fragment anchors without contacting external websites. Broken local links
+are reported as warnings until the existing documentation has been audited;
+missing version selector files or version entry points fail the build. Run
+`python3 .github/scripts/docs/check-links.py _site --strict` to fail on all
+reported local link problems.
+
+Historical cache entries also depend on the installed .NET SDK and runtimes,
+npm, machine architecture, Debian packages, and Playwright Chromium binaries.
+The latest documentation is built first so its PDF browser is available to
+fingerprint; if the fingerprint cannot be established, archived sites rebuild.

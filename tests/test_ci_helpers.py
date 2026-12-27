@@ -1,6 +1,7 @@
 """Regression tests for CI selection, ROM validation, and documentation caching."""
 
 import importlib.util
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -21,6 +22,7 @@ def load_script(name, path):
 planner = load_script("ci_plan", ".github/scripts/ci/plan.py")
 artifacts = load_script("ci_artifacts", ".github/scripts/ci/validate_artifacts.py")
 docs = load_script("versioned_docs", ".github/scripts/docs/build-versioned-docs.py")
+links = load_script("docs_links", ".github/scripts/docs/check-links.py")
 
 
 class PlanTests(unittest.TestCase):
@@ -201,6 +203,92 @@ class DocsCacheTests(unittest.TestCase):
                 "historical_cache_misses": "1",
                 "historical_rebuilt": "1",
             })
+
+
+
+class DocsLinkTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.site = Path(directory.name)
+        (self.site / "versions" / "V1").mkdir(parents=True)
+        (self.site / "images").mkdir()
+        (self.site / "images" / "console pic.png").write_bytes(b"image")
+        (self.site / "version-selector.js").write_text("// selector")
+        (self.site / "versions.json").write_text(json.dumps({"versions": [
+            {"id": "latest", "path": ""},
+            {"id": "V1", "path": "versions/V1/"},
+        ]}))
+        (self.site / "index.html").write_text(
+            '<a href="versions/V1/#setup">Release</a><img src="images/console%20pic.png">'
+            '<a href="https://example.invalid/no-check">External</a>'
+            '<img src="data:image/png;base64,eA=="><a href="#top">Top</a>')
+        (self.site / "versions" / "V1" / "index.html").write_text(
+            '<h2 id="setup">Setup</h2><a href="../../">Latest</a>'
+            '<script src="../../version-selector.js"></script>')
+
+    def test_valid_site_cross_version_and_encoded_paths(self):
+        pages, checked, issues, errors = links.check_site(self.site)
+        self.assertEqual(pages, 2)
+        self.assertEqual(checked, 5)
+        self.assertEqual(issues, [])
+        self.assertEqual(errors, [])
+
+    def test_missing_links_images_and_anchors(self):
+        (self.site / "index.html").write_text(
+            '<a href="missing.html">Missing</a><img src="images/bad.png">'
+            '<a href="versions/V1/#nonexistent">Broken anchor</a>')
+        _, _, issues, errors = links.check_site(self.site)
+        self.assertEqual(len(issues), 3)
+        self.assertIn("missing HTML anchor", {issue[2] for issue in issues})
+        self.assertEqual(errors, [])
+
+    def test_missing_version_entry_and_unsafe_manifest(self):
+        (self.site / "versions" / "V1" / "index.html").unlink()
+        self.assertTrue(links.version_errors(self.site))
+        (self.site / "versions.json").write_text(json.dumps({"versions": [
+            {"id": "latest", "path": ""}, {"id": "../outside", "path": "versions/../outside/"}
+        ]}))
+        self.assertTrue(any("invalid version path" in error for error in links.version_errors(self.site)))
+
+    def test_symlink_target_cannot_escape_site(self):
+        with tempfile.TemporaryDirectory() as directory:
+            outside = Path(directory) / "outside.html"
+            outside.write_text("outside")
+            (self.site / "outside.html").symlink_to(outside)
+            (self.site / "index.html").write_text('<a href="outside.html">Outside</a>')
+            _, _, issues, _ = links.check_site(self.site)
+            self.assertEqual(issues[0][2], "invalid local URL")
+
+
+class DocsFingerprintTests(unittest.TestCase):
+    def test_fingerprint_changes_with_dotnet_browser_and_packages(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            browser = root / "chromium_headless_shell-1255" / "chrome-headless-shell-linux64" / "chrome-headless-shell"
+            browser.parent.mkdir(parents=True)
+            browser.write_bytes(b"browser-v1")
+            versions = {"dotnet --version": "10.0.1", "dpkg-query": "libfont=1"}
+
+            def tool_version(cmd, **kwargs):
+                return versions.get(" ".join(cmd), versions.get(cmd[0], "1.0"))
+
+            with patch.dict(os.environ, {"DOCS_ARCHIVE_CACHE": str(root / "cache"),
+                                         "PLAYWRIGHT_BROWSERS_PATH": str(root)}), \
+                    patch.object(docs.subprocess, "check_output", side_effect=tool_version):
+                initial = docs.archive_cache_context()
+                self.assertIsNotNone(initial)
+                self.assertEqual(docs.archive_cache_context(), initial)
+                versions["dotnet --version"] = "10.0.2"
+                runtime_changed = docs.archive_cache_context()
+                self.assertNotEqual(runtime_changed, initial)
+                browser.write_bytes(b"browser-v2")
+                browser_changed = docs.archive_cache_context()
+                self.assertNotEqual(browser_changed, runtime_changed)
+                versions["dpkg-query"] = "libfont=2"
+                self.assertNotEqual(docs.archive_cache_context(), browser_changed)
+                browser.unlink()
+                self.assertIsNone(docs.archive_cache_context())
 
 
 if __name__ == "__main__":
