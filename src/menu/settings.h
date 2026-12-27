@@ -77,6 +77,9 @@ typedef struct {
     /** @brief Enable viewing the full ROM description (when available) via a dedicated scrollable screen */
     bool show_full_rom_descriptions;
 
+    /** @brief Launch selected N64 ROMs without first displaying their details. */
+    bool skip_rom_details;
+
     /** @brief Enable per-game shadow Controller Pak image backup/restore. */
     bool shadow_cpak_enabled;
 

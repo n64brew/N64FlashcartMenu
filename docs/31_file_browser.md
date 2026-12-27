@@ -21,6 +21,7 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
 1. **Navigating Files**:
    - Use the directional `Up` and `Down` buttons (`C-Up` and `C-Down` for fast scrolling) to move through the list of files and directories.
    - Press the `A` Button to open a directory or load a supported file.
+   - With [Skip ROM Details Screen](./32_menu_settings.md#skip-rom-details-screen) enabled, `A` starts a selected N64 ROM directly. Press `R` and select **View ROM details** to inspect it or change per-ROM settings.
 
 2. **Performing File Operations**:
    - Highlight the file or directory you want to operate on.

@@ -62,6 +62,14 @@ Controls whether N64FlashcartMenu should use `/saves` folders to store ROM save 
 ON: ROM saves are saved in separate subfolders (called `\saves`, will create one `\saves` subfolder per folder).
 OFF: ROM saves are saved alongside the ROM file.
 
+### Skip ROM Details Screen
+
+OFF by default. Enable this in the General settings tab to start a selected N64 ROM directly from the File Browser, History or Favorites instead of showing the ROM details screen first. ROM configuration, saves, required Expansion Pak warnings, cheat confirmations and Shadow Controller Pak checks still use the normal launch process.
+
+To open the details screen without turning the setting off, highlight a ROM in the File Browser, press `R` and choose **View ROM details**. In History and Favorites, press `L` or `Z` on a ROM instead of `A`. The details screen still provides per-ROM settings and metadata. Cancelling a launch confirmation leaves you on that screen so you can change settings or return to the browser.
+
+This option does not change startup autoload, patch selection, ZIP extraction, disk or emulator loading. It is saved in `config.ini` as `skip_rom_details` under `[menu]`.
+
 ### Shadow Controller Pak
 
 Enables the Shadow Controller Pak workflow for Controller Pak-compatible ROMs.
