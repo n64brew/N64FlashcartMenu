@@ -130,7 +130,7 @@ def build_archived_site(tag, destination, cache):
                 if not (destination / "index.html").is_file():
                     raise ValueError("cached site is incomplete")
                 print(f"Reusing cached documentation for {tag}")
-                return
+                return True
         except (OSError, ValueError, shutil.ReadError, zipfile.BadZipFile, RuntimeError, EOFError, NotImplementedError,
                 subprocess.SubprocessError):
             # Never leave partial cached files mixed with a rebuilt site.
@@ -153,6 +153,7 @@ def build_archived_site(tag, destination, cache):
             archive.parent.with_name(archive.parent.name + "-changed").touch()
         except (OSError, ValueError, zipfile.BadZipFile):
             print(f"Could not cache documentation for {tag}; generated site retained")
+    return False
 
 
 def main():
@@ -172,6 +173,7 @@ def main():
 
     releases = tagged_releases() if args.with_releases else args.release
     archive_cache = archive_cache_context() if args.with_releases else None
+    archive_hits = 0
     with tempfile.TemporaryDirectory(prefix="n64-docs-site-") as temporary:
         staging = Path(temporary) / "site"
         staging.mkdir()
@@ -183,7 +185,8 @@ def main():
         versions = [{"id": "latest", "label": "Latest (main)", "path": ""}]
         for tag in releases:
             destination = staging / "versions" / tag
-            build_archived_site(tag, destination, archive_cache)
+            if build_archived_site(tag, destination, archive_cache):
+                archive_hits += 1
             versions.append({
                 "id": tag,
                 "label": tag,
@@ -208,6 +211,16 @@ def main():
 
         shutil.rmtree(OUTPUT, ignore_errors=True)
         shutil.copytree(staging, OUTPUT)
+
+    if os.environ.get("GITHUB_OUTPUT"):
+        status = ("enabled" if archive_cache else
+                  "unavailable" if args.with_releases and os.environ.get("DOCS_ARCHIVE_CACHE") else
+                  "disabled")
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+            print(f"historical_cache_status={status}", file=output)
+            print(f"historical_cache_hits={archive_hits}", file=output)
+            print(f"historical_cache_misses={len(releases) - archive_hits if archive_cache else 0}", file=output)
+            print(f"historical_rebuilt={len(releases) - archive_hits}", file=output)
 
 
 if __name__ == "__main__":

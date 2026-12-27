@@ -15,6 +15,10 @@ RUN wget https://dot.net/v1/dotnet-install.sh -O dotnet-install.sh && \
 ENV DOTNET_ROOT=/root/.dotnet
 ENV PATH=$PATH:$DOTNET_ROOT:$DOTNET_ROOT/tools
 
+# Install the validated DocFX version in the reusable image, rather than on every container start.
+ARG DOCFX_VERSION=2.82.0
+RUN dotnet tool install --global docfx --version "$DOCFX_VERSION"
+
 # Install system dependencies required by Playwright/Chromium
 # Automatically install all missing system dependencies for browsers
 RUN npx playwright install-deps

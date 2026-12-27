@@ -40,7 +40,10 @@ jobs:
       - name: Run host tests
         id: host-tests
         if: steps.plan.outputs.host != 'false'
-        run: make -f tests/Makefile test test-sanitize
+        run: |
+          start=$(date +%s)
+          trap 'echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"' EXIT
+          make -f tests/Makefile test test-sanitize
 
       - name: Login to GitHub Container Registry
         if: steps.plan.outputs.rom != 'false'
@@ -49,6 +52,11 @@ jobs:
           registry: ghcr.io
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Record ROM container start
+        id: rom-start
+        if: steps.plan.outputs.rom != 'false'
+        run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
 
       - name: Build N64FlashcartMenu ROM
         id: rom-build
@@ -61,6 +69,10 @@ jobs:
           push: ${{ github.repository_owner == 'n64brew' && 'filter' || 'never' }}
           refFilterForPush: refs/heads/main
           runCmd: |
+            set -e
+            start=$(date +%s)
+            echo "started=$start" >> "$GITHUB_OUTPUT"
+            trap 'echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"' EXIT
             make all -j
         env:
           FLAGS: -DNDEBUG
@@ -157,12 +169,31 @@ jobs:
           HOST_RESULT: ${{ steps.host-tests.outcome }}
           ROM_RESULT: ${{ steps.rom-build.outcome }}
           ARTIFACT_RESULT: ${{ steps.artifacts.outcome }}
+          HOST_SELECTED: ${{ steps.plan.outputs.host }}
+          ROM_SELECTED: ${{ steps.plan.outputs.rom }}
+          HOST_SECONDS: ${{ steps.host-tests.outputs.seconds }}
+          ROM_CONTAINER_START: ${{ steps.rom-start.outputs.epoch }}
+          ROM_COMMAND_START: ${{ steps.rom-build.outputs.started }}
+          ROM_SECONDS: ${{ steps.rom-build.outputs.seconds }}
         run: |
+          if [[ "$HOST_SELECTED" == false ]]; then
+            HOST_RESULT="skipped (no relevant PR changes)"
+          fi
+          if [[ "$ROM_SELECTED" == false ]]; then
+            ROM_RESULT="skipped (no relevant PR changes)"
+            ARTIFACT_RESULT="$ROM_RESULT"
+          fi
+          setup="—"
+          if [[ "$ROM_CONTAINER_START" =~ ^[0-9]+$ && "$ROM_COMMAND_START" =~ ^[0-9]+$ ]] &&
+             (( ROM_COMMAND_START >= ROM_CONTAINER_START )); then
+            setup="$((ROM_COMMAND_START - ROM_CONTAINER_START)) s"
+          fi
           {
-            echo "### CI results"
-            echo "| Check | Result |"
-            echo "| --- | --- |"
-            echo "| Host tests | $HOST_RESULT |"
-            echo "| N64 ROM build | $ROM_RESULT |"
-            echo "| Artifact validation | $ARTIFACT_RESULT |"
+            echo "### CI results and timings"
+            echo "| Check | Result | Duration |"
+            echo "| --- | --- | --- |"
+            echo "| Host tests | $HOST_RESULT | ${HOST_SECONDS:+${HOST_SECONDS} s} |"
+            echo "| ROM container preparation | | $setup |"
+            echo "| N64 ROM compilation | $ROM_RESULT | ${ROM_SECONDS:+${ROM_SECONDS} s} |"
+            echo "| Artifact validation | $ARTIFACT_RESULT | — |"
           } >> "$GITHUB_STEP_SUMMARY"

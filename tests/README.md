@@ -51,3 +51,12 @@ can configure this once after the first publication. A missing cache falls back
 to a normal build. Trusted deployment runs also cache raw historical docs by
 tag commit and generator versions; the latest documentation and version links
 are always regenerated.
+
+DocFX is installed in the documentation image at the tested version defined
+by `DOCFX_VERSION` in `Dockerfile.docbuilder`. Update that version deliberately
+when upgrading DocFX; the change refreshes the image and historical cache.
+
+Workflow changes trigger a separate actionlint check. Build summaries report
+host test, container preparation, ROM compilation and documentation generation
+times, along with intentionally skipped checks. Documentation summaries also
+report historical cache hits, misses and rebuilt versions.

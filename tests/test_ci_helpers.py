@@ -1,6 +1,7 @@
 """Regression tests for CI selection, ROM validation, and documentation caching."""
 
 import importlib.util
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -156,16 +157,50 @@ class DocsCacheTests(unittest.TestCase):
 
             with patch.object(docs.subprocess, "check_output", return_value="commit-sha\n"), \
                     patch.object(docs, "extract_tag"), patch.object(docs, "build_site", side_effect=build) as builder:
-                docs.build_archived_site("V1", root / "first", (cache, "tools-v1"))
+                self.assertFalse(docs.build_archived_site("V1", root / "first", (cache, "tools-v1")))
                 self.assertTrue((root / "cache-changed").is_file())
-                docs.build_archived_site("V1", root / "second", (cache, "tools-v1"))
+                self.assertTrue(docs.build_archived_site("V1", root / "second", (cache, "tools-v1")))
                 self.assertEqual(builder.call_count, 1)
                 self.assertEqual((root / "second" / "index.html").read_text(), "<head></head>")
                 next(cache.glob("*.zip")).write_bytes(b"corrupt")
-                docs.build_archived_site("V1", root / "third", (cache, "tools-v1"))
+                self.assertFalse(docs.build_archived_site("V1", root / "third", (cache, "tools-v1")))
                 self.assertEqual(builder.call_count, 2)
-                docs.build_archived_site("V1", root / "fourth", (cache, "tools-v2"))
+                self.assertFalse(docs.build_archived_site("V1", root / "fourth", (cache, "tools-v2")))
                 self.assertEqual(builder.call_count, 3)
+
+
+    def test_cache_summary_outputs(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            latest = root / "latest"
+            latest.mkdir()
+            (latest / "index.html").write_text("<head></head>")
+            selector = root / "selector.js"
+            selector.write_text("// selector")
+            summary = root / "outputs"
+
+            def build_archive(tag, destination, cache):
+                destination.mkdir(parents=True)
+                (destination / "index.html").write_text("<head></head>")
+                return tag == "V1"
+
+            with patch.object(docs, "ROOT", root), \
+                    patch.object(docs, "OUTPUT", root / "site"), \
+                    patch.object(docs, "SELECTOR_SOURCE", selector), \
+                    patch.object(docs, "tagged_releases", return_value=["V1", "V2"]), \
+                    patch.object(docs, "archive_cache_context", return_value=(root, "tools")), \
+                    patch.object(docs, "build_site", return_value=latest), \
+                    patch.object(docs, "build_archived_site", side_effect=build_archive), \
+                    patch.object(docs.sys, "argv", ["build-versioned-docs.py", "--with-releases"]), \
+                    patch.dict(os.environ, {"GITHUB_OUTPUT": str(summary)}):
+                docs.main()
+
+            self.assertEqual(dict(line.split("=", 1) for line in summary.read_text().splitlines()), {
+                "historical_cache_status": "enabled",
+                "historical_cache_hits": "1",
+                "historical_cache_misses": "1",
+                "historical_rebuilt": "1",
+            })
 
 
 if __name__ == "__main__":

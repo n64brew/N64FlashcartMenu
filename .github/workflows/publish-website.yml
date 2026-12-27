@@ -50,6 +50,11 @@ jobs:
         restore-keys: |
           docs-archive-v1-${{ runner.os }}-${{ hashFiles('.devcontainer/doc-builder/**', '.github/scripts/docs/build-versioned-docs.py') }}-
 
+    - name: Record documentation container start
+      id: docs-start
+      if: steps.plan.outputs.docs != 'false'
+      run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
+
     - name: Build documentation site
       id: docs
       if: steps.plan.outputs.docs != 'false'
@@ -62,7 +67,11 @@ jobs:
           DOCS_RELEASE_ARGS
           DOCS_ARCHIVE_CACHE
         runCmd: |
-          python3 .github/scripts/docs/build-versioned-docs.py $DOCS_RELEASE_ARGS
+          set -e
+          start=$(date +%s)
+          echo "started=$start" >> "$GITHUB_OUTPUT"
+          trap 'echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"' EXIT
+          python3 .github/scripts/docs/build-versioned-docs.py ${DOCS_RELEASE_ARGS:+"$DOCS_RELEASE_ARGS"}
       env:
         DOCS_RELEASE_ARGS: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop-docs' || github.event_name == 'release') && '--with-releases' || '' }}
         DOCS_ARCHIVE_CACHE: ${{ env.DOCS_CACHE_ENABLED == 'true' && '.git/n64-docs-cache' || '' }}
@@ -93,8 +102,37 @@ jobs:
       if: always()
       env:
         DOCS_RESULT: ${{ steps.docs.outcome }}
+        DOCS_SELECTED: ${{ steps.plan.outputs.docs }}
+        DOCS_CONTAINER_START: ${{ steps.docs-start.outputs.epoch }}
+        DOCS_COMMAND_START: ${{ steps.docs.outputs.started }}
+        DOCS_SECONDS: ${{ steps.docs.outputs.seconds }}
+        CACHE_STATUS: ${{ steps.docs.outputs.historical_cache_status }}
+        CACHE_HITS: ${{ steps.docs.outputs.historical_cache_hits }}
+        CACHE_MISSES: ${{ steps.docs.outputs.historical_cache_misses }}
+        HISTORICAL_REBUILT: ${{ steps.docs.outputs.historical_rebuilt }}
       run: |
-        echo "### Documentation build: $DOCS_RESULT" >> "$GITHUB_STEP_SUMMARY"
+        if [[ "$DOCS_SELECTED" == false ]]; then
+          DOCS_RESULT="skipped (no relevant PR changes)"
+        fi
+        setup="—"
+        if [[ "$DOCS_CONTAINER_START" =~ ^[0-9]+$ && "$DOCS_COMMAND_START" =~ ^[0-9]+$ ]] &&
+           (( DOCS_COMMAND_START >= DOCS_CONTAINER_START )); then
+          setup="$((DOCS_COMMAND_START - DOCS_CONTAINER_START)) s"
+        fi
+        {
+          echo "### Documentation results and timings"
+          echo "| Check | Result | Duration |"
+          echo "| --- | --- | --- |"
+          echo "| Container preparation | | $setup |"
+          echo "| Documentation generation | $DOCS_RESULT | ${DOCS_SECONDS:+${DOCS_SECONDS} s} |"
+          if [[ -n "$CACHE_STATUS" ]]; then
+            echo ""
+            echo "Historical documentation cache: $CACHE_STATUS"
+            echo "- Hits: $CACHE_HITS"
+            echo "- Misses: $CACHE_MISSES"
+            echo "- Historical versions rebuilt: $HISTORICAL_REBUILT"
+          fi
+        } >> "$GITHUB_STEP_SUMMARY"
 
   deploy-pages:
     needs: docs-build
