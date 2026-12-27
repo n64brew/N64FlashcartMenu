@@ -9,7 +9,7 @@
 
 #include "path.h"
 
-#define FAVORITES_COUNT 8 /**< Maximum number of favorite items */
+#define FAVORITES_COUNT 32 /**< Maximum number of favorite items */
 #define HISTORY_COUNT 8 /**< Maximum number of history items */
 
 /** @brief Bookkeeping item types enumeration */
@@ -18,6 +18,7 @@ typedef enum {
     BOOKKEEPING_TYPE_ROM, /**< ROM item */
     BOOKKEEPING_TYPE_DISK, /**< Disk item */
     BOOKKEEPING_TYPE_PATCH, /**< ROM patch item with base ROM */
+    BOOKKEEPING_TYPE_FOLDER, /**< Root-relative directory favorite */
 } bookkeeping_item_types_t;
 
 /** @brief Bookkeeping item structure */
@@ -52,7 +53,7 @@ void bookkeeping_load(bookkeeping_t *history);
  * 
  * @param history Pointer to the bookkeeping structure to save.
  */
-void bookkeeping_save(bookkeeping_t *history);
+bool bookkeeping_save(bookkeeping_t *history);
 
 /**
  * @brief Add a ROM to the history.
@@ -64,22 +65,34 @@ void bookkeeping_save(bookkeeping_t *history);
  */
 void bookkeeping_history_add(bookkeeping_t *bookkeeping, path_t *primary_path, path_t *secondary_path, bookkeeping_item_types_t type);
 
+/** @brief Result of adding or removing a favorite. */
+typedef enum {
+    FAVORITE_OK,
+    FAVORITE_FULL,
+    FAVORITE_INVALID,
+    FAVORITE_IO_ERROR,
+} favorite_result_t;
+
+/** @brief True if a folder path can be safely persisted and opened. */
+bool bookkeeping_folder_path_valid(const char *path);
+
 /**
- * @brief Add a ROM to the favorites.
+ * @brief Add a ROM, disk, patch or folder to favorites.
  * 
  * @param bookkeeping The bookkeeping structure.
  * @param primary_path The primary path of the ROM.
  * @param secondary_path The secondary path of the ROM.
  * @param type The type of the bookkeeping item.
+ * @return Result of the operation.
  */
-void bookkeeping_favorite_add(bookkeeping_t *bookkeeping, path_t *primary_path, path_t *secondary_path, bookkeeping_item_types_t type);
+favorite_result_t bookkeeping_favorite_add(bookkeeping_t *bookkeeping, path_t *primary_path, path_t *secondary_path, bookkeeping_item_types_t type);
 
 /**
- * @brief Remove a ROM from the favorites.
+ * @brief Remove an item from the favorites.
  * 
  * @param bookkeeping The bookkeeping structure.
  * @param selection The index of the favorite item to remove.
  */
-void bookkeeping_favorite_remove(bookkeeping_t *bookkeeping, int selection);
+favorite_result_t bookkeeping_favorite_remove(bookkeeping_t *bookkeeping, int selection);
 
 #endif /* BOOKKEEPING_H__ */

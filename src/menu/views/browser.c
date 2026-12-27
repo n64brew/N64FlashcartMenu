@@ -491,12 +491,12 @@ static bool select_file (menu_t *menu, path_t *file) {
     return false;
 }
 
-bookmark_open_result_t view_browser_open_bookmark(menu_t *menu, const char *relative_path) {
-    if (!folder_bookmark_path_valid(relative_path)) return BOOKMARK_OPEN_ERROR;
+favorite_folder_open_result_t view_browser_open_favorite_folder(menu_t *menu, const char *relative_path) {
+    if (!bookkeeping_folder_path_valid(relative_path)) return FAVORITE_FOLDER_OPEN_ERROR;
     path_t *target = path_init(menu->storage_prefix, (char *)relative_path);
     if (!directory_exists(path_get(target))) {
         path_free(target);
-        return BOOKMARK_OPEN_MISSING;
+        return FAVORITE_FOLDER_OPEN_MISSING;
     }
 
     path_t *previous = menu->browser.directory;
@@ -521,7 +521,7 @@ bookmark_open_result_t view_browser_open_bookmark(menu_t *menu, const char *rela
             menu->browser.selected = selected;
             menu->browser.entry = &menu->browser.list[selected];
         }
-        return too_large ? BOOKMARK_OPEN_TOO_LARGE : BOOKMARK_OPEN_ERROR;
+        return too_large ? FAVORITE_FOLDER_OPEN_TOO_LARGE : FAVORITE_FOLDER_OPEN_ERROR;
     }
 
     path_free(previous);
@@ -531,7 +531,7 @@ bookmark_open_result_t view_browser_open_bookmark(menu_t *menu, const char *rela
     menu->browser.select_file = NULL;
     menu->load.load_favorite_id = -1;
     menu->load.load_history_id = -1;
-    return BOOKMARK_OPEN_OK;
+    return FAVORITE_FOLDER_OPEN_OK;
 }
 
 static void show_properties (menu_t *menu, void *arg) {
@@ -571,26 +571,20 @@ static void set_default_directory (menu_t *menu, void *arg) {
     settings_save(&menu->settings);
 }
 
-static void bookmark_current_directory(menu_t *menu, void *arg) {
+static void add_folder_favorite(menu_t *menu, void *arg) {
     (void)arg;
-    if (menu->browser.archive || !menu->browser.valid) return;
-    folder_bookmark_result_t result = folder_bookmarks_add(&menu->bookmarks,
-        strip_fs_prefix(path_get(menu->browser.directory)));
-    switch (result) {
-        case FOLDER_BOOKMARK_OK:
-        case FOLDER_BOOKMARK_DUPLICATE:
-            menu->next_mode = MENU_MODE_BOOKMARKS;
-            break;
-        case FOLDER_BOOKMARK_FULL:
-            menu_show_error(menu, "Bookmarks are full. Remove one in the Bookmarks tab.");
-            break;
-        case FOLDER_BOOKMARK_INVALID:
-            menu_show_error(menu, "This folder path is too long or invalid for a bookmark.");
-            break;
-        default:
-            menu_show_error(menu, "Couldn't save folder bookmarks.");
-            break;
+    if (menu->browser.archive || !menu->browser.entry ||
+        menu->browser.entry->type != ENTRY_TYPE_DIR) return;
+
+    path_t *folder = path_clone_push(menu->browser.directory, menu->browser.entry->name);
+    favorite_result_t result = FAVORITE_INVALID;
+    if (directory_exists(path_get(folder))) {
+        path_t *relative = path_create(strip_fs_prefix(path_get(folder)));
+        result = bookkeeping_favorite_add(&menu->bookkeeping, relative, NULL, BOOKKEEPING_TYPE_FOLDER);
+        path_free(relative);
     }
+    path_free(folder);
+    view_favorite_add_result(menu, result);
 }
 
 static component_context_menu_t entry_context_menu = {
@@ -598,7 +592,16 @@ static component_context_menu_t entry_context_menu = {
         { .text = "Show entry properties", .action = show_properties },
         { .text = "Delete selected entry", .action = delete_entry },
         { .text = "Set current directory as default", .action = set_default_directory },
-        { .text = "Bookmark current directory", .action = bookmark_current_directory },
+        COMPONENT_CONTEXT_MENU_LIST_END,
+    }
+};
+
+static component_context_menu_t directory_context_menu = {
+    .list = {
+        { .text = "Show entry properties", .action = show_properties },
+        { .text = "Delete selected entry", .action = delete_entry },
+        { .text = "Set current directory as default", .action = set_default_directory },
+        { .text = "Add to favorites", .action = add_folder_favorite },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
@@ -610,6 +613,12 @@ static component_context_menu_t archive_context_menu = {
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
+
+static component_context_menu_t *browser_entry_context_menu(menu_t *menu) {
+    if (menu->browser.archive) return &archive_context_menu;
+    if (menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_DIR) return &directory_context_menu;
+    return &entry_context_menu;
+}
 
 static void set_menu_next_mode (menu_t *menu, void *arg) {
     menu_mode_t next_mode = (menu_mode_t) (arg);
@@ -627,7 +636,9 @@ static component_context_menu_t settings_context_menu = {
 };
 
 static void process (menu_t *menu) {
-    if (ui_components_context_menu_process(menu, menu->browser.archive ? &archive_context_menu : &entry_context_menu)) {
+    if (ui_components_context_menu_process(menu, &directory_context_menu) ||
+        ui_components_context_menu_process(menu, &entry_context_menu) ||
+        ui_components_context_menu_process(menu, &archive_context_menu)) {
         return;
     }
 
@@ -776,7 +787,7 @@ static void process (menu_t *menu) {
         }
         sound_play_effect(SFX_EXIT);
     } else if (menu->actions.options && menu->browser.entry) {
-        ui_components_context_menu_show(menu->browser.archive ? &archive_context_menu : &entry_context_menu);
+        ui_components_context_menu_show(browser_entry_context_menu(menu));
         sound_play_effect(SFX_SETTING);
     } else if (menu->actions.settings) {
         ui_components_context_menu_show(&settings_context_menu);
@@ -785,7 +796,7 @@ static void process (menu_t *menu) {
         menu->next_mode = MENU_MODE_HISTORY;
         sound_play_effect(SFX_CURSOR);
     } else if (menu->actions.go_left) {
-        menu->next_mode = MENU_MODE_BOOKMARKS;
+        menu->next_mode = MENU_MODE_FAVORITE;
         sound_play_effect(SFX_CURSOR);
     }
 }
@@ -862,7 +873,9 @@ static void draw (menu_t *menu, surface_t *d) {
         );
     }
 
-    ui_components_context_menu_draw(menu->browser.archive ? &archive_context_menu : &entry_context_menu);
+    ui_components_context_menu_draw(&entry_context_menu);
+    ui_components_context_menu_draw(&directory_context_menu);
+    ui_components_context_menu_draw(&archive_context_menu);
 
     ui_components_context_menu_draw(&settings_context_menu);
 
@@ -877,7 +890,8 @@ static void reload_if_requested (menu_t *menu) {
     }
 
     // An open context menu keeps the request, because its actions use the selected entry
-    if ((entry_context_menu.row_selected >= 0) || (archive_context_menu.row_selected >= 0)) {
+    if ((entry_context_menu.row_selected >= 0) || (archive_context_menu.row_selected >= 0) ||
+        (directory_context_menu.row_selected >= 0)) {
         return;
     }
 
@@ -896,6 +910,7 @@ static void reload_if_requested (menu_t *menu) {
 void view_browser_init (menu_t *menu) {
     if (!menu->browser.valid) {
         ui_components_context_menu_init(&entry_context_menu);
+        ui_components_context_menu_init(&directory_context_menu);
         ui_components_context_menu_init(&archive_context_menu);
         ui_components_context_menu_init(&settings_context_menu);
         if (load_directory(menu)) {

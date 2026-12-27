@@ -42,26 +42,26 @@ $(ROM_INFO_SANITIZE): $(ROM_INFO_DEPS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) $(ROM_INFO_FLAGS) -O1 $(SANITIZE_FLAGS) tests/rom_info_test.c $(LDFLAGS) $(ROM_INFO_LINK_FLAGS) -o $@
 
-FOLDER_BOOKMARKS_TEST := $(HOST_BUILD_DIR)/folder_bookmarks_test
-FOLDER_BOOKMARKS_SANITIZE := $(HOST_BUILD_DIR)/folder_bookmarks_test_sanitize
-FOLDER_BOOKMARKS_SRCS := tests/folder_bookmarks_test.c src/menu/folder_bookmarks.c
-FOLDER_BOOKMARKS_DEPS := $(FOLDER_BOOKMARKS_SRCS) src/menu/folder_bookmarks.h \
+FOLDER_FAVORITES_TEST := $(HOST_BUILD_DIR)/folder_favorites_test
+FOLDER_FAVORITES_SANITIZE := $(HOST_BUILD_DIR)/folder_favorites_test_sanitize
+FOLDER_FAVORITES_SRCS := tests/folder_favorites_test.c src/menu/path.c
+FOLDER_FAVORITES_DEPS := $(FOLDER_FAVORITES_SRCS) src/menu/path.h src/menu/bookkeeping.c src/menu/bookkeeping.h \
 	src/menu/ini_parser.c src/menu/ini_parser.h tests/stubs/rdk.h tests/stubs/libdragon.h tests/Makefile
 
-.PHONY: test-folder-bookmarks test-folder-bookmarks-sanitize
-test: test-folder-bookmarks
-test-sanitize: test-folder-bookmarks-sanitize
+.PHONY: test-folder-favorites test-folder-favorites-sanitize
+test: test-folder-favorites
+test-sanitize: test-folder-favorites-sanitize
 
-test-folder-bookmarks: $(FOLDER_BOOKMARKS_TEST)
-	$(FOLDER_BOOKMARKS_TEST)
+test-folder-favorites: $(FOLDER_FAVORITES_TEST)
+	$(FOLDER_FAVORITES_TEST)
 
-test-folder-bookmarks-sanitize: $(FOLDER_BOOKMARKS_SANITIZE)
-	$(FOLDER_BOOKMARKS_SANITIZE)
+test-folder-favorites-sanitize: $(FOLDER_FAVORITES_SANITIZE)
+	$(FOLDER_FAVORITES_SANITIZE)
 
-$(FOLDER_BOOKMARKS_TEST): $(FOLDER_BOOKMARKS_DEPS)
+$(FOLDER_FAVORITES_TEST): $(FOLDER_FAVORITES_DEPS)
 	@mkdir -p $(dir $@)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O2 $(FOLDER_BOOKMARKS_SRCS) $(LDFLAGS) -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O2 $(FOLDER_FAVORITES_SRCS) $(LDFLAGS) -o $@
 
-$(FOLDER_BOOKMARKS_SANITIZE): $(FOLDER_BOOKMARKS_DEPS)
+$(FOLDER_FAVORITES_SANITIZE): $(FOLDER_FAVORITES_DEPS)
 	@mkdir -p $(dir $@)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O1 $(SANITIZE_FLAGS) $(FOLDER_BOOKMARKS_SRCS) $(LDFLAGS) -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O1 $(SANITIZE_FLAGS) $(FOLDER_FAVORITES_SRCS) $(LDFLAGS) -o $@

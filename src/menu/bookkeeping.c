@@ -5,14 +5,57 @@
  */
 
 #include <rdk.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <errno.h>
+#include <sys/stat.h>
 #include "ini_parser.h"
 
 #include "bookkeeping.h"
-#include "utils/fs.h"
 #include "path.h"
 
 static char *history_path = NULL;
 static bookkeeping_t init;
+static bool bookkeeping_available;
+
+// The INI parser supports only 64 pairs per section. Each item uses three.
+// Keep the original section and put additional slots in a second section.
+#define FAVORITES_FIRST_SECTION 16
+#define FAVORITE_PATH_MAX 254
+
+bool bookkeeping_folder_path_valid(const char *path) {
+    if (!path || path[0] != '/' || strlen(path) > FAVORITE_PATH_MAX) return false;
+    if (path[1] == 0) return true;
+    const char *component = path + 1;
+    for (const char *p = component; ; p++) {
+        unsigned char c = (unsigned char)*p;
+        if (!c || c == '/') {
+            size_t n = p - component;
+            if (!n || (n == 1 && component[0] == '.') ||
+                (n == 2 && component[0] == '.' && component[1] == '.')) return false;
+            if (!c) return true;
+            component = p + 1;
+        } else if (c < 32 || c == 127 || c == ':' || c == '\\') {
+            return false;
+        }
+    }
+}
+
+static char *history_suffix(const char *suffix) {
+    size_t n = strlen(history_path) + strlen(suffix) + 1;
+    char *path = malloc(n);
+    if (path) snprintf(path, n, "%s%s", history_path, suffix);
+    return path;
+}
+
+// 0: absent, 1: regular file, -1: inaccessible or not a file.
+static int history_file_state(const char *path) {
+    struct stat st;
+    if (stat(path, &st) != 0) return errno == ENOENT ? 0 : -1;
+    return S_ISREG(st.st_mode) ? 1 : -1;
+}
 
 /**
  * @brief Initialize the bookkeeping system with the specified path.
@@ -24,6 +67,7 @@ void bookkeeping_init (char *path) {
         free(history_path);
     }
     history_path = strdup(path);
+    bookkeeping_available = history_path != NULL;
 }
 
 /**
@@ -37,14 +81,19 @@ void bookkeeping_init (char *path) {
 static void bookkeeping_ini_load_list(bookkeeping_item_t *list, uint16_t count, ini_t *ini, const char *group) {
     char buf[64];
     for(uint16_t i = 0; i < count; i++) {
-        snprintf(buf, sizeof(buf), "%d_primary_path", i);
-        list[i].primary_path = path_create(ini_get_string(ini, group, buf, ""));
-
-        snprintf(buf, sizeof(buf), "%d_secondary_path", i);
-        list[i].secondary_path = path_create(ini_get_string(ini, group, buf, ""));
-        
         snprintf(buf, sizeof(buf), "%d_type", i);
-        list[i].bookkeeping_type = ini_get_int(ini, group, buf, BOOKKEEPING_TYPE_EMPTY);
+        int type = ini_get_int(ini, group, buf, BOOKKEEPING_TYPE_EMPTY);
+        if (type <= BOOKKEEPING_TYPE_EMPTY || type > BOOKKEEPING_TYPE_FOLDER) continue;
+        snprintf(buf, sizeof(buf), "%d_primary_path", i);
+        const char *primary = ini_get_string(ini, group, buf, "");
+        snprintf(buf, sizeof(buf), "%d_secondary_path", i);
+        const char *secondary = ini_get_string(ini, group, buf, "");
+        if (type == BOOKKEEPING_TYPE_FOLDER &&
+            (strcmp(group, "history") == 0 || !bookkeeping_folder_path_valid(primary) || *secondary)) continue;
+        if (!*primary) continue;
+        list[i].primary_path = path_create(primary);
+        list[i].secondary_path = *secondary ? path_create(secondary) : NULL;
+        list[i].bookkeeping_type = type;
     }
 }
 
@@ -54,17 +103,26 @@ static void bookkeeping_ini_load_list(bookkeeping_item_t *list, uint16_t count, 
  * @param history Pointer to the bookkeeping structure.
  */
 void bookkeeping_load (bookkeeping_t *history) {
-    if (!file_exists(history_path)) {
+    char *backup = history_suffix(".bak");
+    int primary = history_file_state(history_path);
+    const char *source = history_path;
+    if (primary == 0 && backup && history_file_state(backup) == 1) {
+        source = backup;
+    } else if (primary == 0 && backup && history_file_state(backup) == 0) {
         bookkeeping_save(&init);
     }
 
-    ini_t *bookkeeping_ini = ini_try_load(history_path);
+    ini_t *bookkeeping_ini = ini_load(source);
+    free(backup);
     if (bookkeeping_ini == NULL) {
+        bookkeeping_available = false;
         debugf("[BOOKKEEPING] Failed to load INI from %s\n", history_path);
         return;
     }
     bookkeeping_ini_load_list(history->history_items, HISTORY_COUNT, bookkeeping_ini, "history");
-    bookkeeping_ini_load_list(history->favorite_items, FAVORITES_COUNT, bookkeeping_ini, "favorite");
+    bookkeeping_ini_load_list(history->favorite_items, FAVORITES_FIRST_SECTION, bookkeeping_ini, "favorite");
+    bookkeeping_ini_load_list(history->favorite_items + FAVORITES_FIRST_SECTION,
+        FAVORITES_COUNT - FAVORITES_FIRST_SECTION, bookkeeping_ini, "favorite_extra");
 
     ini_free(bookkeeping_ini);
 }
@@ -77,20 +135,27 @@ void bookkeeping_load (bookkeeping_t *history) {
  * @param ini Pointer to the INI file structure.
  * @param group Name of the group in the INI file.
  */
-static void bookkeeping_ini_save_list(bookkeeping_item_t *list, uint16_t count, ini_t *ini, const char *group) {
+static bool bookkeeping_ini_save_list(bookkeeping_item_t *list, uint16_t count, ini_t *ini, const char *group) {
     char buf[64];
-    for(uint16_t i = 0; i < count; i++) {
+    for (uint16_t i = 0; i < count; i++) {
+        if (list[i].bookkeeping_type == BOOKKEEPING_TYPE_EMPTY) continue;
         snprintf(buf, sizeof(buf), "%d_primary_path", i);
-        path_t* path = list[i].primary_path;
-        ini_set_string(ini, group, buf, path != NULL ? path_get(path) : "");   
+        const char *primary = list[i].primary_path ? path_get(list[i].primary_path) : "";
+        ini_set_string(ini, group, buf, primary);
+        const char *stored = ini_get_string(ini, group, buf, NULL);
+        if (!stored || strcmp(stored, primary) != 0) return false;
 
         snprintf(buf, sizeof(buf), "%d_secondary_path", i);
-        path = list[i].secondary_path;
-        ini_set_string(ini, group, buf, path != NULL ? path_get(path) : "");   
+        const char *secondary = list[i].secondary_path ? path_get(list[i].secondary_path) : "";
+        ini_set_string(ini, group, buf, secondary);
+        stored = ini_get_string(ini, group, buf, NULL);
+        if (!stored || strcmp(stored, secondary) != 0) return false;
 
         snprintf(buf, sizeof(buf), "%d_type", i);
         ini_set_int(ini, group, buf, list[i].bookkeeping_type);
+        if (ini_get_int(ini, group, buf, -1) != (int)list[i].bookkeeping_type) return false;
     }
+    return true;
 }
 
 /**
@@ -98,18 +163,42 @@ static void bookkeeping_ini_save_list(bookkeeping_item_t *list, uint16_t count, 
  * 
  * @param history Pointer to the bookkeeping structure.
  */
-void bookkeeping_save (bookkeeping_t *history) {
-    ini_t *bookkeeping_ini = ini_create();
-    if (bookkeeping_ini == NULL) {
-        debugf("[BOOKKEEPING] Failed to create INI structure\n");
-        return;
+bool bookkeeping_save(bookkeeping_t *history) {
+    if (!bookkeeping_available) return false;
+    ini_t *ini = ini_create();
+    char *temp = history_suffix(".tmp");
+    char *backup = history_suffix(".bak");
+    bool ok = false;
+    if (!ini || !temp || !backup) goto done;
+    if (!bookkeeping_ini_save_list(history->history_items, HISTORY_COUNT, ini, "history") ||
+        !bookkeeping_ini_save_list(history->favorite_items, FAVORITES_FIRST_SECTION, ini, "favorite") ||
+        !bookkeeping_ini_save_list(history->favorite_items + FAVORITES_FIRST_SECTION,
+            FAVORITES_COUNT - FAVORITES_FIRST_SECTION, ini, "favorite_extra")) goto done;
+
+    if (history_file_state(temp) < 0 || !ini_save(ini, temp)) goto done;
+    int primary = history_file_state(history_path);
+    if (primary < 0) goto done;
+    if (primary == 1) {
+        int previous = history_file_state(backup);
+        if (previous < 0 || (previous == 1 && remove(backup) != 0)) goto done;
+        if (rename(history_path, backup) != 0) goto done;
     }
-    bookkeeping_ini_save_list(history->history_items, HISTORY_COUNT, bookkeeping_ini, "history");
-    bookkeeping_ini_save_list(history->favorite_items, FAVORITES_COUNT, bookkeeping_ini, "favorite");
-    if (!ini_save(bookkeeping_ini, history_path)) {
+    if (rename(temp, history_path) != 0) {
+        if (primary == 1) rename(backup, history_path);
+        goto done;
+    }
+    if (history_file_state(backup) == 1) remove(backup);
+    ok = true;
+
+done:
+    if (!ok) {
         debugf("[BOOKKEEPING] Failed to save history to %s\n", history_path);
+        if (temp && history_file_state(temp) == 1) remove(temp);
     }
-    ini_free(bookkeeping_ini); 
+    if (ini) ini_free(ini);
+    free(temp);
+    free(backup);
+    return ok;
 }
 
 /**
@@ -190,26 +279,6 @@ static void bookkeeping_move_items_down(bookkeeping_item_t *list, int start, int
 }
 
 /**
- * @brief Move bookkeeping items up in the list.
- * 
- * @param list Pointer to the list of bookkeeping items.
- * @param start Start index.
- * @param end End index.
- */
-static void bookkeeping_move_items_up(bookkeeping_item_t *list, int start, int end) {
-    int current = start;
-
-    do {
-        if(current >= end) {
-            break;
-        }        
-
-        bookkeeping_copy_item(&list[current + 1], &list[current]);
-        current++;
-    } while(true);
-}
-
-/**
  * @brief Insert a bookkeeping item at the top of the list.
  * 
  * @param list Pointer to the list of bookkeeping items.
@@ -251,6 +320,7 @@ static void bookkeeping_insert_top(bookkeeping_item_t *list, int count, bookkeep
  * @param type The type of the bookkeeping item.
  */
 void bookkeeping_history_add(bookkeeping_t *bookkeeping, path_t *primary_path, path_t *secondary_path, bookkeeping_item_types_t type) {
+    if (type == BOOKKEEPING_TYPE_FOLDER) return;
     bookkeeping_item_t new_item = {
         .primary_path = primary_path,
         .secondary_path = secondary_path,
@@ -269,27 +339,63 @@ void bookkeeping_history_add(bookkeeping_t *bookkeeping, path_t *primary_path, p
  * @param secondary_path Pointer to the secondary path.
  * @param type The type of the bookkeeping item.
  */
-void bookkeeping_favorite_add(bookkeeping_t *bookkeeping, path_t *primary_path, path_t *secondary_path, bookkeeping_item_types_t type) {
-    bookkeeping_item_t new_item = {
-        .primary_path = primary_path,
-        .secondary_path = secondary_path,
-        .bookkeeping_type = type
-    };
+favorite_result_t bookkeeping_favorite_add(bookkeeping_t *bookkeeping, path_t *primary_path, path_t *secondary_path, bookkeeping_item_types_t type) {
+    if (!path_has_value(primary_path) || strlen(path_get(primary_path)) > 255 ||
+        (path_has_value(secondary_path) && strlen(path_get(secondary_path)) > 255) ||
+        (type == BOOKKEEPING_TYPE_FOLDER &&
+         (!bookkeeping_folder_path_valid(path_get(primary_path)) || path_has_value(secondary_path)))) {
+        return FAVORITE_INVALID;
+    }
+    if (type < BOOKKEEPING_TYPE_ROM || type > BOOKKEEPING_TYPE_FOLDER) return FAVORITE_INVALID;
 
-    bookkeeping_insert_top(bookkeeping->favorite_items, FAVORITES_COUNT, &new_item);
-    bookkeeping_save(bookkeeping);
+    bookkeeping_item_t new_item = { primary_path, secondary_path, type };
+    bookkeeping_item_t *items = bookkeeping->favorite_items;
+    int slot = -1;
+    for (int i = 0; i < FAVORITES_COUNT; i++) {
+        if (bookkeeping_item_match(&items[i], &new_item) ||
+            (type == BOOKKEEPING_TYPE_FOLDER && items[i].bookkeeping_type == type &&
+             path_has_value(items[i].primary_path) &&
+             strcasecmp(path_get(items[i].primary_path), path_get(primary_path)) == 0)) {
+            // Already a favorite. Don't reorder or consume another slot.
+            return FAVORITE_OK;
+        }
+        if (slot < 0 && items[i].bookkeeping_type == BOOKKEEPING_TYPE_EMPTY) slot = i;
+    }
+    if (slot < 0) return FAVORITE_FULL;
+
+    // Shift ownership, rather than copying the full list. Keep the old empty
+    // entry intact until the new configuration has been saved successfully.
+    bookkeeping_item_t old_empty = items[slot];
+    memmove(items + 1, items, slot * sizeof(*items));
+    items[0] = (bookkeeping_item_t){
+        .primary_path = path_clone(primary_path),
+        .secondary_path = secondary_path ? path_clone(secondary_path) : NULL,
+        .bookkeeping_type = type,
+    };
+    if (!bookkeeping_save(bookkeeping)) {
+        bookkeeping_clear_item(&items[0], true);
+        memmove(items, items + 1, slot * sizeof(*items));
+        items[slot] = old_empty;
+        return FAVORITE_IO_ERROR;
+    }
+    bookkeeping_clear_item(&old_empty, true);
+    return FAVORITE_OK;
 }
 
-/**
- * @brief Remove an item from the bookkeeping favorites.
- * 
- * @param bookkeeping Pointer to the bookkeeping structure.
- * @param selection Index of the item to remove.
- */
-void bookkeeping_favorite_remove(bookkeeping_t *bookkeeping, int selection) {
-    if(bookkeeping->favorite_items[selection].bookkeeping_type != BOOKKEEPING_TYPE_EMPTY) {
-        bookkeeping_move_items_up(bookkeeping->favorite_items, selection, FAVORITES_COUNT - 1);
-        bookkeeping_clear_item(&bookkeeping->favorite_items[FAVORITES_COUNT - 1], false);
-        bookkeeping_save(bookkeeping);
+favorite_result_t bookkeeping_favorite_remove(bookkeeping_t *bookkeeping, int selection) {
+    if (selection < 0 || selection >= FAVORITES_COUNT ||
+        bookkeeping->favorite_items[selection].bookkeeping_type == BOOKKEEPING_TYPE_EMPTY) return FAVORITE_INVALID;
+
+    bookkeeping_item_t *items = bookkeeping->favorite_items;
+    bookkeeping_item_t removed = items[selection];
+    size_t following = FAVORITES_COUNT - selection - 1;
+    memmove(items + selection, items + selection + 1, following * sizeof(*items));
+    items[FAVORITES_COUNT - 1] = (bookkeeping_item_t){0};
+    if (!bookkeeping_save(bookkeeping)) {
+        memmove(items + selection + 1, items + selection, following * sizeof(*items));
+        items[selection] = removed;
+        return FAVORITE_IO_ERROR;
     }
+    bookkeeping_clear_item(&removed, true);
+    return FAVORITE_OK;
 }

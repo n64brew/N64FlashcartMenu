@@ -40,7 +40,7 @@ static char *format_disk_region (disk_region_t region) {
 }
 
 static void add_favorite (menu_t *menu, void *arg) {
-    bookkeeping_favorite_add(&menu->bookkeeping, menu->load.disk_slots.primary.disk_path, menu->load.rom_path, BOOKKEEPING_TYPE_DISK);
+    view_favorite_add_result(menu, bookkeeping_favorite_add(&menu->bookkeeping, menu->load.disk_slots.primary.disk_path, menu->load.rom_path, BOOKKEEPING_TYPE_DISK));
 }
 
 static component_context_menu_t options_context_menu = { .list = {

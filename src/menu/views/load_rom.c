@@ -523,7 +523,7 @@ static void set_clear_rdram_option(menu_t *menu, void *arg) {
 }
 
 static void add_favorite (menu_t *menu, void *arg) {
-    bookkeeping_favorite_add(&menu->bookkeeping, menu->load.rom_path, NULL, BOOKKEEPING_TYPE_ROM);
+    view_favorite_add_result(menu, bookkeeping_favorite_add(&menu->bookkeeping, menu->load.rom_path, NULL, BOOKKEEPING_TYPE_ROM));
 }
 
 static void iterate_metadata_image(menu_t *menu, int direction) {

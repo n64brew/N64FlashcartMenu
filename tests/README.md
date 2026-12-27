@@ -27,7 +27,5 @@ Keep shared tests and build settings here, reusable SDK stubs in `stubs/`, and
 cartridge-specific sources and build rules in a cartridge subdirectory such
 as `ed64_pro/`.
 
-`make -f tests/Makefile test-folder-bookmarks` covers folder bookmark
-persistence, custom labels, duplicate/full lists, invalid paths, removal,
-failed saves, and recovery from an interrupted update.
-Append `-sanitize` for the sanitizer build.
+Folder favorites: `make -f tests/Makefile test-folder-favorites` exercises legacy history.ini loading, mixed ROM/disk/patch/folder favorites, all 32 slots, full-list protection, path validation, persisted removal, failed-write rollback, backup recovery and history isolation.
+Use `make -f tests/Makefile test-folder-favorites-sanitize` for ASan/UBSan.

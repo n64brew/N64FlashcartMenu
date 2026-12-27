@@ -15,10 +15,7 @@ From here you can edit some of the N64FlashcartMenu settings, see information ab
 
 #### File options
 Press the `R` button to open the Browser Options window. Here you can see a ROM's properties, delete it from your SD card or establish the default folder 
-where N64FlashcartMenu's browser will start in future boots. You can also bookmark the current folder.
-
-#### Folder bookmarks
-Use Left/Right to switch to Bookmarks. Press L or Z to bookmark the current directory, A to open a shortcut, or R to remove a shortcut without deleting its folder.
+where N64FlashcartMenu's browser will start in future boots. Highlight a folder and choose **Add to favorites** to create a shortcut in the Favorites tab.
 
 #### Additional ROM information
 <!-- Could use a sample screenshot here -->

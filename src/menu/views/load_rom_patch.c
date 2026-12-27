@@ -99,12 +99,12 @@ static void set_clear_rdram(menu_t *menu, void *arg) {
 
 static void add_favorite(menu_t *menu, void *arg) {
     (void)arg;
-    bookkeeping_favorite_add(
+    view_favorite_add_result(menu, bookkeeping_favorite_add(
         &menu->bookkeeping,
         menu->load.rom_patch_path,
         menu->load.rom_path,
         BOOKKEEPING_TYPE_PATCH
-    );
+    ));
 }
 
 static component_context_menu_t set_cic_type_context_menu = {

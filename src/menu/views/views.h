@@ -48,20 +48,19 @@ void view_browser_init(menu_t *menu);
  */
 void view_browser_display(menu_t *menu, surface_t *display);
 
-/** @brief Result of navigating directly to a bookmarked directory. */
+/** @brief Result of navigating directly to a favorite folder. */
 typedef enum {
-    BOOKMARK_OPEN_OK,
-    BOOKMARK_OPEN_MISSING,
-    BOOKMARK_OPEN_TOO_LARGE,
-    BOOKMARK_OPEN_ERROR,
-} bookmark_open_result_t;
+    FAVORITE_FOLDER_OPEN_OK,
+    FAVORITE_FOLDER_OPEN_MISSING,
+    FAVORITE_FOLDER_OPEN_TOO_LARGE,
+    FAVORITE_FOLDER_OPEN_ERROR,
+} favorite_folder_open_result_t;
 
-/** @brief Open a root-relative directory, retaining the previous folder on failure. */
-bookmark_open_result_t view_browser_open_bookmark(menu_t *menu, const char *relative_path);
+/** @brief Open a root-relative folder, retaining the previous folder on failure. */
+favorite_folder_open_result_t view_browser_open_favorite_folder(menu_t *menu, const char *relative_path);
 
-/** @brief Initialize and display the folder bookmarks tab. */
-void view_bookmarks_init(menu_t *menu);
-void view_bookmarks_display(menu_t *menu, surface_t *display);
+/** @brief Common feedback for adding a favorite. */
+void view_favorite_add_result(menu_t *menu, favorite_result_t result);
 
 /**
  * @brief Initialize the file info view.
