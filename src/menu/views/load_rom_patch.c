@@ -620,6 +620,7 @@ static void draw_checking_patch(float progress) {
 }
 
 static void process(menu_t *menu) {
+    if (view_favorite_feedback_process(menu)) return;
     if (ui_components_context_menu_process(menu, get_options_context_menu(menu))) return;
     if (show_expansion_pak_warning) {
         if (menu->actions.enter) {
@@ -741,6 +742,7 @@ static void draw(menu_t *menu, surface_t *display) {
         ui_components_context_menu_draw(get_options_context_menu(menu));
     }
 
+    view_favorite_feedback_draw();
     rdpq_detach_show();
 }
 
@@ -931,6 +933,7 @@ static void finish_boot(menu_t *menu) {
 }
 
 void view_load_rom_patch_init(menu_t *menu) {
+    view_favorite_feedback_reset();
     load_pending = false;
     save_after_patch = false;
 

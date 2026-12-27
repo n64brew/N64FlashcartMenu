@@ -55,6 +55,9 @@ void bookkeeping_load(bookkeeping_t *history);
  */
 bool bookkeeping_save(bookkeeping_t *history);
 
+/** @brief Whether history and favorites can be persisted in this session. */
+bool bookkeeping_is_available(void);
+
 /**
  * @brief Add a ROM to the history.
  * 

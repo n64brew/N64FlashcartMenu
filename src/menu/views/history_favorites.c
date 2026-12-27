@@ -23,21 +23,47 @@ static uint16_t item_max = 0;
 static int first_visible;
 static const char *favorite_status;
 
+// Nonfatal favorite errors must not invoke the global error screen: it
+// discards the load target and always returns to the file browser.
+static const char *favorite_feedback;
+
+void view_favorite_feedback_reset(void) {
+    favorite_feedback = NULL;
+}
+
+bool view_favorite_feedback_process(menu_t *menu) {
+    if (!favorite_feedback) return false;
+    if (menu->actions.enter || menu->actions.back) {
+        view_favorite_feedback_reset();
+        sound_play_effect(SFX_EXIT);
+    }
+    return true;
+}
+
+void view_favorite_feedback_draw(void) {
+    if (favorite_feedback)
+        ui_components_messagebox_draw("%s\n\nA/B: Close", favorite_feedback);
+}
+
 void view_favorite_add_result(menu_t *menu, favorite_result_t result) {
+    (void)menu;
     switch (result) {
         case FAVORITE_OK:
             sound_play_effect(SFX_SETTING);
-            break;
+            return;
         case FAVORITE_FULL:
-            menu_show_error(menu, "Favorites are full. Remove an item first.");
+            favorite_feedback = "Favorites are full.\nRemove an item first.";
             break;
         case FAVORITE_INVALID:
-            menu_show_error(menu, "Cannot add this path to favorites.");
+            favorite_feedback = "Cannot add this path to favorites.";
             break;
         case FAVORITE_IO_ERROR:
-            menu_show_error(menu, "Couldn't save favorites.");
+            favorite_feedback = bookkeeping_is_available()
+                ? "Couldn't save favorites."
+                : "History and Favorites are read-only.\nRestart the menu to retry.";
             break;
     }
+    sound_play_effect(SFX_ERROR);
 }
 
 static int occupied_extent(void) {
@@ -127,6 +153,14 @@ static void process(menu_t *menu) {
                     favorite_status = "Folder too large for Jumper Pak";
                     sound_play_effect(SFX_ERROR);
                     break;
+                case FAVORITE_FOLDER_OPEN_RESTORE_FAILED:
+                    favorite_status = "Folder open and previous location restore failed";
+                    sound_play_effect(SFX_ERROR);
+                    break;
+                case FAVORITE_FOLDER_OPEN_TOO_LARGE_RESTORE_FAILED:
+                    favorite_status = "Folder too large; previous location restore failed";
+                    sound_play_effect(SFX_ERROR);
+                    break;
                 default:
                     favorite_status = "Couldn't open favorite folder";
                     sound_play_effect(SFX_ERROR);
@@ -191,7 +225,7 @@ static void process(menu_t *menu) {
             favorite_status = NULL;
             sound_play_effect(SFX_SETTING);
         } else {
-            favorite_status = "Couldn't save favorites";
+            favorite_status = bookkeeping_is_available() ? "Couldn't save favorites" : "Read-only: restart the menu to retry";
             sound_play_effect(SFX_ERROR);
         }
     }
@@ -285,7 +319,8 @@ static void draw(menu_t *menu, surface_t *display) {
         ALIGN_CENTER, VALIGN_TOP,
         "C-▼/▲ Fast Scroll | ◀ Tabs ▶\n"
         "%s",
-        favorite_status ? favorite_status : ctime(&menu->current_time)
+        favorite_status ? favorite_status : !bookkeeping_is_available()
+            ? "History/Favorites read-only: restart to retry" : ctime(&menu->current_time)
     );    
 
     rdpq_detach_show();   

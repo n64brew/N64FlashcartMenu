@@ -54,6 +54,8 @@ typedef enum {
     FAVORITE_FOLDER_OPEN_MISSING,
     FAVORITE_FOLDER_OPEN_TOO_LARGE,
     FAVORITE_FOLDER_OPEN_ERROR,
+    FAVORITE_FOLDER_OPEN_RESTORE_FAILED,
+    FAVORITE_FOLDER_OPEN_TOO_LARGE_RESTORE_FAILED,
 } favorite_folder_open_result_t;
 
 /** @brief Open a root-relative folder, retaining the previous folder on failure. */
@@ -61,6 +63,11 @@ favorite_folder_open_result_t view_browser_open_favorite_folder(menu_t *menu, co
 
 /** @brief Common feedback for adding a favorite. */
 void view_favorite_add_result(menu_t *menu, favorite_result_t result);
+
+/** @brief Local favorite error dialog: consumes input until dismissed. */
+bool view_favorite_feedback_process(menu_t *menu);
+void view_favorite_feedback_draw(void);
+void view_favorite_feedback_reset(void);
 
 /**
  * @brief Initialize the file info view.

@@ -17,7 +17,6 @@
 #include "path.h"
 
 static char *history_path = NULL;
-static bookkeeping_t init;
 static bool bookkeeping_available;
 
 // The INI parser supports only 64 pairs per section. Each item uses three.
@@ -55,6 +54,57 @@ static int history_file_state(const char *path) {
     struct stat st;
     if (stat(path, &st) != 0) return errno == ENOENT ? 0 : -1;
     return S_ISREG(st.st_mode) ? 1 : -1;
+}
+
+// The target filesystems implement stdio and unlink, but not POSIX rename.
+// Copy using a bounded buffer and check both read and write completion.
+static bool history_copy(const char *source, const char *destination) {
+    FILE *input = fopen(source, "rb");
+    if (!input) return false;
+    FILE *output = fopen(destination, "wb");
+    if (!output) {
+        fclose(input);
+        return false;
+    }
+    unsigned char buffer[512];
+    bool ok = true;
+    size_t size;
+    while ((size = fread(buffer, 1, sizeof(buffer), input)) != 0) {
+        if (fwrite(buffer, 1, size, output) != size) {
+            ok = false;
+            break;
+        }
+    }
+    if (ferror(input)) ok = false;
+    if (fclose(output) != 0) ok = false;
+    if (fclose(input) != 0) ok = false;
+    return ok;
+}
+
+static bool history_remove(const char *path) {
+    int state = history_file_state(path);
+    return state == 0 || (state == 1 && remove(path) == 0);
+}
+
+// Created only after the backup has been completely written and closed.
+// Its presence means the primary might be incomplete, even if it exists.
+static bool history_mark_pending(const char *marker) {
+    if (history_file_state(marker) != 0) return false;
+    FILE *file = fopen(marker, "wb");
+    return file && fclose(file) == 0;
+}
+
+static bool history_restore(const char *backup, const char *marker) {
+    if (history_file_state(backup) != 1 ||
+        history_file_state(history_path) < 0 ||
+        !history_copy(backup, history_path) || !history_remove(marker)) return false;
+    // The primary is authoritative once the marker has been removed.
+    history_remove(backup);
+    return true;
+}
+
+bool bookkeeping_is_available(void) {
+    return bookkeeping_available;
 }
 
 /**
@@ -103,17 +153,43 @@ static void bookkeeping_ini_load_list(bookkeeping_item_t *list, uint16_t count, 
  * @param history Pointer to the bookkeeping structure.
  */
 void bookkeeping_load (bookkeeping_t *history) {
+    if (!bookkeeping_available) return;
     char *backup = history_suffix(".bak");
+    char *marker = history_suffix(".txn");
+    ini_t *bookkeeping_ini = NULL;
+    if (!backup || !marker) goto done;
     int primary = history_file_state(history_path);
-    const char *source = history_path;
-    if (primary == 0 && backup && history_file_state(backup) == 1) {
-        source = backup;
-    } else if (primary == 0 && backup && history_file_state(backup) == 0) {
-        bookkeeping_save(&init);
+    int pending = history_file_state(marker);
+    int saved = history_file_state(backup);
+    if (primary < 0 || pending < 0) goto done;
+    if (saved < 0) {
+        // An invalid sidecar must not prevent reading a trusted primary,
+        // but do not allow any writes until the storage is repaired.
+        bookkeeping_available = false;
+        if (pending == 0 && primary == 1) bookkeeping_ini = ini_load(history_path);
+        goto done;
     }
 
-    ini_t *bookkeeping_ini = ini_load(source);
+    if (pending == 1 || (primary == 0 && saved == 1)) {
+        // Also recover a backup left by the earlier save implementation.
+        // If recovery fails, load the intact backup read-only instead of
+        // accepting a potentially partial primary.
+        if (saved != 1) goto done;
+        bool marked = pending == 1 || history_mark_pending(marker);
+        if (!marked || !history_restore(backup, marker)) {
+            bookkeeping_available = false;
+            bookkeeping_ini = ini_load(backup);
+            goto done;
+        }
+        primary = 1;
+    }
+
+    // A missing configuration on a new installation is not a read error.
+    bookkeeping_ini = primary == 0 ? ini_create() : ini_load(history_path);
+
+done:
     free(backup);
+    free(marker);
     if (bookkeeping_ini == NULL) {
         bookkeeping_available = false;
         debugf("[BOOKKEEPING] Failed to load INI from %s\n", history_path);
@@ -168,8 +244,9 @@ bool bookkeeping_save(bookkeeping_t *history) {
     ini_t *ini = ini_create();
     char *temp = history_suffix(".tmp");
     char *backup = history_suffix(".bak");
+    char *marker = history_suffix(".txn");
     bool ok = false;
-    if (!ini || !temp || !backup) goto done;
+    if (!ini || !temp || !backup || !marker) goto done;
     if (!bookkeeping_ini_save_list(history->history_items, HISTORY_COUNT, ini, "history") ||
         !bookkeeping_ini_save_list(history->favorite_items, FAVORITES_FIRST_SECTION, ini, "favorite") ||
         !bookkeeping_ini_save_list(history->favorite_items + FAVORITES_FIRST_SECTION,
@@ -177,27 +254,46 @@ bool bookkeeping_save(bookkeeping_t *history) {
 
     if (history_file_state(temp) < 0 || !ini_save(ini, temp)) goto done;
     int primary = history_file_state(history_path);
-    if (primary < 0) goto done;
-    if (primary == 1) {
-        int previous = history_file_state(backup);
-        if (previous < 0 || (previous == 1 && remove(backup) != 0)) goto done;
-        if (rename(history_path, backup) != 0) goto done;
-    }
-    if (rename(temp, history_path) != 0) {
-        if (primary == 1) rename(backup, history_path);
+    int saved = history_file_state(backup);
+    if (history_file_state(marker) != 0) {
+        bookkeeping_available = false;
         goto done;
     }
-    if (history_file_state(backup) == 1) remove(backup);
+    if (primary < 0 || saved < 0) goto done;
+
+    if (primary == 0) {
+        // Establish an empty prior configuration for the first transaction.
+        // Do not overwrite any orphaned backup if storage changed mid-session.
+        if (saved != 0) {
+            bookkeeping_available = false;
+            goto done;
+        }
+        FILE *empty = fopen(history_path, "wb");
+        if (!empty || fclose(empty) != 0) goto done;
+    }
+
+    if (!history_copy(history_path, backup)) goto done;
+    if (!history_mark_pending(marker)) {
+        // A failed close may have created the marker. Leave the old primary
+        // untouched and the complete backup available for restart recovery.
+        if (history_file_state(marker) != 0) bookkeeping_available = false;
+        goto done;
+    }
+    if (!history_copy(temp, history_path) || !history_remove(marker)) {
+        if (!history_restore(backup, marker)) bookkeeping_available = false;
+        goto done;
+    }
+    // A stale backup without a marker is harmless when the primary exists.
+    history_remove(backup);
     ok = true;
 
 done:
-    if (!ok) {
-        debugf("[BOOKKEEPING] Failed to save history to %s\n", history_path);
-        if (temp && history_file_state(temp) == 1) remove(temp);
-    }
+    if (!ok) debugf("[BOOKKEEPING] Failed to save history to %s\n", history_path);
+    if (temp) history_remove(temp);
     if (ini) ini_free(ini);
     free(temp);
     free(backup);
+    free(marker);
     return ok;
 }
 
@@ -340,6 +436,7 @@ void bookkeeping_history_add(bookkeeping_t *bookkeeping, path_t *primary_path, p
  * @param type The type of the bookkeeping item.
  */
 favorite_result_t bookkeeping_favorite_add(bookkeeping_t *bookkeeping, path_t *primary_path, path_t *secondary_path, bookkeeping_item_types_t type) {
+    if (!bookkeeping_available) return FAVORITE_IO_ERROR;
     if (!path_has_value(primary_path) || strlen(path_get(primary_path)) > 255 ||
         (path_has_value(secondary_path) && strlen(path_get(secondary_path)) > 255) ||
         (type == BOOKKEEPING_TYPE_FOLDER &&
@@ -383,6 +480,7 @@ favorite_result_t bookkeeping_favorite_add(bookkeeping_t *bookkeeping, path_t *p
 }
 
 favorite_result_t bookkeeping_favorite_remove(bookkeeping_t *bookkeeping, int selection) {
+    if (!bookkeeping_available) return FAVORITE_IO_ERROR;
     if (selection < 0 || selection >= FAVORITES_COUNT ||
         bookkeeping->favorite_items[selection].bookkeeping_type == BOOKKEEPING_TYPE_EMPTY) return FAVORITE_INVALID;
 

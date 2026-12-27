@@ -45,3 +45,5 @@ Highlight a directory in the file browser and press `R`, then choose **Add to fa
 Favorites support up to 32 items in total (games and folders combined). Use Up/Down to scroll or C-Up/C-Down to move a page at a time. Adding an existing favorite does not create another copy, and a full list will not overwrite existing favorites. A missing folder stays listed until you remove it; opening it reports an error without changing the current browser directory. ZIP archive entries cannot be favorited as folders.
 
 Existing favorites are loaded from `menu/history.ini`; additional slots are stored in its `favorite_extra` section. Older menu versions do not understand folder entries or the expanded list, so back up this file before downgrading.
+
+Failed additions display a dialog on the current screen; press `A` or `B` to close it without losing your selection. If the menu cannot read or recover its history file, History and Favorites are read-only until restart. Check the storage and restart the menu to retry. If both a favorite-folder jump and restoration of the prior location fail, the Favorites tab reports both failures.

@@ -15,10 +15,45 @@ void scratch_free(void *pointer) { free(pointer); }
 #pragma GCC diagnostic ignored "-Wunused-parameter"
 #include "../src/menu/ini_parser.c"
 #pragma GCC diagnostic pop
-#include "../src/menu/bookkeeping.c"
-
+// Emulate the target's lack of POSIX rename and inject partial writes of
+// the primary file, including failures while restoring the old backup.
 static char dir[] = "/tmp/n64-favorites-XXXXXX";
-static char filename[128], backup[136], temp[136];
+static char filename[128], backup[136], temp[136], marker[136];
+static FILE *primary_output;
+static int fail_primary_writes;
+static int rename_calls;
+
+static FILE *test_fopen(const char *name, const char *mode) {
+    FILE *file = fopen(name, mode);
+    if (file && strcmp(name, filename) == 0 && strcmp(mode, "wb") == 0)
+        primary_output = file;
+    return file;
+}
+
+static size_t test_fwrite(const void *data, size_t size, size_t count, FILE *file) {
+    if (file == primary_output && fail_primary_writes > 0) {
+        fail_primary_writes--;
+        return fwrite(data, size, count / 2, file);
+    }
+    return fwrite(data, size, count, file);
+}
+
+static int test_fclose(FILE *file) {
+    if (file == primary_output) primary_output = NULL;
+    return fclose(file);
+}
+
+#define fopen test_fopen
+#define fwrite test_fwrite
+#define fclose test_fclose
+// Fail if the production code reintroduces rename(). The host-only fixtures
+// below may still use the real rename to simulate files left after interruption.
+#define rename(a, b) (rename_calls++, errno = ENOSYS, -1)
+#include "../src/menu/bookkeeping.c"
+#undef rename
+#undef fclose
+#undef fwrite
+#undef fopen
 
 static void clean(bookkeeping_t *b) {
     for (int i = 0; i < HISTORY_COUNT; i++) {
@@ -131,17 +166,98 @@ static void test_folder_never_enters_history(void) {
     clean(&b);
 }
 
+static void test_partial_write_and_recovery(void) {
+    bookkeeping_t b = {0};
+    bookkeeping_load(&b);
+    assert(bookkeeping_favorite_remove(&b, 0) == FAVORITE_OK);
+    assert(strcmp(path_get(b.favorite_items[0].primary_path), "/Folder 31") == 0);
+
+    // Fail the primary replacement after the new temp and old backup were
+    // written. The old primary and in-memory list must both be restored.
+    fail_primary_writes = 1;
+    assert(add(&b, "/Interrupted", BOOKKEEPING_TYPE_FOLDER) == FAVORITE_IO_ERROR);
+    assert(fail_primary_writes == 0);
+    assert(bookkeeping_is_available());
+    assert(access(marker, F_OK) != 0);
+    assert(access(backup, F_OK) != 0);
+    assert(strcmp(path_get(b.favorite_items[0].primary_path), "/Folder 31") == 0);
+    clean(&b);
+    bookkeeping_load(&b);
+    assert(strcmp(path_get(b.favorite_items[0].primary_path), "/Folder 31") == 0);
+
+    // Fail both the primary update and rollback. Don't trust the partial
+    // primary, don't overwrite the backup, and disable changes until restart.
+    fail_primary_writes = 2;
+    assert(add(&b, "/Interrupted again", BOOKKEEPING_TYPE_FOLDER) == FAVORITE_IO_ERROR);
+    assert(fail_primary_writes == 0);
+    assert(!bookkeeping_is_available());
+    assert(access(marker, F_OK) == 0);
+    assert(access(backup, F_OK) == 0);
+    assert(add(&b, "/Blocked", BOOKKEEPING_TYPE_FOLDER) == FAVORITE_IO_ERROR);
+    assert(bookkeeping_favorite_remove(&b, 0) == FAVORITE_IO_ERROR);
+    clean(&b);
+
+    // Simulate restarting while the storage is still failing. Recovery keeps
+    // the old list readable and pending transaction intact.
+    bookkeeping_init(filename);
+    fail_primary_writes = 1;
+    bookkeeping_load(&b);
+    assert(fail_primary_writes == 0);
+    assert(!bookkeeping_is_available());
+    assert(strcmp(path_get(b.favorite_items[0].primary_path), "/Folder 31") == 0);
+    assert(access(marker, F_OK) == 0);
+    clean(&b);
+
+    // A subsequent restart with writable storage restores the intact backup.
+    bookkeeping_init(filename);
+    bookkeeping_load(&b);
+    assert(bookkeeping_is_available());
+    assert(access(marker, F_OK) != 0);
+    assert(access(backup, F_OK) != 0);
+    assert(strcmp(path_get(b.favorite_items[0].primary_path), "/Folder 31") == 0);
+    assert(add(&b, "/After recovery", BOOKKEEPING_TYPE_FOLDER) == FAVORITE_OK);
+    clean(&b);
+}
+
+static void test_read_only_and_first_save(void) {
+    bookkeeping_t b = {0};
+    assert(unlink(filename) == 0);
+    assert(mkdir(filename, 0700) == 0);
+    bookkeeping_init(filename);
+    bookkeeping_load(&b);
+    assert(!bookkeeping_is_available());
+    assert(add(&b, "/Blocked", BOOKKEEPING_TYPE_FOLDER) == FAVORITE_IO_ERROR);
+    assert(rmdir(filename) == 0);
+    // Storage returning mid-session doesn't authorize overwriting the list.
+    assert(add(&b, "/Still blocked", BOOKKEEPING_TYPE_FOLDER) == FAVORITE_IO_ERROR);
+    bookkeeping_init(filename);
+    bookkeeping_load(&b);
+    assert(bookkeeping_is_available());
+    assert(add(&b, "/First favorite", BOOKKEEPING_TYPE_FOLDER) == FAVORITE_OK);
+    clean(&b);
+    bookkeeping_load(&b);
+    assert(strcmp(path_get(b.favorite_items[0].primary_path), "/First favorite") == 0);
+    clean(&b);
+}
+
 int main(void) {
     assert(mkdtemp(dir));
     snprintf(filename, sizeof(filename), "%s/history.ini", dir);
     snprintf(backup, sizeof(backup), "%s.bak", filename);
     snprintf(temp, sizeof(temp), "%s.tmp", filename);
+    snprintf(marker, sizeof(marker), "%s.txn", filename);
     bookkeeping_init(filename);
     test_legacy_and_capacity();
     test_invalid_and_failed_write();
     test_folder_never_enters_history();
+    test_partial_write_and_recovery();
+    test_read_only_and_first_save();
+    assert(rename_calls == 0);
+    assert(access(temp, F_OK) != 0);
+    assert(access(backup, F_OK) != 0);
+    assert(access(marker, F_OK) != 0);
     assert(unlink(filename) == 0);
     assert(rmdir(dir) == 0);
-    puts("Folder favorites: legacy compatibility, 32-slot persistence, validation, failure rollback and history isolation passed");
+    puts("Folder favorites: legacy compatibility, capacity, validation, rename-free persistence, partial-write rollback, restart recovery and read-only handling passed");
     return 0;
 }

@@ -49,6 +49,7 @@ static component_context_menu_t options_context_menu = { .list = {
 }};
 
 static void process (menu_t *menu) {
+    if (view_favorite_feedback_process(menu)) return;
     if (ui_components_context_menu_process(menu, &options_context_menu)) {
         return;
     }
@@ -239,6 +240,7 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_context_menu_draw(&options_context_menu);
     }
 
+    view_favorite_feedback_draw();
     rdpq_detach_show();
 }
 
@@ -324,6 +326,7 @@ static bool load_rom(menu_t* menu, path_t* rom_path) {
 }
 
 void view_load_disk_init (menu_t *menu) {
+    view_favorite_feedback_reset();
     if (menu->load.disk_slots.primary.disk_path) {
         path_free(menu->load.disk_slots.primary.disk_path);
         menu->load.disk_slots.primary.disk_path = NULL;

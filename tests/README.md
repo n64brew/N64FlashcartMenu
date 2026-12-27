@@ -29,3 +29,5 @@ as `ed64_pro/`.
 
 Folder favorites: `make -f tests/Makefile test-folder-favorites` exercises legacy history.ini loading, mixed ROM/disk/patch/folder favorites, all 32 slots, full-list protection, path validation, persisted removal, failed-write rollback, backup recovery and history isolation.
 Use `make -f tests/Makefile test-folder-favorites-sanitize` for ASan/UBSan.
+
+The Folder Favorites tests also reject any use of POSIX rename, inject partial writes during replacement and rollback, simulate recovery on restart, and exercise the real Favorites view with mocked controller input and renderer callbacks.

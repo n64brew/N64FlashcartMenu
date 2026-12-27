@@ -521,6 +521,8 @@ favorite_folder_open_result_t view_browser_open_favorite_folder(menu_t *menu, co
             menu->browser.selected = selected;
             menu->browser.entry = &menu->browser.list[selected];
         }
+        if (restore_failed)
+            return too_large ? FAVORITE_FOLDER_OPEN_TOO_LARGE_RESTORE_FAILED : FAVORITE_FOLDER_OPEN_RESTORE_FAILED;
         return too_large ? FAVORITE_FOLDER_OPEN_TOO_LARGE : FAVORITE_FOLDER_OPEN_ERROR;
     }
 
@@ -636,6 +638,7 @@ static component_context_menu_t settings_context_menu = {
 };
 
 static void process (menu_t *menu) {
+    if (view_favorite_feedback_process(menu)) return;
     if (ui_components_context_menu_process(menu, &directory_context_menu) ||
         ui_components_context_menu_process(menu, &entry_context_menu) ||
         ui_components_context_menu_process(menu, &archive_context_menu)) {
@@ -879,6 +882,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_context_menu_draw(&settings_context_menu);
 
+    view_favorite_feedback_draw();
     rdpq_detach_show();
 }
 
@@ -908,6 +912,7 @@ static void reload_if_requested (menu_t *menu) {
 }
 
 void view_browser_init (menu_t *menu) {
+    view_favorite_feedback_reset();
     if (!menu->browser.valid) {
         ui_components_context_menu_init(&entry_context_menu);
         ui_components_context_menu_init(&directory_context_menu);

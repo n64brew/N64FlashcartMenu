@@ -48,15 +48,24 @@ FOLDER_FAVORITES_SRCS := tests/folder_favorites_test.c src/menu/path.c
 FOLDER_FAVORITES_DEPS := $(FOLDER_FAVORITES_SRCS) src/menu/path.h src/menu/bookkeeping.c src/menu/bookkeeping.h \
 	src/menu/ini_parser.c src/menu/ini_parser.h tests/stubs/rdk.h tests/stubs/libdragon.h tests/Makefile
 
+FOLDER_FAVORITES_VIEW_TEST := $(HOST_BUILD_DIR)/folder_favorites_view_test
+FOLDER_FAVORITES_VIEW_SANITIZE := $(HOST_BUILD_DIR)/folder_favorites_view_test_sanitize
+FOLDER_FAVORITES_VIEW_SRCS := tests/folder_favorites_view_test.c src/menu/path.c
+FOLDER_FAVORITES_VIEW_DEPS := $(FOLDER_FAVORITES_VIEW_SRCS) src/menu/path.h src/menu/bookkeeping.h \
+	src/menu/views/history_favorites.c src/menu/views/views.h src/menu/menu_state.h src/menu/ui_components.h \
+	src/menu/fonts.h src/menu/sound.h src/menu/ui_components/constants.h tests/Makefile
+
 .PHONY: test-folder-favorites test-folder-favorites-sanitize
 test: test-folder-favorites
 test-sanitize: test-folder-favorites-sanitize
 
-test-folder-favorites: $(FOLDER_FAVORITES_TEST)
+test-folder-favorites: $(FOLDER_FAVORITES_TEST) $(FOLDER_FAVORITES_VIEW_TEST)
 	$(FOLDER_FAVORITES_TEST)
+	$(FOLDER_FAVORITES_VIEW_TEST)
 
-test-folder-favorites-sanitize: $(FOLDER_FAVORITES_SANITIZE)
+test-folder-favorites-sanitize: $(FOLDER_FAVORITES_SANITIZE) $(FOLDER_FAVORITES_VIEW_SANITIZE)
 	$(FOLDER_FAVORITES_SANITIZE)
+	$(FOLDER_FAVORITES_VIEW_SANITIZE)
 
 $(FOLDER_FAVORITES_TEST): $(FOLDER_FAVORITES_DEPS)
 	@mkdir -p $(dir $@)
@@ -65,3 +74,11 @@ $(FOLDER_FAVORITES_TEST): $(FOLDER_FAVORITES_DEPS)
 $(FOLDER_FAVORITES_SANITIZE): $(FOLDER_FAVORITES_DEPS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O1 $(SANITIZE_FLAGS) $(FOLDER_FAVORITES_SRCS) $(LDFLAGS) -o $@
+
+$(FOLDER_FAVORITES_VIEW_TEST): $(FOLDER_FAVORITES_VIEW_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O2 $(FOLDER_FAVORITES_VIEW_SRCS) $(LDFLAGS) -o $@
+
+$(FOLDER_FAVORITES_VIEW_SANITIZE): $(FOLDER_FAVORITES_VIEW_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O1 $(SANITIZE_FLAGS) $(FOLDER_FAVORITES_VIEW_SRCS) $(LDFLAGS) -o $@
