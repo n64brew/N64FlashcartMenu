@@ -7,6 +7,7 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
 ### Features
 
 - **File and folder navigation**: Browse through directories and files on your flashcart.
+- **ROM search**: Find N64 ROMs by filename in the current folder.
 - **File operations**: Perform operations such as delete and show properties.
 - **File information**: View detailed information about each file, including size and date modified.
 - **Load files**: Load files from the file system.
@@ -37,3 +38,14 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
    - Press the `A` Button on a ZIP file to open the archive.
    - Navigate to the file you want to extract.
    - Press the `A` Button to open the file info and press `A` again to extract the file.
+
+### Searching for ROMs
+
+Highlight any entry in a normal folder, press **R** to open Options, and choose **Search ROMs in this folder**.
+
+- Use the D-Pad or analog stick to move around the keyboard, **A** to add a character and **R** to erase the last character.
+- Press **Start** to show the matches. An empty query lists all N64 ROMs currently visible in the folder.
+- Use Up/Down to browse the results (C-Up/C-Down for fast scrolling), then **A** to open the selected ROM through the normal ROM information/loading flow.
+- Press **B** in the results to edit the query, or **L/Z** to cancel the search. **B** on the keyboard returns to the normal browser.
+
+The search uses case-insensitive ASCII filename matching (including the file extension), supports up to 32 characters, and searches only N64 ROMs in the current folder, not subfolders, ZIP contents, other file types, or ROM metadata. Canceling leaves the browser selection unchanged. Selecting a result updates the original browser selection. A directory reload (for example, after a USB file-management command) closes the search to avoid stale results. Search does not modify files or settings.

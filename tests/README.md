@@ -26,3 +26,10 @@ an SD card, and the console. Their results appear on screen.
 Keep shared tests and build settings here, reusable SDK stubs in `stubs/`, and
 cartridge-specific sources and build rules in a cartridge subdirectory such
 as `ed64_pro/`.
+
+## ROM search
+
+Run `make -f tests/Makefile test-rom-search` and
+`make -f tests/Makefile test-rom-search-sanitize` for matching, keyboard query
+bounds, result-to-browser index mapping, paging, and large-directory tests.
+Both targets are also included in the aggregate host test suites.
