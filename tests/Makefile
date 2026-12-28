@@ -41,3 +41,26 @@ $(ROM_INFO_TEST): $(ROM_INFO_DEPS)
 $(ROM_INFO_SANITIZE): $(ROM_INFO_DEPS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) $(ROM_INFO_FLAGS) -O1 $(SANITIZE_FLAGS) tests/rom_info_test.c $(LDFLAGS) $(ROM_INFO_LINK_FLAGS) -o $@
+
+ROM_INTEGRITY_TEST := $(HOST_BUILD_DIR)/rom_integrity_test
+ROM_INTEGRITY_DEPS := tests/rom_integrity_test.c src/menu/rom_integrity.c \
+	src/menu/rom_integrity.h src/menu/rom_checksums.inc tests/Makefile
+
+.PHONY: test-rom-integrity test-rom-integrity-sanitize
+test: test-rom-integrity
+test-sanitize: test-rom-integrity-sanitize
+
+test-rom-integrity: $(ROM_INTEGRITY_TEST)
+	$(ROM_INTEGRITY_TEST)
+	python3 -m unittest discover -s tests -p 'test_rom_checksum_generator.py'
+
+test-rom-integrity-sanitize: $(ROM_INTEGRITY_TEST)_sanitize
+	$(ROM_INTEGRITY_TEST)_sanitize
+
+$(ROM_INTEGRITY_TEST): $(ROM_INTEGRITY_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O2 tests/rom_integrity_test.c $(LDFLAGS) -o $@
+
+$(ROM_INTEGRITY_TEST)_sanitize: $(ROM_INTEGRITY_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O1 $(SANITIZE_FLAGS) tests/rom_integrity_test.c $(LDFLAGS) -o $@
