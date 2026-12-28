@@ -38,6 +38,7 @@ typedef struct {
     bool detect_cic_seed; /**< Flag to detect CIC seed */
     uint32_t *cheat_list; /**< Pointer to the cheat list */
     bool clear_rdram; /**< Zero RDRAM before handing off to IPL3 */
+    bool preserve_vi_hsync; /**< Keep horizontal timing for libdragon ROMs */
 } boot_params_t;
 
 /**
