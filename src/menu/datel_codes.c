@@ -197,6 +197,12 @@ cheat_file_load_err_t open_cheat_file(char *path) {
         deinit_cheat_file();
         return CHEAT_FILE_LOAD_ERR_FILE_READ_FAIL;
     }
+    // Tokenization uses C strings. Reject embedded NULs before parsing so a
+    // valid prefix cannot hide malformed or uninspected data in the file.
+    if (memchr(cheat_file_text->contents, '\0', cheat_file_text->length)) {
+        deinit_cheat_file();
+        return CHEAT_FILE_LOAD_ERR_INVALID_CONTENTS;
+    }
     cheat_file_text->contents[cheat_file_text->length] = '\0';
 
     int close_result = fclose(cheat_file_text->f);
@@ -236,6 +242,9 @@ void cheat_file_open_res_debug(cheat_file_load_err_t res) {
             break;
         case CHEAT_FILE_LOAD_ERR_FILE_CLOSE_FAIL:
             debugf("Cheat file load error: File close failed.\n");
+            break;
+        case CHEAT_FILE_LOAD_ERR_INVALID_CONTENTS:
+            debugf("Cheat file load error: Embedded NUL in file.\n");
             break;
         default:
             debugf("Cheat file load error: Unknown error.\n");
@@ -365,7 +374,22 @@ typedef enum {
     CHEAT_PATH_RECOVERY,
 } cheat_path_status_t;
 
+/* FatFs limits the final component in UTF-16 code units, not UTF-8 bytes.
+ * Paths from the FAT directory API have valid UTF-8 names. */
+static bool cheat_filename_fits(path_t *path, size_t suffix_length) {
+    size_t units = suffix_length;
+    for (const unsigned char *p = (const unsigned char *)path_last_get(path); *p; ++p) {
+        if ((*p & 0xC0) != 0x80) {
+            units += *p >= 0xF0 ? 2 : 1;
+        }
+    }
+    return units <= FF_MAX_LFN;
+}
+
 static cheat_path_status_t cheat_path_status(path_t *path) {
+    if (!cheat_filename_fits(path, 0)) {
+        return CHEAT_PATH_MISSING;
+    }
     struct stat st;
     if (stat(path_get(path), &st) == 0) {
         return S_ISREG(st.st_mode) ? CHEAT_PATH_FOUND : CHEAT_PATH_ERROR;
@@ -375,6 +399,9 @@ static cheat_path_status_t cheat_path_status(path_t *path) {
     }
     // A missing destination may be the result of an interrupted replacement.
     // Never silently choose another list while its previous contents are recoverable.
+    if (!cheat_filename_fits(path, sizeof(".bak") - 1)) {
+        return CHEAT_PATH_MISSING;
+    }
     size_t length = strlen(path_get(path)) + sizeof(".bak");
     char *backup = malloc(length);
     if (!backup) {
@@ -386,7 +413,7 @@ static cheat_path_status_t cheat_path_status(path_t *path) {
         debugf("Cheats: Restore or inspect backup %s before loading\n", backup);
         status = CHEAT_PATH_RECOVERY;
     } else {
-        status = errno == ENOENT ? CHEAT_PATH_MISSING : CHEAT_PATH_ERROR;
+        status = (errno == ENOENT || errno == ENAMETOOLONG) ? CHEAT_PATH_MISSING : CHEAT_PATH_ERROR;
     }
     free(backup);
     return status;
@@ -472,6 +499,10 @@ const char *cheats_source_name(cheat_source_t source) {
         case CHEAT_SOURCE_RECOVERY: return "Recover .bak";
         default: return "No file";
     }
+}
+
+bool cheats_allowed_for_boot(bool confirmed) {
+    return cheat_source != CHEAT_SOURCE_SHARED || confirmed;
 }
 
 static bool write_cheats(FILE *f) {

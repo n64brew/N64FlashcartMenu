@@ -8,6 +8,7 @@
 #define FF_USE_LFN 1
 #define FF_SFN_BUF 12
 #define FF_LFN_BUF 255
+#define FF_MAX_LFN 255
 
 typedef char TCHAR;
 typedef uint16_t WORD;

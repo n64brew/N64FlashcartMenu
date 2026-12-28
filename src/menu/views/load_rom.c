@@ -16,6 +16,7 @@ static bool show_expansion_pak_warning = false;
 static bool show_shadow_cpak_warning;
 static bool launch_without_shadow_cpak;
 static bool boot_without_cheats = false;
+static bool boot_with_confirmed_cheats = false;
 static component_boxart_t *boxart;
 static component_boxart_t *pending_boxart;
 static bool boxart_sd_fallback_attempted = false;
@@ -833,12 +834,14 @@ static void compute_advanced_homebrew_info (menu_t *menu) {
 static void confirm_launch_with_cheats (menu_t *menu, void *arg) {
     (void)arg;
     boot_without_cheats = false;
+    boot_with_confirmed_cheats = true;
     menu->load_pending.rom_file = true;
 }
 
 static void confirm_launch_without_cheats (menu_t *menu, void *arg) {
     (void)arg;
     boot_without_cheats = true;
+    boot_with_confirmed_cheats = false;
     menu->load_pending.rom_file = true;
 }
 
@@ -1264,11 +1267,12 @@ static void load (menu_t *menu) {
         default: menu->boot_params->tv_type = BOOT_TV_TYPE_PASSTHROUGH; break;
     }
 
-    // Handle cheat codes only if Expansion Pak is present, cheats are enabled, and the
-    // user didn't choose to launch without them for this one boot (see
-    // confirm_launch_without_cheats()).
+    // Startup autoload has no interactive launch confirmation. Preserve existing
+    // ROM-local cheat behavior, but do not silently opt into newly installed shared packs.
+    // Require the Expansion Pak, the per-ROM setting, and a current cheat list.
     if (is_memory_expanded() && menu->load.rom_info.settings.cheats_enabled &&
-        !boot_without_cheats && cheats_loaded_for_rom_path(menu->load.rom_path, &menu->load.rom_info)) {
+        !boot_without_cheats && cheats_allowed_for_boot(boot_with_confirmed_cheats) &&
+        cheats_loaded_for_rom_path(menu->load.rom_path, &menu->load.rom_info)) {
         uint32_t tmp_cheats[MAX_CHEAT_CODE_ARRAYLIST_SIZE];
         size_t cheat_item_count = generate_enabled_cheats_array(get_cheat_codes(), tmp_cheats);
 
@@ -1374,6 +1378,7 @@ void view_load_rom_init (menu_t *menu) {
     show_shadow_cpak_warning = false;
     launch_without_shadow_cpak = false;
     boot_without_cheats = false;
+    boot_with_confirmed_cheats = false;
 
     debugf("Load ROM: loading ROM info from %s\n", path_get(menu->load.rom_path));
     rom_err_t err = rom_config_load(menu->load.rom_path, &menu->load.rom_info);

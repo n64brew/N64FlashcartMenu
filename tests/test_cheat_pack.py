@@ -1,7 +1,9 @@
+import importlib.util
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 TOOL = Path(__file__).resolve().parents[1] / "tools" / "cheat_pack.py"
@@ -89,8 +91,37 @@ class CheatPackTests(unittest.TestCase):
         # Meaningful description whitespace is not stripped.
         self.rom("a").with_suffix(".datel").write_bytes(b"80000001 0001 Test \n")
         other.write_bytes(b"80000001 0001 Test\n")
-        self.run_tool("build", self.roms, self.output, success=False)
+        fresh_output = self.root / "description-conflict"
+        report = self.run_tool("build", self.roms, fresh_output, success=False)
+        self.assertIn("conflicting identity", report)
+        self.assertFalse(fresh_output.exists())
         self.assertEqual(destination.read_bytes(), equivalent)
+
+    def test_publish_only_complete_files(self):
+        spec = importlib.util.spec_from_file_location("cheat_pack", TOOL)
+        pack = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pack)
+        self.output.mkdir()
+        destination = self.output / NAME
+
+        # Failure after writing but before publication leaves no canonical file.
+        with patch.object(pack.os, "fsync", side_effect=OSError("simulated I/O failure")):
+            with self.assertRaises(OSError):
+                pack.publish_codes(destination, CODES)
+        self.assertFalse(destination.exists())
+        self.assertEqual(list(self.output.iterdir()), [])
+
+        # A competing writer must not be overwritten at publication time.
+        destination.write_bytes(b"existing")
+        with self.assertRaises(FileExistsError):
+            pack.publish_codes(destination, CODES)
+        self.assertEqual(destination.read_bytes(), b"existing")
+        self.assertEqual(list(self.output.iterdir()), [destination])
+        destination.unlink()
+
+        pack.publish_codes(destination, CODES)
+        self.assertEqual(destination.read_bytes(), CODES)
+        self.assertEqual(list(self.output.iterdir()), [destination])
 
     def test_conflicts_do_not_overwrite(self):
         self.rom("a").with_suffix(".datel").write_bytes(CODES)

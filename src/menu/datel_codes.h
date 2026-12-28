@@ -39,6 +39,7 @@ typedef enum {
     CHEAT_FILE_LOAD_ERR_FILE_CONTENTS_ALLOC_FAIL,
     CHEAT_FILE_LOAD_ERR_FILE_READ_FAIL,
     CHEAT_FILE_LOAD_ERR_FILE_CLOSE_FAIL,
+    CHEAT_FILE_LOAD_ERR_INVALID_CONTENTS,
     CHEAT_FILE_LOAD_ERR_UNKNOWN
 } cheat_file_load_err_t;
 
@@ -115,6 +116,9 @@ typedef struct {
 
 cheat_summary_t cheats_get_summary(void);
 const char *cheats_source_name(cheat_source_t source);
+
+/* Shared packs may only be applied after explicit per-launch confirmation. */
+bool cheats_allowed_for_boot(bool confirmed);
 
 /* Save a ROM-local override; create_only refuses to replace an existing file. */
 bool save_cheats_local(path_t *rom_path, bool create_only);

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Name, validate and migrate N64FlashcartMenu Datel cheat packs."""
 import argparse
+import os
+import tempfile
 from collections import defaultdict
 from pathlib import Path
 import re
@@ -86,6 +88,27 @@ def validate(directory):
     return bool(errors)
 
 
+def publish_codes(destination, data):
+    # Stage in the same directory. Publish only after a successful write/close.
+    # Windows rename refuses existing destinations; POSIX rename would overwrite,
+    # so use an exclusive hard link instead. Unsupported filesystems fail safely.
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=destination.parent, prefix=".cheat-pack-",
+                                         suffix=".tmp", delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if os.name == "nt":
+            os.rename(temporary, destination)
+        else:
+            os.link(temporary, destination)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
 def build(root, output, dry_run):
     root, output = root.resolve(), output.resolve()
     if not root.is_dir():
@@ -150,14 +173,7 @@ def build(root, output, dry_run):
     output.mkdir(parents=True, exist_ok=True)
     for name, data in pending:
         destination = output / name
-        # Exclusive creation; even a file appearing after preflight is never overwritten.
-        stream = destination.open("xb")
-        try:
-            with stream:
-                stream.write(data)
-        except OSError:
-            destination.unlink()
-            raise
+        publish_codes(destination, data)
         print(f"CREATED {destination}")
     return False
 

@@ -71,7 +71,7 @@ An empty sibling file intentionally suppresses shared cheats. A malformed or unr
 
 The ROM info screen shows the source (Shared, Local or None), the enabled/available code count and the per-ROM On/Off setting, even before cheats are enabled, when an Expansion Pak is installed. A failed lookup is displayed as a load error. The editor also shows its current source and enabled/available count.
 
-Editing or saving cheats from the ROM info screen creates or updates the sibling file, not the shared pack. To edit a shared pack file itself, open it explicitly from the browser. Existing per-ROM cheat enable settings, launch confirmation and Expansion Pak requirements are unchanged.
+Editing or saving cheats from the ROM info screen creates or updates the sibling file, not the shared pack. To edit a shared pack file itself, open it explicitly from the browser. Existing per-ROM cheat enable settings, launch confirmation and Expansion Pak requirements are unchanged. On builds supporting startup autoload, only ROM-local cheat files are applied during unattended startup. Shared packs require a manual launch confirmation; to use a shared list for autoload, explicitly copy it to a ROM-local override.
 
 In the editor, press `R` for additional options:
 
@@ -152,7 +152,7 @@ python3 tools/cheat_pack.py build /path/to/roms /path/to/output --dry-run
 python3 tools/cheat_pack.py build /path/to/roms /path/to/output
 ```
 
-The output directory must be outside the source ROM directory. The build command searches recursively for sibling `.datel` files, reports unmatched files, deduplicates equivalent parsed lists with the same header identity (ignoring line endings, comments, and hex casing while preserving code order, enable state, and descriptions), and rejects conflicting lists or ambiguous sibling ROM identities. It preserves source files byte-for-byte and never overwrites an existing destination. A dry run reports the plan without creating files. Copy the output files to `menu/cheats/` on the SD card.
+The output directory must be outside the source ROM directory. The build command searches recursively for sibling `.datel` files, reports unmatched files, deduplicates equivalent parsed lists with the same header identity (ignoring line endings, comments, and hex casing while preserving code order, enable state, and descriptions), and rejects conflicting lists or ambiguous sibling ROM identities. It preserves source files byte-for-byte and never overwrites an existing destination. A dry run reports the plan without creating files. Each output file is staged and published only after writing succeeds; on POSIX systems, use an output filesystem supporting hard links (such as a local desktop drive). Filesystems without a safe no-overwrite publication operation fail rather than risk partial or overwritten packs. Copy the output files to `menu/cheats/` on the SD card.
 
 Validation checks canonical filenames, usable checksums, eight/four-digit hexadecimal syntax, the 128 KiB file limit and 64-code limit. Long descriptions are reported as warnings (the editor stores at most 31 bytes). Validation is structural only; it does not guarantee that codes are safe or compatible with a specific ROM.
 

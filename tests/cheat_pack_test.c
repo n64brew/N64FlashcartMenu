@@ -86,6 +86,19 @@ int main(void) {
     assert(cheats_loaded_for_rom_path(rom, &info));
     cheat_summary_t summary = cheats_get_summary();
     assert(summary.source == CHEAT_SOURCE_SHARED && summary.available == 1 && summary.enabled == 1);
+    assert(!cheats_allowed_for_boot(false));
+    assert(cheats_allowed_for_boot(true));
+
+    // A valid near-limit ROM filename cannot have a representable .datel.bak.
+    char long_name[251];
+    memset(long_name, 'A', 246);
+    memcpy(long_name + 246, ".z64", 5);
+    path_t *long_rom = path_clone_push(games, long_name);
+    assert(load_cheats_for_rom_path(long_rom, root, &info));
+    assert(cheats_get_summary().source == CHEAT_SOURCE_SHARED);
+    expect_code(0x80000001);
+    path_free(long_rom);
+    assert(load_cheats_for_rom_path(rom, root, &info));
     assert(!cheats_loaded_for_rom_path(second, &info));
     assert(load_cheats_for_rom_path(second, root, &info));
     expect_code(0x80000001);
@@ -146,6 +159,8 @@ int main(void) {
     assert(summary.source == CHEAT_SOURCE_SHARED && summary.available == 1 && summary.enabled == 0);
     assert(save_cheats_local(rom, true));
     assert(cheats_get_summary().source == CHEAT_SOURCE_LOCAL);
+    assert(cheats_allowed_for_boot(false));
+    assert(cheats_allowed_for_boot(true));
     get_cheat_codes()[0].enabled = true;
     assert(!save_cheats_local(rom, true));
     assert(!export_cheats_to_pack(root, &info));
@@ -224,6 +239,17 @@ int main(void) {
     assert(rmdir(path_get(export_dir)) == 0);
     path_free(export_dir);
     assert(rmdir(export_root) == 0);
+
+    // Embedded NULs must not hide an unparsed suffix from the console loader.
+    FILE *nul_file = fopen(path_get(shared), "wb");
+    assert(nul_file);
+    static const char nul_contents[] = "80000001 0001 Valid\n\0malformed\n";
+    assert(fwrite(nul_contents, 1, sizeof(nul_contents) - 1, nul_file) == sizeof(nul_contents) - 1);
+    assert(fclose(nul_file) == 0);
+    assert(!load_cheats_for_rom_path(second, root, &info));
+    assert(cheats_get_summary().source == CHEAT_SOURCE_ERROR);
+    expect_code(0);
+    assert(!cheats_loaded_for_rom_path(second, &info));
 
     // An invalid shared list must not retain previously loaded cheats.
     write_fixture(shared, "malformed\n");
