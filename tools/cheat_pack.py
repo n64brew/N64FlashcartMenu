@@ -39,10 +39,13 @@ def read_codes(path):
         raise ValueError("file exceeds 128 KiB")
     if b"\0" in data:
         raise ValueError("embedded NUL")
-    count = 0
+    entries = []
     for number, line in enumerate(data.split(b"\n"), 1):
-        line = line.strip()
-        if line.startswith(b":"):
+        # Match on-console ordering, enable state, and description; ignore
+        # comments, blank lines and alternate line endings/hex casing.
+        line = line.removesuffix(b"\r").lstrip()
+        disabled = line.startswith(b":")
+        if disabled:
             line = line[1:].lstrip()
         if not line or line.startswith((b"#", b";", b"//")):
             continue
@@ -51,10 +54,11 @@ def read_codes(path):
             raise ValueError(f"line {number}: expected nonzero address/value pair in 8+4 hex format")
         if match[3] and len(match[3]) > 31:
             print(f"WARNING {path}:{number}: description will be truncated", file=sys.stderr)
-        count += 1
-        if count > MAX_CODES:
+        entries.append((int(match[1], 16), int(match[2], 16),
+                        not disabled, (match[3] or b"").lstrip()))
+        if len(entries) > MAX_CODES:
             raise ValueError("more than 64 codes")
-    return data
+    return data, entries
 
 
 def validate(directory):
@@ -111,14 +115,14 @@ def build(root, output, dry_run):
                 raise ValueError("sibling ROMs have different header identities")
             name = identities.pop()
             for path in files:
-                data = read_codes(path)
+                data, entries = read_codes(path)
                 if name in planned:
-                    previous, previous_data = planned[name]
-                    if data != previous_data:
+                    previous, _, previous_entries = planned[name]
+                    if entries != previous_entries:
                         raise ValueError(f"conflicting identity {name}: {previous} and {path}")
                     print(f"DUPLICATE {path} -> {name}")
                 else:
-                    planned[name] = (path, data)
+                    planned[name] = (path, data, entries)
         except (OSError, ValueError) as exc:
             print(f"ERROR {files[0]}: {exc}", file=sys.stderr)
             errors += 1
@@ -130,10 +134,10 @@ def build(root, output, dry_run):
         for path in output.iterdir():
             existing[path.name.casefold()].append(path)
     pending = []
-    for name, (source, data) in sorted(planned.items()):
+    for name, (source, data, entries) in sorted(planned.items()):
         matches = existing[name.casefold()]
         if matches:
-            if len(matches) == 1 and matches[0].name == name and read_codes(matches[0]) == data:
+            if len(matches) == 1 and matches[0].name == name and read_codes(matches[0])[1] == entries:
                 print(f"EXISTS {name}")
             else:
                 print(f"ERROR destination conflict: {name}", file=sys.stderr)

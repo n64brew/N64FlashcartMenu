@@ -37,4 +37,4 @@ invalidation, and saving local edits without modifying the shared pack.
 
 ### Shared cheat pack utility
 
-Run `python3 -m unittest discover -s tests -p test_cheat_pack.py` (or `make -f tests/Makefile test-cheat-pack-tool`) to exercise filename generation across ROM byte orders, migration, validation, duplicate detection and non-destructive conflict handling.
+Run `python3 -m unittest discover -s tests -p test_cheat_pack.py` (or `make -f tests/Makefile test-cheat-pack-tool`) to exercise filename generation across ROM byte orders, migration, validation, duplicate detection (including LF/CRLF equivalence) and non-destructive conflict handling. The C suite also injects close and FAT rename failures to verify that failed saves preserve existing overrides or retain a recovery backup.

@@ -8,6 +8,8 @@
 #include <string.h>
 #include <rdk.h> // only included for debugf
 #include <sys/stat.h>
+#include <fatfs/ff.h>
+#include "utils/fs.h"
 #include "utils/utils.h"
 
 
@@ -112,6 +114,11 @@ void parse_cheat_code_string(cheat_file_code_t *code, const char *code_str) {
             code->address = (uint32_t)addr;
             code->value   = (uint32_t)val;
             code->enabled = true;
+            // CRLF input must not keep the line terminator in the description.
+            size_t length = strlen(description);
+            if (length && description[length - 1] == '\r') {
+                description[length - 1] = '\0';
+            }
             populate_cheat_code_description(code, description);
         } else if (parsed == 2) {
             code->address = (uint32_t)addr;
@@ -464,12 +471,10 @@ static bool write_cheats(FILE *f) {
             }
         }
     }
+    if (fflush(f) != 0 || ferror(f)) {
+        ok = false;
+    }
     return fclose(f) == 0 && ok;
-}
-
-bool save_cheats_to_file(char *path) {
-    FILE *f = fopen(path, "w");
-    return f && write_cheats(f);
 }
 
 /* O_EXCL is mapped to FA_CREATE_NEW by the RDK FAT backend. No check-then-
@@ -492,13 +497,72 @@ static bool create_cheats_file(char *path) {
     return true;
 }
 
+/* FatFs does not support replacing an existing destination with f_rename.
+ * Stage the complete file first, keep the previous file as a backup until the
+ * staged file is committed, and restore it if the commit fails. Never remove
+ * a backup that may be needed for recovery after an interrupted save. */
+static bool save_cheats_file(char *path, bool create_only) {
+    struct stat st;
+    bool had_previous = stat(path, &st) == 0;
+    if (had_previous ? (create_only || !S_ISREG(st.st_mode)) : errno != ENOENT) {
+        return false;
+    }
+
+    size_t length = strlen(path) + sizeof(".tmp");
+    char *temporary = malloc(length);
+    char *backup = malloc(length);
+    if (!temporary || !backup) {
+        free(temporary);
+        free(backup);
+        return false;
+    }
+    snprintf(temporary, length, "%s.tmp", path);
+    snprintf(backup, length, "%s.bak", path);
+
+    bool ok = false;
+    // Refuse to overwrite recovery files or a temporary file from an earlier save.
+    if (stat(backup, &st) == 0 || errno != ENOENT ||
+        !create_cheats_file(temporary)) {
+        goto done;
+    }
+
+    if (had_previous &&
+        f_rename(strip_fs_prefix(path), strip_fs_prefix(backup)) != FR_OK) {
+        goto discard_temporary;
+    }
+
+    if (f_rename(strip_fs_prefix(temporary), strip_fs_prefix(path)) == FR_OK) {
+        ok = true;
+        if (had_previous && unlink(backup) != 0) {
+            debugf("Cheats: Could not remove backup %s after save\n", backup);
+        }
+    } else if (had_previous &&
+        f_rename(strip_fs_prefix(backup), strip_fs_prefix(path)) != FR_OK) {
+        // The original contents remain in the backup for manual recovery.
+        debugf("Cheats: Could not restore %s; original retained at %s\n", path, backup);
+    }
+
+discard_temporary:
+    if (!ok) {
+        unlink(temporary);
+    }
+done:
+    free(temporary);
+    free(backup);
+    return ok;
+}
+
+bool save_cheats_to_file(char *path) {
+    return save_cheats_file(path, false);
+}
+
 bool save_cheats_local(path_t *rom_path, bool create_only) {
     if (!rom_path) {
         return false;
     }
     path_t *path = path_clone(rom_path);
     path_ext_replace(path, "datel");
-    bool saved = create_only ? create_cheats_file(path_get(path)) : save_cheats_to_file(path_get(path));
+    bool saved = save_cheats_file(path_get(path), create_only);
     path_free(path);
     if (saved) {
         cheat_source = CHEAT_SOURCE_LOCAL;
@@ -525,7 +589,7 @@ bool export_cheats_to_pack(const char *storage_prefix, const rom_info_t *rom_inf
     path_t *directory = path_init(storage_prefix, "menu");
     bool ok = ensure_directory(directory);
     path_push(directory, "cheats");
-    ok = ok && ensure_directory(directory) && create_cheats_file(path_get(file));
+    ok = ok && ensure_directory(directory) && save_cheats_file(path_get(file), true);
     path_free(directory);
     path_free(file);
     // Exporting creates a new pack, but does not change the current source.

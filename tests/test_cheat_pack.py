@@ -53,6 +53,27 @@ class CheatPackTests(unittest.TestCase):
         self.assertIn("EXISTS", self.run_tool("build", self.roms, self.output))
         self.run_tool("validate", self.output)
 
+    def test_normalized_duplicates_preserve_original_bytes(self):
+        original = b"# Comment\n8000000A 00AF Test\n: 80000002 0002 Disabled\n"
+        equivalent = b"; Different comment\r\n  8000000a\t00af Test\r\n:80000002 0002 Disabled\r\n"
+        self.rom("a").with_suffix(".datel").write_bytes(original)
+        other = self.rom("b").with_suffix(".datel")
+        other.write_bytes(equivalent)
+        self.assertIn("DUPLICATE", self.run_tool("build", self.roms, self.output))
+        destination = self.output / NAME
+        self.assertEqual(destination.read_bytes(), original)
+        self.assertEqual(other.read_bytes(), equivalent)
+        # An equivalent existing pack is kept exactly as it was.
+        destination.write_bytes(equivalent)
+        self.assertIn("EXISTS", self.run_tool("build", self.roms, self.output))
+        self.assertEqual(destination.read_bytes(), equivalent)
+        # Enable state and ordering must still distinguish conflicting lists.
+        for different in (equivalent.replace(b":800", b"800"),
+                          b": 80000002 0002 Disabled\n8000000A 00AF Test\n"):
+            other.write_bytes(different)
+            self.run_tool("build", self.roms, self.output, success=False)
+            self.assertEqual(destination.read_bytes(), equivalent)
+
     def test_conflicts_do_not_overwrite(self):
         self.rom("a").with_suffix(".datel").write_bytes(CODES)
         other = self.rom("b").with_suffix(".datel")

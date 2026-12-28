@@ -79,6 +79,8 @@ In the editor, press `R` for additional options:
 - **Copy to local override**: copy the current shared list, including any in-memory edits and disabled codes, into a sibling file. Refuses to replace an existing local file.
 - **Export to shared pack**: write the current list to a new exact-header-identified file in `menu/cheats/` (creating the directories if needed). Refuses to replace an existing pack file. This does not remove an existing local override or change which source is active.
 
+Saves are staged in a temporary file before replacing the destination. If a storage error interrupts replacement and the menu cannot restore the original file, the original is retained with a `.bak` suffix for manual recovery. Inspect and recover any leftover `.bak` or `.tmp` files before retrying a save; the menu will not overwrite them.
+
 Standalone editing supports reload but not ROM-specific copying or exporting. The copy and export operations serialize codes and their descriptions, not original comment lines.
 
 The files use the following content format (as aligned to text files made popular by the ED64):
@@ -150,7 +152,7 @@ python3 tools/cheat_pack.py build /path/to/roms /path/to/output --dry-run
 python3 tools/cheat_pack.py build /path/to/roms /path/to/output
 ```
 
-The output directory must be outside the source ROM directory. The build command searches recursively for sibling `.datel` files, reports unmatched files, deduplicates identical lists with the same header identity, and rejects conflicting lists or ambiguous sibling ROM identities. It preserves source files byte-for-byte and never overwrites an existing destination. A dry run reports the plan without creating files. Copy the output files to `menu/cheats/` on the SD card.
+The output directory must be outside the source ROM directory. The build command searches recursively for sibling `.datel` files, reports unmatched files, deduplicates equivalent parsed lists with the same header identity (ignoring line endings, comments, and hex casing while preserving code order, enable state, and descriptions), and rejects conflicting lists or ambiguous sibling ROM identities. It preserves source files byte-for-byte and never overwrites an existing destination. A dry run reports the plan without creating files. Copy the output files to `menu/cheats/` on the SD card.
 
 Validation checks canonical filenames, usable checksums, eight/four-digit hexadecimal syntax, the 128 KiB file limit and 64-code limit. Long descriptions are reported as warnings (the editor stores at most 31 bytes). Validation is structural only; it does not guarantee that codes are safe or compatible with a specific ROM.
 

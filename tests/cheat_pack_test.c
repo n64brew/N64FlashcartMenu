@@ -1,19 +1,60 @@
 #include <assert.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <errno.h>
+#include <fatfs/ff.h>
+
+static bool fail_close;
+static unsigned int fail_rename_at;
+static unsigned int fail_restore_at;
+static unsigned int rename_calls;
+
+static int test_fclose(FILE *file) {
+    int result = fclose(file);
+    if (fail_close) {
+        fail_close = false;
+        return EOF;
+    }
+    return result;
+}
+
+// Model FatFs rename semantics: an existing destination must not be replaced.
+FRESULT f_rename(const TCHAR *old_path, const TCHAR *new_path) {
+    struct stat st;
+    if (++rename_calls == fail_rename_at || rename_calls == fail_restore_at) return FR_DISK_ERR;
+    if (stat(new_path, &st) == 0) return FR_EXIST;
+    if (errno != ENOENT) return FR_DISK_ERR;
+    return rename(old_path, new_path) == 0 ? FR_OK : FR_DISK_ERR;
+}
+
+char *strip_fs_prefix(char *path) { return path; }
 
 // Compile the actual loader with the host SDK stub, not a separate mock implementation.
 #define debugf(...) ((void)0)
+#define fclose test_fclose
 #include "../src/menu/datel_codes.c"
+#undef fclose
 
 static void write_fixture(path_t *path, const char *text) {
     FILE *file = fopen(path_get(path), "w");
     assert(file);
     assert(fputs(text, file) >= 0);
     assert(fclose(file) == 0);
+}
+
+static void expect_file_contents(const char *path, const char *expected) {
+    FILE *file = fopen(path, "rb");
+    assert(file);
+    char data[128];
+    size_t length = fread(data, 1, sizeof(data), file);
+    assert(!ferror(file));
+    assert(fclose(file) == 0);
+    assert(length == strlen(expected));
+    assert(memcmp(data, expected, length) == 0);
 }
 
 static void expect_code(uint32_t address) {
@@ -87,6 +128,19 @@ int main(void) {
     expect_code(0x80000001);
     get_cheat_codes()[0].enabled = false;
     assert(cheats_loaded_for_rom_path(rom, &info));
+    // Failed ordinary saves must not create an override that masks a shared pack.
+    fail_close = true;
+    assert(!save_cheats_local(rom, false));
+    assert(access(path_get(local), F_OK) != 0);
+    rename_calls = 0;
+    fail_rename_at = 1;
+    assert(!save_cheats_local(rom, false));
+    fail_rename_at = 0;
+    assert(access(path_get(local), F_OK) != 0);
+    assert(load_cheats_for_rom_path(rom, root, &info));
+    assert(cheats_get_summary().source == CHEAT_SOURCE_SHARED);
+    expect_code(0x80000001);
+    get_cheat_codes()[0].enabled = false;
     // Copy changes locally, leaving the shared pack untouched.
     summary = cheats_get_summary();
     assert(summary.source == CHEAT_SOURCE_SHARED && summary.available == 1 && summary.enabled == 0);
@@ -95,18 +149,52 @@ int main(void) {
     get_cheat_codes()[0].enabled = true;
     assert(!save_cheats_local(rom, true));
     assert(!export_cheats_to_pack(root, &info));
+
+    // Preserve existing overrides on write/close, backup, and commit failures.
+    const char *old_contents = ": 80000001 0001 Shared\n";
+    fail_close = true;
+    assert(!save_cheats_local(rom, false));
+    expect_file_contents(path_get(local), old_contents);
+    rename_calls = 0;
+    fail_rename_at = 1;
+    assert(!save_cheats_local(rom, false));
+    expect_file_contents(path_get(local), old_contents);
+    rename_calls = 0;
+    fail_rename_at = 2;
+    assert(!save_cheats_local(rom, false));
+    expect_file_contents(path_get(local), old_contents);
+
+    // If the storage also rejects rollback, retain the original as .bak and
+    // refuse further saves until the user has recovered it.
+    rename_calls = 0;
+    fail_restore_at = 3;
+    assert(!save_cheats_local(rom, false));
+    fail_rename_at = fail_restore_at = 0;
+    char backup[512];
+    assert(snprintf(backup, sizeof(backup), "%s.bak", path_get(local)) > 0);
+    expect_file_contents(backup, old_contents);
+    assert(!save_cheats_local(rom, false));
+    expect_file_contents(backup, old_contents);
+    assert(f_rename(backup, path_get(local)) == FR_OK);
+
     invalidate_cheats_sync();
     assert(load_cheats_for_rom_path(rom, root, &info));
     assert(!get_cheat_codes()[0].enabled && get_cheat_codes()[0].address == 0x80000001);
+    get_cheat_codes()[0].enabled = true;
+    assert(save_cheats_local(rom, false));
+    assert(load_cheats_for_rom_path(rom, root, &info));
+    expect_code(0x80000001);
     assert(load_cheats_for_rom_path(second, root, &info));
     expect_code(0x80000001);
 
     // Reload observes storage changes, and export creates a new exact identity.
-    write_fixture(shared, "80000003 0003 Updated\n: 80000004 0004 Disabled\n");
+    write_fixture(shared, "80000003 0003 Updated\r\n: 80000004 0004 Disabled\r\n");
     assert(load_cheats_for_rom_path(second, root, &info));
     summary = cheats_get_summary();
     assert(summary.source == CHEAT_SOURCE_SHARED && summary.available == 2 && summary.enabled == 1);
     expect_code(0x80000003);
+    assert(strcmp(get_cheat_codes()[0].description, "Updated") == 0);
+    assert(strcmp(get_cheat_codes()[1].description, "Disabled") == 0);
     char export_root[] = "/tmp/n64-cheat-export-XXXXXX";
     assert(mkdtemp(export_root));
     assert(export_cheats_to_pack(export_root, &info));
@@ -115,6 +203,11 @@ int main(void) {
     assert(load_cheats_from_file(path_get(exported)));
     expect_code(0x80000003);
     assert(!get_cheat_codes()[1].enabled);
+    FILE *export_file = fopen(path_get(exported), "rb");
+    assert(export_file);
+    int byte;
+    while ((byte = fgetc(export_file)) != EOF) assert(byte != '\r');
+    assert(fclose(export_file) == 0);
     assert(unlink(path_get(exported)) == 0);
     path_free(exported);
     path_t *export_dir = path_init(export_root, "menu/cheats");
