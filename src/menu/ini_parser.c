@@ -39,6 +39,7 @@
 typedef struct {
     char *key;    /**< Heap-allocated key string */
     char *value;  /**< Heap-allocated value string; NULL when deleted/unset */
+    bool value_truncated; /**< True if the value exceeded the parser's bounded storage */
 } ini_pair_t;
 
 
@@ -160,6 +161,7 @@ static ini_t* ini_parse_mutable_content(char *content, size_t size) {
             }
             char parsed_value[INI_MAX_VALUE_LENGTH];
             size_t parsed_len = 0;
+            bool value_truncated = false;
             const char *new_pos;
 
             if (*value_start == '"' || *value_start == '\'') {
@@ -173,6 +175,8 @@ static ini_t* ini_parse_mutable_content(char *content, size_t size) {
                         if (next == quote || next == '\\') {
                             if (parsed_len < INI_MAX_VALUE_LENGTH - 1) {
                                 parsed_value[parsed_len++] = next;
+                            } else {
+                                value_truncated = true;
                             }
                             vp += 2;
                             continue;
@@ -180,6 +184,8 @@ static ini_t* ini_parse_mutable_content(char *content, size_t size) {
                     }
                     if (parsed_len < INI_MAX_VALUE_LENGTH - 1) {
                         parsed_value[parsed_len++] = *vp;
+                    } else {
+                        value_truncated = true;
                     }
                     vp++;
                 }
@@ -201,6 +207,7 @@ static ini_t* ini_parse_mutable_content(char *content, size_t size) {
                 parsed_len = (size_t)(value_end - value_start);
                 if (parsed_len >= INI_MAX_VALUE_LENGTH) {
                     parsed_len = INI_MAX_VALUE_LENGTH - 1;
+                    value_truncated = true;
                 }
                 strncpy(parsed_value, value_start, parsed_len);
                 parsed_value[parsed_len] = '\0';
@@ -213,6 +220,7 @@ static ini_t* ini_parse_mutable_content(char *content, size_t size) {
                 if (new_value) {
                     free(pair->value);
                     pair->value = new_value;
+                    pair->value_truncated = value_truncated;
                 } else {
                     debugf("[INI] failed to allocate pair value\n");
                 }
@@ -345,6 +353,7 @@ static ini_pair_t* find_or_create_pair(ini_section_t *section, const char *key) 
         return NULL;
     }
     pair->value = NULL;
+    pair->value_truncated = false;
     section->pair_count++;
     
     return pair;
@@ -470,19 +479,26 @@ ini_t* ini_try_load(const char *path) {
 }
 
 
-const char* ini_get_string(ini_t *ini, const char *section, const char *key, const char *default_value) {
+const char* ini_get_string_checked(ini_t *ini, const char *section, const char *key, const char *default_value, bool *truncated) {
+    if (truncated) *truncated = false;
     if (!ini || !section || !key) return default_value;
     
     for (int i = 0; i < ini->section_count; i++) {
         if (strcmp(ini->sections[i].name, section) == 0) {
             ini_pair_t *pair = find_pair(&ini->sections[i], key);
             if (pair && pair->value != NULL) {
+                if (truncated) *truncated = pair->value_truncated;
                 return pair->value;
             }
         }
     }
     
     return default_value;
+}
+
+
+const char* ini_get_string(ini_t *ini, const char *section, const char *key, const char *default_value) {
+    return ini_get_string_checked(ini, section, key, default_value, NULL);
 }
 
 
@@ -531,7 +547,7 @@ void ini_set_string(ini_t *ini, const char *section, const char *key, const char
     snprintf(key_buf, sizeof(key_buf), "%s", key);
 
     char val_buf[INI_MAX_VALUE_LENGTH];
-    snprintf(val_buf, sizeof(val_buf), "%s", value);
+    int value_len = snprintf(val_buf, sizeof(val_buf), "%s", value);
 
     ini_section_t *sec = find_or_create_section(ini, sec_buf);
     if (!sec) return;
@@ -542,6 +558,7 @@ void ini_set_string(ini_t *ini, const char *section, const char *key, const char
         if (new_value) {
             free(pair->value);
             pair->value = new_value;
+            pair->value_truncated = value_len < 0 || (size_t)value_len >= sizeof(val_buf);
         } else {
             debugf("[INI] failed to allocate pair value\n");
         }
@@ -576,6 +593,7 @@ void ini_delete_key(ini_t *ini, const char *section, const char *key) {
                 // Free and NULL the value to mark as deleted
                 free(pair->value);
                 pair->value = NULL;
+                pair->value_truncated = false;
             }
             return;
         }

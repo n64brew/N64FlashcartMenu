@@ -41,3 +41,31 @@ $(ROM_INFO_TEST): $(ROM_INFO_DEPS)
 $(ROM_INFO_SANITIZE): $(ROM_INFO_DEPS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) $(ROM_INFO_FLAGS) -O1 $(SANITIZE_FLAGS) tests/rom_info_test.c $(LDFLAGS) $(ROM_INFO_LINK_FLAGS) -o $@
+
+EMU_OFFSET_TEST := $(HOST_BUILD_DIR)/emulator_file_offset_test
+EMU_OFFSET_SANITIZE := $(HOST_BUILD_DIR)/emulator_file_offset_test_sanitize
+EMU_OFFSET_SOURCE := tests/emulator_file_offset_test.c
+EMU_OFFSET_DEPS := $(EMU_OFFSET_SOURCE) src/menu/cart_load.c src/menu/cart_load.h \
+	src/menu/ini_parser.c src/menu/ini_parser.h src/menu/menu_state.h src/menu/disk_info.h \
+	src/menu/path.c src/menu/path.h src/menu/rom_info.h src/menu/settings.h src/menu/bookkeeping.h \
+	src/boot/boot.h src/flashcart/flashcart.h src/utils/fs.c src/utils/fs.h src/utils/utils.h \
+	tests/stubs/rdk.h tests/stubs/libdragon.h tests/stubs/fatfs/ff.h src/libs/acutest/acutest.h \
+	$(wildcard src/libs/miniz/*.h) tests/Makefile
+
+.PHONY: test-emulator-file-offset test-emulator-file-offset-sanitize
+test: test-emulator-file-offset
+test-sanitize: test-emulator-file-offset-sanitize
+
+test-emulator-file-offset: $(EMU_OFFSET_TEST)
+	$(EMU_OFFSET_TEST)
+
+test-emulator-file-offset-sanitize: $(EMU_OFFSET_SANITIZE)
+	$(EMU_OFFSET_SANITIZE)
+
+$(EMU_OFFSET_TEST): $(EMU_OFFSET_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) $(ROM_INFO_FLAGS) -O2 $(EMU_OFFSET_SOURCE) $(LDFLAGS) $(ROM_INFO_LINK_FLAGS) -o $@
+
+$(EMU_OFFSET_SANITIZE): $(EMU_OFFSET_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) $(ROM_INFO_FLAGS) -O1 $(SANITIZE_FLAGS) $(EMU_OFFSET_SOURCE) $(LDFLAGS) $(ROM_INFO_LINK_FLAGS) -o $@

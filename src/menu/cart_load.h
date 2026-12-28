@@ -46,6 +46,8 @@ typedef enum {
     CART_LOAD_ERR_EXP_PAK_NOT_FOUND,
     /** @brief An unexpected response. */
     CART_LOAD_ERR_FUNCTION_NOT_SUPPORTED,
+    /** @brief The emulated ROM file offset is invalid or leaves no payload. */
+    CART_LOAD_ERR_EMU_FILE_OFFSET_INVALID,
 } cart_load_err_t;
 
 /** @brief Cart load type enumeration */

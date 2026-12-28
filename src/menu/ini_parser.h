@@ -89,6 +89,16 @@ void ini_free(ini_t *ini);
  */
 const char* ini_get_string(ini_t *ini, const char *section, const char *key, const char *default_value);
 
+/**
+ * @brief Like ini_get_string, but reports whether the stored value was truncated.
+ *
+ * If truncated is non-NULL, it is set to true when the parsed or assigned value
+ * exceeded the bounded value storage, and false for complete or missing values.
+ * Callers that require exact values must reject a true result.
+ */
+const char* ini_get_string_checked(ini_t *ini, const char *section, const char *key,
+                                  const char *default_value, bool *truncated);
+
 
 /**
  * @brief Get integer value from INI
