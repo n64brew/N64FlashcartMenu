@@ -1,4 +1,6 @@
 import importlib.util
+from contextlib import redirect_stderr
+import io
 from pathlib import Path
 import sys
 import tempfile
@@ -20,10 +22,15 @@ class GeneratorTest(unittest.TestCase):
         return f"<datafile>{HEADER}<game>{body}</game></datafile>".encode()
 
     def test_xml(self):
-        result = generator.generate(self.xml(BODY + BODY + BODY.replace(".z64", ".v64")))
+        swapped = BODY.replace(".z64", ".v64").replace("12345678", "abcdef01")
+        little_endian = BODY.replace(".z64", ".n64").replace("12345678", "87654321")
+        source = self.xml(BODY + BODY + swapped + little_endian)
+        result = generator.generate(source)
         self.assertEqual(result.count("4096u"), 1)
         self.assertIn("0x12345678u", result)
-        self.assertEqual(result, generator.generate(self.xml(BODY + BODY + BODY.replace(".z64", ".v64"))))
+        self.assertNotIn("0xabcdef01u", result)
+        self.assertNotIn("0x87654321u", result)
+        self.assertEqual(result, generator.generate(source))
 
     def test_cmp(self):
         source = f"""clrmamepro (
@@ -101,6 +108,18 @@ game (
             self.assertEqual(output.read_bytes(), generator.generate(source.read_bytes()).encode())
             with patch.object(sys, "argv", argv + ["--check"]):
                 generator.main()
+
+            # The check must detect even line-ending-only differences, and
+            # it must not rewrite a file that fails the comparison.
+            crlf = output.read_bytes().replace(b"\n", b"\r\n")
+            output.write_bytes(crlf)
+            stderr = io.StringIO()
+            with patch.object(sys, "argv", argv + ["--check"]), redirect_stderr(stderr):
+                with self.assertRaises(SystemExit) as error:
+                    generator.main()
+            self.assertEqual(error.exception.code, 2)
+            self.assertIn("Generated database differs", stderr.getvalue())
+            self.assertEqual(output.read_bytes(), crlf)
 
     def test_invalid(self):
         for body in ("", BODY.replace("12345678", "bad"), BODY.replace("4096", "3"),

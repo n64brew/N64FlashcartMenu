@@ -129,7 +129,7 @@ def main():
     try:
         result = generate(args.dat.read_bytes())
         if args.check:
-            if args.output.read_text(encoding="utf-8") != result:
+            if args.output.read_bytes() != result.encode("utf-8"):
                 parser.error("Generated database differs")
         else:
             with args.output.open("w", encoding="utf-8", newline="\n") as handle:
