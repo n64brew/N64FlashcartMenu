@@ -4,6 +4,8 @@
  * @ingroup menu
  */
 
+#include <errno.h>
+#include <stdlib.h>
 #include <string.h>
 #include <rdk.h>
 #include <miniz.h>
@@ -117,6 +119,7 @@ char *cart_load_convert_error_message (cart_load_err_t err) {
         case CART_LOAD_ERR_EMU_NOT_FOUND: return "Required emulator file was not found";
         case CART_LOAD_ERR_EMU_LOAD_FAIL: return "Error occurred during emulator ROM loading";
         case CART_LOAD_ERR_EMU_ROM_LOAD_FAIL: return "Error occurred during emulated ROM loading";
+        case CART_LOAD_ERR_EMU_FILE_OFFSET_INVALID: return "Invalid emulator file_offset in emulators.ini";
         case CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL: return "Couldn't create saves subdirectory";
         case CART_LOAD_ERR_EXP_PAK_NOT_FOUND: return "Mandatory Expansion Pak accessory was not found";
         case CART_LOAD_ERR_FUNCTION_NOT_SUPPORTED: return "Your flashcart doesn't support required functionality";
@@ -273,6 +276,23 @@ cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_c
     return CART_LOAD_OK;
 }
 
+/** @brief Parse a non-negative byte count in decimal or hexadecimal. */
+static bool parse_emulator_file_offset (const char *value, uint32_t *offset) {
+    // Reject signs, whitespace, partial numbers and overflow before narrowing.
+    if (value[0] < '0' || value[0] > '9') {
+        return false;
+    }
+    int base = (value[0] == '0' && (value[1] == 'x' || value[1] == 'X')) ? 16 : 10;
+    char *end = NULL;
+    errno = 0;
+    unsigned long long parsed = strtoull(value, &end, base);
+    if (errno == ERANGE || end == value || *end != '\0' || parsed > UINT32_MAX) {
+        return false;
+    }
+    *offset = (uint32_t) parsed;
+    return true;
+}
+
 /**
  * @brief Load an emulator and its ROM.
  * 
@@ -287,6 +307,7 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
     flashcart_save_type_t save_type = FLASHCART_SAVE_TYPE_NONE;
     uint32_t emulated_rom_offset = 0x200000;
     uint32_t emulated_file_offset = 0;
+    bool automatic_file_offset = true;
 
     const char *emu_section = NULL;
     const char *default_rom_filename = NULL;
@@ -365,6 +386,15 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
                     emulated_rom_offset = (uint32_t) parsed;
                 }
             }
+            const char *file_offset_str = ini_get_string(cfg, emu_section, "file_offset", NULL);
+            if (file_offset_str && strcmp(file_offset_str, "auto") != 0) {
+                if (!parse_emulator_file_offset(file_offset_str, &emulated_file_offset)) {
+                    ini_free(cfg);
+                    path_free(path);
+                    return CART_LOAD_ERR_EMU_FILE_OFFSET_INVALID;
+                }
+                automatic_file_offset = false;
+            }
             ini_free(cfg);
         } else {
             char default_buf[256];
@@ -379,24 +409,36 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
         return CART_LOAD_ERR_EMU_NOT_FOUND;
     }
 
-    menu->flashcart_err = flashcart_load_rom(path_get(path), false, progress);
-    if (menu->flashcart_err != FLASHCART_OK) {
+    path_t *game_path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
+    int64_t game_size = file_get_size(path_get(game_path));
+    if (game_size <= 0 || (uint64_t) game_size > UINT32_MAX) {
+        path_free(game_path);
         path_free(path);
+        return CART_LOAD_ERR_EMU_ROM_LOAD_FAIL;
+    }
+
+    // Preserve Sodium64's automatic copier-header detection by default.
+    if (automatic_file_offset && emu_type == CART_LOAD_EMU_TYPE_SNES) {
+        emulated_file_offset = ((game_size & 0x3FF) == 0x200) ? 0x200 : 0;
+    }
+
+    // The backends subtract the file offset from the file size. Validate
+    // before loading either ROM so an invalid override cannot underflow
+    // the subtraction or leave an empty game payload.
+    if (emulated_file_offset >= (uint64_t) game_size) {
+        path_free(game_path);
+        path_free(path);
+        return CART_LOAD_ERR_EMU_FILE_OFFSET_INVALID;
+    }
+
+    menu->flashcart_err = flashcart_load_rom(path_get(path), false, progress);
+    path_free(path);
+    if (menu->flashcart_err != FLASHCART_OK) {
+        path_free(game_path);
         return CART_LOAD_ERR_EMU_LOAD_FAIL;
     }
 
-    path_free(path);
-
-    path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
-
-    switch (emu_type) {
-        case CART_LOAD_EMU_TYPE_SNES:
-            // NOTE: The emulator expects the header to be removed from the ROM being uploaded.
-            emulated_file_offset = ((file_get_size(path_get(path)) & 0x3FF) == 0x200) ? 0x200 : 0;
-            break;
-        default:
-            break;
-    }
+    path = game_path;
 
     menu->flashcart_err = flashcart_load_file(path_get(path), emulated_rom_offset, emulated_file_offset);
     if (menu->flashcart_err != FLASHCART_OK) {

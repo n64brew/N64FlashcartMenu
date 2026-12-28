@@ -23,7 +23,7 @@ Emulators should be added to the `sd:/menu/emulators/` directory on the SD card.
 
 ## Per-emulator overrides
 
-You can override the emulator ROM filename, save type, and ROM load address without modifying the menu by creating `sd:/menu/emulators.ini` on the SD card.  The file is optional — when absent, all built-in defaults apply.
+You can override the emulator ROM filename, save type, ROM load address, and input file offset without modifying the menu by creating `sd:/menu/emulators.ini` on the SD card.  The file is optional — when absent, all built-in defaults apply.
 
 Each section corresponds to an emulator system.  Only keys you wish to override need to be present. Only add the required override and keys required.
 
@@ -31,10 +31,11 @@ Each section corresponds to an emulator system.  Only keys you wish to override 
 [nes]
 rom        = neon64bu.rom   ; custom emulator filename inside /menu/emulators/
 save_type  = 5              ; flashcart_save_type_t integer (see table below)
-rom_offset = 0x200000       ; Example ROM load address in RDRAM (decimal or 0x hex)
+rom_offset = 0x200000       ; Example load offset in cartridge ROM memory (decimal or 0x hex)
 
 [snes]
 rom = sodium64.z64
+file_offset = auto         ; detect a 512-byte copier header (default)
 
 [gb]
 rom = gb.v64
@@ -58,8 +59,18 @@ rom_offset = 0x2DF48
 [dev]
 rom = myemutype.z64         ; emulator filename inside /menu/emulators/ , still uses the global `.emu` type for ROMs
 save_type = 0               ; flashcart_save_type_t integer (see table below)
-rom_offset = 0x200000       ; Example ROM load address in RDRAM (decimal or 0x hex)
+rom_offset = 0x200000       ; Example load offset in cartridge ROM memory (decimal or 0x hex)
 ```
+
+### `file_offset` values
+
+`file_offset` is the number of bytes to skip at the beginning of the **emulated game file**, not the emulator executable. It is independent of `rom_offset`, which selects the destination in cartridge ROM memory.
+
+- Omit the key or use `auto` to retain the built-in behaviour: SNES files skip 512 bytes when their size indicates a copier header; all other systems start at byte zero.
+- `file_offset = 0` explicitly disables automatic header removal.
+- `file_offset = 512` or `file_offset = 0x200` always skips 512 bytes. Other unsigned decimal or hexadecimal byte counts may be specified for emulators requiring different headers.
+- Invalid values and offsets at or beyond the end of the file prevent loading, as do empty or unreadable game files and files larger than 4 GiB minus one byte. The original game file is never modified.
+- Flashcart-specific loading restrictions still apply; the ED64 Pro backend requires offsets aligned to 512 bytes. A forced offset applies to every game using that emulator section, so use automatic detection for mixed headered/headerless SNES libraries.
 
 ### `save_type` values
 
