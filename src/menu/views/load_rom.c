@@ -965,8 +965,8 @@ static void draw (menu_t *menu, surface_t *d) {
         char cheat_status[48];
         if (!is_memory_expanded()) {
             snprintf(cheat_status, sizeof(cheat_status), "Expansion Pak required");
-        } else if (cheats.source == CHEAT_SOURCE_ERROR) {
-            snprintf(cheat_status, sizeof(cheat_status), "Load error");
+        } else if (cheats.source == CHEAT_SOURCE_ERROR || cheats.source == CHEAT_SOURCE_RECOVERY) {
+            snprintf(cheat_status, sizeof(cheat_status), "%s", cheats_source_name(cheats.source));
         } else if (cheats_loaded_for_rom_path(menu->load.rom_path, &menu->load.rom_info)) {
             const char *source = cheats.source == CHEAT_SOURCE_SHARED ? "Shared" :
                 cheats.source == CHEAT_SOURCE_LOCAL ? "Local" : "None";

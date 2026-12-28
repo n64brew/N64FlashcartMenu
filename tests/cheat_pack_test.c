@@ -175,6 +175,13 @@ int main(void) {
     expect_file_contents(backup, old_contents);
     assert(!save_cheats_local(rom, false));
     expect_file_contents(backup, old_contents);
+    // A recoverable local override is not absent: do not enable shared codes.
+    assert(!load_cheats_for_rom_path(rom, root, &info));
+    expect_code(0);
+    assert(cheats_get_summary().source == CHEAT_SOURCE_RECOVERY);
+    assert(!cheats_loaded_for_rom_path(rom, &info));
+    assert(!save_cheats_local(rom, true));
+    expect_file_contents(backup, old_contents);
     assert(f_rename(backup, path_get(local)) == FR_OK);
 
     invalidate_cheats_sync();
@@ -224,7 +231,12 @@ int main(void) {
     expect_code(0);
     assert(!cheats_loaded_for_rom_path(second, &info));
     assert(cheats_get_summary().source == CHEAT_SOURCE_ERROR);
-    assert(unlink(path_get(shared)) == 0);
+    assert(snprintf(backup, sizeof(backup), "%s.bak", path_get(shared)) > 0);
+    assert(f_rename(path_get(shared), backup) == FR_OK);
+    assert(!load_cheats_for_rom_path(second, root, &info));
+    assert(cheats_get_summary().source == CHEAT_SOURCE_RECOVERY);
+    expect_code(0);
+    assert(unlink(backup) == 0);
     assert(load_cheats_for_rom_path(second, root, &info));
     expect_code(0);
     assert(cheats_get_summary().source == CHEAT_SOURCE_NONE);

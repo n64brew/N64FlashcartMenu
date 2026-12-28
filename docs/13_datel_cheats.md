@@ -79,7 +79,7 @@ In the editor, press `R` for additional options:
 - **Copy to local override**: copy the current shared list, including any in-memory edits and disabled codes, into a sibling file. Refuses to replace an existing local file.
 - **Export to shared pack**: write the current list to a new exact-header-identified file in `menu/cheats/` (creating the directories if needed). Refuses to replace an existing pack file. This does not remove an existing local override or change which source is active.
 
-Saves are staged in a temporary file before replacing the destination. If a storage error interrupts replacement and the menu cannot restore the original file, the original is retained with a `.bak` suffix for manual recovery. Inspect and recover any leftover `.bak` or `.tmp` files before retrying a save; the menu will not overwrite them.
+Saves are staged in a temporary file before replacing the destination. If a storage error interrupts replacement and the menu cannot restore the original file, the original is retained with a `.bak` suffix for manual recovery. If the original cheat file is missing while its backup still exists, the ROM info screen displays `Recover .bak` and does not load a different list. Inspect and recover any leftover `.bak` or `.tmp` files before retrying a save; the menu will not overwrite them.
 
 Standalone editing supports reload but not ROM-specific copying or exporting. The copy and export operations serialize codes and their descriptions, not original comment lines.
 

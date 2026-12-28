@@ -74,6 +74,24 @@ class CheatPackTests(unittest.TestCase):
             self.run_tool("build", self.roms, self.output, success=False)
             self.assertEqual(destination.read_bytes(), equivalent)
 
+    def test_code_only_trailing_whitespace(self):
+        original = b"80000001 0001\n: 80000002 0002\n"
+        equivalent = b"80000001 0001\r\r\n: 80000002 0002\f\v\t \r\n"
+        self.rom("a").with_suffix(".datel").write_bytes(original)
+        other = self.rom("b").with_suffix(".datel")
+        other.write_bytes(equivalent)
+        self.assertIn("DUPLICATE", self.run_tool("build", self.roms, self.output))
+        destination = self.output / NAME
+        self.assertEqual(destination.read_bytes(), original)
+        destination.write_bytes(equivalent)
+        self.run_tool("validate", self.output)
+        self.assertIn("EXISTS", self.run_tool("build", self.roms, self.output))
+        # Meaningful description whitespace is not stripped.
+        self.rom("a").with_suffix(".datel").write_bytes(b"80000001 0001 Test \n")
+        other.write_bytes(b"80000001 0001 Test\n")
+        self.run_tool("build", self.roms, self.output, success=False)
+        self.assertEqual(destination.read_bytes(), equivalent)
+
     def test_conflicts_do_not_overwrite(self):
         self.rom("a").with_suffix(".datel").write_bytes(CODES)
         other = self.rom("b").with_suffix(".datel")

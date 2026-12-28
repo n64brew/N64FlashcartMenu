@@ -8,7 +8,7 @@ import sys
 
 ROM_EXTENSIONS = {".z64", ".v64", ".n64"}
 PACK_NAME = re.compile(r"[A-Z0-9]{4}-[0-9A-F]{2}-[0-9A-F]{16}\.datel")
-CODE = re.compile(rb"([0-9a-fA-F]{8})[ \t]+([0-9a-fA-F]{4})(?:[ \t]+(.*))?")
+CODE = re.compile(rb"([0-9a-fA-F]{8})[ \t]+([0-9a-fA-F]{4})(?:[ \t\r\f\v]+(.*))?")
 MAX_BYTES = 128 * 1024
 MAX_CODES = 64
 

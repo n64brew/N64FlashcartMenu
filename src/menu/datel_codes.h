@@ -105,6 +105,7 @@ typedef enum {
     CHEAT_SOURCE_LOCAL,
     CHEAT_SOURCE_SHARED,
     CHEAT_SOURCE_ERROR,
+    CHEAT_SOURCE_RECOVERY,
 } cheat_source_t;
 
 typedef struct {

@@ -362,6 +362,7 @@ typedef enum {
     CHEAT_PATH_MISSING,
     CHEAT_PATH_FOUND,
     CHEAT_PATH_ERROR,
+    CHEAT_PATH_RECOVERY,
 } cheat_path_status_t;
 
 static cheat_path_status_t cheat_path_status(path_t *path) {
@@ -369,7 +370,26 @@ static cheat_path_status_t cheat_path_status(path_t *path) {
     if (stat(path_get(path), &st) == 0) {
         return S_ISREG(st.st_mode) ? CHEAT_PATH_FOUND : CHEAT_PATH_ERROR;
     }
-    return errno == ENOENT ? CHEAT_PATH_MISSING : CHEAT_PATH_ERROR;
+    if (errno != ENOENT) {
+        return CHEAT_PATH_ERROR;
+    }
+    // A missing destination may be the result of an interrupted replacement.
+    // Never silently choose another list while its previous contents are recoverable.
+    size_t length = strlen(path_get(path)) + sizeof(".bak");
+    char *backup = malloc(length);
+    if (!backup) {
+        return CHEAT_PATH_ERROR;
+    }
+    snprintf(backup, length, "%s.bak", path_get(path));
+    cheat_path_status_t status;
+    if (stat(backup, &st) == 0) {
+        debugf("Cheats: Restore or inspect backup %s before loading\n", backup);
+        status = CHEAT_PATH_RECOVERY;
+    } else {
+        status = errno == ENOENT ? CHEAT_PATH_MISSING : CHEAT_PATH_ERROR;
+    }
+    free(backup);
+    return status;
 }
 
 bool load_cheats_for_rom_path(path_t *rom_path, const char *storage_prefix, const rom_info_t *rom_info) {
@@ -402,7 +422,7 @@ bool load_cheats_for_rom_path(path_t *rom_path, const char *storage_prefix, cons
         loaded = true;
         cheat_source = CHEAT_SOURCE_NONE;
     } else {
-        cheat_source = CHEAT_SOURCE_ERROR;
+        cheat_source = status == CHEAT_PATH_RECOVERY ? CHEAT_SOURCE_RECOVERY : CHEAT_SOURCE_ERROR;
         debugf("Cheats: Failed to check cheat file path.\n");
     }
     path_free(cheat_path);
@@ -449,6 +469,7 @@ const char *cheats_source_name(cheat_source_t source) {
         case CHEAT_SOURCE_LOCAL: return "Local override";
         case CHEAT_SOURCE_SHARED: return "Shared pack";
         case CHEAT_SOURCE_ERROR: return "Load error";
+        case CHEAT_SOURCE_RECOVERY: return "Recover .bak";
         default: return "No file";
     }
 }

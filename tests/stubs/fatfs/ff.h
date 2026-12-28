@@ -9,6 +9,7 @@
 #define FF_SFN_BUF 12
 #define FF_LFN_BUF 255
 
+typedef char TCHAR;
 typedef uint16_t WORD;
 typedef uint32_t DWORD;
 typedef uint16_t WCHAR;
@@ -21,7 +22,9 @@ typedef enum {
     FR_NOT_READY,
     FR_NO_FILE,
     FR_NO_PATH,
-    FR_INVALID_NAME
+    FR_INVALID_NAME,
+    FR_DENIED,
+    FR_EXIST
 } FRESULT;
 typedef struct {
     uint8_t wflag;
@@ -46,6 +49,7 @@ typedef struct test_fatfs_file {
 #define f_size(fil) ((fil)->obj.objsize)
 #define f_tell(fil) ((fil)->fptr)
 FRESULT f_stat (const char *path, FILINFO *info);
+FRESULT f_rename (const TCHAR *old_path, const TCHAR *new_path);
 WCHAR ff_uni2oem (DWORD unicode, WORD codepage);
 FRESULT f_open (FIL *file, const char *path, uint8_t mode);
 FRESULT f_read (FIL *file, void *buffer, UINT bytes, UINT *read);

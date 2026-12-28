@@ -48,7 +48,7 @@ CHEAT_PACK_SANITIZE := $(HOST_BUILD_DIR)/cheat_pack_test_sanitize
 CHEAT_PACK_DEPS := tests/cheat_pack_test.c src/menu/datel_codes.c src/menu/datel_codes.h \
 	src/menu/rom_info.h src/menu/path.c src/menu/path.h src/utils/utils.h \
 	tests/stubs/rdk.h tests/stubs/libdragon.h src/utils/fs.h \
-	libdragon/src/fatfs/ff.h libdragon/src/fatfs/ffconf.h tests/Makefile
+	tests/stubs/fatfs/ff.h tests/Makefile
 
 .PHONY: test-cheat-pack test-cheat-pack-sanitize
 test: test-cheat-pack
@@ -62,11 +62,11 @@ test-cheat-pack-sanitize: $(CHEAT_PACK_SANITIZE)
 
 $(CHEAT_PACK_TEST): $(CHEAT_PACK_DEPS)
 	@mkdir -p $(dir $@)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -Ilibdragon/src -O2 tests/cheat_pack_test.c src/menu/path.c $(LDFLAGS) -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O2 tests/cheat_pack_test.c src/menu/path.c $(LDFLAGS) -o $@
 
 $(CHEAT_PACK_SANITIZE): $(CHEAT_PACK_DEPS)
 	@mkdir -p $(dir $@)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -Ilibdragon/src -O1 $(SANITIZE_FLAGS) tests/cheat_pack_test.c src/menu/path.c $(LDFLAGS) -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O1 $(SANITIZE_FLAGS) tests/cheat_pack_test.c src/menu/path.c $(LDFLAGS) -o $@
 
 PYTHON ?= python3
 .PHONY: test-cheat-pack-tool

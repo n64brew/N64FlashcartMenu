@@ -140,7 +140,9 @@ static void confirm_operation(menu_t *menu) {
             item_selected = 0;
             editor_notice = ok ? "Cheats reloaded" : "Could not reload cheat file";
             if (!ok && !standalone) {
-                menu_show_error(menu, "Couldn't reload cheat file\nExisting file was not changed");
+                menu_show_error(menu, cheats_get_summary().source == CHEAT_SOURCE_RECOVERY ?
+                    "Cheat backup needs recovery\nRestore the .bak file before retrying" :
+                    "Couldn't reload cheat file\nExisting file was not changed");
             }
             break;
         case CONFIRM_COPY:
@@ -580,7 +582,9 @@ void view_datel_code_editor_init (menu_t *menu) {
         // Only reload from the cheat file if not already in sync for this exact ROM, so
         // re-entering the editor doesn't discard a previous, still-unsaved Apply to ROM.
         if (!load_cheats_for_rom_path(menu->load.rom_path, menu->storage_prefix, &menu->load.rom_info)) {
-            menu_show_error(menu, "Couldn't load cheat file\nExisting file was not changed");
+            menu_show_error(menu, cheats_get_summary().source == CHEAT_SOURCE_RECOVERY ?
+                "Cheat backup needs recovery\nRestore the .bak file before retrying" :
+                "Couldn't load cheat file\nExisting file was not changed");
             return;
         }
     }
