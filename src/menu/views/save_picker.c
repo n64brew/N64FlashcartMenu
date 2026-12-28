@@ -16,13 +16,11 @@
 
 #include "../cart_load.h"
 #include "../rom_info.h"
+#include "../save_replace.h"
 #include "../sound.h"
 #include "../ui_components/constants.h"
 #include "utils/fs.h"
 #include "views.h"
-
-/** @brief Upper bound on listed save files, to keep memory use predictable on 4MB systems. */
-#define SAVE_PICKER_MAX_ENTRIES (256)
 
 typedef enum {
     SAVE_PICKER_STATE_LIST,
@@ -39,7 +37,7 @@ static int selected;
 static bool list_truncated;
 static path_t *save_directory;
 static char *current_save_name;
-static char *backup_name;
+static char backup_name[SAVE_NAME_BYTES];
 static bool size_mismatch;
 static char done_message[160];
 
@@ -61,8 +59,6 @@ static void state_free (void) {
     }
     free(current_save_name);
     current_save_name = NULL;
-    free(backup_name);
-    backup_name = NULL;
 }
 
 static int compare_entry (const void *pa, const void *pb) {
@@ -95,43 +91,47 @@ static path_t *entry_path (const char *name) {
     return path;
 }
 
-static void load_list (void) {
-    list_free();
-    list_truncated = false;
+static bool add_entry (const dir_t *info) {
+    if (entries >= SAVE_PICKER_MAX_ENTRIES) {
+        list_truncated = true;
+        return true;
+    }
+    entry_t *grown = realloc(list, (entries + 1) * sizeof(entry_t));
+    if (!grown) {
+        return false;
+    }
+    list = grown;
+    entry_t *entry = &list[entries];
+    entry->name = strdup(info->d_name);
+    if (!entry->name) {
+        return false;
+    }
+    entry->type = ENTRY_TYPE_SAVE;
+    entry->size = info->d_size;
+    entry->index = entries;
+    entries++;
+    return true;
+}
 
+static bool load_list (void) {
+    bool failed = false;
+    list_truncated = false;
     path_t *path = path_clone(save_directory);
     dir_t info;
     int result = dir_findfirst(path_get(path), &info);
 
     while (result == 0) {
-        if ((info.d_type != DT_DIR) && file_has_extensions(info.d_name, save_extensions)) {
-            if (entries >= SAVE_PICKER_MAX_ENTRIES) {
-                list_truncated = true;
-                break;
-            }
-
-            entry_t *grown = realloc(list, (entries + 1) * sizeof(entry_t));
-            if (!grown) {
-                break;
-            }
-            list = grown;
-
-            entry_t *entry = &list[entries];
-            entry->name = strdup(info.d_name);
-            if (!entry->name) {
-                break;
-            }
-            entry->type = ENTRY_TYPE_SAVE;
-            entry->size = info.d_size;
-            entry->index = entries;
-            entries++;
+        if (!failed && !list_truncated && info.d_type != DT_DIR && file_has_extensions(info.d_name, save_extensions)) {
+            failed = !add_entry(&info);
         }
-
+        // The directory iterator releases its handle at end of directory.
         result = dir_findnext(path_get(path), &info);
     }
-
     path_free(path);
 
+    if (failed || result != -1) {
+        return false;
+    }
     if (entries > 1) {
         qsort(list, entries, sizeof(entry_t), compare_entry);
     }
@@ -143,71 +143,15 @@ static void load_list (void) {
             break;
         }
     }
-}
-
-/**
- * @brief Build the first unused "<name> (backup N).<ext>" file name next to the current save.
- *
- * Numbered rather than timestamped so it does not depend on the RTC being set.
- */
-static char *make_backup_name (void) {
-    size_t length = strlen(current_save_name);
-    const char *dot = strrchr(current_save_name, '.');
-    size_t base_length = dot ? (size_t) (dot - current_save_name) : length;
-    const char *extension = dot ? dot : ".sav";
-    size_t buffer_length = base_length + strlen(extension) + 32;
-    char *name = malloc(buffer_length);
-
-    if (!name) {
-        return NULL;
-    }
-
-    for (int n = 1; n < 1000; n++) {
-        snprintf(name, buffer_length, "%.*s (backup %d)%s", (int) (base_length), current_save_name, n, extension);
-        path_t *path = entry_path(name);
-        bool exists = file_exists(path_get(path));
-        path_free(path);
-        if (!exists) {
-            return name;
-        }
-    }
-
-    free(name);
-    return NULL;
+    return true;
 }
 
 static void apply_selected_save (menu_t *menu) {
     const char *chosen_name = list[selected].name;
     path_t *target = cart_load_get_save_path(menu);
     path_t *chosen = entry_path(chosen_name);
-    char *error = NULL;
-
-    if (file_exists(path_get(target))) {
-        // Keep the save being replaced, as a normal save file that is listed here.
-        free(backup_name);
-        backup_name = make_backup_name();
-        if (!backup_name) {
-            error = "Couldn't pick a name for the backup save";
-        } else {
-            path_t *backup = entry_path(backup_name);
-            if (file_copy(path_get(target), path_get(backup))) {
-                error = "Couldn't back up the current save, nothing was changed";
-            }
-            path_free(backup);
-        }
-    } else {
-        free(backup_name);
-        backup_name = NULL;
-    }
-
-    if (!error) {
-        if (file_copy(path_get(chosen), path_get(target))) {
-            error = backup_name
-                ? "Couldn't copy the save file. Restore the backup save from this list"
-                : "Couldn't copy the save file";
-        }
-    }
-
+    char *error = save_replace(strip_fs_prefix(path_get(chosen)), strip_fs_prefix(path_get(target)),
+                               entries, backup_name);
     path_free(chosen);
     path_free(target);
 
@@ -216,14 +160,13 @@ static void apply_selected_save (menu_t *menu) {
         return;
     }
 
-    if (backup_name) {
+    if (backup_name[0]) {
         snprintf(done_message, sizeof(done_message),
             "Now using:\n%.60s\n\nPrevious save kept as:\n%.60s\n\nA: OK", chosen_name, backup_name);
     } else {
         snprintf(done_message, sizeof(done_message), "Now using:\n%.60s\n\nA: OK", chosen_name);
     }
 
-    load_list();
     state = SAVE_PICKER_STATE_DONE;
     sound_play_effect(SFX_SETTING);
 }
@@ -336,14 +279,23 @@ void view_save_picker_init (menu_t *menu) {
 
     path_t *target = cart_load_get_save_path(menu);
     current_save_name = strdup(path_last_get(target));
-    save_directory = path_clone(target);
+    if (!current_save_name) {
+        path_free(target);
+        menu_show_error(menu, "Not enough memory to open the save picker");
+        return;
+    }
+    save_directory = target;
     path_pop(save_directory);
-    path_free(target);
-
-    load_list();
+    if (!load_list()) {
+        state_free();
+        menu_show_error(menu, "Couldn't list the save files");
+    }
 }
 
 void view_save_picker_display (menu_t *menu, surface_t *display) {
+    if (menu->next_mode == MENU_MODE_ERROR) {
+        return;
+    }
     process(menu);
     draw(menu, display);
 

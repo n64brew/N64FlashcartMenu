@@ -59,6 +59,7 @@ SRCS = \
 	menu/audio_player.c \
 	menu/bookkeeping.c \
 	menu/cart_load.c \
+	menu/save_replace.c \
 	menu/datel_codes.c \
 	menu/disk_info.c \
 	menu/fonts.c \

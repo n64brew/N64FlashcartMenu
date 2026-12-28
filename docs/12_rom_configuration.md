@@ -42,7 +42,9 @@ For more detailed information regarding the various saving methods, please visit
 #### Select save file
 Open **Select Save File** in ROM options to use a save from another copy of the game. The picker lists up to 256 save files in the folder this ROM uses.
 
-When you confirm, the menu first backs up any existing save as `<name> (backup N).sav`. It then copies the selected file to the ROM's usual save path, leaving the source file unchanged. To restore a backup, select it in the picker.
+When you confirm, the menu copies the selected file to a temporary file in the same folder. After the copy finishes, it moves any current save to `<name> (backup N).sav` and puts the copy at the ROM's usual save path. Long backup names are shortened to fit. The selected file stays unchanged.
+
+To restore a backup, select it in the picker. If the folder already contains 256 or more saves, move some to another folder before replacing an existing save so the new backup fits in the list. If power fails during replacement, check for a numbered backup before launching the game.
 
 > [!WARNING]
 > The menu warns when a file differs from the expected size for a known save type. A matching size does not guarantee compatibility.
