@@ -83,7 +83,10 @@ of this feature. Unsupported or inconsistent headers are rejected.
   attempt to roll back their own files; multi-file publication is not
   power-loss atomic. If power is lost or the SD card is removed, incomplete
   sets or `.part` files may remain. Check for the matching manifest.
-- The Transfer Pak is powered down when the utility finishes an operation.
+- The utility attempts to power down the Transfer Pak when an operation
+  finishes, retrying failed shutdown commands up to three total attempts.
+  If shutdown still fails, the original error and a shutdown warning are
+  shown; power off the console before removing the accessory.
 
 The cartridge banking implementation follows the
 [Game Boy Pan Docs](https://gbdev.io/pandocs/). Back up cartridges you own
@@ -101,4 +104,7 @@ and are authorized to copy. Save restoration is not implemented.
       manifest checksums, timestamp collisions, and unset clock behavior.
 - [ ] Verify cancellation, removal, SD-full handling, repeated backups,
       checksum failures, and cleanup of temporary files.
+- [ ] Verify that changing from an RTC/save-capable cartridge to a ROM-only
+      cartridge resets an unavailable backup mode; verify shutdown failure
+      warnings after cancellation or inspection errors.
 - [ ] Test on both 4 MiB and 8 MiB systems and representative flashcarts.

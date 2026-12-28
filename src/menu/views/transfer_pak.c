@@ -18,6 +18,7 @@
 #define ACCESSORY_STATUS_ADDRESS 0xB000
 #define DUMP_DIRECTORY "/tpak_dumps"
 #define DUMP_PATH_SIZE 128
+#define SHUTDOWN_ATTEMPTS 3
 
 typedef struct {
     int port;
@@ -79,15 +80,24 @@ static bool power_off(dump_session_t *session) {
     if (!session->powered) {
         return true;
     }
-    session->powered = false;
     session->bank = -1;
-    if (!connected(session->port)) {
-        return false;
+    // Keep the session alive until shutdown succeeds or the retry budget
+    // is exhausted. Never send accessory commands to a different accessory.
+    for (int attempt = 0; attempt < SHUTDOWN_ATTEMPTS; attempt++) {
+        if (connected(session->port)) {
+            // Always try power-off even if disabling access failed.
+            int access = tpak_set_access(session->port, false);
+            int power = tpak_set_power(session->port, false);
+            if (access == 0 && power == 0) {
+                session->powered = false;
+                return true;
+            }
+        }
+        if (attempt + 1 < SHUTDOWN_ATTEMPTS) {
+            wait_ms(20);
+        }
     }
-    // Power off even if disabling access failed.
-    int access = tpak_set_access(session->port, false);
-    int power = tpak_set_power(session->port, false);
-    return access == 0 && power == 0;
+    return false;
 }
 
 static bool power_on(dump_session_t *session) {
@@ -224,15 +234,40 @@ static tpak_dump_io_t dump_io(dump_session_t *session) {
     };
 }
 
+static bool mode_available(backup_mode_t candidate) {
+    return candidate == BACKUP_ALL || candidate == BACKUP_ROM ||
+           (candidate == BACKUP_SAVE && cartridge.ram_size != 0) ||
+           (candidate == BACKUP_RTC && cartridge.rtc);
+}
+
+static bool finish_session(dump_session_t *session, tpak_dump_result_t *result) {
+    bool shutdown_failed = !power_off(session);
+    if (shutdown_failed && *result == TPAK_DUMP_OK) {
+        *result = TPAK_DUMP_IO;
+    }
+    return shutdown_failed;
+}
+
+static void report_error(tpak_dump_result_t result, bool shutdown_failed, bool cleanup_failed) {
+    snprintf(message, sizeof(message), "%s%s%s", tpak_dump_error(result),
+        shutdown_failed ? "\nPak shutdown failed; power off console" : "",
+        cleanup_failed ? "\nCheck tpak_dumps for leftover files" : "");
+}
+
 static void probe(menu_t *menu) {
     dump_session_t session = {.port = selected_port, .bank = -1, .menu = menu};
     tpak_dump_io_t io = dump_io(&session);
     tpak_dump_result_t result = power_on(&session) ? tpak_cart_probe(&io, &cartridge) : TPAK_DUMP_IO;
-    if (!power_off(&session) && result == TPAK_DUMP_OK) {
-        result = TPAK_DUMP_IO;
-    }
+    bool shutdown_failed = finish_session(&session, &result);
     cartridge_valid = result == TPAK_DUMP_OK;
-    snprintf(message, sizeof(message), "%s", cartridge_valid ? "Cartridge ready" : tpak_dump_error(result));
+    if (cartridge_valid) {
+        if (!mode_available(mode)) {
+            mode = BACKUP_ALL;
+        }
+        snprintf(message, sizeof(message), "Cartridge ready");
+    } else {
+        report_error(result, shutdown_failed, false);
+    }
 }
 
 static bool unused_path(const char *path) {
@@ -292,12 +327,6 @@ static bool make_paths(backup_entry_t entries[FILE_COUNT], char *base, size_t ba
         }
     }
     return false;
-}
-
-static bool mode_available(backup_mode_t candidate) {
-    return candidate == BACKUP_ALL || candidate == BACKUP_ROM ||
-           (candidate == BACKUP_SAVE && cartridge.ram_size != 0) ||
-           (candidate == BACKUP_RTC && cartridge.rtc);
 }
 
 static bool code_char(uint8_t c) {
@@ -408,6 +437,7 @@ static void backup(menu_t *menu) {
     tpak_cart_info_t current;
     char base[DUMP_PATH_SIZE], timestamp[20];
     tpak_dump_result_t result = TPAK_DUMP_IO;
+    bool shutdown_failed;
     if (!power_on(&session)) {
         goto cleanup;
     }
@@ -438,9 +468,7 @@ static void backup(menu_t *menu) {
     }
 
 cleanup:
-    if (!power_off(&session) && result == TPAK_DUMP_OK) {
-        result = TPAK_DUMP_IO;
-    }
+    shutdown_failed = finish_session(&session, &result);
     if (result == TPAK_DUMP_OK) {
         // Publish the manifest last: it marks a complete backup set.
         for (unsigned int i = 0; i < FILE_COUNT; i++) {
@@ -468,11 +496,10 @@ cleanup:
                 cleanup_failed = true;
             }
         }
-        snprintf(message, sizeof(message), "%s%s", tpak_dump_error(result),
-            cleanup_failed ? "\nCheck tpak_dumps for leftover files" : "");
+        report_error(result, shutdown_failed, cleanup_failed);
         menu->browser.reload = true;
     }
-    if (result == TPAK_DUMP_CHANGED || result == TPAK_DUMP_IO || result == TPAK_DUMP_BAD_HEADER) {
+    if (shutdown_failed || result == TPAK_DUMP_CHANGED || result == TPAK_DUMP_IO || result == TPAK_DUMP_BAD_HEADER) {
         cartridge_valid = false;
     }
     sound_play_effect(result == TPAK_DUMP_OK ? SFX_ENTER : SFX_ERROR);
