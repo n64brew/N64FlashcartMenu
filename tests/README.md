@@ -26,3 +26,11 @@ an SD card, and the console. Their results appear on screen.
 Keep shared tests and build settings here, reusable SDK stubs in `stubs/`, and
 cartridge-specific sources and build rules in a cartridge subdirectory such
 as `ed64_pro/`.
+
+
+Shared cheat pack tests exercise the actual Datel loader against temporary
+files with synthetic ROM header identities. Run
+`make -f tests/Makefile test-cheat-pack` or `test-cheat-pack-sanitize`.
+Coverage includes ROM renames/moves, exact header matching, local override
+precedence (including empty and malformed files), lookup errors, cache
+invalidation, and saving local edits without modifying the shared pack.

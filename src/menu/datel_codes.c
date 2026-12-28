@@ -1,10 +1,13 @@
 #include <ctype.h>
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include "datel_codes.h"
 #include <string.h>
 #include <rdk.h> // only included for debugf
 #include <sys/stat.h>
 #include "utils/utils.h"
-#include "utils/fs.h"
+
 
 
 #define MAX_FILE_SIZE KiB(128)
@@ -23,6 +26,11 @@ cheat_file_code_t cheat_codes[MAX_CHEAT_CODES]; // Global array to hold cheat co
 // Path of the ROM the in-memory cheat_codes array is currently considered current for
 // (loaded from its cheat file, or applied/edited via the Datel Code Editor); NULL if none.
 static path_t *cheats_synced_rom_path = NULL;
+static char cheats_synced_game_code[4];
+static uint8_t cheats_synced_version;
+static int64_t cheats_synced_check_code;
+
+#define CHEAT_PACK_DIRECTORY "menu/cheats"
 
 /**
  * @brief Generate a cheats array containing enabled cheats as address/value pairs.
@@ -314,34 +322,91 @@ bool load_cheats_from_file(char *path) {
     }
 }
 
-bool load_cheats_for_rom_path(path_t *rom_path) {
-    path_t *rom_datel_filepath = path_clone(rom_path);
-    path_ext_replace(rom_datel_filepath, "datel");
+/* A header check code identifies the ROM revision independently of its filename.
+ * Only safe ASCII IDs are accepted; do not use regionless or title-only matches. */
+static path_t *shared_cheat_path(const char *storage_prefix, const rom_info_t *rom_info) {
+    uint64_t check_code = (uint64_t)rom_info->check_code;
+    if (!check_code || check_code == UINT64_MAX) {
+        return NULL;
+    }
+    for (size_t i = 0; i < sizeof(rom_info->game_code); ++i) {
+        char c = rom_info->game_code[i];
+        if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))) {
+            return NULL;
+        }
+    }
+    char filename[32];
+    int length = snprintf(filename, sizeof(filename), "%.4s-%02X-%016llX.datel",
+        rom_info->game_code, (unsigned int)rom_info->version, (unsigned long long)check_code);
+    if (length < 0 || (size_t)length >= sizeof(filename)) {
+        return NULL;
+    }
+    path_t *path = path_init(storage_prefix, CHEAT_PACK_DIRECTORY);
+    path_push(path, filename);
+    return path;
+}
 
-    bool loaded = true;
-    if (file_exists(path_get(rom_datel_filepath))) {
-        debugf("Cheats: Loading cheats from %s.\n", path_get(rom_datel_filepath));
-        loaded = load_cheats_from_file(path_get(rom_datel_filepath));
-    } else {
+/* Distinguish missing files from a failed lookup. An existing but unreadable
+ * local override must never silently fall back to a different cheat list. */
+typedef enum {
+    CHEAT_PATH_MISSING,
+    CHEAT_PATH_FOUND,
+    CHEAT_PATH_ERROR,
+} cheat_path_status_t;
+
+static cheat_path_status_t cheat_path_status(path_t *path) {
+    struct stat st;
+    if (stat(path_get(path), &st) == 0) {
+        return S_ISREG(st.st_mode) ? CHEAT_PATH_FOUND : CHEAT_PATH_ERROR;
+    }
+    return errno == ENOENT ? CHEAT_PATH_MISSING : CHEAT_PATH_ERROR;
+}
+
+bool load_cheats_for_rom_path(path_t *rom_path, const char *storage_prefix, const rom_info_t *rom_info) {
+    invalidate_cheats_sync();
+    set_cheat_codes(NULL);
+    if (!rom_path || !storage_prefix || !rom_info) {
+        return false;
+    }
+
+    path_t *cheat_path = path_clone(rom_path);
+    path_ext_replace(cheat_path, "datel");
+    cheat_path_status_t status = cheat_path_status(cheat_path);
+
+    if (status == CHEAT_PATH_MISSING) {
+        path_free(cheat_path);
+        cheat_path = shared_cheat_path(storage_prefix, rom_info);
+        status = cheat_path ? cheat_path_status(cheat_path) : CHEAT_PATH_MISSING;
+    }
+
+    bool loaded = false;
+    if (status == CHEAT_PATH_FOUND) {
+        debugf("Cheats: Loading cheats from %s.\n", path_get(cheat_path));
+        loaded = load_cheats_from_file(path_get(cheat_path));
+    } else if (status == CHEAT_PATH_MISSING) {
         debugf("Cheats: No cheat file found, clearing cheat list.\n");
-        set_cheat_codes(NULL);
+        loaded = true;
+    } else {
+        debugf("Cheats: Failed to check cheat file path.\n");
     }
+    path_free(cheat_path);
 
-    path_free(rom_datel_filepath);
-
-    // Only record this ROM as synced on a successful load or confirmed file absence; an
-    // I/O error reading an existing cheat file should remain retryable (e.g. the next time
-    // the Datel Code Editor is opened), rather than being stuck with an empty cheat list.
+    // Cache only a successful load or confirmed absence, never a lookup/read error.
+    // Retain path-based editor state, but invalidate if the header changes at that path.
     if (loaded) {
-        path_free(cheats_synced_rom_path);
         cheats_synced_rom_path = path_clone(rom_path);
+        memcpy(cheats_synced_game_code, rom_info->game_code, sizeof(cheats_synced_game_code));
+        cheats_synced_version = rom_info->version;
+        cheats_synced_check_code = rom_info->check_code;
     }
-
     return loaded;
 }
 
-bool cheats_loaded_for_rom_path(path_t *rom_path) {
-    return cheats_synced_rom_path != NULL && path_are_match(cheats_synced_rom_path, rom_path);
+bool cheats_loaded_for_rom_path(path_t *rom_path, const rom_info_t *rom_info) {
+    return rom_path && rom_info && cheats_synced_rom_path &&
+        path_are_match(cheats_synced_rom_path, rom_path) &&
+        !memcmp(cheats_synced_game_code, rom_info->game_code, sizeof(cheats_synced_game_code)) &&
+        cheats_synced_version == rom_info->version && cheats_synced_check_code == rom_info->check_code;
 }
 
 void invalidate_cheats_sync(void) {
@@ -365,11 +430,11 @@ bool save_cheats_to_file(char *path) {
                 fprintf(f, ": ");
             } 
             if (code->description[0] != '\0') {
-                if (fprintf(f, "%08lX %04X %s\n", code->address, code->value, code->description) < 0) {
+                if (fprintf(f, "%08lX %04X %s\n", (unsigned long)code->address, code->value, code->description) < 0) {
                     write_failed = true;
                 }
             } else {
-                if (fprintf(f, "%08lX %04X\n", code->address, code->value) < 0) {
+                if (fprintf(f, "%08lX %04X\n", (unsigned long)code->address, code->value) < 0) {
                     write_failed = true;
                 }
             }

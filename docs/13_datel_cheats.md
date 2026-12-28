@@ -25,7 +25,7 @@ Caveats:
 - The cheat engine is subtly different from an actual GameShark and ED64 implementation so working enable and cheat codes may vary.
 
 ### Enable Cheats
-Place a cheat file alongside the ROM (see below), then from the ROM info screen, press `R` and set `Use Cheats` to `Enabled`. The cheat file is loaded automatically from then on; visiting the Datel Code Editor is optional.
+Install a shared cheat pack or place a cheat file alongside the ROM (see below), then from the ROM info screen, press `R` and set `Use Cheats` to `Enabled`. The cheat file is loaded automatically from then on; visiting the Datel Code Editor is optional.
 
 ![MM ROM info](./images/rom-info-NZSE.png "MM ROM info")  
 
@@ -47,7 +47,30 @@ Cheat files can also be opened directly from the file browser: selecting one ope
 > [!TIP]
 > A good reference for cheat codes is: https://gamehacking.org and downloading ED64 text files, though note that usage may vary, as these may have been "corrupted" by the ability to use them in an in-accurate emulator.
 
-Cheat files should be contained in the same directory as the ROM, but with the file extension `.datel` (instead of the ROM extension).
+Cheat files can be installed centrally or alongside an individual ROM. Both use the same `.datel` text format.
+
+**Shared cheat packs:** place files in `menu/cheats/` on the same storage volume as the menu, using the following filename convention:
+
+```text
+GAME-REV-CRC1CRC2.datel
+```
+
+- `GAME`: the four-character ROM header game code, including the region/market letter (uppercase ASCII letters and digits).
+- `REV`: the two-digit hexadecimal ROM revision byte.
+- `CRC1CRC2`: the two eight-digit hexadecimal header checksums, in order, with no separator.
+
+For example, a hypothetical ROM with game code `NABE`, revision `00`, CRC1 `12345678` and CRC2 `9ABCDEF0` uses `sd:/menu/cheats/NABE-00-123456789ABCDEF0.datel`. The ROM's filename, directory and supported byte order do not affect the match. Pack authors should derive these values from the ROM header rather than a whole-file CRC32.
+
+**Lookup order:**
+
+1. A sibling `.datel` file next to the selected ROM (the existing behavior).
+2. An exact header-identified file in `menu/cheats/`, if the sibling is absent.
+3. No cheats if neither exists.
+
+An empty sibling file intentionally suppresses shared cheats. A malformed or unreadable file is not silently replaced by a lower-priority list. There is no regionless, revisionless or title-based fallback. ROMs without a usable header identity can still use sibling files. Header checksums are not a guarantee that a ROM hack or patch has unchanged game code; verify codes against the actual ROM.
+
+Editing or saving cheats from the ROM info screen retains the existing behavior: saves create or update the sibling file, not the shared pack. To edit a shared pack file itself, open it explicitly from the browser. Existing per-ROM cheat enable settings, launch confirmation and Expansion Pak requirements are unchanged.
+
 The files use the following content format (as aligned to text files made popular by the ED64):
 (one cheat per line).
 - An 8 character address, followed by a space, and then a 4 character value.

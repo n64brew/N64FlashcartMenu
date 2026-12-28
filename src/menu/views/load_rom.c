@@ -492,12 +492,12 @@ static void set_cheat_option(menu_t *menu, void *arg) {
     else {
         bool enabled = (bool)arg;
         rom_config_setting_set_cheats(menu->load.rom_path, &menu->load.rom_info, enabled);
-        if (enabled && !cheats_loaded_for_rom_path(menu->load.rom_path)) {
+        if (enabled && !cheats_loaded_for_rom_path(menu->load.rom_path, &menu->load.rom_info)) {
             // Load the cheat list right away so it's ready to apply without requiring a
             // separate Datel Code Editor visit first. Skipped if the user already applied
             // (possibly unsaved) changes via the editor for this exact ROM, so enabling
             // the setting afterwards doesn't discard them.
-            load_cheats_for_rom_path(menu->load.rom_path);
+            load_cheats_for_rom_path(menu->load.rom_path, menu->storage_prefix, &menu->load.rom_info);
         }
         menu->browser.reload = true;
     }
@@ -798,7 +798,7 @@ static bool rom_requires_missing_expansion_pak (menu_t *menu) {
 /** @brief Check whether this ROM has cheats enabled and at least one enabled cheat code loaded. */
 static bool rom_has_enabled_cheats_available (menu_t *menu) {
     if (!is_memory_expanded() || !menu->load.rom_info.settings.cheats_enabled ||
-        !cheats_loaded_for_rom_path(menu->load.rom_path)) {
+        !cheats_loaded_for_rom_path(menu->load.rom_path, &menu->load.rom_info)) {
         return false;
     }
     uint32_t tmp_cheats[MAX_CHEAT_CODE_ARRAYLIST_SIZE];
@@ -1251,7 +1251,7 @@ static void load (menu_t *menu) {
     // user didn't choose to launch without them for this one boot (see
     // confirm_launch_without_cheats()).
     if (is_memory_expanded() && menu->load.rom_info.settings.cheats_enabled &&
-        !boot_without_cheats && cheats_loaded_for_rom_path(menu->load.rom_path)) {
+        !boot_without_cheats && cheats_loaded_for_rom_path(menu->load.rom_path, &menu->load.rom_info)) {
         uint32_t tmp_cheats[MAX_CHEAT_CODE_ARRAYLIST_SIZE];
         size_t cheat_item_count = generate_enabled_cheats_array(get_cheat_codes(), tmp_cheats);
 
@@ -1382,8 +1382,8 @@ void view_load_rom_init (menu_t *menu) {
     // Editor, or from the full description view, or after re-enabling the setting), since
     // the editor's "Apply to ROM" is intentionally volatile and must not be clobbered by
     // reloading from the saved file.
-    if (menu->load.rom_info.settings.cheats_enabled && !cheats_loaded_for_rom_path(menu->load.rom_path)) {
-        load_cheats_for_rom_path(menu->load.rom_path);
+    if (menu->load.rom_info.settings.cheats_enabled && !cheats_loaded_for_rom_path(menu->load.rom_path, &menu->load.rom_info)) {
+        load_cheats_for_rom_path(menu->load.rom_path, menu->storage_prefix, &menu->load.rom_info);
     }
 
     if (menu->load.rom_info.meta.size_limit_exceeded) {

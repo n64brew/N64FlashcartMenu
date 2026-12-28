@@ -456,8 +456,9 @@ static void draw (menu_t *menu, surface_t *display) {
 
     if (show_message_save_confirm) {
         ui_components_messagebox_draw(
-            "Overwrite file?\n\n"
-            "A: Yes, B: No"
+            menu->datel_editor.standalone_path
+                ? "Overwrite file?\n\nA: Yes, B: No"
+                : "Save ROM-local cheat file?\n\nA: Yes, B: No"
         );
     }
 
@@ -499,10 +500,10 @@ void view_datel_code_editor_init (menu_t *menu) {
             menu->datel_editor.standalone_path = NULL;
             return;
         }
-    } else if (!cheats_loaded_for_rom_path(menu->load.rom_path)) {
+    } else if (!cheats_loaded_for_rom_path(menu->load.rom_path, &menu->load.rom_info)) {
         // Only reload from the cheat file if not already in sync for this exact ROM, so
         // re-entering the editor doesn't discard a previous, still-unsaved Apply to ROM.
-        if (!load_cheats_for_rom_path(menu->load.rom_path)) {
+        if (!load_cheats_for_rom_path(menu->load.rom_path, menu->storage_prefix, &menu->load.rom_info)) {
             menu_show_error(menu, "Couldn't load cheat file\nExisting file was not changed");
             return;
         }

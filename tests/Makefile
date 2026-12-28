@@ -41,3 +41,28 @@ $(ROM_INFO_TEST): $(ROM_INFO_DEPS)
 $(ROM_INFO_SANITIZE): $(ROM_INFO_DEPS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) $(ROM_INFO_FLAGS) -O1 $(SANITIZE_FLAGS) tests/rom_info_test.c $(LDFLAGS) $(ROM_INFO_LINK_FLAGS) -o $@
+
+
+CHEAT_PACK_TEST := $(HOST_BUILD_DIR)/cheat_pack_test
+CHEAT_PACK_SANITIZE := $(HOST_BUILD_DIR)/cheat_pack_test_sanitize
+CHEAT_PACK_DEPS := tests/cheat_pack_test.c src/menu/datel_codes.c src/menu/datel_codes.h \
+	src/menu/rom_info.h src/menu/path.c src/menu/path.h src/utils/utils.h \
+	tests/stubs/rdk.h tests/stubs/libdragon.h tests/Makefile
+
+.PHONY: test-cheat-pack test-cheat-pack-sanitize
+test: test-cheat-pack
+test-sanitize: test-cheat-pack-sanitize
+
+test-cheat-pack: $(CHEAT_PACK_TEST)
+	$(CHEAT_PACK_TEST)
+
+test-cheat-pack-sanitize: $(CHEAT_PACK_SANITIZE)
+	$(CHEAT_PACK_SANITIZE)
+
+$(CHEAT_PACK_TEST): $(CHEAT_PACK_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O2 tests/cheat_pack_test.c src/menu/path.c $(LDFLAGS) -o $@
+
+$(CHEAT_PACK_SANITIZE): $(CHEAT_PACK_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O1 $(SANITIZE_FLAGS) tests/cheat_pack_test.c src/menu/path.c $(LDFLAGS) -o $@
