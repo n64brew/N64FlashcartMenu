@@ -16,6 +16,7 @@ static bool show_expansion_pak_warning = false;
 static bool show_shadow_cpak_warning;
 static bool launch_without_shadow_cpak;
 static bool boot_without_cheats = false;
+static bool boot_with_confirmed_cheats = false;
 static component_boxart_t *boxart;
 static component_boxart_t *pending_boxart;
 static bool boxart_sd_fallback_attempted = false;
@@ -492,12 +493,12 @@ static void set_cheat_option(menu_t *menu, void *arg) {
     else {
         bool enabled = (bool)arg;
         rom_config_setting_set_cheats(menu->load.rom_path, &menu->load.rom_info, enabled);
-        if (enabled && !cheats_loaded_for_rom_path(menu->load.rom_path)) {
+        if (enabled && !cheats_loaded_for_rom_path(menu->load.rom_path, &menu->load.rom_info)) {
             // Load the cheat list right away so it's ready to apply without requiring a
             // separate Datel Code Editor visit first. Skipped if the user already applied
             // (possibly unsaved) changes via the editor for this exact ROM, so enabling
             // the setting afterwards doesn't discard them.
-            load_cheats_for_rom_path(menu->load.rom_path);
+            load_cheats_for_rom_path(menu->load.rom_path, menu->storage_prefix, &menu->load.rom_info);
         }
         menu->browser.reload = true;
     }
@@ -798,7 +799,7 @@ static bool rom_requires_missing_expansion_pak (menu_t *menu) {
 /** @brief Check whether this ROM has cheats enabled and at least one enabled cheat code loaded. */
 static bool rom_has_enabled_cheats_available (menu_t *menu) {
     if (!is_memory_expanded() || !menu->load.rom_info.settings.cheats_enabled ||
-        !cheats_loaded_for_rom_path(menu->load.rom_path)) {
+        !cheats_loaded_for_rom_path(menu->load.rom_path, &menu->load.rom_info)) {
         return false;
     }
     uint32_t tmp_cheats[MAX_CHEAT_CODE_ARRAYLIST_SIZE];
@@ -833,12 +834,14 @@ static void compute_advanced_homebrew_info (menu_t *menu) {
 static void confirm_launch_with_cheats (menu_t *menu, void *arg) {
     (void)arg;
     boot_without_cheats = false;
+    boot_with_confirmed_cheats = true;
     menu->load_pending.rom_file = true;
 }
 
 static void confirm_launch_without_cheats (menu_t *menu, void *arg) {
     (void)arg;
     boot_without_cheats = true;
+    boot_with_confirmed_cheats = false;
     menu->load_pending.rom_file = true;
 }
 
@@ -961,6 +964,23 @@ static void draw (menu_t *menu, surface_t *d) {
             
         );
 
+        cheat_summary_t cheats = cheats_get_summary();
+        char cheat_status[48];
+        if (!is_memory_expanded()) {
+            snprintf(cheat_status, sizeof(cheat_status), "Expansion Pak required");
+        } else if (cheats.source == CHEAT_SOURCE_ERROR || cheats.source == CHEAT_SOURCE_RECOVERY) {
+            snprintf(cheat_status, sizeof(cheat_status), "%s", cheats_source_name(cheats.source));
+        } else if (cheats_loaded_for_rom_path(menu->load.rom_path, &menu->load.rom_info)) {
+            const char *source = cheats.source == CHEAT_SOURCE_SHARED ? "Shared" :
+                cheats.source == CHEAT_SOURCE_LOCAL ? "Local" : "None";
+            snprintf(cheat_status, sizeof(cheat_status), "%s %u/%u (%s)",
+                source, cheats.enabled, cheats.available,
+                menu->load.rom_info.settings.cheats_enabled ? "On" : "Off");
+        } else {
+            snprintf(cheat_status, sizeof(cheat_status), "%s",
+                format_boolean_type(menu->load.rom_info.settings.cheats_enabled));
+        }
+
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
@@ -981,7 +1001,7 @@ static void draw (menu_t *menu, surface_t *d) {
             format_rom_expansion_pak_info(menu->load.rom_info.features.expansion_pak),
             format_rom_pak_feature_info(menu->load.rom_info.features.rumble_pak),
             format_rom_pak_feature_info(menu->load.rom_info.features.transfer_pak),
-            format_boolean_type(menu->load.rom_info.settings.cheats_enabled),
+            cheat_status,
             format_boolean_type(menu->load.rom_info.settings.clear_rdram_enabled)
         );
 
@@ -1247,11 +1267,12 @@ static void load (menu_t *menu) {
         default: menu->boot_params->tv_type = BOOT_TV_TYPE_PASSTHROUGH; break;
     }
 
-    // Handle cheat codes only if Expansion Pak is present, cheats are enabled, and the
-    // user didn't choose to launch without them for this one boot (see
-    // confirm_launch_without_cheats()).
+    // Startup autoload has no interactive launch confirmation. Preserve existing
+    // ROM-local cheat behavior, but do not silently opt into newly installed shared packs.
+    // Require the Expansion Pak, the per-ROM setting, and a current cheat list.
     if (is_memory_expanded() && menu->load.rom_info.settings.cheats_enabled &&
-        !boot_without_cheats && cheats_loaded_for_rom_path(menu->load.rom_path)) {
+        !boot_without_cheats && cheats_allowed_for_boot(boot_with_confirmed_cheats) &&
+        cheats_loaded_for_rom_path(menu->load.rom_path, &menu->load.rom_info)) {
         uint32_t tmp_cheats[MAX_CHEAT_CODE_ARRAYLIST_SIZE];
         size_t cheat_item_count = generate_enabled_cheats_array(get_cheat_codes(), tmp_cheats);
 
@@ -1357,6 +1378,7 @@ void view_load_rom_init (menu_t *menu) {
     show_shadow_cpak_warning = false;
     launch_without_shadow_cpak = false;
     boot_without_cheats = false;
+    boot_with_confirmed_cheats = false;
 
     debugf("Load ROM: loading ROM info from %s\n", path_get(menu->load.rom_path));
     rom_err_t err = rom_config_load(menu->load.rom_path, &menu->load.rom_info);
@@ -1382,8 +1404,10 @@ void view_load_rom_init (menu_t *menu) {
     // Editor, or from the full description view, or after re-enabling the setting), since
     // the editor's "Apply to ROM" is intentionally volatile and must not be clobbered by
     // reloading from the saved file.
-    if (menu->load.rom_info.settings.cheats_enabled && !cheats_loaded_for_rom_path(menu->load.rom_path)) {
-        load_cheats_for_rom_path(menu->load.rom_path);
+    // Inspect available cheats even when disabled, but do not allocate cheat
+    // parsing buffers on a console without an Expansion Pak.
+    if (is_memory_expanded() && !cheats_loaded_for_rom_path(menu->load.rom_path, &menu->load.rom_info)) {
+        load_cheats_for_rom_path(menu->load.rom_path, menu->storage_prefix, &menu->load.rom_info);
     }
 
     if (menu->load.rom_info.meta.size_limit_exceeded) {
@@ -1489,3 +1513,4 @@ void view_load_rom_display (menu_t *menu, surface_t *display) {
         deinit();
     }
 }
+

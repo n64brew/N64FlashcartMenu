@@ -17,7 +17,30 @@ static bool is_editing_mode_address = false;
 static bool is_editing_mode_value = false;
 static uint8_t editing_field_selected = 7; // 0-7 for 8 nibbles of the address or value (set to last nibble by default).
 
-static bool show_message_save_confirm = false;
+typedef enum {
+    CONFIRM_NONE, CONFIRM_SAVE, CONFIRM_RELOAD, CONFIRM_COPY, CONFIRM_EXPORT
+} cheat_confirm_t;
+static cheat_confirm_t pending_confirm;
+static const char *editor_notice;
+
+static void request_reload(menu_t *menu, void *arg) {
+    (void)menu; (void)arg;
+    pending_confirm = CONFIRM_RELOAD;
+}
+
+static void request_local_copy(menu_t *menu, void *arg) {
+    (void)menu; (void)arg;
+    if (cheats_get_summary().source != CHEAT_SOURCE_SHARED) {
+        editor_notice = "No shared pack is currently loaded";
+        return;
+    }
+    pending_confirm = CONFIRM_COPY;
+}
+
+static void request_export(menu_t *menu, void *arg) {
+    (void)menu; (void)arg;
+    pending_confirm = CONFIRM_EXPORT;
+}
 
 /**
  * Draws the cheat editor UI component for address/value editing.
@@ -88,13 +111,73 @@ static component_context_menu_t cm_edit_selected_cheat = { .list = {
 static component_context_menu_t options_context_menu = { .list = {
     { .text = "Edit Selected Item", .submenu = &cm_edit_selected_cheat },
     { .text = "Reset Selected Item", .action = reset_selected_cheat },
+    { .text = "Reload from storage", .action = request_reload },
+    { .text = "Copy to local override", .action = request_local_copy },
+    { .text = "Export to shared pack", .action = request_export },
     COMPONENT_CONTEXT_MENU_LIST_END
 }};
 
 
 
 
+static void confirm_operation(menu_t *menu) {
+    bool standalone = menu->datel_editor.standalone_path != NULL;
+    bool ok = false;
+    switch (pending_confirm) {
+        case CONFIRM_SAVE:
+            ok = standalone ? save_cheats_to_file(path_get(menu->datel_editor.standalone_path)) :
+                              save_cheats_local(menu->load.rom_path, false);
+            editor_notice = ok ? "Cheats saved" : "Could not save cheat file";
+            break;
+        case CONFIRM_RELOAD:
+            if (standalone) {
+                ok = load_cheats_from_file(path_get(menu->datel_editor.standalone_path));
+                invalidate_cheats_sync();
+            } else {
+                ok = load_cheats_for_rom_path(menu->load.rom_path, menu->storage_prefix, &menu->load.rom_info);
+            }
+            cheat_codes = get_cheat_codes();
+            item_selected = 0;
+            editor_notice = ok ? "Cheats reloaded" : "Could not reload cheat file";
+            if (!ok && !standalone) {
+                menu_show_error(menu, cheats_get_summary().source == CHEAT_SOURCE_RECOVERY ?
+                    "Cheat backup needs recovery\nRestore the .bak file before retrying" :
+                    "Couldn't reload cheat file\nExisting file was not changed");
+            }
+            break;
+        case CONFIRM_COPY:
+            ok = !standalone && save_cheats_local(menu->load.rom_path, true);
+            editor_notice = ok ? "Local override created" : "Copy failed (file exists or I/O error)";
+            break;
+        case CONFIRM_EXPORT:
+            ok = !standalone && export_cheats_to_pack(menu->storage_prefix, &menu->load.rom_info);
+            editor_notice = ok ? "Shared pack exported" : "Export failed (existing file, header or I/O error)";
+            break;
+        default: break;
+    }
+    if (ok && pending_confirm != CONFIRM_RELOAD) {
+        menu->browser.reload = true;
+    }
+    sound_play_effect(ok ? SFX_SETTING : SFX_ERROR);
+    pending_confirm = CONFIRM_NONE;
+}
+
 static void process(menu_t *menu) {
+    if (editor_notice) {
+        if (menu->actions.enter || menu->actions.back) {
+            editor_notice = NULL;
+        }
+        return;
+    }
+    if (pending_confirm != CONFIRM_NONE) {
+        if (menu->actions.enter) {
+            confirm_operation(menu);
+        } else if (menu->actions.back) {
+            pending_confirm = CONFIRM_NONE;
+            sound_play_effect(SFX_EXIT);
+        }
+        return;
+    }
 
     if (ui_components_context_menu_process(menu, &options_context_menu)) {
         return;
@@ -192,27 +275,11 @@ static void process(menu_t *menu) {
             }
             sound_play_effect(SFX_CURSOR);
         } else if(menu->actions.enter) {
-            if (show_message_save_confirm) {
-                bool saved;
-                if (menu->datel_editor.standalone_path) {
-                    saved = save_cheats_to_file(path_get(menu->datel_editor.standalone_path));
-                } else {
-                    path_t *rom_datel_filepath = path_clone(menu->load.rom_path);
-                    path_ext_replace(rom_datel_filepath, "datel");
-                    saved = save_cheats_to_file(path_get(rom_datel_filepath));
-                    path_free(rom_datel_filepath);
-                }
-                if (!saved) {
-                    menu_show_error(menu, "Couldn't save cheat file");
-                }
-                sound_play_effect(SFX_SETTING);
-                show_message_save_confirm = false;
-            }
-            else if (menu->datel_editor.standalone_path) {
+            if (menu->datel_editor.standalone_path) {
                 // Standalone mode (opened directly from the browser): there's no loaded
                 // ROM to apply these cheats to, so "A" just saves, same as "L|Z" below.
                 debugf("Cheat Editor: Prompting to save cheats (standalone).\n");
-                show_message_save_confirm = true;
+                pending_confirm = CONFIRM_SAVE;
                 sound_play_effect(SFX_SETTING);
             }
             else {
@@ -222,20 +289,15 @@ static void process(menu_t *menu) {
                 sound_play_effect(SFX_ENTER);
             }
         } else if (menu->actions.back) {
-            if (show_message_save_confirm) {
-                show_message_save_confirm = false;
-            }
-            else {
-                debugf("Cheat Editor: Cheats not saved or applied.\n");
-                menu->next_mode = menu->datel_editor.standalone_path ? menu->datel_editor.return_mode : MENU_MODE_LOAD_ROM;
-            }
+            debugf("Cheat Editor: Cheats not saved or applied.\n");
+            menu->next_mode = menu->datel_editor.standalone_path ? menu->datel_editor.return_mode : MENU_MODE_LOAD_ROM;
             sound_play_effect(SFX_EXIT);
         } else if (menu->actions.options) {
             ui_components_context_menu_show(&options_context_menu);
             sound_play_effect(SFX_SETTING);
         } else if (menu->actions.lz_context) {
             debugf("Cheat Editor: Saving cheats to file.\n");
-            show_message_save_confirm = true;
+            pending_confirm = CONFIRM_SAVE;
             sound_play_effect(SFX_SETTING);
         }
     }
@@ -406,10 +468,13 @@ static void draw (menu_t *menu, surface_t *display) {
 
     ui_components_layout_draw();
 
+    cheat_summary_t summary = cheats_get_summary();
     ui_components_main_text_draw(
         STL_DEFAULT,
         ALIGN_CENTER, VALIGN_TOP,
-        "DATEL CODE EDITOR\n"
+        "%s - %u/%u enabled\n",
+        menu->datel_editor.standalone_path ? "Cheat file" : cheats_source_name(summary.source),
+        summary.enabled, summary.available
     );
 
     // ui_components_main_text_draw(
@@ -454,11 +519,20 @@ static void draw (menu_t *menu, surface_t *display) {
         );
     }
 
-    if (show_message_save_confirm) {
-        ui_components_messagebox_draw(
-            "Overwrite file?\n\n"
-            "A: Yes, B: No"
-        );
+    if (pending_confirm != CONFIRM_NONE) {
+        const char *prompt = "";
+        switch (pending_confirm) {
+            case CONFIRM_SAVE:
+                prompt = menu->datel_editor.standalone_path ? "Overwrite file?" : "Save ROM-local cheat file?";
+                break;
+            case CONFIRM_RELOAD: prompt = "Reload cheats?\nUnsaved changes will be discarded."; break;
+            case CONFIRM_COPY: prompt = "Create local override?\nExisting files will not be replaced."; break;
+            case CONFIRM_EXPORT: prompt = "Export new shared cheat file?\nExisting files will not be replaced."; break;
+            default: break;
+        }
+        ui_components_messagebox_draw("%s\n\nA: Yes, B: No", prompt);
+    } else if (editor_notice) {
+        ui_components_messagebox_draw("%s\n\nA/B: Dismiss", editor_notice);
     }
 
     rdpq_detach_show();
@@ -476,6 +550,11 @@ void view_datel_code_editor_init (menu_t *menu) {
     is_editing_mode_address = false;
     is_editing_mode_value = false;
 
+    pending_confirm = CONFIRM_NONE;
+    editor_notice = NULL;
+    item_selected = 0;
+    // The standalone editor has no ROM header to resolve a local or shared path.
+    options_context_menu.list[3].text = menu->datel_editor.standalone_path ? NULL : "Copy to local override";
     ui_components_context_menu_init(&options_context_menu);
     ui_components_context_menu_init(&cm_edit_selected_cheat);
 
@@ -499,11 +578,13 @@ void view_datel_code_editor_init (menu_t *menu) {
             menu->datel_editor.standalone_path = NULL;
             return;
         }
-    } else if (!cheats_loaded_for_rom_path(menu->load.rom_path)) {
+    } else if (!cheats_loaded_for_rom_path(menu->load.rom_path, &menu->load.rom_info)) {
         // Only reload from the cheat file if not already in sync for this exact ROM, so
         // re-entering the editor doesn't discard a previous, still-unsaved Apply to ROM.
-        if (!load_cheats_for_rom_path(menu->load.rom_path)) {
-            menu_show_error(menu, "Couldn't load cheat file\nExisting file was not changed");
+        if (!load_cheats_for_rom_path(menu->load.rom_path, menu->storage_prefix, &menu->load.rom_info)) {
+            menu_show_error(menu, cheats_get_summary().source == CHEAT_SOURCE_RECOVERY ?
+                "Cheat backup needs recovery\nRestore the .bak file before retrying" :
+                "Couldn't load cheat file\nExisting file was not changed");
             return;
         }
     }
@@ -520,3 +601,4 @@ void view_datel_code_editor_display (menu_t *menu, surface_t *display) {
         menu->datel_editor.standalone_path = NULL;
     }
 }
+
