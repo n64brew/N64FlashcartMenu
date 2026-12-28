@@ -450,7 +450,7 @@ static void backup(menu_t *menu) {
         goto cleanup;
     }
     uint64_t total_bytes, free_bytes;
-    if ((filesystem_capacity(&total_bytes, &free_bytes) && free_bytes < bytes + 1024u) ||
+    if (!filesystem_capacity(&total_bytes, &free_bytes) || free_bytes < bytes + 1024u ||
         !make_paths(entries, base, sizeof(base), timestamp)) {
         result = TPAK_DUMP_OUTPUT;
         goto cleanup;
