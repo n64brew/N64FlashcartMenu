@@ -386,13 +386,17 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
                     emulated_rom_offset = (uint32_t) parsed;
                 }
             }
-            const char *file_offset_str = ini_get_string(cfg, emu_section, "file_offset", NULL);
-            if (file_offset_str && strcmp(file_offset_str, "auto") != 0) {
-                if (!parse_emulator_file_offset(file_offset_str, &emulated_file_offset)) {
-                    ini_free(cfg);
-                    path_free(path);
-                    return CART_LOAD_ERR_EMU_FILE_OFFSET_INVALID;
-                }
+            bool file_offset_truncated = false;
+            const char *file_offset_str = ini_get_string_checked(cfg, emu_section, "file_offset", NULL,
+                                                                  &file_offset_truncated);
+            bool explicit_file_offset = file_offset_str && strcmp(file_offset_str, "auto") != 0;
+            if (file_offset_truncated ||
+                (explicit_file_offset && !parse_emulator_file_offset(file_offset_str, &emulated_file_offset))) {
+                ini_free(cfg);
+                path_free(path);
+                return CART_LOAD_ERR_EMU_FILE_OFFSET_INVALID;
+            }
+            if (explicit_file_offset) {
                 automatic_file_offset = false;
             }
             ini_free(cfg);
@@ -424,8 +428,9 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
 
     // The backends subtract the file offset from the file size. Validate
     // before loading either ROM so an invalid override cannot underflow
-    // the subtraction or leave an empty game payload.
-    if (emulated_file_offset >= (uint64_t) game_size) {
+    // the subtraction or leave an empty game payload. The shared dispatcher
+    // requires sector-aligned source offsets for every flashcart backend.
+    if (emulated_file_offset >= (uint64_t) game_size || (emulated_file_offset % FS_SECTOR_SIZE) != 0) {
         path_free(game_path);
         path_free(path);
         return CART_LOAD_ERR_EMU_FILE_OFFSET_INVALID;

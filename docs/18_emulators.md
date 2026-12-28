@@ -68,9 +68,9 @@ rom_offset = 0x200000       ; Example load offset in cartridge ROM memory (decim
 
 - Omit the key or use `auto` to retain the built-in behaviour: SNES files skip 512 bytes when their size indicates a copier header; all other systems start at byte zero.
 - `file_offset = 0` explicitly disables automatic header removal.
-- `file_offset = 512` or `file_offset = 0x200` always skips 512 bytes. Other unsigned decimal or hexadecimal byte counts may be specified for emulators requiring different headers.
-- Invalid values and offsets at or beyond the end of the file prevent loading, as do empty or unreadable game files and files larger than 4 GiB minus one byte. The original game file is never modified.
-- Flashcart-specific loading restrictions still apply; the ED64 Pro backend requires offsets aligned to 512 bytes. A forced offset applies to every game using that emulator section, so use automatic detection for mixed headered/headerless SNES libraries.
+- `file_offset = 512` or `file_offset = 0x200` always skips 512 bytes. Other unsigned decimal or hexadecimal byte counts may be specified, provided they are multiples of 512.
+- Invalid, truncated, non-sector-aligned values and offsets at or beyond the end of the file prevent loading, as do empty or unreadable game files and files larger than 4 GiB minus one byte. The original game file is never modified.
+- The shared flashcart loader requires source offsets aligned to 512 bytes on every flashcart. Other flashcart-specific loading restrictions still apply. A forced offset applies to every game using that emulator section, so use automatic detection for mixed headered/headerless SNES libraries.
 
 ### `save_type` values
 
