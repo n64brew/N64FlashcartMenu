@@ -820,14 +820,16 @@ static bool rom_is_homebrew_id (menu_t *menu) {
     return (menu->load.rom_info.game_code[1] == 'E' && menu->load.rom_info.game_code[2] == 'D');
 }
 
-/** @brief Lazily compute the libdragon SDK version info shown for homebrew ROMs. */
-static void compute_advanced_homebrew_info (menu_t *menu) {
-    if (advanced_homebrew_info_computed) {
-        return;
+/** @brief Confirm the homebrew ID with the embedded SDK version, once per ROM. */
+static bool rom_uses_libdragon (menu_t *menu) {
+    if (!rom_is_homebrew_id(menu)) {
+        return false;
     }
-    advanced_homebrew_info_computed = true;
-
-    rom_info_read_libdragon_version(menu->load.rom_path, &advanced_homebrew_libdragon_version);
+    if (!advanced_homebrew_info_computed) {
+        rom_info_read_libdragon_version(menu->load.rom_path, &advanced_homebrew_libdragon_version);
+        advanced_homebrew_info_computed = true;
+    }
+    return advanced_homebrew_libdragon_version.found;
 }
 
 static void confirm_launch_with_cheats (menu_t *menu, void *arg) {
@@ -1043,17 +1045,7 @@ static void draw (menu_t *menu, surface_t *d) {
         }
 
         if (show_advanced_info_message) {
-            bool show_libdragon_info = false;
-            if (rom_is_homebrew_id(menu)) {
-                // Only trust the libdragon-specific display once we've actually found its
-                // embedded version info. ROM hacks also commonly adopt the "xEDx" game code
-                // convention while still being built on the original, unmodified libUltra
-                // ROM, in which case the standard fields below remain valid.
-                compute_advanced_homebrew_info(menu);
-                show_libdragon_info = advanced_homebrew_libdragon_version.found;
-            }
-
-            if (show_libdragon_info) {
+            if (rom_uses_libdragon(menu)) {
                 // Fields that are only meaningfully populated by official SDK/devkit
                 // tooling (SDK version, clock rate, check code) aren't valid for homebrew
                 // ROMs built with libdragon; show its own embedded version info instead,
@@ -1239,6 +1231,7 @@ static void load (menu_t *menu) {
     menu->next_mode = MENU_MODE_BOOT;
 
     menu->boot_params->device_type = BOOT_DEVICE_TYPE_ROM;
+    menu->boot_params->preserve_vi_hsync = rom_uses_libdragon(menu);
     menu->boot_params->detect_cic_seed = rom_info_get_cic_seed(&menu->load.rom_info, &menu->boot_params->cic_seed);
     switch (rom_info_get_tv_type(&menu->load.rom_info)) {
         case ROM_TV_TYPE_PAL: menu->boot_params->tv_type = BOOT_TV_TYPE_PAL; break;
