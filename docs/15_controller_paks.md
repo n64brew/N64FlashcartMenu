@@ -69,3 +69,6 @@ Use the Controller Pak Manager (opened from the browser's `Start` menu) to manag
 
 #### Restoring saves
 To restore full backups or individual notes, browse to the saved file (usually contained within `SD:/cpak_saves/`) and follow the menu instructions.
+
+
+For Game Boy cartridge ROM and save backups, see [Transfer Pak backups](./20_transfer_pak.md).

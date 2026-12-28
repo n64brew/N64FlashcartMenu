@@ -56,6 +56,8 @@ SRCS = \
 	menu/ini_parser.c \
 	menu/actions.c \
 	menu/shadow_cpak.c \
+	menu/transfer_pak.c \
+	menu/transfer_pak_hash.c \
 	menu/audio_player.c \
 	menu/bookkeeping.c \
 	menu/cart_load.c \
@@ -107,6 +109,7 @@ SRCS = \
 	menu/views/rtc.c \
 	menu/views/flashcart_info.c \
 	menu/views/cpakfs_manager.c \
+	menu/views/transfer_pak.c \
 	menu/views/cpak_dump_info.c \
 	menu/views/cpak_note_dump_info.c \
 	utils/cpakfs_utils.c \
