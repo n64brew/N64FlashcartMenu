@@ -97,6 +97,37 @@ class CheatPackTests(unittest.TestCase):
         self.assertFalse(fresh_output.exists())
         self.assertEqual(destination.read_bytes(), equivalent)
 
+    def test_console_compatible_numeric_fields(self):
+        legacy = (b"80000001\f0001 Test\n"
+                  b":8000001 0001 Short\n"
+                  b"80000001\r0001 CR\n"
+                  b"0x80000002\v2 Prefixed\n"
+                  b"00080000003 00003 Padded\n")
+        canonical = (b"80000001 0001 Test\n"
+                     b":08000001 0001 Short\n"
+                     b"80000001 0001 CR\n"
+                     b"80000002 0002 Prefixed\n"
+                     b"80000003 0003 Padded\n")
+        self.rom("a").with_suffix(".datel").write_bytes(legacy)
+        self.rom("b").with_suffix(".datel").write_bytes(canonical)
+        self.assertIn("DUPLICATE", self.run_tool("build", self.roms, self.output))
+        destination = self.output / NAME
+        self.assertEqual(destination.read_bytes(), legacy)
+        self.run_tool("validate", self.output)
+        self.assertIn("EXISTS", self.run_tool("build", self.roms, self.output))
+
+    def test_numeric_limits(self):
+        self.output.mkdir()
+        path = self.output / NAME
+        path.write_bytes(b"FFFFFFFF FFFF Max\n0 1 Nonzero value\n")
+        self.run_tool("validate", self.output)
+        for bad in (b"100000000 1\n", b"80000001 10000\n",
+                    b"0 0\n", b"-1 1\n", b"1 -1\n",
+                    b"0x 1\n", b"80000001\n"):
+            with self.subTest(bad=bad):
+                path.write_bytes(bad)
+                self.run_tool("validate", self.output, success=False)
+
     def test_publish_only_complete_files(self):
         spec = importlib.util.spec_from_file_location("cheat_pack", TOOL)
         pack = importlib.util.module_from_spec(spec)

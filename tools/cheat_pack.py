@@ -10,7 +10,10 @@ import sys
 
 ROM_EXTENSIONS = {".z64", ".v64", ".n64"}
 PACK_NAME = re.compile(r"[A-Z0-9]{4}-[0-9A-F]{2}-[0-9A-F]{16}\.datel")
-CODE = re.compile(rb"([0-9a-fA-F]{8})[ \t]+([0-9a-fA-F]{4})(?:[ \t\r\f\v]+(.*))?")
+# The console's %x fields accept unpadded hexadecimal numbers and C whitespace.
+# Require unsigned, whitespace-separated fields and check numeric limits below.
+CODE = re.compile(rb"((?:0[xX])?[0-9a-fA-F]+)[ \t\r\f\v]+"
+                  rb"((?:0[xX])?[0-9a-fA-F]+)(?:[ \t\r\f\v]+(.*))?")
 MAX_BYTES = 128 * 1024
 MAX_CODES = 64
 
@@ -52,12 +55,14 @@ def read_codes(path):
         if not line or line.startswith((b"#", b";", b"//")):
             continue
         match = CODE.fullmatch(line)
-        if not match or not (int(match[1], 16) or int(match[2], 16)):
-            raise ValueError(f"line {number}: expected nonzero address/value pair in 8+4 hex format")
+        if not match:
+            raise ValueError(f"line {number}: expected hexadecimal address and value")
+        address, value = int(match[1], 16), int(match[2], 16)
+        if address > 0xFFFFFFFF or value > 0xFFFF or not (address or value):
+            raise ValueError(f"line {number}: expected nonzero pair within 32-bit address and 16-bit value limits")
         if match[3] and len(match[3]) > 31:
             print(f"WARNING {path}:{number}: description will be truncated", file=sys.stderr)
-        entries.append((int(match[1], 16), int(match[2], 16),
-                        not disabled, (match[3] or b"").lstrip()))
+        entries.append((address, value, not disabled, (match[3] or b"").lstrip()))
         if len(entries) > MAX_CODES:
             raise ValueError("more than 64 codes")
     return data, entries
