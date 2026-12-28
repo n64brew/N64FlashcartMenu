@@ -26,12 +26,12 @@ static void draw_integrity(void) {
     if (integrity_status != ROM_INTEGRITY_RUNNING) {
         if (integrity_status == ROM_INTEGRITY_MATCH || integrity_status == ROM_INTEGRITY_UNKNOWN) {
             ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_CENTER,
-                "ROM integrity check\n\n%s\nCRC32: %08" PRIX32 "\nCRC32 and SHA-1 checked\n\n%s\n%s",
+                "Last ROM scan\n\n%s\nCRC32: %08" PRIX32 "\nCRC32 and SHA-1 checked\nRecheck after file changes\n%s\n%s",
                 result, rom_integrity_crc32(), rom_integrity_database_source(),
                 rom_integrity_database_version());
         } else {
             ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_CENTER,
-                "ROM integrity check\n\n%s", result);
+                "Last ROM scan\n\n%s", result);
         }
     }
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP,

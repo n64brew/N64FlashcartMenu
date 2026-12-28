@@ -49,7 +49,7 @@ Verification streams the entire file, normalizes the byte order from its header 
 - **No reference match**: No exact match was found. This is not proof of damage; the file may be modified, homebrew, an unlisted revision, or have different padding.
 - **Unsupported ROM format / Unable to read ROM**: The file could not be verified.
 
-The embedded database works offline. Physical hardware verification times depend on ROM size, CPU and SD card performance.
+The result describes the data read during the last scan, not a live guarantee of the current file. Do not modify the ROM (including via USB) during verification. If it is replaced or changed afterward, press `B` and verify it again with `A`. The embedded database works offline. Physical hardware verification times depend on ROM size, CPU and SD card performance.
 
 ### Updating the ROM checksum reference database
 

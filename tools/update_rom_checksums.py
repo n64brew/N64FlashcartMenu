@@ -11,20 +11,39 @@ DEFAULT_OUTPUT = Path(__file__).resolve().parents[1] / "src/menu/rom_checksums.i
 
 
 def read_cmp(text):
-    lexer = shlex.shlex(text, posix=True, punctuation_chars="()")
-    lexer.whitespace_split = True
-    lexer.commenters = "#"
-    tokens = iter(lexer)
+    # shlex groups consecutive punctuation and loses whether a parenthesis
+    # was quoted. Scan individual delimiters, then let shlex decode words.
+    pattern = re.compile(
+        r'''[ \t\r\n]+|#[^\n]*|(?P<paren>[()])|'''
+        r'''(?P<word>(?:[^ \t\r\n()#'"\\]|\\[\s\S]|"(?:[^"\\]|\\[\s\S])*"|'[^']*')+)'''
+    )
+    opening, closing = object(), object()
+
+    def tokenize():
+        offset = 0
+        while offset < len(text):
+            match = pattern.match(text, offset)
+            if match is None:
+                raise ValueError("Invalid DAT token")
+            offset = match.end()
+            if match.group("paren"):
+                yield opening if match.group("paren") == "(" else closing
+            elif match.group("word"):
+                yield shlex.split(match.group("word"), comments=False)[0]
+
+    tokens = tokenize()
 
     def block():
         fields, children = {}, []
         for key in tokens:
-            if key == ")":
+            if key is closing:
                 return fields, children
+            if key is opening:
+                raise ValueError("Unexpected DAT block")
             value = next(tokens, None)
-            if value == "(":
+            if value is opening:
                 children.append((key, *block()))
-            elif value is None or value == ")":
+            elif value is None or value is closing:
                 raise ValueError("Incomplete DAT field")
             else:
                 fields[key] = value
@@ -32,7 +51,7 @@ def read_cmp(text):
 
     header, games = None, []
     for kind in tokens:
-        if next(tokens, None) != "(":
+        if kind is opening or kind is closing or next(tokens, None) is not opening:
             raise ValueError("Expected DAT block")
         fields, children = block()
         if kind == "clrmamepro":
@@ -70,7 +89,8 @@ def generate(raw):
     for rom in roms:
         if not rom.get("name", "").lower().endswith(".z64"):
             continue
-        if rom.get("status", "").lower() in ("baddump", "nodump", "bad", "missing"):
+        if any(marker in ("baddump", "nodump", "bad", "missing")
+               for field in ("status", "flags") for marker in rom.get(field, "").lower().split()):
             continue
         if (not re.fullmatch(r"[0-9a-fA-F]{8}", rom.get("crc", ""))
                 or not re.fullmatch(r"[0-9a-fA-F]{40}", rom.get("sha1", ""))
@@ -112,7 +132,8 @@ def main():
             if args.output.read_text(encoding="utf-8") != result:
                 parser.error("Generated database differs")
         else:
-            args.output.write_text(result, encoding="utf-8", newline="\n")
+            with args.output.open("w", encoding="utf-8", newline="\n") as handle:
+                handle.write(result)
     except (OSError, ValueError, ET.ParseError) as exc:
         parser.error(str(exc))
 
