@@ -453,6 +453,18 @@ static void set_save_type (menu_t *menu, void *arg) {
     menu->browser.reload = true;
 }
 
+static void open_save_picker (menu_t *menu, void *arg) {
+    (void)arg;
+
+    if (rom_info_get_save_type(&menu->load.rom_info) == SAVE_TYPE_NONE) {
+        menu_show_error(menu, "This ROM doesn't use a save file");
+        menu->browser.reload = true;
+        return;
+    }
+
+    menu->next_mode = MENU_MODE_SAVE_PICKER;
+}
+
 static void set_tv_type (menu_t *menu, void *arg) {
     rom_tv_type_t tv_type = (rom_tv_type_t) (arg);
     rom_err_t err = rom_config_override_tv_type(menu->load.rom_path, &menu->load.rom_info, tv_type);
@@ -729,6 +741,7 @@ static component_context_menu_t set_clear_rdram_options_menu = {
 static component_context_menu_t options_context_menu = { .list = {
     { .text = "Set CIC Type", .submenu = &set_cic_type_context_menu },
     { .text = "Set Save Type", .submenu = &set_save_type_context_menu },
+    { .text = "Select Save File", .action = open_save_picker },
     { .text = "Set TV Type", .submenu = &set_tv_type_context_menu },
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     { .text = "Set ROM to autoload", .action = set_autoload_type },
@@ -1480,9 +1493,9 @@ void view_load_rom_display (menu_t *menu, surface_t *display) {
 
     if (menu->next_mode != MENU_MODE_LOAD_ROM && menu->next_mode != MENU_MODE_DATEL_CODE_EDITOR) {
         // Preserve history/favorite context across a round-trip to the full description
-        // view, so view_load_rom_init() reloads the same ROM entry when we return,
-        // rather than falling back to whatever is currently selected in the browser.
-        if (menu->next_mode != MENU_MODE_TEXT_VIEWER) {
+        // or save picker view, so view_load_rom_init() reloads the same ROM entry when we
+        // return, rather than falling back to whatever is currently selected in the browser.
+        if (menu->next_mode != MENU_MODE_TEXT_VIEWER && menu->next_mode != MENU_MODE_SAVE_PICKER) {
             menu->load.load_history_id = -1;
             menu->load.load_favorite_id = -1;
         }

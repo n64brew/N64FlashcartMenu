@@ -95,6 +95,17 @@ bool file_fill(char *path, uint8_t value);
 bool filesystem_capacity(uint64_t *total_bytes, uint64_t *free_bytes);
 
 /**
+ * @brief Copy a file.
+ *
+ * Copies the contents of one file to another, replacing the destination if it exists.
+ *
+ * @param src The path of the file to copy.
+ * @param dst The path of the file to create.
+ * @return true if an error occurred, false otherwise.
+ */
+bool file_copy(char *src, char *dst);
+
+/**
  * @brief Check if a file has one of the specified extensions.
  *
  * Checks if the file at the given path has one of the specified extensions.

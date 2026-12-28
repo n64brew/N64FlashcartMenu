@@ -40,10 +40,10 @@ Files are made available:
 ## Release Notes 202x-vNext
 
 - **New Features**
-	- None.
+	- Added "Select Save File" to ROM options. It copies a save from the same folder, backs up the current save and warns about unexpected file sizes.
 
 - **Bug Fixes**
-	- None.
+	- Returning from the save picker keeps the ROM selected in Favorites or History.
 
 - **Documentation**
 	- None.

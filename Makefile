@@ -100,6 +100,7 @@ SRCS = \
 	menu/views/load_emulator.c \
 	menu/views/load_rom.c \
 	menu/views/load_rom_patch.c \
+	menu/views/save_picker.c \
 	menu/views/music_player.c \
 	menu/views/startup.c \
 	menu/views/system_info.c \

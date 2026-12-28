@@ -335,6 +335,21 @@ void view_history_init(menu_t *menu);
 void view_history_display(menu_t *menu, surface_t *display);
 
 /**
+ * @brief Initialize the save file picker view.
+ *
+ * @param menu Pointer to the menu structure.
+ */
+void view_save_picker_init(menu_t *menu);
+
+/**
+ * @brief Display the save file picker view.
+ *
+ * @param menu Pointer to the menu structure.
+ * @param display Pointer to the display surface.
+ */
+void view_save_picker_display(menu_t *menu, surface_t *display);
+
+/**
  * @brief Initialize the cheats editor view.
  *
  * @param menu Pointer to the menu structure.

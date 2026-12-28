@@ -39,6 +39,14 @@ Games that have been programmed to include an internal save system might use var
 
 For more detailed information regarding the various saving methods, please visit [micro-64.com's game save database](http://micro-64.com/database/gamesave.shtml)
 
+#### Select save file
+Open **Select Save File** in ROM options to use a save from another copy of the game. The picker lists up to 256 save files in the folder this ROM uses.
+
+When you confirm, the menu first backs up any existing save as `<name> (backup N).sav`. It then copies the selected file to the ROM's usual save path, leaving the source file unchanged. To restore a backup, select it in the picker.
+
+> [!WARNING]
+> The menu warns when a file differs from the expected size for a known save type. A matching size does not guarantee compatibility.
+
 #### TV Region type
 All ROMs are generally programmed to work with a single type of television output setting, whether it's NTSC, PAL or MPAL or their multiple variants.
 

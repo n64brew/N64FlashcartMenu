@@ -161,6 +161,49 @@ bool file_fill(char *path, uint8_t value) {
 }
 
 /**
+ * @brief Copy a file.
+ *
+ * @param src The path of the file to copy.
+ * @param dst The path of the file to create.
+ * @return true if an error occurred, false otherwise.
+ */
+bool file_copy(char *src, char *dst) {
+    uint8_t buffer[FS_SECTOR_SIZE * 8];
+    bool error = false;
+    size_t bytes_read;
+
+    FILE *in = fopen(src, "rb");
+    if (in == NULL) {
+        return true;
+    }
+
+    FILE *out = fopen(dst, "wb");
+    if (out == NULL) {
+        fclose(in);
+        return true;
+    }
+
+    while ((bytes_read = fread(buffer, 1, sizeof(buffer), in)) > 0) {
+        if (fwrite(buffer, 1, bytes_read, out) != bytes_read) {
+            error = true;
+            break;
+        }
+    }
+
+    if (ferror(in)) {
+        error = true;
+    }
+
+    fclose(in);
+
+    if (fclose(out)) {
+        error = true;
+    }
+
+    return error;
+}
+
+/**
  * @brief Check if a file has one of the specified extensions.
  *
  * Checks if the file at the given path has one of the specified extensions.
