@@ -392,9 +392,9 @@ static bool cheat_filename_fits(const char *path, size_t suffix_length) {
     return units <= FF_MAX_LFN;
 }
 
-/* Keep the conventional .datel.bak/.datel.tmp names where possible.
- * At the FatFs limit, replace .datel with .d.bak/.d.tmp instead.
- * The stem remains intact and both paths use the same deterministic rule. */
+/* Append .bak/.tmp where possible. At the FatFs limit, replace .datel
+ * with .d.bak/.d.tmp or .cht with .cbk/.ctm. Keep the complete stem and
+ * use distinct sidecars for each supported cheat file extension. */
 static char *cheat_sidecar_path(const char *path, const char *suffix) {
     if (!cheat_filename_fits(path, 0)) {
         return NULL;
@@ -402,10 +402,23 @@ static char *cheat_sidecar_path(const char *path, const char *suffix) {
     size_t prefix_length = strlen(path);
     if (!cheat_filename_fits(path, strlen(suffix))) {
         const char *extension = strrchr(cheat_filename(path), '.');
-        if (!extension || strcasecmp(extension, ".datel") != 0) {
+        if (!extension) {
             return NULL;
         }
-        prefix_length = (size_t)(extension - path) + 2; // retain ".d"
+        if (strcasecmp(extension, ".datel") == 0) {
+            prefix_length = (size_t)(extension - path) + 2; // retain ".d"
+        } else if (strcasecmp(extension, ".cht") == 0) {
+            prefix_length = (size_t)(extension - path);
+            if (strcmp(suffix, ".bak") == 0) {
+                suffix = ".cbk";
+            } else if (strcmp(suffix, ".tmp") == 0) {
+                suffix = ".ctm";
+            } else {
+                return NULL;
+            }
+        } else {
+            return NULL;
+        }
     }
     size_t suffix_length = strlen(suffix);
     char *sidecar = malloc(prefix_length + suffix_length + 1);

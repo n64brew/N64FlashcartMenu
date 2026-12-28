@@ -62,6 +62,76 @@ static void expect_code(uint32_t address) {
     assert(get_cheat_codes()[0].enabled == (address != 0));
 }
 
+// Exercise the append/replace boundary and all valid long CHT lengths.
+static void test_long_cht_paths(path_t *games) {
+    for (size_t length = FF_MAX_LFN - 4; length <= FF_MAX_LFN; length++) {
+        bool shortened = length > FF_MAX_LFN - 4;
+        char name[FF_MAX_LFN + 1];
+        memset(name, 'C', length - 4);
+        memcpy(name + length - 4, length == FF_MAX_LFN ? ".CHT" : ".cht", 5);
+        path_t *file = path_clone_push(games, name);
+
+        char expected[FF_MAX_LFN + 1];
+        size_t prefix = shortened ? length - 4 : length;
+        memcpy(expected, name, prefix);
+        memcpy(expected + prefix, shortened ? ".cbk" : ".bak", 5);
+        path_t *backup = path_clone_push(games, expected);
+        memcpy(expected + prefix, shortened ? ".ctm" : ".tmp", 5);
+        path_t *temporary = path_clone_push(games, expected);
+        char *actual = cheat_sidecar_path(path_get(file), ".bak");
+        assert(actual && strcmp(actual, path_get(backup)) == 0);
+        free(actual);
+        actual = cheat_sidecar_path(path_get(file), ".tmp");
+        assert(actual && strcmp(actual, path_get(temporary)) == 0);
+        free(actual);
+
+        const char *original = "80000002 0002 Local\n";
+        const char *disabled = ": 80000002 0002 Local\n";
+        write_fixture(file, original);
+        assert(load_cheats_from_file(path_get(file)));
+        get_cheat_codes()[0].enabled = false;
+        fail_close = true;
+        assert(!save_cheats_to_file(path_get(file)));
+        expect_file_contents(path_get(file), original);
+        assert(save_cheats_to_file(path_get(file)));
+        expect_file_contents(path_get(file), disabled);
+        assert(access(path_get(backup), F_OK) != 0);
+        assert(access(path_get(temporary), F_OK) != 0);
+
+        get_cheat_codes()[0].enabled = true;
+        write_fixture(backup, "existing backup");
+        assert(!save_cheats_to_file(path_get(file)));
+        expect_file_contents(path_get(backup), "existing backup");
+        expect_file_contents(path_get(file), disabled);
+        assert(unlink(path_get(backup)) == 0);
+        write_fixture(temporary, "existing temporary");
+        assert(!save_cheats_to_file(path_get(file)));
+        expect_file_contents(path_get(temporary), "existing temporary");
+        expect_file_contents(path_get(file), disabled);
+        assert(unlink(path_get(temporary)) == 0);
+
+        // Failed publication and rollback retain the original for manual recovery.
+        rename_calls = 0;
+        fail_rename_at = 2;
+        fail_restore_at = 3;
+        assert(!save_cheats_to_file(path_get(file)));
+        fail_rename_at = fail_restore_at = 0;
+        expect_file_contents(path_get(backup), disabled);
+        assert(access(path_get(file), F_OK) != 0);
+        assert(access(path_get(temporary), F_OK) != 0);
+        assert(!save_cheats_to_file(path_get(file)));
+        expect_file_contents(path_get(backup), disabled);
+        assert(f_rename(path_get(backup), path_get(file)) == FR_OK);
+        assert(load_cheats_from_file(path_get(file)));
+        assert(!get_cheat_codes()[0].enabled);
+        assert(unlink(path_get(file)) == 0);
+
+        path_free(temporary);
+        path_free(backup);
+        path_free(file);
+    }
+}
+
 int main(void) {
     char root[] = "/tmp/n64-cheat-pack-XXXXXX";
     assert(mkdtemp(root));
@@ -148,6 +218,7 @@ int main(void) {
     path_free(long_backup);
     path_free(long_local);
     path_free(long_rom);
+    test_long_cht_paths(games);
     assert(load_cheats_for_rom_path(rom, root, &info));
     assert(!cheats_loaded_for_rom_path(second, &info));
     assert(load_cheats_for_rom_path(second, root, &info));

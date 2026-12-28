@@ -37,9 +37,9 @@ When within the ROM info screen, Press `R` and load the `Datel Code Editor`. Adj
 ![MM Datel Code Editor](./images/datel-code-editor-NZSE.png "MM Datel Code Editor")  
 
 > [!WARNING]
-> Any changes made in the code editor are totally volatile (i.e. not saved when returning to the current screen). Press `L|Z` to save them.
+> Changes applied to a ROM with `A` remain in memory only. Press `L` or `Z` and confirm to save them to storage.
 
-Cheat files can also be opened directly from the file browser: selecting one opens it in the Datel Code Editor for viewing/editing. In this standalone mode, `A` saves directly to the file instead of applying it to a ROM, and `B` returns to the browser.
+Cheat files can also be opened directly from the file browser: selecting one opens it in the Datel Code Editor for viewing/editing. In this standalone mode, `A` or `L|Z` prompts to save the opened file instead of applying cheats to a ROM, and `B` returns to the browser.
 
 
 #### Datel Cheat Files
@@ -63,7 +63,7 @@ For example, a hypothetical ROM with game code `NABE`, revision `00`, CRC1 `1234
 
 **Lookup order:**
 
-1. A sibling `.datel` file next to the selected ROM (the existing behavior).
+1. A sibling file with the same basename as the selected ROM and its extension replaced with `.datel` (for example, `game.z64` uses `game.datel`). Unrelated `.datel` files in the directory are not loaded.
 2. An exact header-identified file in `menu/cheats/`, if the sibling is absent.
 3. No cheats if neither exists.
 
@@ -71,7 +71,7 @@ An empty sibling file intentionally suppresses shared cheats. A malformed or unr
 
 The ROM info screen shows the source (Shared, Local or None), the enabled/available code count and the per-ROM On/Off setting, even before cheats are enabled, when an Expansion Pak is installed. A failed lookup is displayed as a load error. The editor also shows its current source and enabled/available count.
 
-Editing or saving cheats from the ROM info screen creates or updates the sibling file, not the shared pack. To edit a shared pack file itself, open it explicitly from the browser. Existing per-ROM cheat enable settings, launch confirmation and Expansion Pak requirements are unchanged. On builds supporting startup autoload, only ROM-local cheat files are applied during unattended startup. Shared packs require a manual launch confirmation; to use a shared list for autoload, explicitly copy it to a ROM-local override.
+In the ROM-associated editor, `A` (Apply to ROM) applies the current list in memory only. Saving with `L|Z` and confirming, or confirming Copy to local override from the `R` options menu, writes the sibling file, not the shared pack. To edit a shared pack file itself, open it explicitly from the browser. Existing per-ROM cheat enable settings, launch confirmation and Expansion Pak requirements are unchanged. On builds supporting startup autoload, only ROM-local cheat files are applied during unattended startup. Shared packs require a manual launch confirmation; to use a shared list for autoload, explicitly copy it to a ROM-local override.
 
 In the editor, press `R` for additional options:
 
@@ -79,7 +79,7 @@ In the editor, press `R` for additional options:
 - **Copy to local override**: copy the current shared list, including any in-memory edits and disabled codes, into a sibling file. Refuses to replace an existing local file.
 - **Export to shared pack**: write the current list to a new exact-header-identified file in `menu/cheats/` (creating the directories if needed). Refuses to replace an existing pack file. This does not remove an existing local override or change which source is active.
 
-Saves are staged in a temporary file before replacing the destination. If a storage error interrupts replacement and the menu cannot restore the original file, the original is retained with a `.bak` suffix for manual recovery. If the original cheat file is missing while its backup still exists, the ROM info screen displays `Recover .bak` and does not load a different list. Inspect and recover any leftover `.bak` or `.tmp` files before retrying a save; the menu will not overwrite them. Normally these files are named `<name>.datel.bak` and `<name>.datel.tmp`. For filenames too long to append the suffix, the editor instead uses `<name>.d.bak` and `<name>.d.tmp`. To recover a backup, rename it back to the original `.datel` filename after verifying its contents.
+Saves are staged in a temporary file before replacing the destination. If a storage error interrupts replacement and the menu cannot restore the original file, the original is retained as a backup file for manual recovery. If the original cheat file is missing while its backup still exists, the ROM info screen displays `Recover .bak` and does not load a different list. Inspect and recover any leftover backup or temporary files before retrying a save; the menu will not overwrite them. Normally these files are named `<name>.datel.bak` and `<name>.datel.tmp` (or `<name>.cht.bak` and `<name>.cht.tmp` for standalone CHT files). For filenames too long to append the suffix, the editor instead uses `<name>.d.bak` and `<name>.d.tmp` for DATEL files, or `<name>.cbk` and `<name>.ctm` for CHT files. To recover a backup, verify its contents and rename it back to the original `.datel` or `.cht` filename without overwriting an existing file.
 
 Standalone editing supports reload but not ROM-specific copying or exporting. The copy and export operations serialize codes and their descriptions, not original comment lines.
 
@@ -143,7 +143,7 @@ D0071337 0020 Press L Button  For Moon Jump
 
 ### Desktop cheat pack utility
 
-The standard-library Python 3 utility in `tools/cheat_pack.py` helps pack authors derive filenames, validate pack files and migrate existing ROM-local cheats. It reads only the header of each matching ROM and supports all three common N64 byte orders.
+The utility (Python 3.9 or later, standard library only) in `tools/cheat_pack.py` helps pack authors derive filenames, validate pack files and migrate existing ROM-local cheats. It reads only the header of each matching ROM and supports all three common N64 byte orders.
 
 ```sh
 python3 tools/cheat_pack.py name /path/to/game.z64

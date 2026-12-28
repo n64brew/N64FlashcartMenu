@@ -175,9 +175,16 @@ class CheatPackTests(unittest.TestCase):
         for bad in (CODES * 33, b"invalid\n", b"\0", b" " * (128 * 1024 + 1)):
             path.write_bytes(bad)
             self.run_tool("validate", self.output, success=False)
-        path.write_bytes(CODES)
-        (self.output / NAME.lower()).write_bytes(CODES)
-        self.run_tool("validate", self.output, success=False)
+
+    def test_casefold_duplicate(self):
+        self.output.mkdir()
+        (self.output / NAME).write_bytes(CODES)
+        duplicate = self.output / NAME.lower()
+        if duplicate.exists():
+            self.skipTest("case-insensitive volume cannot contain both filenames")
+        duplicate.write_bytes(CODES)
+        self.assertIn("duplicate case-insensitive pack identity",
+                      self.run_tool("validate", self.output, success=False))
 
     def test_ambiguous_siblings(self):
         self.rom("a").with_suffix(".datel").write_bytes(CODES)
