@@ -34,3 +34,7 @@ files with synthetic ROM header identities. Run
 Coverage includes ROM renames/moves, exact header matching, local override
 precedence (including empty and malformed files), lookup errors, cache
 invalidation, and saving local edits without modifying the shared pack.
+
+### Shared cheat pack utility
+
+Run `python3 -m unittest discover -s tests -p test_cheat_pack.py` (or `make -f tests/Makefile test-cheat-pack-tool`) to exercise filename generation across ROM byte orders, migration, validation, duplicate detection and non-destructive conflict handling.

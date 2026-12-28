@@ -1,5 +1,7 @@
 #include <ctype.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include "datel_codes.h"
@@ -29,6 +31,7 @@ static path_t *cheats_synced_rom_path = NULL;
 static char cheats_synced_game_code[4];
 static uint8_t cheats_synced_version;
 static int64_t cheats_synced_check_code;
+static cheat_source_t cheat_source;
 
 #define CHEAT_PACK_DIRECTORY "menu/cheats"
 
@@ -43,7 +46,7 @@ static int64_t cheats_synced_check_code;
 size_t generate_enabled_cheats_array(cheat_file_code_t *cheats_in, uint32_t *cheats_out) {
     size_t count = 0;
     for (int i = 0; i < MAX_CHEAT_CODES; ++i) {
-        if (cheats_in[i].enabled) {
+        if (cheats_in[i].enabled && (cheats_in[i].address || cheats_in[i].value)) {
             cheats_out[count++] = cheats_in[i].address;
             cheats_out[count++] = (uint32_t)cheats_in[i].value;
         }
@@ -189,12 +192,12 @@ cheat_file_load_err_t open_cheat_file(char *path) {
     }
     cheat_file_text->contents[cheat_file_text->length] = '\0';
 
-    if (fclose(cheat_file_text->f)) {
+    int close_result = fclose(cheat_file_text->f);
+    cheat_file_text->f = NULL;
+    if (close_result) {
         deinit_cheat_file();
         return CHEAT_FILE_LOAD_ERR_FILE_CLOSE_FAIL;
     }
-    cheat_file_text->f = NULL;
-
     return CHEAT_FILE_LOAD_OK;
 }
 
@@ -366,16 +369,19 @@ bool load_cheats_for_rom_path(path_t *rom_path, const char *storage_prefix, cons
     invalidate_cheats_sync();
     set_cheat_codes(NULL);
     if (!rom_path || !storage_prefix || !rom_info) {
+        cheat_source = CHEAT_SOURCE_ERROR;
         return false;
     }
 
     path_t *cheat_path = path_clone(rom_path);
     path_ext_replace(cheat_path, "datel");
     cheat_path_status_t status = cheat_path_status(cheat_path);
+    cheat_source_t source = CHEAT_SOURCE_LOCAL;
 
     if (status == CHEAT_PATH_MISSING) {
         path_free(cheat_path);
         cheat_path = shared_cheat_path(storage_prefix, rom_info);
+        source = CHEAT_SOURCE_SHARED;
         status = cheat_path ? cheat_path_status(cheat_path) : CHEAT_PATH_MISSING;
     }
 
@@ -383,10 +389,13 @@ bool load_cheats_for_rom_path(path_t *rom_path, const char *storage_prefix, cons
     if (status == CHEAT_PATH_FOUND) {
         debugf("Cheats: Loading cheats from %s.\n", path_get(cheat_path));
         loaded = load_cheats_from_file(path_get(cheat_path));
+        cheat_source = loaded ? source : CHEAT_SOURCE_ERROR;
     } else if (status == CHEAT_PATH_MISSING) {
         debugf("Cheats: No cheat file found, clearing cheat list.\n");
         loaded = true;
+        cheat_source = CHEAT_SOURCE_NONE;
     } else {
+        cheat_source = CHEAT_SOURCE_ERROR;
         debugf("Cheats: Failed to check cheat file path.\n");
     }
     path_free(cheat_path);
@@ -412,45 +421,113 @@ bool cheats_loaded_for_rom_path(path_t *rom_path, const rom_info_t *rom_info) {
 void invalidate_cheats_sync(void) {
     path_free(cheats_synced_rom_path);
     cheats_synced_rom_path = NULL;
+    cheat_source = CHEAT_SOURCE_NONE;
 }
 
-bool save_cheats_to_file(char *path) {
-
-    FILE *f = fopen(path, "w");
-    if (!f) {
-        debugf("Cheat Editor: Failed to open file for writing: %s\n", path);
-        return false;
-    }
-
-    bool write_failed = false;
+cheat_summary_t cheats_get_summary(void) {
+    cheat_summary_t summary = {.source = cheat_source};
     for (int i = 0; i < MAX_CHEAT_CODES; ++i) {
-        cheat_file_code_t *code = &cheat_codes[i];
-        if (code->address != 0) { //code->enabled &&
-            if (!code->enabled) {
-                fprintf(f, ": ");
-            } 
-            if (code->description[0] != '\0') {
-                if (fprintf(f, "%08lX %04X %s\n", (unsigned long)code->address, code->value, code->description) < 0) {
-                    write_failed = true;
-                }
-            } else {
-                if (fprintf(f, "%08lX %04X\n", (unsigned long)code->address, code->value) < 0) {
-                    write_failed = true;
-                }
+        if (cheat_codes[i].address || cheat_codes[i].value) {
+            summary.available++;
+            if (cheat_codes[i].enabled) {
+                summary.enabled++;
             }
         }
     }
-    
+    return summary;
+}
 
-    if (fclose(f) != 0) {
-        debugf("Cheat Editor: Failed to close file: %s\n", path);
+const char *cheats_source_name(cheat_source_t source) {
+    switch (source) {
+        case CHEAT_SOURCE_LOCAL: return "Local override";
+        case CHEAT_SOURCE_SHARED: return "Shared pack";
+        case CHEAT_SOURCE_ERROR: return "Load error";
+        default: return "No file";
+    }
+}
+
+static bool write_cheats(FILE *f) {
+    bool ok = true;
+    for (int i = 0; i < MAX_CHEAT_CODES && ok; ++i) {
+        const cheat_file_code_t *code = &cheat_codes[i];
+        if (code->address != 0 || code->value != 0) {
+            if (!code->enabled && fputs(": ", f) == EOF) {
+                ok = false;
+                break;
+            }
+            if (code->description[0]) {
+                ok = fprintf(f, "%08lX %04X %s\n", (unsigned long)code->address,
+                    (unsigned int)code->value, code->description) >= 0;
+            } else {
+                ok = fprintf(f, "%08lX %04X\n", (unsigned long)code->address,
+                    (unsigned int)code->value) >= 0;
+            }
+        }
+    }
+    return fclose(f) == 0 && ok;
+}
+
+bool save_cheats_to_file(char *path) {
+    FILE *f = fopen(path, "w");
+    return f && write_cheats(f);
+}
+
+/* O_EXCL is mapped to FA_CREATE_NEW by the RDK FAT backend. No check-then-
+ * truncate fallback: an existing file must remain untouched. */
+static bool create_cheats_file(char *path) {
+    int fd = open(path, O_CREAT | O_EXCL | O_WRONLY, 0666);
+    if (fd < 0) {
         return false;
     }
-    if (write_failed) {
-        debugf("Cheat Editor: Failed to write file: %s\n", path);
+    FILE *file = fdopen(fd, "w");
+    if (!file) {
+        close(fd);
+        unlink(path);
         return false;
     }
-    debugf("Cheat Editor: Cheats saved to %s.\n", path);
+    if (!write_cheats(file)) {
+        unlink(path);
+        return false;
+    }
     return true;
+}
 
+bool save_cheats_local(path_t *rom_path, bool create_only) {
+    if (!rom_path) {
+        return false;
+    }
+    path_t *path = path_clone(rom_path);
+    path_ext_replace(path, "datel");
+    bool saved = create_only ? create_cheats_file(path_get(path)) : save_cheats_to_file(path_get(path));
+    path_free(path);
+    if (saved) {
+        cheat_source = CHEAT_SOURCE_LOCAL;
+    }
+    return saved;
+}
+
+static bool ensure_directory(path_t *path) {
+    struct stat st;
+    if (mkdir(path_get(path), 0777) == 0) {
+        return true;
+    }
+    return errno == EEXIST && stat(path_get(path), &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+bool export_cheats_to_pack(const char *storage_prefix, const rom_info_t *rom_info) {
+    if (!storage_prefix || !rom_info) {
+        return false;
+    }
+    path_t *file = shared_cheat_path(storage_prefix, rom_info);
+    if (!file) {
+        return false;
+    }
+    path_t *directory = path_init(storage_prefix, "menu");
+    bool ok = ensure_directory(directory);
+    path_push(directory, "cheats");
+    ok = ok && ensure_directory(directory) && create_cheats_file(path_get(file));
+    path_free(directory);
+    path_free(file);
+    // Exporting creates a new pack, but does not change the current source.
+    return ok;
 }

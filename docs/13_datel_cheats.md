@@ -69,7 +69,17 @@ For example, a hypothetical ROM with game code `NABE`, revision `00`, CRC1 `1234
 
 An empty sibling file intentionally suppresses shared cheats. A malformed or unreadable file is not silently replaced by a lower-priority list. There is no regionless, revisionless or title-based fallback. ROMs without a usable header identity can still use sibling files. Header checksums are not a guarantee that a ROM hack or patch has unchanged game code; verify codes against the actual ROM.
 
-Editing or saving cheats from the ROM info screen retains the existing behavior: saves create or update the sibling file, not the shared pack. To edit a shared pack file itself, open it explicitly from the browser. Existing per-ROM cheat enable settings, launch confirmation and Expansion Pak requirements are unchanged.
+The ROM info screen shows the source (Shared, Local or None), the enabled/available code count and the per-ROM On/Off setting, even before cheats are enabled, when an Expansion Pak is installed. A failed lookup is displayed as a load error. The editor also shows its current source and enabled/available count.
+
+Editing or saving cheats from the ROM info screen creates or updates the sibling file, not the shared pack. To edit a shared pack file itself, open it explicitly from the browser. Existing per-ROM cheat enable settings, launch confirmation and Expansion Pak requirements are unchanged.
+
+In the editor, press `R` for additional options:
+
+- **Reload from storage**: confirm to discard unsaved edits and load the current file using the usual lookup order. A failed ROM-associated reload clears the active list rather than applying stale codes.
+- **Copy to local override**: copy the current shared list, including any in-memory edits and disabled codes, into a sibling file. Refuses to replace an existing local file.
+- **Export to shared pack**: write the current list to a new exact-header-identified file in `menu/cheats/` (creating the directories if needed). Refuses to replace an existing pack file. This does not remove an existing local override or change which source is active.
+
+Standalone editing supports reload but not ROM-specific copying or exporting. The copy and export operations serialize codes and their descriptions, not original comment lines.
 
 The files use the following content format (as aligned to text files made popular by the ED64):
 (one cheat per line).
@@ -129,6 +139,21 @@ D0071337 0020 Press L Button  For Moon Jump
 8110E020 0707 Infinite Star Power
 ```
 
+### Desktop cheat pack utility
+
+The standard-library Python 3 utility in `tools/cheat_pack.py` helps pack authors derive filenames, validate pack files and migrate existing ROM-local cheats. It reads only the header of each matching ROM and supports all three common N64 byte orders.
+
+```sh
+python3 tools/cheat_pack.py name /path/to/game.z64
+python3 tools/cheat_pack.py validate /path/to/menu/cheats
+python3 tools/cheat_pack.py build /path/to/roms /path/to/output --dry-run
+python3 tools/cheat_pack.py build /path/to/roms /path/to/output
+```
+
+The output directory must be outside the source ROM directory. The build command searches recursively for sibling `.datel` files, reports unmatched files, deduplicates identical lists with the same header identity, and rejects conflicting lists or ambiguous sibling ROM identities. It preserves source files byte-for-byte and never overwrites an existing destination. A dry run reports the plan without creating files. Copy the output files to `menu/cheats/` on the SD card.
+
+Validation checks canonical filenames, usable checksums, eight/four-digit hexadecimal syntax, the 128 KiB file limit and 64-code limit. Long descriptions are reported as warnings (the editor stores at most 31 bytes). Validation is structural only; it does not guarantee that codes are safe or compatible with a specific ROM.
+
 ### Current community reported issues
 These issues have been reported as differences when comparing a real GS device (or proved working on an ED64):
  - Exceeding 12 cheats in Majoras Mask will cause issues (Requires better Enable Code?!).
@@ -136,3 +161,4 @@ These issues have been reported as differences when comparing a real GS device (
  - F-Zero X when using the DD expansion kit (due to unloading of cheats).
  - Xeno Crisis cheats do not work (this game was based on later versions of libDragon and is incompatible due to ipl3 clearing RDRAM).
  - AeroGauge (EUR) no damage hangs the game on impact.
+

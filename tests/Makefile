@@ -66,3 +66,10 @@ $(CHEAT_PACK_TEST): $(CHEAT_PACK_DEPS)
 $(CHEAT_PACK_SANITIZE): $(CHEAT_PACK_DEPS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) -O1 $(SANITIZE_FLAGS) tests/cheat_pack_test.c src/menu/path.c $(LDFLAGS) -o $@
+
+PYTHON ?= python3
+.PHONY: test-cheat-pack-tool
+test: test-cheat-pack-tool
+
+test-cheat-pack-tool:
+	$(PYTHON) -m unittest discover -s tests -p test_cheat_pack.py

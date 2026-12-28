@@ -100,6 +100,27 @@ bool load_cheats_for_rom_path(path_t *rom_path, const char *storage_prefix, cons
  */
 bool cheats_loaded_for_rom_path(path_t *rom_path, const rom_info_t *rom_info);
 
+typedef enum {
+    CHEAT_SOURCE_NONE,
+    CHEAT_SOURCE_LOCAL,
+    CHEAT_SOURCE_SHARED,
+    CHEAT_SOURCE_ERROR,
+} cheat_source_t;
+
+typedef struct {
+    cheat_source_t source;
+    unsigned int available, enabled;
+} cheat_summary_t;
+
+cheat_summary_t cheats_get_summary(void);
+const char *cheats_source_name(cheat_source_t source);
+
+/* Save a ROM-local override; create_only refuses to replace an existing file. */
+bool save_cheats_local(path_t *rom_path, bool create_only);
+
+/* Export a new exact-header shared pack file; never replace an existing file. */
+bool export_cheats_to_pack(const char *storage_prefix, const rom_info_t *rom_info);
+
 /**
  * @brief Invalidate the cheat sync marker, forcing the next load_cheats_for_rom_path()
  * call to reload from file rather than trusting stale state.
@@ -118,3 +139,4 @@ void invalidate_cheats_sync(void);
 bool save_cheats_to_file(char *path);
 
 #endif /* DATEL_CODES_H__ */
+
