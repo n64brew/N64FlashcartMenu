@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include "datel_codes.h"
 #include <string.h>
+#include <strings.h>
 #include <rdk.h> // only included for debugf
 #include <sys/stat.h>
 #include <fatfs/ff.h>
@@ -376,9 +377,14 @@ typedef enum {
 
 /* FatFs limits the final component in UTF-16 code units, not UTF-8 bytes.
  * Paths from the FAT directory API have valid UTF-8 names. */
-static bool cheat_filename_fits(path_t *path, size_t suffix_length) {
+static const char *cheat_filename(const char *path) {
+    const char *slash = strrchr(path, '/');
+    return slash ? slash + 1 : path;
+}
+
+static bool cheat_filename_fits(const char *path, size_t suffix_length) {
     size_t units = suffix_length;
-    for (const unsigned char *p = (const unsigned char *)path_last_get(path); *p; ++p) {
+    for (const unsigned char *p = (const unsigned char *)cheat_filename(path); *p; ++p) {
         if ((*p & 0xC0) != 0x80) {
             units += *p >= 0xF0 ? 2 : 1;
         }
@@ -386,8 +392,32 @@ static bool cheat_filename_fits(path_t *path, size_t suffix_length) {
     return units <= FF_MAX_LFN;
 }
 
-static cheat_path_status_t cheat_path_status(path_t *path) {
+/* Keep the conventional .datel.bak/.datel.tmp names where possible.
+ * At the FatFs limit, replace .datel with .d.bak/.d.tmp instead.
+ * The stem remains intact and both paths use the same deterministic rule. */
+static char *cheat_sidecar_path(const char *path, const char *suffix) {
     if (!cheat_filename_fits(path, 0)) {
+        return NULL;
+    }
+    size_t prefix_length = strlen(path);
+    if (!cheat_filename_fits(path, strlen(suffix))) {
+        const char *extension = strrchr(cheat_filename(path), '.');
+        if (!extension || strcasecmp(extension, ".datel") != 0) {
+            return NULL;
+        }
+        prefix_length = (size_t)(extension - path) + 2; // retain ".d"
+    }
+    size_t suffix_length = strlen(suffix);
+    char *sidecar = malloc(prefix_length + suffix_length + 1);
+    if (sidecar) {
+        memcpy(sidecar, path, prefix_length);
+        memcpy(sidecar + prefix_length, suffix, suffix_length + 1);
+    }
+    return sidecar;
+}
+
+static cheat_path_status_t cheat_path_status(path_t *path) {
+    if (!cheat_filename_fits(path_get(path), 0)) {
         return CHEAT_PATH_MISSING;
     }
     struct stat st;
@@ -399,21 +429,16 @@ static cheat_path_status_t cheat_path_status(path_t *path) {
     }
     // A missing destination may be the result of an interrupted replacement.
     // Never silently choose another list while its previous contents are recoverable.
-    if (!cheat_filename_fits(path, sizeof(".bak") - 1)) {
-        return CHEAT_PATH_MISSING;
-    }
-    size_t length = strlen(path_get(path)) + sizeof(".bak");
-    char *backup = malloc(length);
+    char *backup = cheat_sidecar_path(path_get(path), ".bak");
     if (!backup) {
         return CHEAT_PATH_ERROR;
     }
-    snprintf(backup, length, "%s.bak", path_get(path));
     cheat_path_status_t status;
     if (stat(backup, &st) == 0) {
         debugf("Cheats: Restore or inspect backup %s before loading\n", backup);
         status = CHEAT_PATH_RECOVERY;
     } else {
-        status = (errno == ENOENT || errno == ENAMETOOLONG) ? CHEAT_PATH_MISSING : CHEAT_PATH_ERROR;
+        status = errno == ENOENT ? CHEAT_PATH_MISSING : CHEAT_PATH_ERROR;
     }
     free(backup);
     return status;
@@ -560,17 +585,13 @@ static bool save_cheats_file(char *path, bool create_only) {
         return false;
     }
 
-    size_t length = strlen(path) + sizeof(".tmp");
-    char *temporary = malloc(length);
-    char *backup = malloc(length);
+    char *temporary = cheat_sidecar_path(path, ".tmp");
+    char *backup = cheat_sidecar_path(path, ".bak");
     if (!temporary || !backup) {
         free(temporary);
         free(backup);
         return false;
     }
-    snprintf(temporary, length, "%s.tmp", path);
-    snprintf(backup, length, "%s.bak", path);
-
     bool ok = false;
     // Refuse to overwrite recovery files or a temporary file from an earlier save.
     if (stat(backup, &st) == 0 || errno != ENOENT ||

@@ -89,14 +89,64 @@ int main(void) {
     assert(!cheats_allowed_for_boot(false));
     assert(cheats_allowed_for_boot(true));
 
-    // A valid near-limit ROM filename cannot have a representable .datel.bak.
-    char long_name[251];
-    memset(long_name, 'A', 246);
-    memcpy(long_name + 246, ".z64", 5);
+    // A valid 255-character cheat filename needs same-length staging and
+    // backup names. Both ordinary saves and interrupted-save recovery work.
+    char long_name[254];
+    memset(long_name, 'A', 249);
+    memcpy(long_name + 249, ".z64", 5);
     path_t *long_rom = path_clone_push(games, long_name);
+    path_t *long_local = path_clone(long_rom);
+    path_ext_replace(long_local, "datel");
+    path_t *long_backup = path_clone(long_local);
+    path_ext_replace(long_backup, "d.bak");
+    path_t *long_temporary = path_clone(long_local);
+    path_ext_replace(long_temporary, "d.tmp");
+    assert(strlen(path_last_get(long_local)) == FF_MAX_LFN);
     assert(load_cheats_for_rom_path(long_rom, root, &info));
     assert(cheats_get_summary().source == CHEAT_SOURCE_SHARED);
     expect_code(0x80000001);
+    assert(save_cheats_local(long_rom, true));
+    expect_file_contents(path_get(long_local), "80000001 0001 Shared\n");
+    assert(!save_cheats_local(long_rom, true));
+
+    get_cheat_codes()[0].enabled = false;
+    assert(save_cheats_to_file(path_get(long_local)));
+    const char *long_old = ": 80000001 0001 Shared\n";
+    expect_file_contents(path_get(long_local), long_old);
+    assert(access(path_get(long_backup), F_OK) != 0);
+    assert(access(path_get(long_temporary), F_OK) != 0);
+
+    get_cheat_codes()[0].enabled = true;
+    write_fixture(long_backup, "existing backup");
+    assert(!save_cheats_local(long_rom, false));
+    expect_file_contents(path_get(long_backup), "existing backup");
+    expect_file_contents(path_get(long_local), long_old);
+    assert(unlink(path_get(long_backup)) == 0);
+    write_fixture(long_temporary, "existing temporary");
+    assert(!save_cheats_local(long_rom, false));
+    expect_file_contents(path_get(long_temporary), "existing temporary");
+    expect_file_contents(path_get(long_local), long_old);
+    assert(unlink(path_get(long_temporary)) == 0);
+
+    rename_calls = 0;
+    fail_rename_at = 2;
+    fail_restore_at = 3;
+    assert(!save_cheats_local(long_rom, false));
+    fail_rename_at = fail_restore_at = 0;
+    expect_file_contents(path_get(long_backup), long_old);
+    assert(access(path_get(long_local), F_OK) != 0);
+    assert(!load_cheats_for_rom_path(long_rom, root, &info));
+    assert(cheats_get_summary().source == CHEAT_SOURCE_RECOVERY);
+    assert(!save_cheats_local(long_rom, true));
+    expect_file_contents(path_get(long_backup), long_old);
+    assert(f_rename(path_get(long_backup), path_get(long_local)) == FR_OK);
+    assert(load_cheats_for_rom_path(long_rom, root, &info));
+    assert(cheats_get_summary().source == CHEAT_SOURCE_LOCAL);
+    assert(!get_cheat_codes()[0].enabled);
+    assert(unlink(path_get(long_local)) == 0);
+    path_free(long_temporary);
+    path_free(long_backup);
+    path_free(long_local);
     path_free(long_rom);
     assert(load_cheats_for_rom_path(rom, root, &info));
     assert(!cheats_loaded_for_rom_path(second, &info));

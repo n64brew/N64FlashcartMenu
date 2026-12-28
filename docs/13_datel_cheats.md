@@ -79,14 +79,14 @@ In the editor, press `R` for additional options:
 - **Copy to local override**: copy the current shared list, including any in-memory edits and disabled codes, into a sibling file. Refuses to replace an existing local file.
 - **Export to shared pack**: write the current list to a new exact-header-identified file in `menu/cheats/` (creating the directories if needed). Refuses to replace an existing pack file. This does not remove an existing local override or change which source is active.
 
-Saves are staged in a temporary file before replacing the destination. If a storage error interrupts replacement and the menu cannot restore the original file, the original is retained with a `.bak` suffix for manual recovery. If the original cheat file is missing while its backup still exists, the ROM info screen displays `Recover .bak` and does not load a different list. Inspect and recover any leftover `.bak` or `.tmp` files before retrying a save; the menu will not overwrite them.
+Saves are staged in a temporary file before replacing the destination. If a storage error interrupts replacement and the menu cannot restore the original file, the original is retained with a `.bak` suffix for manual recovery. If the original cheat file is missing while its backup still exists, the ROM info screen displays `Recover .bak` and does not load a different list. Inspect and recover any leftover `.bak` or `.tmp` files before retrying a save; the menu will not overwrite them. Normally these files are named `<name>.datel.bak` and `<name>.datel.tmp`. For filenames too long to append the suffix, the editor instead uses `<name>.d.bak` and `<name>.d.tmp`. To recover a backup, rename it back to the original `.datel` filename after verifying its contents.
 
 Standalone editing supports reload but not ROM-specific copying or exporting. The copy and export operations serialize codes and their descriptions, not original comment lines.
 
 The files use the following content format (as aligned to text files made popular by the ED64):
 (one cheat per line).
-- An 8 character address, followed by a space, and then a 4 character value.
-- An optional description can be added after the value (with a preceding space).
+- An unsigned hexadecimal address (up to 32 bits) followed by whitespace and an unsigned hexadecimal value (up to 16 bits). Use eight-digit addresses and four-digit values for the conventional format; shorter or zero-padded fields and optional `0x` prefixes are also accepted.
+- An optional description can be added after the value (separated by whitespace).
 - A line that starts with `#` or `;` or `//` will be ignored as a comment (though will be lost if saved from the editor).
 - A line that starts with `:` (followed by a space) and then a valid cheat will be loaded, but disabled.
 - Lines using unsupported cheat syntax or more than 64 valid cheat codes are not treated as valid cheat files and will not be loaded or silently overwritten from the Datel Code Editor.
@@ -152,7 +152,13 @@ python3 tools/cheat_pack.py build /path/to/roms /path/to/output --dry-run
 python3 tools/cheat_pack.py build /path/to/roms /path/to/output
 ```
 
-The output directory must be outside the source ROM directory. The build command searches recursively for sibling `.datel` files, reports unmatched files, deduplicates equivalent parsed lists with the same header identity (ignoring line endings, comments, and hex casing while preserving code order, enable state, and descriptions), and rejects conflicting lists or ambiguous sibling ROM identities. It preserves source files byte-for-byte and never overwrites an existing destination. A dry run reports the plan without creating files. Each output file is staged and published only after writing succeeds; on POSIX systems, use an output filesystem supporting hard links (such as a local desktop drive). Filesystems without a safe no-overwrite publication operation fail rather than risk partial or overwritten packs. Copy the output files to `menu/cheats/` on the SD card.
+The output directory must be outside the source ROM directory. The build command searches recursively for sibling `.datel` files, reports unmatched files, deduplicates equivalent parsed lists with the same header identity (ignoring line endings, comments, and hex casing while preserving code order, enable state, and descriptions), and rejects conflicting lists or ambiguous sibling ROM identities. It preserves source files byte-for-byte and never overwrites an existing destination. A dry run reports the plan without creating files. Each output file is staged and published only after writing succeeds; on POSIX systems, use an output filesystem supporting hard links (such as a local desktop drive). Filesystems without a safe no-overwrite publication operation fail rather than risk partial or overwritten packs. Install the output files on the SD card as follows:
+
+1. Copy each pack into `menu/cheats/` using a temporary name (for example, append `.tmp` to its final `.datel` name).
+2. Verify that the copied file is byte-for-byte identical to the generated file (use a binary comparison or compare a SHA-256 hash of the source and copy).
+3. Rename the verified file to its canonical `.datel` name only when the final destination does not already exist. Safely eject the SD card after the writes complete.
+
+Do not copy directly to the final filename: a transfer interrupted on a complete code line can leave a syntactically valid but incomplete cheat list. The menu checks the structure of installed files, not their completeness against the desktop output. Discard or recopy any interrupted temporary files rather than renaming them.
 
 Validation checks canonical filenames, usable checksums, unsigned hexadecimal address/value pairs within the 32-bit/16-bit limits (including shorter or zero-padded fields, optional hexadecimal prefixes, and C whitespace separators), the 128 KiB file limit and 64-code limit. Long descriptions are reported as warnings (the editor stores at most 31 bytes). Validation is structural only; it does not guarantee that codes are safe or compatible with a specific ROM.
 
