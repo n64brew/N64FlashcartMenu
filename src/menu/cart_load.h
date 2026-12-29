@@ -108,6 +108,17 @@ cart_load_err_t cart_load_n64_save(
 );
 
 /**
+ * @brief Get the path of the save file used for the currently selected N64 ROM.
+ *
+ * This is the same location cart_load_n64_rom_and_save() loads from: the ROM's name with
+ * a "sav" extension, inside the saves folder when that setting is enabled.
+ *
+ * @param menu Pointer to the menu structure.
+ * @return path_t* Newly allocated path, to be released with path_free().
+ */
+path_t *cart_load_get_save_path(menu_t *menu);
+
+/**
  * @brief Load the 64DD IPL (BIOS) and disk.
  * 
  * @param menu Pointer to the menu structure.

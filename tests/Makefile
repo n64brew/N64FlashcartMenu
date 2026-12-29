@@ -41,3 +41,21 @@ $(ROM_INFO_TEST): $(ROM_INFO_DEPS)
 $(ROM_INFO_SANITIZE): $(ROM_INFO_DEPS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_FLAGS) $(ROM_INFO_FLAGS) -O1 $(SANITIZE_FLAGS) tests/rom_info_test.c $(LDFLAGS) $(ROM_INFO_LINK_FLAGS) -o $@
+
+SAVE_TEST := $(HOST_BUILD_DIR)/save_replace_test
+SAVE_DEPS := tests/save_replace_test.c src/menu/save_replace.c src/menu/save_replace.h libdragon/src/fatfs/ff.h tests/Makefile
+
+.PHONY: test-save-replace test-save-replace-sanitize
+test: test-save-replace
+test-sanitize: test-save-replace-sanitize
+
+test-save-replace: $(SAVE_TEST)
+	$<
+
+test-save-replace-sanitize: $(SAVE_TEST)_sanitize
+	$<
+
+$(SAVE_TEST)_sanitize: SAVE_FLAGS := $(SANITIZE_FLAGS)
+$(SAVE_TEST) $(SAVE_TEST)_sanitize: $(SAVE_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -Ilibdragon/src $(HOST_FLAGS) -O1 $(SAVE_FLAGS) $< $(LDFLAGS) -o $@

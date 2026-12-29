@@ -50,6 +50,20 @@ static bool create_saves_subdirectory (path_t *path) {
 }
 
 /**
+ * @brief Create the folder a save file will be written to.
+ *
+ * @param save_path Pointer to the full path of the save file.
+ * @return true if an error occurred, false otherwise.
+ */
+static bool create_save_directory (path_t *save_path) {
+    path_t *save_folder_path = path_clone(save_path);
+    path_pop(save_folder_path);
+    bool error = directory_create(path_get(save_folder_path));
+    path_free(save_folder_path);
+    return error;
+}
+
+/**
  * @brief Convert the ROM save type to the flashcart save type.
  * 
  * @param save_type The ROM save type.
@@ -124,6 +138,17 @@ char *cart_load_convert_error_message (cart_load_err_t err) {
     }
 }
 
+path_t *cart_load_get_save_path (menu_t *menu) {
+    path_t *path = path_clone(menu->load.rom_path);
+
+    path_ext_replace(path, "sav");
+    if (menu->settings.use_saves_folder) {
+        path_push_subdir(path, SAVE_DIRECTORY_NAME);
+    }
+
+    return path;
+}
+
 /**
  * @brief Load an N64 ROM and its save file.
  * 
@@ -145,20 +170,20 @@ cart_load_err_t cart_load_n64_save(
     flashcart_progress_callback_t save_progress,
     path_t *save_identity_path
 ) {
-    path_t *path = path_clone(menu->load.rom_path);
+    path_t *path;
     flashcart_save_type_t save_type = convert_save_type(rom_info_get_save_type(&menu->load.rom_info));
     if (save_identity_path) {
-        path_free(path);
         path = create_patch_save_path(save_identity_path, menu->load.rom_path);
-    } else {
-        path_ext_replace(path, "sav");
-    }
-    if (menu->settings.use_saves_folder) {
-        if ((save_type != FLASHCART_SAVE_TYPE_NONE) && create_saves_subdirectory(path)) {
-            path_free(path);
-            return CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL;
+        if (menu->settings.use_saves_folder) {
+            path_push_subdir(path, SAVE_DIRECTORY_NAME);
         }
-        path_push_subdir(path, SAVE_DIRECTORY_NAME);
+    } else {
+        // The save location is decided in one place, shared with the save file picker.
+        path = cart_load_get_save_path(menu);
+    }
+    if (menu->settings.use_saves_folder && (save_type != FLASHCART_SAVE_TYPE_NONE) && create_save_directory(path)) {
+        path_free(path);
+        return CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL;
     }
 
     if (save_progress && save_type != FLASHCART_SAVE_TYPE_NONE && !file_exists(path_get(path))) {
