@@ -20,7 +20,11 @@ static struct {
     unsigned char data[3000];
     size_t size;
 } files[8];
-static int input, output, renames, fail_rename;
+static int input, output, renames, fail_rename, unlinks;
+static enum { BEFORE_MOVE, AFTER_MOVE, BOTH_NAMES, NEITHER_NAME } failure, rollback_failure;
+static const char *fail_stat;
+static bool wrong_size;
+static BYTE backup_attributes;
 static bool short_write, fail_close, fail_rollback, fail_read;
 static char backup[SAVE_NAME_BYTES];
 
@@ -43,10 +47,19 @@ static int add (const char *name, size_t size, int value) {
 }
 
 FRESULT f_stat (const char *path, FILINFO *info) {
-    if (info) {
-        info->fattrib = 0;
+    if (renames && fail_stat && !strcmp(path, fail_stat)) {
+        return FR_DISK_ERR;
     }
-    return lookup(path) < 0 ? FR_NO_FILE : FR_OK;
+    int i = lookup(path);
+    if (i < 0) {
+        return FR_NO_FILE;
+    }
+    if (info) {
+        bool numbered = !strcmp(path, "/game (backup 2).sav");
+        info->fattrib = numbered ? backup_attributes : 0;
+        info->fsize = files[i].size + (numbered && wrong_size);
+    }
+    return FR_OK;
 }
 
 FRESULT f_open (FIL *file, const char *path, BYTE mode) {
@@ -95,7 +108,8 @@ FRESULT f_close (FIL *file) {
 }
 
 FRESULT f_unlink (const char *path) {
-    assert(lookup(path) == output);
+    assert(!strcmp(path, "/save2.tmp") && lookup(path) == output);
+    assert(++unlinks == 1);
     files[output].name[0] = 0;
     return FR_OK;
 }
@@ -103,7 +117,21 @@ FRESULT f_unlink (const char *path) {
 FRESULT f_rename (const char *old, const char *name) {
     int index = lookup(old);
     assert(index >= 0 && lookup(name) < 0);
-    if (++renames == fail_rename || (renames == 3 && fail_rollback)) {
+    renames++;
+    bool rollback = !strcmp(old, "/game (backup 2).sav");
+    if (renames == fail_rename || (rollback && fail_rollback)) {
+        switch (rollback ? rollback_failure : failure) {
+            case BEFORE_MOVE: break;
+            case AFTER_MOVE: strcpy(files[index].name, name); break;
+            case BOTH_NAMES: {
+                int alias = lookup("");
+                assert(alias >= 0);
+                files[alias] = files[index];
+                strcpy(files[alias].name, name);
+                break;
+            }
+            case NEITHER_NAME: files[index].name[0] = 0; break;
+        }
         return FR_DISK_ERR;
     }
     strcpy(files[index].name, name);
@@ -120,7 +148,11 @@ static void check (const char *name, size_t size, int value) {
 
 static void reset (bool existing) {
     memset(files, 0, sizeof(files));
-    fail_rename = renames = 0;
+    fail_rename = renames = unlinks = 0;
+    failure = rollback_failure = BEFORE_MOVE;
+    fail_stat = NULL;
+    wrong_size = false;
+    backup_attributes = 0;
     short_write = fail_close = fail_rollback = fail_read = out_of_memory = false;
     add("/chosen.sav", 2500, 1);
     add("/game (backup 1).sav", 10, 2);
@@ -135,7 +167,10 @@ static char *replace (int count) {
     check("/chosen.sav", 2500, 1);
     check("/game (backup 1).sav", 10, 2);
     check("/save1.tmp", 5, 3);
-    assert(lookup("/save2.tmp") < 0);
+    if (lookup("/save2.tmp") >= 0) {
+        assert(!unlinks && error && strstr(error, "before playing"));
+        check("/save2.tmp", 2500, 1);
+    }
     return error;
 }
 
@@ -149,6 +184,7 @@ int main (void) {
             out_of_memory = fault == 3;
             fail_rename = fault == 4;
             assert(replace(4));
+            assert(lookup("/save2.tmp") < 0);
             assert(lookup("/game (backup 2).sav") < 0);
             if (existing) {
                 check("/game.sav", 50, 4);
@@ -176,6 +212,60 @@ int main (void) {
         fail_rollback = rollback;
         assert(replace(4));
         check(rollback ? "/game (backup 2).sav" : "/game.sav", 50, 4);
+    }
+
+    // A failed final sync can leave the original under its backup name.
+    reset(true);
+    fail_rename = 1;
+    failure = AFTER_MOVE;
+    assert(replace(4));
+    check("/game.sav", 50, 4);
+    assert(renames == 2 && unlinks == 1 && lookup("/game (backup 2).sav") < 0);
+
+    reset(true);
+    fail_rename = 1;
+    assert(replace(4));
+    check("/game.sav", 50, 4);
+    assert(renames == 1 && unlinks == 1);
+
+    for (int fault = 0; fault < 7; fault++) {
+        reset(true);
+        fail_rename = 1;
+        failure = fault == 0 ? BOTH_NAMES : fault == 1 ? NEITHER_NAME : AFTER_MOVE;
+        if (fault == 2) fail_stat = "/game.sav";
+        if (fault == 3) fail_stat = "/game (backup 2).sav";
+        if (fault == 4) wrong_size = true;
+        if (fault == 5) backup_attributes = AM_DIR;
+        if (fault == 6) backup_attributes = AM_RDO;
+        char *error = replace(4);
+        assert(error && strstr(error, "before playing") && renames == 1 && !unlinks);
+        assert((lookup("/game.sav") >= 0) == (fault == 0));
+        if (fault == 0) check("/game.sav", 50, 4);
+        if (fault != 1) check("/game (backup 2).sav", 50, 4);
+    }
+
+    for (int step = 1; step <= 2; step++) {
+        for (int fault = BEFORE_MOVE; fault <= NEITHER_NAME; fault++) {
+            reset(true);
+            fail_rename = step;
+            failure = step == 1 ? AFTER_MOVE : BEFORE_MOVE;
+            fail_rollback = true;
+            rollback_failure = fault;
+            char *error = replace(4);
+            assert(error && strstr(error, "before playing") && renames == step + 1 && !unlinks);
+            if (fault == BEFORE_MOVE || fault == BOTH_NAMES) check("/game (backup 2).sav", 50, 4);
+            if (fault == AFTER_MOVE || fault == BOTH_NAMES) check("/game.sav", 50, 4);
+        }
+    }
+
+    // Never unlink a staging name that may share the installed file's clusters.
+    for (int existing = 0; existing <= 1; existing++) {
+        reset(existing);
+        fail_rename = existing + 1;
+        failure = BOTH_NAMES;
+        assert(replace(4) && !unlinks && renames == existing + 1);
+        check("/game.sav", 2500, 1);
+        if (existing) check("/game (backup 2).sav", 50, 4);
     }
 
     reset(false);

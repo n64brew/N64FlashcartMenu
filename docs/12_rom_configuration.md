@@ -44,7 +44,11 @@ Open **Select Save File** in ROM options to use a save from another copy of the 
 
 When you confirm, the menu copies the selected file to a temporary file in the same folder. After the copy finishes, it moves any current save to `<name> (backup N).sav` and puts the copy at the ROM's usual save path. Long backup names are shortened to fit. The selected file stays unchanged.
 
-To restore a backup, select it in the picker. If the folder already contains 256 or more saves, move some to another folder before replacing an existing save so the new backup fits in the list. If power fails during replacement, check for a numbered backup before launching the game.
+To restore a backup, select it in the picker. If the folder already contains 256 or more saves, move some to another folder before replacing an existing save so the new backup fits in the list.
+
+If a rename reports an error, the menu checks both filenames. It tries to restore the original only if the usual save is missing and the numbered backup is a writable file of the original size. If the menu cannot confirm the result, keep both copies and check the folder on a computer before playing.
+
+Recovery runs only while the menu handles the error. After a power interruption, check for a numbered backup before launching the game.
 
 > [!WARNING]
 > The menu warns when a file differs from the expected size for a known save type. A matching size does not guarantee compatibility.

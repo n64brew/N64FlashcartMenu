@@ -99,26 +99,35 @@ char *save_replace (const char *source, const char *target, size_t entries, char
 
     // FatFs refuses to rename onto an existing file. Move the whole old
     // save aside so no partially copied backup can appear in the picker.
-    if (existing && f_rename(target, backup) != FR_OK) {
-        f_unlink(temporary);
-        error = "Couldn't move the current save to a backup";
+    bool backup_failed = existing && f_rename(target, backup) != FR_OK;
+    if (!backup_failed && f_rename(temporary, target) == FR_OK) {
+        if (existing) {
+            strcpy(backup_name, backup + directory);
+        }
         goto done;
     }
-    if (f_rename(temporary, target) != FR_OK) {
-        // A failed directory sync can leave both names pointing at one
-        // cluster chain. Only remove the staging file if the target is absent.
+
+    // FatFs may report a sync error after moving the file, or leave two
+    // names sharing one cluster chain. Never unlink either possible alias.
+    FRESULT target_status = f_stat(target, NULL);
+    FSIZE_t original_size = existing ? info.fsize : 0;
+    FRESULT backup_status = existing ? f_stat(backup, &info) : FR_NO_FILE;
+    error = "Check the save folder and backups\non a computer before playing.\nDo not delete either copy.";
+    if (backup_failed && target_status == FR_OK && backup_status == FR_NO_FILE) {
+        error = "Couldn't move the current save to a backup";
+    } else if (target_status == FR_NO_FILE && !existing) {
         error = "Couldn't install the selected save";
-        if (f_stat(target, NULL) == FR_NO_FILE) {
-            f_unlink(temporary);
-            if (existing && f_rename(backup, target) != FR_OK) {
-                error = "Restore the numbered backup before playing";
-            }
-        } else {
-            error = "Check the save folder before playing";
+    } else if (target_status == FR_NO_FILE && backup_status == FR_OK &&
+               !(info.fattrib & (AM_DIR | AM_RDO)) && info.fsize == original_size) {
+        if (f_rename(backup, target) != FR_OK) {
+            error = "Couldn't confirm restore. Check the\nsave and backup before playing.\nDo not delete either copy.";
+            goto done;
         }
-    } else if (existing) {
-        strcpy(backup_name, backup + directory);
+        error = "Save change failed. Original save restored.";
+    } else {
+        goto done;
     }
+    f_unlink(temporary);
 
 done:
     free(temporary);
