@@ -13,6 +13,7 @@
 #include "utils/utils.h"
 #include "flashcart.h"
 #include "flashcart_utils.h"
+#include "ed64/ed64_v3.h"
 #include "ed64/ed64_vseries.h"
 #include "ed64/ed64_xseries.h"
 #include "ed64_pro/ed64_pro.h"
@@ -215,7 +216,8 @@ flashcart_err_t flashcart_init (const char **storage_prefix) {
             break;
 
         case CART_EDX:  // Official EverDrive 64 Series X 
-            flashcart = ed64_xseries_get_flashcart();
+            // A V3 started by its official OS looks like an X series cart to libcart
+            flashcart = ed64_v3_detect() ? ed64_v3_get_flashcart() : ed64_xseries_get_flashcart();
             break;
 
         case CART_ED:   // Series V EverDrive-64 or clone

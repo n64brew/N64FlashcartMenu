@@ -39,6 +39,7 @@ SRCS = \
 	flashcart/ed64_pro/ed64_pro.c \
 	flashcart/ed64_pro/ed64_pro_ll.c \
 	flashcart/ed64_pro/ed64_pro_rtc.c \
+	flashcart/ed64/ed64_v3.c \
 	flashcart/ed64/ed64_vseries.c \
 	flashcart/ed64/ed64_vseries_ll.c \
 	flashcart/ed64/ed64_xseries.c \
@@ -199,6 +200,16 @@ ed64-clone: $(OUTPUT_DIR)/$(PROJECT_NAME).n64
 	@cp $< $(OUTPUT_DIR)/OS64P.v64
 .PHONY: ed64-clone
 
+# The official EverDrive-64 V3 OS reads the ROM header settings of the menu it starts:
+# - It carries the save RAM over a reset only as far as the save type covers, so declare the
+#   largest one. The menu can then collect the save of the last game.
+# - The joybus RTC must stay off. It shares a line with EEPROM saves and corrupts them, also
+#   in the games started from the menu.
+ed64-v3: $(OUTPUT_DIR)/$(PROJECT_NAME).n64
+	@cp $< $(OUTPUT_DIR)/autoexec.v64
+	@$(N64_ED64ROMCONFIG) --savetype sram1m --regionfree --expansionpak $(N64_ROM_EXPANSIONPAK) $(OUTPUT_DIR)/autoexec.v64
+.PHONY: ed64-v3
+
 sc64: $(OUTPUT_DIR)/$(PROJECT_NAME).n64
 	@cp $< $(OUTPUT_DIR)/sc64menu.n64
 .PHONY: sc64
@@ -207,7 +218,7 @@ ed64-pro: $(OUTPUT_DIR)/$(PROJECT_NAME).n64
 	@cp $< $(OUTPUT_DIR)/menu.n64
 .PHONY: ed64-pro
 
-all: $(OUTPUT_DIR)/$(PROJECT_NAME).n64 64drive ed64 ed64-clone sc64 ed64-pro
+all: $(OUTPUT_DIR)/$(PROJECT_NAME).n64 64drive ed64 ed64-clone ed64-v3 sc64 ed64-pro
 .PHONY: all
 
 clean:
