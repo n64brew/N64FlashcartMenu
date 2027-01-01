@@ -253,8 +253,9 @@ static bool cart_read_stable (flashcart_save_type_t type) {
         && (memcmp(save_buffer, check_buffer, SAVE_INFO[type].size) == 0);
 }
 
-static bool is_uniform (const uint8_t *data, size_t size) {
-    return memcmp(data, data + 1, size - 1) == 0;
+/** @brief Check for save memory that was erased, or filled by the official OS (0xAA). */
+static bool is_erased (const uint8_t *data, size_t size) {
+    return ((data[0] == 0x00) || (data[0] == 0xAA) || (data[0] == 0xFF)) && (memcmp(data, data + 1, size - 1) == 0);
 }
 
 static bool file_read_exact (const char *path, uint8_t *data, size_t size) {
@@ -355,7 +356,7 @@ static bool pending_flush (void) {
         return pending_store(false);
     }
 
-    if (is_uniform(save_buffer, size)) {
+    if (is_erased(save_buffer, size)) {
         // Erased save memory, not a game's save. Keep the file on the SD card.
         debugf("ed64v3: cart save is blank (%02X), keeping %s\n", save_buffer[0], path);
         return pending_store(false);

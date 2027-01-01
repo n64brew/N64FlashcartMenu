@@ -28,7 +28,9 @@ static uint32_t dom2[4];
 #define PI_DOM2_PGS (&dom2[2])
 #define PI_DOM2_RLS (&dom2[3])
 
-static char root[] = "/tmp/ed64_v3_save_XXXXXX";
+#define ROOT_TEMPLATE "/tmp/ed64_v3_save_XXXXXX"
+
+static char root[] = ROOT_TEMPLATE;
 static bool state_read_fails, state_write_fails;
 
 static FILE *sd_fopen (const char *path, const char *mode);
@@ -173,8 +175,16 @@ static void cleanup (void) {
 }
 /* A was loaded and has new progress (seed 2) in the cart. Its file still holds seed 1. */
 static void setup (void) {
+    static bool used;
+    // All tests share one process when it runs in a debugger.
+    if (used) {
+        cleanup();
+        strcpy(root, ROOT_TEMPLATE);
+    } else {
+        atexit(cleanup);
+        used = true;
+    }
     TEST_ASSERT(mkdtemp(root) != NULL);
-    atexit(cleanup);
     put_save(PATH_A, 1);
     put_save(PATH_B, 100);
     restart();
@@ -245,7 +255,6 @@ static void test_state_set_fails (void) {
 static void test_path_length (void) {
     char path[400], dir[256];
     for (int length = ED64_PSEUDO_STATE_PATH_MAX; length <= ED64_PSEUDO_STATE_PATH_MAX + 1; length++) {
-        strcpy(root, "/tmp/ed64_v3_save_XXXXXX");
         setup();
         restart();
         play(7);
@@ -261,8 +270,35 @@ static void test_path_length (void) {
         TEST_CHECK(load(path) == fits);
         TEST_CHECK(cart_is(fits ? 50 : 7));
         TEST_MSG("length %d", length);
-        cleanup();
     }
+}
+
+static void test_state_path_missing (void) {
+    setup();
+    ed64_pseudo_state_free(&pending);
+    memset(&pending, 0, sizeof(pending));
+    pending_known = false;
+    // As if there was no memory for the path.
+    free(ed64_pseudo_state_path);
+    ed64_pseudo_state_path = NULL;
+    TEST_CHECK(!load(PATH_B));
+    TEST_CHECK(cart_is(2));
+}
+
+static void test_blank_save (void) {
+    static const uint8_t erased[] = { 0x00, 0xAA, 0xFF };
+    for (size_t i = 0; i < sizeof(erased); i++) {
+        setup();
+        memset(cart_ram, erased[i], sizeof(cart_ram));
+        restart();
+        TEST_CHECK(save_is(PATH_A, 1));
+        TEST_MSG("erased to %02X", erased[i]);
+    }
+    setup();
+    memset(cart_ram, 0x11, sizeof(cart_ram));
+    restart();
+    TEST_CHECK(!save_is(PATH_A, 1));
+    TEST_CHECK(save_is(PATH_A ".bak", 1));
 }
 
 TEST_LIST = {
@@ -271,5 +307,7 @@ TEST_LIST = {
     { "state file cannot be cleared", test_state_clear_fails },
     { "state file cannot be set", test_state_set_fails },
     { "save path length limit", test_path_length },
+    { "no state file path", test_state_path_missing },
+    { "erased save memory is not copied back", test_blank_save },
     { NULL, NULL }
 };

@@ -17,6 +17,10 @@ void ed64_pseudo_state_init (const char *path) {
 }
 
 bool ed64_pseudo_state_load (ed64_pseudo_writeback_t *state) {
+    if (!ed64_pseudo_state_path) {
+        return false;
+    }
+
     ini_t *ini = ini_load(ed64_pseudo_state_path);
 
     if (!ini) {
