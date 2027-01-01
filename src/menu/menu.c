@@ -65,6 +65,7 @@ static void menu_init (boot_params_t *boot_params) {
     joypad_init();
     timer_init();
     rtc_init();
+    flashcart_sync_time();
     rspq_init();
     rdpq_init();
     dfs_init(DFS_DEFAULT_LOCATION);

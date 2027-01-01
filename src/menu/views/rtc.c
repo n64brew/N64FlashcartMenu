@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <rdk.h>
 #include <sys/time.h>
+#include "../../flashcart/flashcart.h"
 #include "../sound.h"
 #include "views.h"
 
@@ -122,8 +123,9 @@ static void process (menu_t *menu) {
             adjust_rtc_time( &rtc_tm, -1 );
         }
         else if (menu->actions.options) { // R button = save
-            if( rtc_get_source() == RTC_SOURCE_JOYBUS && rtc_is_source_available( RTC_SOURCE_JOYBUS ) ) {
-                struct timeval new_time = { .tv_sec = mktime(&rtc_tm) };
+            struct timeval new_time = { .tv_sec = mktime(&rtc_tm) };
+            if( ( rtc_get_source() == RTC_SOURCE_JOYBUS && rtc_is_source_available( RTC_SOURCE_JOYBUS ) ) ||
+                flashcart_set_time( new_time.tv_sec ) == FLASHCART_OK ) {
                 int res = settimeofday(&new_time, NULL);
 
                 if (res != 0) {
@@ -221,7 +223,9 @@ static void draw (menu_t *menu, surface_t *d) {
 
 void view_rtc_init (menu_t *menu) {
     /* Resync the time from the hardware RTC */
-    rtc_set_source( rtc_get_source() );
+    if( flashcart_sync_time() != FLASHCART_OK ) {
+        rtc_set_source( rtc_get_source() );
+    }
     is_editing_mode = false;
     editing_field_type = RTC_EDIT_YEAR;
 }

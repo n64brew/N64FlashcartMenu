@@ -19,7 +19,7 @@ LIFECYCLE_SOURCE := tests/ed64_pro/ed64_pro_lifecycle_test.c
 LIFECYCLE_DEPS := $(LIFECYCLE_SOURCE) tests/stubs/system.h tests/stubs/libdragon.h tests/stubs/rdk.h tests/stubs/libcart/cart.h \
 	tests/stubs/usb.h tests/stubs/fatfs/ff.h src/flashcart/flashcart.c src/flashcart/flashcart.h \
 	src/flashcart/flashcart_utils.h src/flashcart/ed64_pro/ed64_pro.h src/flashcart/ed64_pro/ed64_pro_ll.h \
-	src/flashcart/64drive/64drive.h src/flashcart/ed64/ed64_vseries.h src/flashcart/ed64/ed64_xseries.h \
+	src/flashcart/64drive/64drive.h src/flashcart/ed64/ed64_v3.h src/flashcart/ed64/ed64_vseries.h src/flashcart/ed64/ed64_xseries.h \
 	src/flashcart/sc64/sc64.h src/utils/fs.h src/utils/utils.h \
 	src/libs/acutest/acutest.h tests/Makefile tests/ed64_pro/host.mk
 ADAPTER_TEST := $(HOST_BUILD_DIR)/ed64_pro_adapter_test

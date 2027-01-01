@@ -266,6 +266,21 @@ flashcart_t *d64_get_flashcart (void) {
 }
 
 /**
+ * @brief Report that the mock cart is not an EverDrive-64 V3.
+ */
+bool ed64_v3_detect (void) {
+    return false;
+}
+
+/**
+ * @brief Fail if the EverDrive-64 V3 backend is selected.
+ */
+flashcart_t *ed64_v3_get_flashcart (void) {
+    TEST_CHECK(false);
+    return NULL;
+}
+
+/**
  * @brief Select the mock EverDrive X-series backend.
  */
 flashcart_t *ed64_xseries_get_flashcart (void) {

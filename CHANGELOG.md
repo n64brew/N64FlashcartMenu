@@ -40,7 +40,8 @@ Files are made available:
 ## Release Notes 202x-vNext
 
 - **New Features**
-	- None.
+	- EverDrive-64 V3: saves are loaded, and copied back to the SD card the next time the menu starts (experimental, needs the new `autoexec.v64` build and OS 3.06).
+	- EverDrive-64 V3: the menu reads and sets the cart's real-time clock.
 
 - **Bug Fixes**
 	- None.

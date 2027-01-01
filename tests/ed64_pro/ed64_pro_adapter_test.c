@@ -115,6 +115,22 @@ flashcart_t *d64_get_flashcart (void) {
 }
 
 /**
+ * @brief Fail if the Pro adapter checks for an EverDrive-64 V3.
+ */
+bool ed64_v3_detect (void) {
+    TEST_CHECK(false);
+    return false;
+}
+
+/**
+ * @brief Fail if the Pro adapter selects the EverDrive-64 V3 backend.
+ */
+flashcart_t *ed64_v3_get_flashcart (void) {
+    TEST_CHECK(false);
+    return NULL;
+}
+
+/**
  * @brief Fail if the Pro adapter selects an EverDrive X-series backend.
  */
 flashcart_t *ed64_xseries_get_flashcart (void) {
