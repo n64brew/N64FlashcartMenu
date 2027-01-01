@@ -51,10 +51,12 @@
 
 #define STATE_FILE          "sd:/menu/ed64_v3_state.ini"
 
+#ifndef PI_DOM2_LAT // the host tests provide their own
 #define PI_DOM2_LAT         ((volatile uint32_t *) (0xA4600024))
 #define PI_DOM2_PWD         ((volatile uint32_t *) (0xA4600028))
 #define PI_DOM2_PGS         ((volatile uint32_t *) (0xA460002C))
 #define PI_DOM2_RLS         ((volatile uint32_t *) (0xA4600030))
+#endif
 
 /** @brief Save types as numbered by the cart's game configuration register. */
 typedef enum {
@@ -86,6 +88,8 @@ static uint8_t check_buffer[SAVE_MAX_SIZE] __attribute__((aligned(16)));
 
 static flashcart_save_type_t current_type = FLASHCART_SAVE_TYPE_NONE;
 static ed64_pseudo_writeback_t pending;
+/** @brief Set once the state file has been read, so it is known if a save is pending. */
+static bool pending_known = false;
 
 void ed64_v3_reg_write (uint32_t reg, uint32_t value) {
     uint32_t data[4] __attribute__((aligned(16))) = { value };
@@ -298,22 +302,35 @@ static bool file_replace_save (char *path, size_t size) {
     return f_rename(strip_fs_prefix(tmp), strip_fs_prefix(path)) == FR_OK;
 }
 
-/** @brief Store the pending state and confirm it reached the SD card. */
+/**
+ * @brief Store the pending state and confirm it reached the SD card.
+ *
+ * After a failure the file may hold the old or the new state, or be damaged. The save then
+ * stays pending, so the cart is not given another save until an update is confirmed.
+ */
 static bool pending_store (bool expecting) {
     ed64_pseudo_writeback_t check = { 0 };
 
     pending.is_expecting_save_writeback = expecting;
-    ed64_pseudo_state_save(&pending);
-
-    ed64_pseudo_state_load(&check);
-    bool ok = (check.is_expecting_save_writeback == expecting) && (check.save_type == pending.save_type)
+    bool ok = ed64_pseudo_state_save(&pending) && ed64_pseudo_state_load(&check)
+        && (check.is_expecting_save_writeback == expecting) && (check.save_type == pending.save_type)
         && pending.last_save_path && (strcmp(check.last_save_path, pending.last_save_path) == 0);
     ed64_pseudo_state_free(&check);
+    if (!ok) {
+        pending.is_expecting_save_writeback = true;
+    }
     return ok;
 }
 
 /** @brief Copy the last game's save from the cart to the SD card, if one is pending. */
 static bool pending_flush (void) {
+    if (!pending_known) {
+        pending_known = ed64_pseudo_state_load(&pending);
+        if (!pending_known) {
+            debugf("ed64v3: could not read %s, will retry\n", STATE_FILE);
+            return false;
+        }
+    }
     if (!pending.is_expecting_save_writeback) {
         return true;
     }
@@ -373,9 +390,9 @@ static int get_init_time (time_t *time) {
 static flashcart_err_t ed64_v3_init (void) {
     directory_create("sd:/menu");
     ed64_pseudo_state_init(STATE_FILE);
-    ed64_pseudo_state_load(&pending);
+    pending_known = ed64_pseudo_state_load(&pending);
     debugf("ed64v3: save pending: %d type %d %s\n",
-        pending.is_expecting_save_writeback, pending.save_type, pending.last_save_path);
+        pending.is_expecting_save_writeback, pending.save_type, pending.last_save_path ? pending.last_save_path : "(unknown)");
     // A failure must not lock the user out of the menu. The save stays pending, and
     // load_save refuses to overwrite it until it has been copied.
     // The menu starts its clock later, so provide the time to date the save file with.
@@ -433,19 +450,29 @@ static flashcart_err_t ed64_v3_load_save (char *path) {
     if (size == 0) {
         return FLASHCART_OK;
     }
+    // Without a complete path in the state file, the save could not be copied back.
+    if (strlen(path) > ED64_PSEUDO_STATE_PATH_MAX) {
+        debugf("ed64v3: save path is too long: %s\n", path);
+        return FLASHCART_ERR_LOAD;
+    }
     if (!pending_flush()) {
         return FLASHCART_ERR_LOAD;
     }
     if (!file_read_exact(path, save_buffer, size)) {
         return FLASHCART_ERR_LOAD;
     }
+    char *save_path = strdup(path);
+    if (!save_path) {
+        return FLASHCART_ERR_LOAD;
+    }
     if (!cart_write_verified(current_type)) {
         debugf("ed64v3: save did not verify on the cart: %s\n", path);
+        free(save_path);
         return FLASHCART_ERR_LOAD;
     }
 
     free(pending.last_save_path);
-    pending.last_save_path = strdup(path);
+    pending.last_save_path = save_path;
     pending.save_type = current_type;
     if (!pending_store(true)) {
         debugf("ed64v3: could not record the pending save\n");
