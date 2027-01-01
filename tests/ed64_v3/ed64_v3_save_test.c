@@ -31,7 +31,7 @@ static uint32_t dom2[4];
 #define ROOT_TEMPLATE "/tmp/ed64_v3_save_XXXXXX"
 
 static char root[] = ROOT_TEMPLATE;
-static bool state_read_fails, state_write_fails;
+static bool state_read_fails, state_write_fails, replace_fails;
 
 static FILE *sd_fopen (const char *path, const char *mode);
 #define fopen sd_fopen
@@ -103,7 +103,10 @@ FRESULT f_write (FIL *file, const void *buffer, UINT bytes, UINT *written) {
 }
 FRESULT f_close (FIL *file) { return fclose((FILE *) file->obj.fs) ? FR_DISK_ERR : FR_OK; }
 FRESULT f_unlink (const char *path) { return remove(host_path(path)) ? FR_NO_FILE : FR_OK; }
-FRESULT f_rename (const char *from, const char *to) { return rename(host_path(from), host_path(to)) ? FR_DISK_ERR : FR_OK; }
+FRESULT f_rename (const char *from, const char *to) {
+    if (replace_fails && strstr(from, ".tmp")) { return FR_DISK_ERR; }
+    return rename(host_path(from), host_path(to)) ? FR_DISK_ERR : FR_OK;
+}
 
 /* ---- Cart: only the save RAM matters here ---- */
 
@@ -142,15 +145,16 @@ static void put_save (const char *path, uint8_t seed) {
     for (size_t i = 0; i < SAVE_SIZE; i++) { fputc((uint8_t) (seed + i), f); }
     fclose(f);
 }
-static bool save_is (const char *path, uint8_t seed) {
+static bool file_is (const char *path, uint8_t seed, uint8_t step) {
     FILE *f = fopen(host_path(path), "rb");
     if (!f) { return false; }
     bool ok = true;
-    for (size_t i = 0; i < SAVE_SIZE; i++) { ok &= (fgetc(f) == (uint8_t) (seed + i)); }
+    for (size_t i = 0; i < SAVE_SIZE; i++) { ok &= (fgetc(f) == (uint8_t) (seed + (i * step))); }
     ok &= (fgetc(f) == EOF);
     fclose(f);
     return ok;
 }
+static bool save_is (const char *path, uint8_t seed) { return file_is(path, seed, 1); }
 static bool cart_is (uint8_t seed) {
     bool ok = true;
     for (size_t i = 0; i < SAVE_SIZE; i++) { ok &= (cart_ram[i] == (uint8_t) (seed + i)); }
@@ -297,8 +301,24 @@ static void test_blank_save (void) {
     setup();
     memset(cart_ram, 0x11, sizeof(cart_ram));
     restart();
-    TEST_CHECK(!save_is(PATH_A, 1));
+    TEST_CHECK(file_is(PATH_A, 0x11, 0));
     TEST_CHECK(save_is(PATH_A ".bak", 1));
+}
+
+static void test_replace_fails (void) {
+    setup();
+    replace_fails = true;
+    restart();
+    // Otherwise the menu would create a blank save, which then replaces the backup.
+    TEST_CHECK(save_is(PATH_A, 1));
+    TEST_CHECK(!load(PATH_A));
+    TEST_CHECK(save_is(PATH_A, 1));
+    TEST_CHECK(cart_is(2));
+    replace_fails = false;
+    TEST_CHECK(load(PATH_A));
+    TEST_CHECK(save_is(PATH_A, 2));
+    TEST_CHECK(save_is(PATH_A ".bak", 1));
+    TEST_CHECK(cart_is(2));
 }
 
 TEST_LIST = {
@@ -309,5 +329,6 @@ TEST_LIST = {
     { "save path length limit", test_path_length },
     { "no state file path", test_state_path_missing },
     { "erased save memory is not copied back", test_blank_save },
+    { "save file cannot be replaced", test_replace_fails },
     { NULL, NULL }
 };

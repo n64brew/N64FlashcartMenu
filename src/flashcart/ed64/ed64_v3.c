@@ -291,7 +291,8 @@ static bool file_replace_save (char *path, size_t size) {
         return false;
     }
 
-    if (file_exists(path)) {
+    bool backed_up = file_exists(path);
+    if (backed_up) {
         FRESULT res = f_unlink(strip_fs_prefix(bak));
         if ((res != FR_OK) && (res != FR_NO_FILE)) {
             return false;
@@ -300,7 +301,14 @@ static bool file_replace_save (char *path, size_t size) {
             return false;
         }
     }
-    return f_rename(strip_fs_prefix(tmp), strip_fs_prefix(path)) == FR_OK;
+    if (f_rename(strip_fs_prefix(tmp), strip_fs_prefix(path)) != FR_OK) {
+        if (backed_up) {
+            // Without a save file, the menu would create a blank one.
+            f_rename(strip_fs_prefix(bak), strip_fs_prefix(path));
+        }
+        return false;
+    }
+    return true;
 }
 
 /**
