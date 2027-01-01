@@ -19,6 +19,7 @@ storage and loading, RTC, and 64DD loading. Individual targets are available for
 with sanitizers.
 `test-ed64-pro` runs all current suites, including debug and release startup
 tests and an injected write failure.
+`test-ed64-v3` runs the EverDrive-64 V3 clock against a simulated clock chip.
 
 [ED64 Pro hardware tests](ed64_pro/README.md) use the normal libdragon toolchain,
 an SD card, and the console. Their results appear on screen.

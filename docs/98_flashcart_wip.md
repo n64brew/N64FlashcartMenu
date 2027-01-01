@@ -26,6 +26,8 @@ The V3 has its own build, which is started by the official OS 3.06 and supports 
 > [!NOTE]
 > The cartridge keeps the last game's save in its battery-backed memory, and the menu copies it to the SD card the next time it starts. Return to the menu before you remove the SD card. The previous version of the save is kept with `.bak` added to its name.
 
+The menu shows and sets the cartridge's real-time clock. Games cannot use it, because it corrupts EEPROM saves while it is available to them.
+
 #### EverDrive-64 (X series)
 The aim is to reach feature parity with [OS](https://krikzz.com/pub/support/everdrive-64/x-series/OS/) for now.
 

@@ -5,6 +5,7 @@
  */
 
 #include <stddef.h>
+#include <sys/time.h>
 #include <libcart/cart.h>
 #include <rdk.h>
 #include <usb.h>
@@ -133,6 +134,8 @@ static flashcart_t *flashcart = &((flashcart_t) {
     .get_input_voltage = NULL,
     .get_battery_voltage = NULL,
     .get_temperature = NULL,
+    .get_time = NULL,
+    .set_time = NULL,
     .get_diagnostics = NULL,
     .set_save_type = dummy_set_save_type,
     .set_save_writeback = NULL,
@@ -271,6 +274,22 @@ flashcart_err_t flashcart_deinit (void) {
  */
 bool flashcart_has_feature (flashcart_features_t feature) {
     return flashcart->has_feature(feature);
+}
+
+flashcart_err_t flashcart_sync_time (void) {
+    struct timeval now = {0};
+    if (!flashcart->get_time) {
+        return FLASHCART_ERR_FUNCTION_NOT_SUPPORTED;
+    }
+    flashcart_err_t err = flashcart->get_time(&now.tv_sec);
+    if (err == FLASHCART_OK) {
+        settimeofday(&now, NULL);
+    }
+    return err;
+}
+
+flashcart_err_t flashcart_set_time (time_t time) {
+    return flashcart->set_time ? flashcart->set_time(time) : FLASHCART_ERR_FUNCTION_NOT_SUPPORTED;
 }
 
 /**

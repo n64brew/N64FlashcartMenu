@@ -10,6 +10,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <time.h>
 
 /** @brief Flashcart error enumeration */
 typedef enum {
@@ -123,6 +124,10 @@ typedef struct {
     flashcart_err_t (*get_battery_voltage) (uint16_t *battery_voltage_mv);
     /** @brief Query realtime temperature in tenths of a degree Celsius if supported. */
     flashcart_err_t (*get_temperature) (int16_t *temperature_deci_c);
+    /** @brief Read a battery-backed clock that is not available as a joybus RTC. */
+    flashcart_err_t (*get_time) (time_t *time);
+    /** @brief Set a battery-backed clock that is not available as a joybus RTC. */
+    flashcart_err_t (*set_time) (time_t time);
     /** @brief Query labeled diagnostic values supported by this flashcart. */
     flashcart_err_t (*get_diagnostics) (flashcart_diagnostic_t *diagnostics, size_t capacity, size_t *count);
     /** @brief The flashcart set save type function */
@@ -165,6 +170,26 @@ flashcart_err_t flashcart_deinit (void);
  * @return bool True if the feature is supported, false otherwise.
  */
 bool flashcart_has_feature (flashcart_features_t feature);
+
+/**
+ * @brief Set the system time from the flashcart's own clock.
+ *
+ * Only for carts with a clock that is not available as a joybus RTC.
+ *
+ * @return flashcart_err_t FLASHCART_ERR_FUNCTION_NOT_SUPPORTED if the cart has no such clock,
+ * FLASHCART_ERR_INT if it was never set or does not answer.
+ */
+flashcart_err_t flashcart_sync_time (void);
+
+/**
+ * @brief Set the flashcart's own clock.
+ *
+ * Only for carts with a clock that is not available as a joybus RTC.
+ *
+ * @param time The new time.
+ * @return flashcart_err_t Error code.
+ */
+flashcart_err_t flashcart_set_time (time_t time);
 
 /**
  * @brief Check whether the flashcart driver reports a firmware version.

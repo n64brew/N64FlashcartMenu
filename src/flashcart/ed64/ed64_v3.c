@@ -22,6 +22,7 @@
 #include <flashram.h>
 #include <joybus.h>
 #include <rdk.h>
+#include <system.h>
 
 #include "utils/fs.h"
 #include "utils/utils.h"
@@ -29,6 +30,7 @@
 #include "../flashcart_utils.h"
 #include "ed64_pseudo_state.h"
 #include "ed64_v3.h"
+#include "ed64_v3_clock.h"
 #include "ed64_xseries.h"
 
 #define REG_EDID            (0x1F800014)
@@ -351,6 +353,23 @@ static bool pending_flush (void) {
     return pending_store(false);
 }
 
+static flashcart_err_t ed64_v3_get_time (time_t *time) {
+    ed64_v3_reg_write(REG_KEY, KEY_UNLOCK);
+    return ed64_v3_clock_read(time) ? FLASHCART_OK : FLASHCART_ERR_INT;
+}
+
+static flashcart_err_t ed64_v3_set_time (time_t time) {
+    ed64_v3_reg_write(REG_KEY, KEY_UNLOCK);
+    return ed64_v3_clock_write(time) ? FLASHCART_OK : FLASHCART_ERR_INT;
+}
+
+static time_t init_time;
+
+static int get_init_time (time_t *time) {
+    *time = init_time;
+    return RTC_ESUCCESS;
+}
+
 static flashcart_err_t ed64_v3_init (void) {
     directory_create("sd:/menu");
     ed64_pseudo_state_init(STATE_FILE);
@@ -359,7 +378,16 @@ static flashcart_err_t ed64_v3_init (void) {
         pending.is_expecting_save_writeback, pending.save_type, pending.last_save_path);
     // A failure must not lock the user out of the menu. The save stays pending, and
     // load_save refuses to overwrite it until it has been copied.
+    // The menu starts its clock later, so provide the time to date the save file with.
+    rtc_hooks_t hooks = { .gettime = get_init_time };
+    bool has_time = (ed64_v3_get_time(&init_time) == FLASHCART_OK);
+    if (has_time) {
+        hook_rtc_calls(&hooks);
+    }
     pending_flush();
+    if (has_time) {
+        unhook_rtc_calls(&hooks);
+    }
     return FLASHCART_OK;
 }
 
@@ -380,6 +408,7 @@ static const char *ed64_v3_get_name (void) {
 
 static bool ed64_v3_has_feature (flashcart_features_t feature) {
     switch (feature) {
+        case FLASHCART_FEATURE_RTC:
         case FLASHCART_FEATURE_USB:
         case FLASHCART_FEATURE_AUTO_CIC:
         case FLASHCART_FEATURE_AUTO_REGION:
@@ -440,5 +469,7 @@ flashcart_t *ed64_v3_get_flashcart (void) {
     flashcart.has_feature = ed64_v3_has_feature;
     flashcart.set_save_type = ed64_v3_set_save_type;
     flashcart.load_save = ed64_v3_load_save;
+    flashcart.get_time = ed64_v3_get_time;
+    flashcart.set_time = ed64_v3_set_time;
     return &flashcart;
 }
